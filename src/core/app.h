@@ -1,0 +1,23 @@
+#ifndef PI_APP_H
+#define PI_APP_H
+
+#include "common.h"
+
+typedef struct Scene {
+    const char* name;
+    void (*enter)(void);
+    void (*update)(void);           // fixed 1/60 s step
+    void (*draw)(void);
+    void (*leave)(void);
+} Scene;
+
+void  app_start(const Scene* first);   // main loop; never returns
+void  app_goto(const Scene* s);        // fade out, switch, fade in
+void  app_goto_instant(const Scene* s);
+const Scene* app_scene(void);
+bool  app_transitioning(void);
+float app_time(void);                  // seconds since boot (fixed step)
+float app_scene_time(void);            // seconds since the current scene was entered
+void  app_quit(void);                  // back to the homebrew channel / loader
+
+#endif

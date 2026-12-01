@@ -1,0 +1,25 @@
+#ifndef PI_HUD_H
+#define PI_HUD_H
+
+#include "game.h"
+
+// shared match hud so every minigame looks and sounds consistent. all 2d: call
+// after d2_begin(). functions keep tiny internal state for their sound cues.
+
+// "3, 2, 1, GO!" for t = seconds since the countdown started. plays its beeps.
+// returns true once play may begin (t >= 3)
+bool hud_countdown(float t);
+// clock pill at the top center; pulses red and ticks in the last seconds
+void hud_timer(float seconds_left);
+// player chips along the bottom: color, name, label (e.g. "42%"). lead_mask bit i = crown
+void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int lead_mask);
+// big center banner ("FINISH!", "ROUND 2"); t = seconds since shown. false once gone (~2 s)
+bool hud_banner(const char* text, float t, GXColor color);
+// floating text that rises and fades over ~1 s (score popups); age = seconds since spawn
+void hud_popup(float x, float y, const char* text, GXColor color, float age);
+// little "P1"/"CPU" tag, e.g. above a character (project its head with gfx_project)
+void hud_player_tag(float x, float y, int slot, bool human, float alpha);
+// controls hint line with glyph tokens like "[A] Throw" at the bottom center
+void hud_hint(const char* line, float alpha);
+
+#endif

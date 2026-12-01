@@ -1,0 +1,51 @@
+#include "core/app.h"
+#include "core/audio.h"
+#include "core/devrun.h"
+#include "core/fx.h"
+#include "core/gfx.h"
+#include "core/input.h"
+#include "core/pebs.h"
+#include "core/save.h"
+#include "core/test.h"
+#include "core/world.h"
+
+#include <stdlib.h>
+
+extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase;
+
+int main(void) {
+    gfx_init();
+    test_init();
+    input_init();
+    audio_init();
+    fx_init();
+    pebs_init();
+    world_init();
+    save_load();
+    if (test_active()) input_synthetic(true);
+
+    const char* mode = test_get("mode", "");
+    const Scene* first = &scene_title;
+    MatchSetup setup;
+#ifdef ONLY_GAME
+    devrun_default_setup(&setup, 4, test_active() ? 0 : 1);
+    first = devrun_scene(g_games[0], &setup);
+#endif
+    if (!strcmp(mode, "game")) {
+        const GameDef* g = game_find(test_get("game", ""));
+        if (!g) test_finish_now(false, "unknown game id");
+        devrun_default_setup(&setup, test_get_int("players", 4), test_get_int("humans", 0));
+        setup.cpu_skill = test_get_int("skill", 1);
+        first = devrun_scene(g, &setup);
+    } else if (!strcmp(mode, "gallery")) {
+        first = &scene_gallery;
+    } else if (!strcmp(mode, "pebs")) {
+        first = &scene_pebs_showcase;
+    } else if (!strcmp(mode, "world")) {
+        first = &scene_world_showcase;
+    } else if (!strcmp(mode, "studio")) {
+        first = &scene_studio;
+    }
+    app_start(first);
+    return 0;
+}

@@ -1,0 +1,82 @@
+#include "app.h"
+#include "audio.h"
+#include "draw2d.h"
+#include "fx.h"
+#include "input.h"
+#include "test.h"
+#include "world.h"
+
+#include <stdlib.h>
+
+static const Scene* s_cur;
+static const Scene* s_next;
+static float s_fade;          // 0 = clear, 1 = black
+static int s_fade_dir;        // 1 fading out, -1 fading in
+static u32 s_frames, s_scene_frames;
+static volatile bool s_power, s_reset;
+
+static void on_power(void) { s_power = true; }
+static void on_reset(u32 irq, void* ctx) { s_reset = true; }
+static void on_wpad_power(s32 chan) { s_power = true; }
+
+const Scene* app_scene(void) { return s_cur; }
+bool  app_transitioning(void) { return s_fade_dir != 0; }
+float app_time(void) { return s_frames * DT; }
+float app_scene_time(void) { return s_scene_frames * DT; }
+
+static void enter(const Scene* s) {
+    if (s_cur && s_cur->leave) s_cur->leave();
+    s_cur = s;
+    s_scene_frames = 0;
+    if (test_active()) test_log("scene -> %s", s->name);
+    if (s->enter) s->enter();
+}
+
+void app_goto_instant(const Scene* s) { s_next = NULL; s_fade_dir = 0; s_fade = 0; enter(s); }
+
+void app_goto(const Scene* s) {
+    if (s_fade_dir == 1 && s_next == s) return;
+    s_next = s;
+    s_fade_dir = 1;
+}
+
+void app_quit(void) {
+    music_stop(0.2f);
+    exit(0);
+}
+
+void app_start(const Scene* first) {
+    SYS_SetPowerCallback(on_power);
+    SYS_SetResetCallback(on_reset);
+    WPAD_SetPowerButtonCallback(on_wpad_power);
+    enter(first);
+    for (;;) {
+        if (s_power) SYS_ResetSystem(SYS_POWEROFF, 0, 0);
+        if (s_reset) app_quit();
+        test_frame_begin();
+        input_update();
+        audio_update();
+        world_update();
+
+        if (s_fade_dir == 1) {
+            s_fade += DT / 0.22f;
+            if (s_fade >= 1) { s_fade = 1; enter(s_next); s_next = NULL; s_fade_dir = -1; }
+        } else if (s_fade_dir == -1) {
+            s_fade -= DT / 0.28f;
+            if (s_fade <= 0) { s_fade = 0; s_fade_dir = 0; }
+        }
+        if (s_cur->update && s_fade_dir != 1) s_cur->update();
+        fx_update();
+
+        gfx_frame_begin();
+        if (s_cur->draw) s_cur->draw();
+        if (s_fade > 0) {
+            d2_begin();
+            d2_rect(0, 0, UI_W, UI_H, rgba(16, 20, 42, (u8)(ease_in_out(s_fade) * 255)));
+        }
+        gfx_frame_end();
+        test_frame_end();
+        s_frames++;
+        s_scene_frames++;
+    }
+}

@@ -1,0 +1,33 @@
+#ifndef PI_TEST_H
+#define PI_TEST_H
+
+#include <stdbool.h>
+
+// autotest: when sd:/pebble/autotest.txt exists the game plays itself from the
+// key=value script in it, saves screenshots + a log to sd:/pebble/test/ and powers
+// off. tools/dtest.py drives this inside dolphin.
+//
+// common keys: mode=flow|game|menu|studio|world|gallery  game=<id>  seed=<n>
+//              max_frames=<n>  shot_every=<frames>  players=<n>  humans=<n>
+
+void test_init(void);                 // mounts the sd card; call once at boot
+bool test_active(void);
+const char* test_get(const char* key, const char* def);
+int  test_get_int(const char* key, int def);
+
+void test_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void test_shot(const char* name);     // captures the frame currently being drawn
+void test_expect(bool cond, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+void test_finish(bool pass, const char* reason);  // at the end of this frame: summary, power off
+void test_finish_now(bool pass, const char* reason);  // immediately (outside the frame loop)
+
+// engine hooks
+void test_frame_begin(void);
+void test_capture_efb(void);          // called by gfx_frame_end before the display copy
+void test_frame_end(void);
+
+// persistent storage on sd (saves, settings). returns bytes read / success
+int  storage_read(const char* name, void* buf, int max);
+bool storage_write(const char* name, const void* buf, int len);
+
+#endif

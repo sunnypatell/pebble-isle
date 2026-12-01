@@ -1,0 +1,115 @@
+#include "input.h"
+#include "gfx.h"
+
+Pad g_pad[MAX_PLAYERS];
+
+static bool s_synth;
+static Pad s_next[MAX_PLAYERS];
+static int s_rumble[MAX_PLAYERS];
+static int s_shake_cd[MAX_PLAYERS];
+static bool s_next_shake[MAX_PLAYERS];
+
+void input_init(void) {
+    WPAD_Init();
+    WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
+    WPAD_SetVRes(WPAD_CHAN_ALL, g_rmode->fbWidth, g_rmode->xfbHeight);
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        g_pad[i].px = UI_W * 0.5f;
+        g_pad[i].py = UI_H * 0.5f;
+        s_next[i] = g_pad[i];
+    }
+}
+
+void input_synthetic(bool on) { s_synth = on; }
+bool input_is_synthetic(void) { return s_synth; }
+void sim_connect(int c, bool on) { s_next[c].connected = on; }
+void sim_point(int c, float x, float y) { s_next[c].px = x; s_next[c].py = y; s_next[c].ptr_valid = true; }
+void sim_hold(int c, u32 b) { s_next[c].held = b; }
+void sim_shake(int c) { s_next_shake[c] = true; }
+
+static void finish_pad(int c, Pad* p, u32 prev_held, float prev_x, float prev_y, bool prev_valid) {
+    p->down = p->held & ~prev_held;
+    p->up = prev_held & ~p->held;
+    p->pvx = (p->ptr_valid && prev_valid) ? p->px - prev_x : 0;
+    p->pvy = (p->ptr_valid && prev_valid) ? p->py - prev_y : 0;
+    bool changed = p->down || p->up || fabsf(p->pvx) + fabsf(p->pvy) > 0.5f || p->shake;
+    p->idle_frames = changed ? 0 : p->idle_frames + 1;
+}
+
+void input_update(void) {
+    if (s_synth) {
+        for (int c = 0; c < MAX_PLAYERS; c++) {
+            Pad* p = &g_pad[c];
+            u32 ph = p->held;
+            float ox = p->px, oy = p->py;
+            bool ov = p->ptr_valid;
+            p->connected = s_next[c].connected;
+            p->held = s_next[c].held;
+            p->px = s_next[c].px; p->py = s_next[c].py; p->ptr_valid = s_next[c].ptr_valid;
+            p->shake = s_next_shake[c];
+            p->shake_power = approach(p->shake_power, p->shake ? 3.0f : 0.0f, 10.0f);
+            p->gx = 0; p->gy = 0; p->gz = 1;
+            s_next_shake[c] = false;
+            finish_pad(c, p, ph, ox, oy, ov);
+        }
+        return;
+    }
+
+    WPAD_ScanPads();
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        Pad* p = &g_pad[c];
+        u32 type;
+        u32 ph = p->held;
+        float ox = p->px, oy = p->py;
+        bool ov = p->ptr_valid;
+        p->connected = WPAD_Probe(c, &type) == WPAD_ERR_NONE;
+        if (!p->connected) {
+            p->held = 0; p->ptr_valid = false; p->shake = false;
+            finish_pad(c, p, ph, ox, oy, ov);
+            continue;
+        }
+        WPADData* d = WPAD_Data(c);
+        p->held = d->btns_h;
+        p->nunchuk = d->exp.type == WPAD_EXP_NUNCHUK;
+        p->ptr_valid = d->ir.valid;
+        if (d->ir.valid) {
+            p->px = d->ir.x * UI_W / g_rmode->fbWidth;
+            p->py = d->ir.y * UI_H / g_rmode->xfbHeight;
+        }
+        p->gx = d->gforce.x; p->gy = d->gforce.y; p->gz = d->gforce.z;
+        p->roll = d->orient.roll * PI_F / 180.0f;
+        p->pitch = d->orient.pitch * PI_F / 180.0f;
+        if (p->nunchuk) {
+            float a = d->exp.nunchuk.js.ang * PI_F / 180.0f, m = clampf(d->exp.nunchuk.js.mag, 0, 1);
+            p->stick_x = m * sinf(a);
+            p->stick_y = m * cosf(a);
+        } else {
+            p->stick_x = p->stick_y = 0;
+        }
+        float g = sqrtf(p->gx * p->gx + p->gy * p->gy + p->gz * p->gz);
+        float energy = fabsf(g - 1.0f);
+        p->shake_power = approach(p->shake_power, energy, 12.0f);
+        if (s_shake_cd[c] > 0) s_shake_cd[c]--;
+        p->shake = false;
+        if (energy > 1.6f && s_shake_cd[c] == 0) { p->shake = true; s_shake_cd[c] = 14; }
+        finish_pad(c, p, ph, ox, oy, ov);
+
+        if (s_rumble[c] > 0) {
+            WPAD_Rumble(c, --s_rumble[c] > 0);
+        }
+    }
+}
+
+void input_rumble(int c, int frames) {
+    if (c < 0 || c >= MAX_PLAYERS || s_synth) return;
+    if (frames > s_rumble[c]) {
+        if (s_rumble[c] == 0) WPAD_Rumble(c, 1);
+        s_rumble[c] = frames;
+    }
+}
+
+int input_any_down(u32 mask) {
+    for (int c = 0; c < MAX_PLAYERS; c++)
+        if (g_pad[c].connected && (g_pad[c].down & mask)) return c;
+    return -1;
+}

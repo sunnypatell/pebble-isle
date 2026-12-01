@@ -29,6 +29,10 @@ const Camera* gfx_current_camera(void);
 void gfx_view_mtx(Mtx out);
 // world -> ui coords inside the current viewport; false when behind the camera
 bool gfx_project(V3 world, float* ux, float* uy);
+// ui coords -> world ray through the current camera/viewport (dir is normalized)
+void gfx_unproject(float ux, float uy, V3* origin, V3* dir);
+// ui coords -> point on the horizontal plane y = plane_y; false if the ray misses it
+bool gfx_pick_plane(float ux, float uy, float plane_y, V3* hit);
 
 // sunlight: dir is the direction light travels, in world space
 void gfx_sun(V3 dir, GXColor color, GXColor ambient);

@@ -1,0 +1,1061 @@
+#include "gfx.h"
+#include "test.h"
+
+#include <malloc.h>
+#include <stdlib.h>
+#include <stdio.h>
+
+#define FIFO_SIZE (512 * 1024)
+
+GXRModeObj* g_rmode;
+float UI_W = 854.0f;
+Rng g_rng = {0x1234567u};
+
+const GXColor PLAYER_COLORS[MAX_PLAYERS] = {
+    {255, 94, 87, 255}, {64, 156, 255, 255}, {255, 196, 41, 255}, {58, 209, 128, 255}};
+const GXColor PLAYER_COLORS_DARK[MAX_PLAYERS] = {
+    {176, 44, 52, 255}, {28, 88, 180, 255}, {196, 120, 0, 255}, {20, 130, 76, 255}};
+
+Texture g_tex_white, g_tex_dot, g_tex_ramp;
+
+static void* s_xfb[2];
+static int s_fb;
+static bool s_wide;
+static GXColor s_clear = {120, 200, 255, 255};
+static u32 s_frames, s_tris, s_tris_last;
+
+static float s_vp[4];              // current viewport in ui units
+static Camera s_cam;
+static Mtx s_view;
+static Mtx44 s_proj;
+
+static V3 s_sun_dir = {-0.4f, -0.8f, -0.45f};
+static GXColor s_sun_col = {255, 255, 255, 255}, s_amb = {90, 90, 90, 255};
+static bool s_fog_on;
+static GXColor s_fog_col;
+static float s_fog_start, s_fog_end;
+
+bool gfx_widescreen(void) { return s_wide; }
+u32 gfx_frame_count(void) { return s_frames; }
+u32 gfx_tris_last_frame(void) { return s_tris_last; }
+void gfx_clear_color(GXColor c) { s_clear = c; }
+const Camera* gfx_current_camera(void) { return &s_cam; }
+void gfx_view_mtx(Mtx out) { guMtxCopy(s_view, out); }
+
+// ---------------------------------------------------------------- matrices
+
+void mtx_identity(Mtx m) { guMtxIdentity(m); }
+
+void mtx_mul(Mtx out, Mtx a, Mtx b) { guMtxConcat(a, b, out); }
+
+void mtx_trs(Mtx out, V3 pos, float yaw, V3 scale) {
+    float c = cosf(yaw), s = sinf(yaw);
+    out[0][0] = c * scale.x;  out[0][1] = 0;        out[0][2] = s * scale.z;  out[0][3] = pos.x;
+    out[1][0] = 0;            out[1][1] = scale.y;  out[1][2] = 0;            out[1][3] = pos.y;
+    out[2][0] = -s * scale.x; out[2][1] = 0;        out[2][2] = c * scale.z;  out[2][3] = pos.z;
+}
+
+void mtx_trs_euler(Mtx out, V3 pos, V3 rot, V3 scale) {
+    Mtx ry, rx, rz, t;
+    guMtxRotRad(ry, 'y', rot.y);
+    guMtxRotRad(rx, 'x', rot.x);
+    guMtxRotRad(rz, 'z', rot.z);
+    guMtxConcat(ry, rx, t);
+    guMtxConcat(t, rz, t);
+    guMtxScaleApply(t, t, scale.x, scale.y, scale.z);
+    t[0][3] = pos.x; t[1][3] = pos.y; t[2][3] = pos.z;
+    guMtxCopy(t, out);
+}
+
+V3 mtx_apply(Mtx m, V3 p) {
+    return v3(m[0][0] * p.x + m[0][1] * p.y + m[0][2] * p.z + m[0][3],
+              m[1][0] * p.x + m[1][1] * p.y + m[1][2] * p.z + m[1][3],
+              m[2][0] * p.x + m[2][1] * p.y + m[2][2] * p.z + m[2][3]);
+}
+
+V3 mtx_apply_dir(Mtx m, V3 d) {
+    return v3(m[0][0] * d.x + m[0][1] * d.y + m[0][2] * d.z,
+              m[1][0] * d.x + m[1][1] * d.y + m[1][2] * d.z,
+              m[2][0] * d.x + m[2][1] * d.y + m[2][2] * d.z);
+}
+
+// ---------------------------------------------------------------- textures
+
+static void* alloc32(u32 size) {
+    void* p = memalign(32, (size + 31) & ~31u);
+    if (p) memset(p, 0, size);
+    return p;
+}
+
+static u32 tex_bytes(int w, int h, u8 fmt) {
+    switch (fmt) {
+        case GX_TF_RGBA8: return w * h * 4;
+        case GX_TF_I8: return w * h;
+        default: return w * h * 2;
+    }
+}
+
+// converts linear rgba into the gx tiled layout
+static void tex_encode(Texture* t, const u8* rgba) {
+    int w = t->w, h = t->h;
+    u8* dst = t->data;
+    if (t->fmt == GX_TF_RGBA8) {
+        for (int by = 0; by < h; by += 4)
+            for (int bx = 0; bx < w; bx += 4) {
+                u8* ar = dst; u8* gb = dst + 32;
+                for (int y = 0; y < 4; y++)
+                    for (int x = 0; x < 4; x++) {
+                        const u8* s = rgba + ((by + y) * w + (bx + x)) * 4;
+                        *ar++ = s[3]; *ar++ = s[0];
+                        *gb++ = s[1]; *gb++ = s[2];
+                    }
+                dst += 64;
+            }
+    } else if (t->fmt == GX_TF_I8) {
+        for (int by = 0; by < h; by += 4)
+            for (int bx = 0; bx < w; bx += 8)
+                for (int y = 0; y < 4; y++)
+                    for (int x = 0; x < 8; x++) {
+                        const u8* s = rgba + ((by + y) * w + (bx + x)) * 4;
+                        *dst++ = s[3];
+                    }
+    } else {
+        for (int by = 0; by < h; by += 4)
+            for (int bx = 0; bx < w; bx += 4)
+                for (int y = 0; y < 4; y++)
+                    for (int x = 0; x < 4; x++) {
+                        const u8* s = rgba + ((by + y) * w + (bx + x)) * 4;
+                        u16 v;
+                        if (t->fmt == GX_TF_IA8) {
+                            v = (s[3] << 8) | s[0];
+                        } else if (t->fmt == GX_TF_RGB565) {
+                            v = ((s[0] >> 3) << 11) | ((s[1] >> 2) << 5) | (s[2] >> 3);
+                        } else {  // rgb5a3
+                            if (s[3] >= 0xe0) v = 0x8000 | ((s[0] >> 3) << 10) | ((s[1] >> 3) << 5) | (s[2] >> 3);
+                            else v = ((s[3] >> 5) << 12) | ((s[0] >> 4) << 8) | ((s[1] >> 4) << 4) | (s[2] >> 4);
+                        }
+                        *dst++ = v >> 8; *dst++ = v & 0xff;
+                    }
+    }
+    DCFlushRange(t->data, t->size);
+}
+
+void tex_create(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repeat, bool bilinear) {
+    t->w = w; t->h = h; t->fmt = fmt;
+    t->size = tex_bytes(w, h, fmt);
+    t->data = alloc32(t->size);
+    if (rgba) tex_encode(t, rgba);
+    else DCFlushRange(t->data, t->size);
+    u8 wrap = repeat ? GX_REPEAT : GX_CLAMP;
+    GX_InitTexObj(&t->obj, t->data, w, h, fmt, wrap, wrap, GX_FALSE);
+    if (!bilinear) GX_InitTexObjFilterMode(&t->obj, GX_NEAR, GX_NEAR);
+}
+
+void tex_update(Texture* t, const u8* rgba) {
+    tex_encode(t, rgba);
+    GX_InvalidateTexAll();
+}
+
+void tex_bind(const Texture* t, u8 map) { GX_LoadTexObj((GXTexObj*)&t->obj, map); }
+
+static void build_ramp(GXColor shadow, GXColor lit, float soft) {
+    static u8 px[32 * 4 * 4];
+    for (int x = 0; x < 32; x++) {
+        float i = x / 31.0f;
+        float k = smoothstep(0.42f - soft, 0.42f + soft, i);
+        // a faint second step keeps big lit areas from looking flat
+        float hi = 0.94f + 0.06f * smoothstep(0.7f, 0.95f, i);
+        GXColor c = color_lerp(shadow, lit, k);
+        for (int y = 0; y < 4; y++) {
+            u8* p = px + (y * 32 + x) * 4;
+            p[0] = (u8)clampf(c.r * hi, 0, 255);
+            p[1] = (u8)clampf(c.g * hi, 0, 255);
+            p[2] = (u8)clampf(c.b * hi, 0, 255);
+            p[3] = 255;
+        }
+    }
+    if (!g_tex_ramp.data) tex_create(&g_tex_ramp, 32, 4, px, GX_TF_RGBA8, false, true);
+    else tex_update(&g_tex_ramp, px);
+}
+
+void gfx_toon_ramp(GXColor shadow, GXColor lit, float softness) { build_ramp(shadow, lit, softness); }
+
+static void build_builtin_textures(void) {
+    static u8 white[8 * 8 * 4];
+    memset(white, 255, sizeof white);
+    tex_create(&g_tex_white, 8, 8, white, GX_TF_I8, false, false);
+    // white with alpha, i8 samples as (i,i,i,i) so the dot is a premultiplied-looking soft disc
+    static u8 dot[64 * 64 * 4];
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            float dx = (x + 0.5f) / 32.0f - 1, dy = (y + 0.5f) / 32.0f - 1;
+            float d = sqrtf(dx * dx + dy * dy);
+            float a = 1.0f - smoothstep(0.35f, 1.0f, d);
+            u8* p = dot + (y * 64 + x) * 4;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = (u8)(a * 255);
+        }
+    tex_create(&g_tex_dot, 64, 64, dot, GX_TF_IA8, false, true);
+    build_ramp(rgb(150, 160, 205), rgb(255, 252, 244), 0.06f);
+}
+
+// ---------------------------------------------------------------- state
+
+void gfx_blend(BlendMode m) {
+    switch (m) {
+        case BLEND_OFF: GX_SetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR); break;
+        case BLEND_ALPHA: GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR); break;
+        case BLEND_ADD: GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_ONE, GX_LO_CLEAR); break;
+        case BLEND_MUL: GX_SetBlendMode(GX_BM_BLEND, GX_BL_DSTCLR, GX_BL_ZERO, GX_LO_CLEAR); break;
+    }
+}
+
+void gfx_depth(bool test, bool write) { GX_SetZMode(test ? GX_TRUE : GX_FALSE, GX_LEQUAL, write ? GX_TRUE : GX_FALSE); }
+
+// builders wind counter-clockwise; mb_end flips to gx's clockwise fronts when compiling
+void gfx_cull(u8 mode) { GX_SetCullMode(mode); }
+
+static void apply_fog(void) {
+    if (s_fog_on) GX_SetFog(GX_FOG_PERSP_LIN, s_fog_start, s_fog_end, s_cam.znear, s_cam.zfar, s_fog_col);
+    else GX_SetFog(GX_FOG_NONE, 0, 1, 0.1f, 1, s_fog_col);
+}
+
+void gfx_fog(GXColor color, float start, float end) {
+    s_fog_on = end > start; s_fog_col = color; s_fog_start = start; s_fog_end = end;
+    apply_fog();
+}
+void gfx_fog_off(void) { s_fog_on = false; apply_fog(); }
+
+static void apply_light(void) {
+    V3 d = v3_norm(s_sun_dir);
+    V3 p = v3_scale(d, -100000.0f);
+    guVector pv;
+    guVecMultiply(s_view, &p, &pv);
+    GXLightObj lo;
+    GX_InitLightPos(&lo, pv.x, pv.y, pv.z);
+    GX_InitLightColor(&lo, s_sun_col);
+    GX_InitLightSpot(&lo, 0.0f, GX_SP_OFF);
+    GX_InitLightDistAttn(&lo, 0.0f, 1.0f, GX_DA_OFF);
+    GX_LoadLightObj(&lo, GX_LIGHT0);
+}
+
+void gfx_sun(V3 dir, GXColor color, GXColor ambient) {
+    s_sun_dir = dir; s_sun_col = color; s_amb = ambient;
+    apply_light();
+}
+
+// ---------------------------------------------------------------- init / frame
+
+void gfx_init(void) {
+    VIDEO_Init();
+    g_rmode = VIDEO_GetPreferredMode(NULL);
+    s_wide = CONF_GetAspectRatio() == CONF_ASPECT_16_9;
+    UI_W = s_wide ? 854.0f : 640.0f;
+    if (s_wide) {
+        g_rmode->viWidth = 678;
+        g_rmode->viXOrigin = (VI_MAX_WIDTH_NTSC - 678) / 2;
+    }
+    VIDEO_Configure(g_rmode);
+    s_xfb[0] = MEM_K0_TO_K1(SYS_AllocateFramebuffer(g_rmode));
+    s_xfb[1] = MEM_K0_TO_K1(SYS_AllocateFramebuffer(g_rmode));
+    VIDEO_ClearFrameBuffer(g_rmode, s_xfb[0], COLOR_BLACK);
+    VIDEO_ClearFrameBuffer(g_rmode, s_xfb[1], COLOR_BLACK);
+    VIDEO_SetNextFramebuffer(s_xfb[0]);
+    VIDEO_SetBlack(false);
+    VIDEO_Flush();
+    VIDEO_WaitVSync();
+    if (g_rmode->viTVMode & VI_NON_INTERLACE) VIDEO_WaitVSync();
+
+    void* fifo = memalign(32, FIFO_SIZE);
+    memset(fifo, 0, FIFO_SIZE);
+    GX_Init(fifo, FIFO_SIZE);
+    GX_SetCopyClear(s_clear, GX_MAX_Z24);
+    GX_SetViewport(0, 0, g_rmode->fbWidth, g_rmode->efbHeight, 0, 1);
+    f32 yscale = GX_GetYScaleFactor(g_rmode->efbHeight, g_rmode->xfbHeight);
+    u32 xfbh = GX_SetDispCopyYScale(yscale);
+    GX_SetScissor(0, 0, g_rmode->fbWidth, g_rmode->efbHeight);
+    GX_SetDispCopySrc(0, 0, g_rmode->fbWidth, g_rmode->efbHeight);
+    GX_SetDispCopyDst(g_rmode->fbWidth, xfbh);
+    GX_SetCopyFilter(g_rmode->aa, g_rmode->sample_pattern, GX_TRUE, g_rmode->vfilter);
+    GX_SetFieldMode(g_rmode->field_rendering, (g_rmode->viHeight == 2 * g_rmode->xfbHeight) ? GX_ENABLE : GX_DISABLE);
+    GX_SetPixelFmt(g_rmode->aa ? GX_PF_RGB565_Z16 : GX_PF_RGB8_Z24, GX_ZC_LINEAR);
+    GX_SetDispCopyGamma(GX_GM_1_0);
+    GX_CopyDisp(s_xfb[s_fb], GX_TRUE);
+
+    // vtxfmt0: indexed meshes, vtxfmt1: direct 2d / billboards
+    GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_NRM, GX_NRM_XYZ, GX_F32, 0);
+    GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+    GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+    GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+    GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+    GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+
+    GX_SetZCompLoc(GX_TRUE);
+    GX_SetAlphaCompare(GX_GREATER, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    GX_SetColorUpdate(GX_TRUE);
+    GX_SetAlphaUpdate(GX_FALSE);
+    gfx_cull(GX_CULL_BACK);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+    // swap table 1 routes red into alpha; text uses it to read fill coverage from intensity
+    GX_SetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
+    GX_SetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_RED);
+
+    build_builtin_textures();
+    gfx_viewport_full();
+    Camera c = {{0, 2, 6}, {0, 0, 0}, {0, 1, 0}, 50, 0.1f, 300};
+    gfx_camera(&c);
+}
+
+void gfx_frame_begin(void) {
+    GX_InvVtxCache();
+    GX_InvalidateTexAll();
+    s_tris = 0;
+    gfx_viewport_full();
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+    gfx_cull(GX_CULL_BACK);
+}
+
+void gfx_frame_end(void) {
+    GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    GX_SetColorUpdate(GX_TRUE);
+    GX_SetScissor(0, 0, g_rmode->fbWidth, g_rmode->efbHeight);
+    test_capture_efb();
+    GX_SetCopyClear(s_clear, GX_MAX_Z24);
+    GX_CopyDisp(s_xfb[s_fb], GX_TRUE);
+    GX_DrawDone();
+    VIDEO_SetNextFramebuffer(s_xfb[s_fb]);
+    VIDEO_Flush();
+    VIDEO_WaitVSync();
+    s_fb ^= 1;
+    s_tris_last = s_tris;
+    s_frames++;
+}
+
+// ---------------------------------------------------------------- camera
+
+void gfx_viewport(float x, float y, float w, float h) {
+    s_vp[0] = x; s_vp[1] = y; s_vp[2] = w; s_vp[3] = h;
+    float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
+    GX_SetViewport(x * sx, y * sy, w * sx, h * sy, 0, 1);
+    int ix = (int)(x * sx), iy = (int)(y * sy);
+    GX_SetScissor(ix, iy, (int)(w * sx + 0.5f), (int)(h * sy + 0.5f));
+}
+
+void gfx_viewport_full(void) { gfx_viewport(0, 0, UI_W, UI_H); }
+
+void gfx_camera(const Camera* cam) {
+    s_cam = *cam;
+    if (s_cam.fovy <= 0) s_cam.fovy = 50;
+    if (s_cam.znear <= 0) s_cam.znear = 0.1f;
+    if (s_cam.zfar <= s_cam.znear) s_cam.zfar = 300;
+    V3 up = (s_cam.up.x == 0 && s_cam.up.y == 0 && s_cam.up.z == 0) ? v3(0, 1, 0) : s_cam.up;
+    guLookAt(s_view, &s_cam.eye, &up, &s_cam.target);
+    guPerspective(s_proj, s_cam.fovy, s_vp[2] / s_vp[3], s_cam.znear, s_cam.zfar);
+    GX_LoadProjectionMtx(s_proj, GX_PERSPECTIVE);
+    apply_light();
+    apply_fog();
+    gfx_depth(true, true);
+    gfx_cull(GX_CULL_BACK);
+}
+
+bool gfx_project(V3 world, float* ux, float* uy) {
+    guVector v;
+    guVecMultiply(s_view, &world, &v);
+    if (v.z > -s_cam.znear) return false;
+    float f = 1.0f / tanf(s_cam.fovy * PI_F / 360.0f);
+    float aspect = s_vp[2] / s_vp[3];
+    float nx = (f / aspect) * v.x / -v.z, ny = f * v.y / -v.z;
+    *ux = s_vp[0] + (nx * 0.5f + 0.5f) * s_vp[2];
+    *uy = s_vp[1] + (0.5f - ny * 0.5f) * s_vp[3];
+    return true;
+}
+
+void gfx_unproject(float ux, float uy, V3* origin, V3* dir) {
+    float f = tanf(s_cam.fovy * PI_F / 360.0f);
+    float aspect = s_vp[2] / s_vp[3];
+    float nx = ((ux - s_vp[0]) / s_vp[2]) * 2 - 1, ny = 1 - ((uy - s_vp[1]) / s_vp[3]) * 2;
+    V3 fwd = v3_norm(v3_sub(s_cam.target, s_cam.eye));
+    V3 up0 = (s_cam.up.x == 0 && s_cam.up.y == 0 && s_cam.up.z == 0) ? v3(0, 1, 0) : s_cam.up;
+    V3 right = v3_norm(v3_cross(fwd, up0));
+    V3 up = v3_cross(right, fwd);
+    *origin = s_cam.eye;
+    *dir = v3_norm(v3_add(fwd, v3_add(v3_scale(right, nx * f * aspect), v3_scale(up, ny * f))));
+}
+
+bool gfx_pick_plane(float ux, float uy, float plane_y, V3* hit) {
+    V3 o, d;
+    gfx_unproject(ux, uy, &o, &d);
+    if (fabsf(d.y) < 1e-5f) return false;
+    float t = (plane_y - o.y) / d.y;
+    if (t <= 0) return false;
+    *hit = v3_add(o, v3_scale(d, t));
+    return true;
+}
+
+// ---------------------------------------------------------------- mesh builder
+
+#define MB_MAX_V 65535
+#define MB_MAX_T 131072
+typedef struct { V3 p, n; GXColor c; float u, v; } MbVert;
+static MbVert* s_mv;
+static u16* s_mi;
+static int s_nv, s_nt, s_mflags;
+static bool s_muv;
+
+void mb_begin(int flags) {
+    if (!s_mv) {
+        s_mv = malloc(sizeof(MbVert) * MB_MAX_V);
+        s_mi = malloc(sizeof(u16) * 3 * MB_MAX_T);
+    }
+    s_nv = s_nt = 0; s_mflags = flags; s_muv = false;
+}
+
+u16 mb_count(void) { return (u16)s_nv; }
+
+u16 mb_vert_uv(V3 p, V3 n, GXColor c, float u, float v) {
+    if (s_nv >= MB_MAX_V) return 0;
+    MbVert* mv = &s_mv[s_nv];
+    mv->p = p; mv->n = n; mv->c = c; mv->u = u; mv->v = v;
+    return (u16)s_nv++;
+}
+
+u16 mb_vert(V3 p, V3 n, GXColor c) { return mb_vert_uv(p, n, c, 0, 0); }
+
+void mb_tri(u16 a, u16 b, u16 c) {
+    if (s_nt >= MB_MAX_T) return;
+    s_mi[s_nt * 3] = a; s_mi[s_nt * 3 + 1] = b; s_mi[s_nt * 3 + 2] = c;
+    s_nt++;
+}
+
+void mb_quad(u16 a, u16 b, u16 c, u16 d) { mb_tri(a, b, c); mb_tri(a, c, d); }
+
+static V3 xf_p(Mtx xf, V3 p) { return xf ? mtx_apply(xf, p) : p; }
+static V3 xf_n(Mtx xf, V3 n) {
+    if (!xf) return n;
+    // inverse-transpose for non-uniform scale
+    Mtx inv, it;
+    guMtxInverse(xf, inv);
+    guMtxTranspose(inv, it);
+    return v3_norm(mtx_apply_dir(it, n));
+}
+
+void mb_sphere(Mtx xf, int su, int sv, GXColor c) {
+    Mtx it, inv;
+    if (xf) { guMtxInverse(xf, inv); guMtxTranspose(inv, it); }
+    u16 base = mb_count();
+    for (int j = 0; j <= sv; j++) {
+        float th = PI_F * j / sv;
+        for (int i = 0; i <= su; i++) {
+            float ph = TAU_F * i / su;
+            V3 n = v3(sinf(th) * sinf(ph), cosf(th), sinf(th) * cosf(ph));
+            V3 p = xf ? mtx_apply(xf, n) : n;
+            V3 nn = xf ? v3_norm(mtx_apply_dir(it, n)) : n;
+            mb_vert_uv(p, nn, c, (float)i / su, (float)j / sv);
+        }
+    }
+    for (int j = 0; j < sv; j++)
+        for (int i = 0; i < su; i++) {
+            u16 a = base + j * (su + 1) + i, b = a + su + 1;
+            if (j != 0) mb_tri(a, b, a + 1);
+            if (j != sv - 1) mb_tri(a + 1, b, b + 1);
+        }
+}
+
+void mb_hemisphere(Mtx xf, int su, int sv, GXColor c) {
+    Mtx it, inv;
+    if (xf) { guMtxInverse(xf, inv); guMtxTranspose(inv, it); }
+    u16 base = mb_count();
+    for (int j = 0; j <= sv; j++) {
+        float th = 0.5f * PI_F * j / sv;
+        for (int i = 0; i <= su; i++) {
+            float ph = TAU_F * i / su;
+            V3 n = v3(sinf(th) * sinf(ph), cosf(th), sinf(th) * cosf(ph));
+            mb_vert_uv(xf ? mtx_apply(xf, n) : n, xf ? v3_norm(mtx_apply_dir(it, n)) : n, c, (float)i / su, (float)j / sv);
+        }
+    }
+    for (int j = 0; j < sv; j++)
+        for (int i = 0; i < su; i++) {
+            u16 a = base + j * (su + 1) + i, b = a + su + 1;
+            if (j != 0) mb_tri(a, b, a + 1);
+            mb_tri(a + 1, b, b + 1);
+        }
+}
+
+static void face(Mtx xf, V3 o, V3 u, V3 v, V3 n, GXColor c) {
+    V3 nn = xf_n(xf, n);
+    u16 a = mb_vert_uv(xf_p(xf, o), nn, c, 0, 0);
+    u16 b = mb_vert_uv(xf_p(xf, v3_add(o, u)), nn, c, 1, 0);
+    u16 cc = mb_vert_uv(xf_p(xf, v3_add(v3_add(o, u), v)), nn, c, 1, 1);
+    u16 d = mb_vert_uv(xf_p(xf, v3_add(o, v)), nn, c, 0, 1);
+    mb_quad(a, b, cc, d);
+}
+
+void mb_box(Mtx xf, GXColor c) {
+    float h = 0.5f;
+    face(xf, v3(-h, -h, h), v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), c);
+    face(xf, v3(h, -h, -h), v3(-1, 0, 0), v3(0, 1, 0), v3(0, 0, -1), c);
+    face(xf, v3(h, -h, h), v3(0, 0, -1), v3(0, 1, 0), v3(1, 0, 0), c);
+    face(xf, v3(-h, -h, -h), v3(0, 0, 1), v3(0, 1, 0), v3(-1, 0, 0), c);
+    face(xf, v3(-h, h, h), v3(1, 0, 0), v3(0, 0, -1), v3(0, 1, 0), c);
+    face(xf, v3(-h, -h, -h), v3(1, 0, 0), v3(0, 0, 1), v3(0, -1, 0), c);
+}
+
+// a sphere split into octants that are pushed apart to the box corners. quadrant and
+// hemisphere boundaries are duplicated so the flat faces between them get real quads
+void mb_rounded_box(Mtx xf, V3 size, float r, int seg, GXColor c) {
+    int k = seg < 2 ? 2 : seg;
+    V3 half = v3(maxf(size.x * 0.5f - r, 0), maxf(size.y * 0.5f - r, 0), maxf(size.z * 0.5f - r, 0));
+    static const float qsx[4] = {1, 1, -1, -1}, qsz[4] = {1, -1, -1, 1};
+    int cols = 4 * (k + 1), rows = 2 * (k + 1);
+    Mtx it, inv;
+    if (xf) { guMtxInverse(xf, inv); guMtxTranspose(inv, it); }
+    u16 base = mb_count();
+    for (int j = 0; j < rows; j++) {
+        int hemi = j / (k + 1), jj = j % (k + 1);
+        float th = 0.5f * PI_F * (hemi + (float)jj / k);
+        float sy = hemi ? -1.0f : 1.0f;
+        for (int i = 0; i < cols; i++) {
+            int q = i / (k + 1), ii = i % (k + 1);
+            float ph = 0.5f * PI_F * (q + (float)ii / k);
+            V3 n = v3(sinf(th) * sinf(ph), cosf(th), sinf(th) * cosf(ph));
+            V3 p = v3(n.x * r + qsx[q] * half.x, n.y * r + sy * half.y, n.z * r + qsz[q] * half.z);
+            mb_vert(xf ? mtx_apply(xf, p) : p, xf ? v3_norm(mtx_apply_dir(it, n)) : n, c);
+        }
+    }
+    for (int j = 0; j < rows - 1; j++)
+        for (int i = 0; i < cols; i++) {
+            u16 a = base + j * cols + i, b = a + cols;
+            u16 a1 = base + j * cols + (i + 1) % cols, b1 = a1 + cols;
+            mb_tri(a, b, a1);
+            mb_tri(a1, b, b1);
+        }
+    // the pole rows collapse to one corner per quadrant; the flat caps join those corners
+    u16 top[4], bot[4];
+    for (int q = 0; q < 4; q++) {
+        top[q] = base + q * (k + 1);
+        bot[q] = base + (rows - 1) * cols + q * (k + 1);
+    }
+    mb_quad(top[3], top[0], top[1], top[2]);
+    mb_quad(bot[2], bot[1], bot[0], bot[3]);
+}
+
+void mb_cylinder(Mtx xf, int seg, bool caps, GXColor c) {
+    Mtx it, inv;
+    if (xf) { guMtxInverse(xf, inv); guMtxTranspose(inv, it); }
+    u16 base = mb_count();
+    for (int i = 0; i <= seg; i++) {
+        float a = TAU_F * i / seg;
+        V3 n = v3(sinf(a), 0, cosf(a));
+        V3 nn = xf ? v3_norm(mtx_apply_dir(it, n)) : n;
+        mb_vert_uv(xf_p(xf, v3(n.x, 0, n.z)), nn, c, (float)i / seg, 0);
+        mb_vert_uv(xf_p(xf, v3(n.x, 1, n.z)), nn, c, (float)i / seg, 1);
+    }
+    for (int i = 0; i < seg; i++) {
+        u16 a = base + i * 2;
+        mb_quad(a, a + 2, a + 3, a + 1);
+    }
+    if (caps) {
+        for (int k = 0; k < 2; k++) {
+            float y = (float)k;
+            V3 n = xf_n(xf, v3(0, k ? 1 : -1, 0));
+            u16 ctr = mb_vert(xf_p(xf, v3(0, y, 0)), n, c);
+            u16 rim = mb_count();
+            for (int i = 0; i <= seg; i++) {
+                float a = TAU_F * i / seg;
+                mb_vert(xf_p(xf, v3(sinf(a), y, cosf(a))), n, c);
+            }
+            for (int i = 0; i < seg; i++) {
+                if (k) mb_tri(ctr, rim + i, rim + i + 1);
+                else mb_tri(ctr, rim + i + 1, rim + i);
+            }
+        }
+    }
+}
+
+void mb_cone(Mtx xf, int seg, bool cap, GXColor c) {
+    u16 base = mb_count();
+    float k = 1.0f / sqrtf(2.0f);
+    for (int i = 0; i <= seg; i++) {
+        float a = TAU_F * i / seg, am = TAU_F * (i + 0.5f) / seg;
+        V3 n = v3(sinf(a) * k, k, cosf(a) * k);
+        mb_vert(xf_p(xf, v3(sinf(a), 0, cosf(a))), xf_n(xf, n), c);
+        mb_vert(xf_p(xf, v3(0, 1, 0)), xf_n(xf, v3(sinf(am) * k, k, cosf(am) * k)), c);
+    }
+    for (int i = 0; i < seg; i++) {
+        u16 a = base + i * 2;
+        mb_tri(a, a + 2, a + 1);
+    }
+    if (cap) {
+        V3 n = xf_n(xf, v3(0, -1, 0));
+        u16 ctr = mb_vert(xf_p(xf, v3(0, 0, 0)), n, c);
+        u16 rim = mb_count();
+        for (int i = 0; i <= seg; i++) {
+            float a = TAU_F * i / seg;
+            mb_vert(xf_p(xf, v3(sinf(a), 0, cosf(a))), n, c);
+        }
+        for (int i = 0; i < seg; i++) mb_tri(ctr, rim + i + 1, rim + i);
+    }
+}
+
+void mb_capsule(Mtx xf, float r, float h, int seg, GXColor c) {
+    int sv = seg / 2 * 2 + 2;
+    Mtx it, inv;
+    if (xf) { guMtxInverse(xf, inv); guMtxTranspose(inv, it); }
+    u16 base = mb_count();
+    for (int j = 0; j <= sv + 1; j++) {
+        int jj = j <= sv / 2 ? j : j - 1;
+        float th = PI_F * jj / sv;
+        float yoff = j <= sv / 2 ? r + h : r;
+        for (int i = 0; i <= seg; i++) {
+            float ph = TAU_F * i / seg;
+            V3 n = v3(sinf(th) * sinf(ph), cosf(th), sinf(th) * cosf(ph));
+            V3 p = v3(n.x * r, n.y * r + yoff, n.z * r);
+            mb_vert(xf ? mtx_apply(xf, p) : p, xf ? v3_norm(mtx_apply_dir(it, n)) : n, c);
+        }
+    }
+    for (int j = 0; j <= sv; j++)
+        for (int i = 0; i < seg; i++) {
+            u16 a = base + j * (seg + 1) + i, b = a + seg + 1;
+            if (j != 0) mb_tri(a, b, a + 1);
+            if (j != sv) mb_tri(a + 1, b, b + 1);
+        }
+}
+
+void mb_torus(Mtx xf, float R, float r, int su, int sv, GXColor c) {
+    Mtx it, inv;
+    if (xf) { guMtxInverse(xf, inv); guMtxTranspose(inv, it); }
+    u16 base = mb_count();
+    for (int j = 0; j <= sv; j++) {
+        float b = TAU_F * j / sv;
+        for (int i = 0; i <= su; i++) {
+            float a = TAU_F * i / su;
+            V3 n = v3(cosf(b) * sinf(a), sinf(b), cosf(b) * cosf(a));
+            V3 p = v3((R + r * cosf(b)) * sinf(a), r * sinf(b), (R + r * cosf(b)) * cosf(a));
+            mb_vert(xf ? mtx_apply(xf, p) : p, xf ? v3_norm(mtx_apply_dir(it, n)) : n, c);
+        }
+    }
+    for (int j = 0; j < sv; j++)
+        for (int i = 0; i < su; i++) {
+            u16 a = base + j * (su + 1) + i, b = a + su + 1;
+            mb_tri(a, a + 1, b);
+            mb_tri(a + 1, b + 1, b);
+        }
+}
+
+void mb_disc(Mtx xf, int seg, GXColor c) {
+    V3 n = xf_n(xf, v3(0, 1, 0));
+    u16 ctr = mb_vert_uv(xf_p(xf, v3(0, 0, 0)), n, c, 0.5f, 0.5f);
+    u16 rim = mb_count();
+    for (int i = 0; i <= seg; i++) {
+        float a = TAU_F * i / seg;
+        mb_vert_uv(xf_p(xf, v3(sinf(a), 0, cosf(a))), n, c, 0.5f + 0.5f * sinf(a), 0.5f + 0.5f * cosf(a));
+    }
+    for (int i = 0; i < seg; i++) mb_tri(ctr, rim + i, rim + i + 1);
+}
+
+void mb_plane(Mtx xf, int nx, int nz, GXColor c) {
+    V3 n = xf_n(xf, v3(0, 1, 0));
+    u16 base = mb_count();
+    for (int j = 0; j <= nz; j++)
+        for (int i = 0; i <= nx; i++) {
+            float u = (float)i / nx, v = (float)j / nz;
+            mb_vert_uv(xf_p(xf, v3(u - 0.5f, 0, v - 0.5f)), n, c, u, v);
+        }
+    for (int j = 0; j < nz; j++)
+        for (int i = 0; i < nx; i++) {
+            u16 a = base + j * (nx + 1) + i, b = a + nx + 1;
+            mb_quad(a, b, b + 1, a + 1);
+        }
+}
+
+void mb_heightfield(float x0, float z0, float x1, float z1, int nx, int nz, HeightFn h, ColorFn col, void* ud) {
+    u16 base = mb_count();
+    float dx = (x1 - x0) / nx, dz = (z1 - z0) / nz, e = 0.25f * minf(dx, dz);
+    for (int j = 0; j <= nz; j++)
+        for (int i = 0; i <= nx; i++) {
+            float x = x0 + i * dx, z = z0 + j * dz, y = h(x, z, ud);
+            V3 n = v3_norm(v3(h(x - e, z, ud) - h(x + e, z, ud), 2 * e, h(x, z - e, ud) - h(x, z + e, ud)));
+            GXColor c = col ? col(x, y, z, n, ud) : WHITE;
+            mb_vert_uv(v3(x, y, z), n, c, (float)i / nx, (float)j / nz);
+        }
+    for (int j = 0; j < nz; j++)
+        for (int i = 0; i < nx; i++) {
+            u16 a = base + j * (nx + 1) + i, b = a + nx + 1;
+            mb_quad(a, b, b + 1, a + 1);
+        }
+}
+
+static void expand_flat(void) {
+    // every triangle gets its own verts and a face normal; works in place from the end
+    static MbVert* tmp;
+    if (!tmp) tmp = malloc(sizeof(MbVert) * MB_MAX_V);
+    int nt = s_nt;
+    if (nt * 3 > MB_MAX_V) nt = MB_MAX_V / 3;
+    for (int t = 0; t < nt; t++) {
+        MbVert a = s_mv[s_mi[t * 3]], b = s_mv[s_mi[t * 3 + 1]], c = s_mv[s_mi[t * 3 + 2]];
+        V3 n = v3_norm(v3_cross(v3_sub(b.p, a.p), v3_sub(c.p, a.p)));
+        a.n = b.n = c.n = n;
+        tmp[t * 3] = a; tmp[t * 3 + 1] = b; tmp[t * 3 + 2] = c;
+    }
+    memcpy(s_mv, tmp, sizeof(MbVert) * nt * 3);
+    for (int i = 0; i < nt * 3; i++) s_mi[i] = (u16)i;
+    s_nv = nt * 3; s_nt = nt;
+}
+
+// averaged normals across coincident positions so hard edges don't crack the outline hull
+static void hull_normals(V3* out) {
+    int cap = 1;
+    while (cap < s_nv * 2) cap <<= 1;
+    int* table = malloc(sizeof(int) * cap);
+    int* rep = malloc(sizeof(int) * s_nv);
+    for (int i = 0; i < cap; i++) table[i] = -1;
+    for (int i = 0; i < s_nv; i++) {
+        V3 p = s_mv[i].p;
+        s32 qx = (s32)floorf(p.x * 2048), qy = (s32)floorf(p.y * 2048), qz = (s32)floorf(p.z * 2048);
+        u32 hsh = ((u32)qx * 73856093u) ^ ((u32)qy * 19349663u) ^ ((u32)qz * 83492791u);
+        int slot = hsh & (cap - 1);
+        rep[i] = i;
+        while (table[slot] >= 0) {
+            V3 q = s_mv[table[slot]].p;
+            if (fabsf(q.x - p.x) < 1e-4f && fabsf(q.y - p.y) < 1e-4f && fabsf(q.z - p.z) < 1e-4f) { rep[i] = table[slot]; break; }
+            slot = (slot + 1) & (cap - 1);
+        }
+        if (rep[i] == i) table[slot] = i;
+        out[i] = v3(0, 0, 0);
+    }
+    for (int i = 0; i < s_nv; i++) out[rep[i]] = v3_add(out[rep[i]], s_mv[i].n);
+    for (int i = 0; i < s_nv; i++) out[i] = v3_norm(out[rep[i]]);
+    free(table);
+    free(rep);
+}
+
+Mesh* mb_end(float outline) {
+    if (s_mflags & MB_FLAT) expand_flat();
+    Mesh* m = calloc(1, sizeof(Mesh));
+    if (s_nv == 0 || s_nt == 0) return m;
+    m->nverts = s_nv; m->ntris = s_nt;
+    for (int i = 0; i < s_nv && !s_muv; i++) if (s_mv[i].u != 0 || s_mv[i].v != 0) s_muv = true;
+    m->has_uv = s_muv;
+
+    V3 lo = s_mv[0].p, hi = lo;
+    for (int i = 1; i < s_nv; i++) {
+        V3 p = s_mv[i].p;
+        lo = v3(minf(lo.x, p.x), minf(lo.y, p.y), minf(lo.z, p.z));
+        hi = v3(maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z));
+    }
+    m->center = v3_scale(v3_add(lo, hi), 0.5f);
+    for (int i = 0; i < s_nv; i++) m->radius = maxf(m->radius, v3_dist(s_mv[i].p, m->center));
+
+    m->pos = alloc32(s_nv * 12);
+    m->nrm = alloc32(s_nv * 12);
+    m->clr = alloc32(s_nv * 4);
+    if (m->has_uv) m->uv = alloc32(s_nv * 8);
+    for (int i = 0; i < s_nv; i++) {
+        MbVert* v = &s_mv[i];
+        m->pos[i * 3] = v->p.x; m->pos[i * 3 + 1] = v->p.y; m->pos[i * 3 + 2] = v->p.z;
+        m->nrm[i * 3] = v->n.x; m->nrm[i * 3 + 1] = v->n.y; m->nrm[i * 3 + 2] = v->n.z;
+        m->clr[i * 4] = v->c.r; m->clr[i * 4 + 1] = v->c.g; m->clr[i * 4 + 2] = v->c.b; m->clr[i * 4 + 3] = v->c.a;
+        if (m->uv) { m->uv[i * 2] = v->u; m->uv[i * 2 + 1] = v->v; }
+    }
+    DCFlushRange(m->pos, s_nv * 12);
+    DCFlushRange(m->nrm, s_nv * 12);
+    DCFlushRange(m->clr, s_nv * 4);
+    if (m->uv) DCFlushRange(m->uv, s_nv * 8);
+
+    if (outline > 0) {
+        V3* hn = malloc(sizeof(V3) * s_nv);
+        hull_normals(hn);
+        m->hull = alloc32(s_nv * 12);
+        for (int i = 0; i < s_nv; i++) {
+            V3 p = v3_add(s_mv[i].p, v3_scale(hn[i], outline));
+            m->hull[i * 3] = p.x; m->hull[i * 3 + 1] = p.y; m->hull[i * 3 + 2] = p.z;
+        }
+        DCFlushRange(m->hull, s_nv * 12);
+        free(hn);
+    }
+
+    // display list of u16 indices, one index per attribute; gx wants clockwise fronts
+    int nattr = m->has_uv ? 4 : 3;
+    u32 verts = s_nt * 3;
+    u32 chunks = (verts + 65534) / 65535;
+    u32 est = verts * 2 * nattr + chunks * 3 + 64;
+    est = (est + 31) & ~31u;
+    m->dl = alloc32(est);
+    DCInvalidateRange(m->dl, est);
+    GX_BeginDispList(m->dl, est);
+    u32 done = 0;
+    while (done < (u32)s_nt) {
+        u32 n = s_nt - done;
+        if (n > 21845) n = 21845;
+        GX_Begin(GX_TRIANGLES, GX_VTXFMT0, n * 3);
+        for (u32 t = done; t < done + n; t++) {
+            static const int order[3] = {0, 2, 1};
+            for (int k = 0; k < 3; k++) {
+                u16 idx = s_mi[t * 3 + order[k]];
+                GX_Position1x16(idx);
+                GX_Normal1x16(idx);
+                GX_Color1x16(idx);
+                if (m->has_uv) GX_TexCoord1x16(idx);
+            }
+        }
+        GX_End();
+        done += n;
+    }
+    m->dl_size = GX_EndDispList();
+    if (!m->dl_size) test_log("mesh: display list overflow (%u tris)", (unsigned)s_nt);
+    return m;
+}
+
+void mesh_free(Mesh* m) {
+    if (!m) return;
+    free(m->dl); free(m->pos); free(m->hull); free(m->nrm); free(m->clr); free(m->uv);
+    free(m);
+}
+
+// ---------------------------------------------------------------- drawing
+
+static void load_model(Mtx model) {
+    Mtx mv, inv, nrm;
+    guMtxConcat(s_view, model, mv);
+    GX_LoadPosMtxImm(mv, GX_PNMTX0);
+    guMtxInverse(mv, inv);
+    guMtxTranspose(inv, nrm);
+    GX_LoadNrmMtxImm(nrm, GX_PNMTX0);
+    GX_SetCurrentMtx(GX_PNMTX0);
+}
+
+static void bind_mesh(const Mesh* m, bool hull) {
+    GX_ClearVtxDesc();
+    GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);
+    GX_SetVtxDesc(GX_VA_NRM, GX_INDEX16);
+    GX_SetVtxDesc(GX_VA_CLR0, GX_INDEX16);
+    if (m->has_uv) GX_SetVtxDesc(GX_VA_TEX0, GX_INDEX16);
+    GX_SetArray(GX_VA_POS, hull ? m->hull : m->pos, 12);
+    GX_SetArray(GX_VA_NRM, m->nrm, 12);
+    GX_SetArray(GX_VA_CLR0, m->clr, 4);
+    if (m->has_uv) GX_SetArray(GX_VA_TEX0, m->uv, 8);
+}
+
+static void tev_konst_stage(u8 stage, GXColor tint) {
+    GX_SetTevKColor(GX_KCOLOR0, tint);
+    GX_SetTevKColorSel(stage, GX_TEV_KCSEL_K0);
+    GX_SetTevKAlphaSel(stage, GX_TEV_KASEL_K0_A);
+    GX_SetTevOrder(stage, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+    GX_SetTevColorIn(stage, GX_CC_ZERO, GX_CC_CPREV, GX_CC_KONST, GX_CC_ZERO);
+    GX_SetTevAlphaIn(stage, GX_CA_ZERO, GX_CA_APREV, GX_CA_KONST, GX_CA_ZERO);
+    GX_SetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
+
+static void tev_modulate_stage(u8 stage, u8 coord, u8 map, u8 chan) {
+    GX_SetTevOrder(stage, coord, map, chan);
+    GX_SetTevSwapMode(stage, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    if (map == GX_TEXMAP_NULL) {
+        GX_SetTevColorIn(stage, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+        GX_SetTevAlphaIn(stage, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    } else {
+        GX_SetTevColorIn(stage, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
+        GX_SetTevAlphaIn(stage, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+    }
+    GX_SetTevColorOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
+
+static void chan_unlit(u8 chan) {
+    GX_SetChanCtrl(chan == GX_COLOR0A0 ? GX_COLOR0 : GX_COLOR1, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanCtrl(chan == GX_COLOR0A0 ? GX_ALPHA0 : GX_ALPHA1, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+}
+
+static void chan_lambert(void) {
+    GX_SetChanCtrl(GX_COLOR0, GX_ENABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHT0, GX_DF_CLAMP, GX_AF_NONE);
+    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanAmbColor(GX_COLOR0A0, s_amb);
+}
+
+static void setup_toon(GXColor tint) {
+    GX_SetNumChans(2);
+    chan_unlit(GX_COLOR0A0);
+    GX_SetChanCtrl(GX_COLOR1, GX_ENABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHT0, GX_DF_CLAMP, GX_AF_NONE);
+    GX_SetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanMatColor(GX_COLOR1A1, WHITE);
+    GX_SetChanAmbColor(GX_COLOR1A1, s_amb);
+    GX_SetNumTexGens(1);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_SRTG, GX_TG_COLOR1, GX_IDENTITY);
+    tex_bind(&g_tex_ramp, GX_TEXMAP0);
+    GX_SetNumTevStages(2);
+    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    tev_konst_stage(GX_TEVSTAGE1, tint);
+}
+
+static void draw_dl(const Mesh* m) {
+    GX_CallDispList(m->dl, m->dl_size);
+    s_tris += m->ntris;
+}
+
+void gfx_draw(const Mesh* m, Mtx model, GXColor tint) {
+    if (!m || !m->dl_size) return;
+    load_model(model);
+    bind_mesh(m, false);
+    setup_toon(tint);
+    draw_dl(m);
+}
+
+void gfx_draw_outlined(const Mesh* m, Mtx model, GXColor tint, GXColor outline) {
+    if (!m || !m->dl_size) return;
+    gfx_draw(m, model, tint);
+    if (!m->hull) return;
+    bind_mesh(m, true);
+    GX_SetNumChans(1);
+    chan_unlit(GX_COLOR0A0);
+    GX_SetNumTexGens(0);
+    GX_SetNumTevStages(1);
+    GX_SetTevKColor(GX_KCOLOR0, outline);
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_KONST);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    gfx_cull(GX_CULL_FRONT);
+    draw_dl(m);
+    gfx_cull(GX_CULL_BACK);
+}
+
+void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint) {
+    if (!m || !m->dl_size) return;
+    load_model(model);
+    bind_mesh(m, false);
+    GX_SetNumChans(1);
+    chan_lambert();
+    GX_SetNumTexGens(0);
+    GX_SetNumTevStages(2);
+    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    tev_konst_stage(GX_TEVSTAGE1, tint);
+    draw_dl(m);
+}
+
+void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint) {
+    if (!m || !m->dl_size) return;
+    load_model(model);
+    bind_mesh(m, false);
+    GX_SetNumChans(1);
+    chan_unlit(GX_COLOR0A0);
+    GX_SetNumTexGens(0);
+    GX_SetNumTevStages(2);
+    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    tev_konst_stage(GX_TEVSTAGE1, tint);
+    draw_dl(m);
+}
+
+void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool lit) {
+    if (!m || !m->dl_size || !m->has_uv) return;
+    load_model(model);
+    bind_mesh(m, false);
+    GX_SetNumChans(1);
+    if (lit) chan_lambert();
+    else chan_unlit(GX_COLOR0A0);
+    GX_SetNumTexGens(1);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    tex_bind(t, GX_TEXMAP0);
+    GX_SetNumTevStages(2);
+    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    tev_konst_stage(GX_TEVSTAGE1, tint);
+    draw_dl(m);
+}
+
+// direct-mode textured quads in view space share this setup
+static void setup_direct_tex(const Texture* t) {
+    Mtx id;
+    guMtxIdentity(id);
+    GX_LoadPosMtxImm(id, GX_PNMTX1);
+    GX_SetCurrentMtx(GX_PNMTX1);
+    GX_ClearVtxDesc();
+    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GX_SetNumChans(1);
+    chan_unlit(GX_COLOR0A0);
+    GX_SetNumTexGens(1);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    tex_bind(t, GX_TEXMAP0);
+    GX_SetNumTevStages(1);
+    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+}
+
+static void vtx(V3 p, GXColor c, float u, float v) {
+    GX_Position3f32(p.x, p.y, p.z);
+    GX_Color4u8(c.r, c.g, c.b, c.a);
+    GX_TexCoord2f32(u, v);
+}
+
+void gfx_shadow_blob(V3 pos, float radius, float alpha) {
+    if (alpha <= 0.01f) return;
+    setup_direct_tex(&g_tex_dot);
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    GXColor c = rgba(20, 24, 60, (u8)(saturate(alpha) * 150));
+    float y = pos.y + 0.03f;
+    V3 q[4] = {{pos.x - radius, y, pos.z - radius}, {pos.x + radius, y, pos.z - radius},
+               {pos.x + radius, y, pos.z + radius}, {pos.x - radius, y, pos.z + radius}};
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    for (int i = 0; i < 4; i++) {
+        guVector v;
+        guVecMultiply(s_view, &q[i], &v);
+        vtx(v, c, (i == 1 || i == 2) ? 1 : 0, (i >= 2) ? 1 : 0);
+    }
+    GX_End();
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
+void gfx_billboard(V3 pos, float w, float h, float angle, GXColor c, const Texture* tex) {
+    setup_direct_tex(tex ? tex : &g_tex_dot);
+    guVector v;
+    guVecMultiply(s_view, &pos, &v);
+    float cs = cosf(angle), sn = sinf(angle), hw = w * 0.5f, hh = h * 0.5f;
+    static const float corner[4][2] = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    for (int i = 0; i < 4; i++) {
+        float x = corner[i][0] * hw, y = corner[i][1] * hh;
+        V3 p = v3(v.x + x * cs - y * sn, v.y + x * sn + y * cs, v.z);
+        vtx(p, c, corner[i][0] > 0 ? 1 : 0, corner[i][1] > 0 ? 0 : 1);
+    }
+    GX_End();
+}
+
+// ---------------------------------------------------------------- insets
+
+void d2_begin(void);
+
+void gfx_inset_begin(float x, float y, float w, float h) {
+    gfx_viewport(x, y, w, h);
+    float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
+    // depth range pinned to 1 so a quad resets z to far in this rect only
+    GX_SetViewport(x * sx, y * sy, w * sx, h * sy, 1.0f, 1.0f);
+    Mtx44 ortho;
+    guOrtho(ortho, 0, 1, 0, 1, 0, 1);
+    GX_LoadProjectionMtx(ortho, GX_ORTHOGRAPHIC);
+    setup_direct_tex(&g_tex_white);
+    GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+    GX_SetColorUpdate(GX_FALSE);
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    vtx(v3(0, 0, -0.5f), WHITE, 0, 0);
+    vtx(v3(1, 0, -0.5f), WHITE, 1, 0);
+    vtx(v3(1, 1, -0.5f), WHITE, 1, 1);
+    vtx(v3(0, 1, -0.5f), WHITE, 0, 1);
+    GX_End();
+    GX_SetColorUpdate(GX_TRUE);
+    gfx_viewport(x, y, w, h);
+    gfx_depth(true, true);
+    gfx_cull(GX_CULL_BACK);
+    gfx_blend(BLEND_OFF);
+}
+
+void gfx_inset_end(void) {
+    gfx_viewport_full();
+    d2_begin();
+}

@@ -1,0 +1,51 @@
+#ifndef PI_DRAW2D_H
+#define PI_DRAW2D_H
+
+#include "gfx.h"
+
+// all coordinates in ui space (UI_W x UI_H, origin top-left). edges are
+// antialiased with a feathered fringe, so shapes look clean at 480p.
+
+void d2_begin(void);   // switch to 2d (ortho, no depth, alpha blend). cheap, call freely
+
+void d2_rect(float x, float y, float w, float h, GXColor c);
+void d2_rect_grad(float x, float y, float w, float h, GXColor top, GXColor bottom);
+void d2_rrect(float x, float y, float w, float h, float r, GXColor c);
+void d2_rrect_grad(float x, float y, float w, float h, float r, GXColor top, GXColor bottom);
+void d2_rrect_outline(float x, float y, float w, float h, float r, float thick, GXColor c);
+void d2_shadow(float x, float y, float w, float h, float r, float blur, GXColor c);   // soft drop shadow
+void d2_circle(float cx, float cy, float r, GXColor c);
+void d2_circle_grad(float cx, float cy, float r, GXColor inner, GXColor outer);
+// arc band from angle a0 to a1 (radians, 0 = up, clockwise)
+void d2_ring(float cx, float cy, float r, float thick, float a0, float a1, GXColor c);
+void d2_line(float x0, float y0, float x1, float y1, float w, GXColor c);
+void d2_tri(float x0, float y0, float x1, float y1, float x2, float y2, GXColor c);
+void d2_poly(const float* xy, int n, GXColor c);   // convex, any winding
+void d2_star(float cx, float cy, float r, float angle, GXColor c);
+
+void d2_image(const Texture* t, float x, float y, float w, float h, GXColor tint);
+void d2_image_uv(const Texture* t, float x, float y, float w, float h,
+                 float u0, float v0, float u1, float v1, GXColor tint);
+void d2_image_rot(const Texture* t, float cx, float cy, float w, float h, float angle, GXColor tint);
+
+// ---- text (fredoka semibold, baked outline) ----
+enum { ALIGN_LEFT = 0, ALIGN_CENTER = 1, ALIGN_RIGHT = 2 };
+#define NO_OUTLINE rgba(0, 0, 0, 0)
+// y is the vertical middle of capital letters, so centering in a box is just y = box_mid.
+// size is the em size in ui px. outline alpha 0 skips the outline pass
+void  text_draw(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline);
+void  text_drawf(float x, float y, float size, int align, GXColor fill, GXColor outline, const char* fmt, ...)
+      __attribute__((format(printf, 7, 8)));
+// soft dark shadow under outlined text for titles
+void  text_draw_shadowed(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline);
+float text_width(const char* s, float size);
+float text_cap_height(float size);
+
+// ---- controller glyphs and pointers ----
+enum { BTN_GLYPH_A, BTN_GLYPH_B, BTN_GLYPH_1, BTN_GLYPH_2, BTN_GLYPH_PLUS, BTN_GLYPH_MINUS,
+       BTN_GLYPH_HOME, BTN_GLYPH_DPAD, BTN_GLYPH_POINTER, BTN_GLYPH_SHAKE, BTN_GLYPH_TILT };
+void d2_button_glyph(int glyph, float cx, float cy, float size);
+// player pointer: a chunky hand-drawn style arrow in the player's color. press 0..1 squashes it
+void d2_pointer(float x, float y, int player, float press, float alpha);
+
+#endif

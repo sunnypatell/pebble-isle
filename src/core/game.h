@@ -1,0 +1,51 @@
+#ifndef PI_GAME_H
+#define PI_GAME_H
+
+#include "common.h"
+#include "audio.h"
+#include "pebs.h"
+
+// one participant per slot. slot i always uses PLAYER_COLORS[i] for its cursor/hud.
+typedef struct {
+    int  count;                     // participants, 1..4 (cpu slots fill up to count)
+    bool human[MAX_PLAYERS];
+    int  pad[MAX_PLAYERS];          // wii remote channel of each human slot
+    Peb  peb[MAX_PLAYERS];          // appearance of each slot
+    int  cpu_skill;                 // 0 easy, 1 normal, 2 hard
+    u32  seed;
+    bool party;                     // part of a party run (shorter intros)
+} MatchSetup;
+
+typedef struct {
+    int  score[MAX_PLAYERS];        // higher is better; places are derived from this
+    char label[MAX_PLAYERS][24];    // what the results screen prints, e.g. "63%", "1,250 pts"
+    char stat_name[24];             // column header, e.g. "Territory"
+    int  record_score;              // best single human score to submit as a record, or -1
+} MatchResult;
+
+typedef struct GameDef {
+    const char* id;                 // matches src/games/<id>/, also the save key
+    const char* title;
+    const char* tagline;            // one-line pitch for the menu card
+    // control lines; a leading glyph token draws a button icon:
+    // [PTR] [A] [B] [1] [2] [+] [-] [SHAKE] [TILT] [DPAD]
+    const char* howto[4];
+    GXColor     color;              // theme color for cards and banners
+    MusicId     music;
+    int         min_players, max_players;
+    void (*init)(const MatchSetup* setup);
+    bool (*update)(void);           // one fixed 1/60 s step; true once the match and its outro are over
+    void (*draw)(void);             // whole frame: 3d plus the game's own hud
+    void (*results)(MatchResult* out);
+    void (*shutdown)(void);         // free everything allocated in init
+    void (*draw_icon)(float cx, float cy, float size, float t);  // 2d emblem for menus
+} GameDef;
+
+extern const GameDef* const g_games[];
+extern const int g_game_count;
+const GameDef* game_find(const char* id);
+
+// places from scores, ties share a place (1-based)
+void match_places(const MatchResult* r, int count, int place_out[MAX_PLAYERS]);
+
+#endif
