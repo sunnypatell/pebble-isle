@@ -9,7 +9,7 @@ results into build/test/<name>/ (shots/*.png, contact.png, log.txt).
   python tools/dtest.py build/pebble-isle.dol mode=game game=paint
   python tools/dtest.py build/pebble-isle.dol mode=flow --name flow --timeout 400
 """
-import argparse, os, shutil, subprocess, sys, time
+import argparse, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 try:
@@ -26,6 +26,40 @@ def write_ini(path: Path, sections: dict):
         lines.append(f"[{sec}]")
         lines += [f"{k} = {v}" for k, v in kv.items()]
     path.write_text("\n".join(lines) + "\n")
+
+
+FAULT_RE = re.compile(r"(Invalid (?:read|write)[^\r\n]*|Unknown instruction[^\r\n]*|[A-Z]+ exception[^\r\n]*)")
+PC_RE = re.compile(r"PC = (0x[0-9a-fA-F]{8})")
+
+
+def addr2line(elf: Path, pcs):
+    if not elf.exists() or not pcs:
+        return {}
+    cmd = ["docker", "run", "--rm", "-v", f"{elf.parent}:/e", "devkitpro/devkitppc",
+           "/opt/devkitpro/devkitPPC/bin/powerpc-eabi-addr2line", "-f", "-p", "-e", f"/e/{elf.name}", *pcs]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
+                           env={**os.environ, "MSYS_NO_PATHCONV": "1"})
+        return dict(zip(pcs, r.stdout.strip().splitlines()))
+    except Exception:
+        return {}
+
+
+def scan_faults(log: Path, elf: Path):
+    """cpu faults dolphin logged (invalid reads/writes etc), pcs mapped to source lines."""
+    if not log.exists():
+        return []
+    hits = FAULT_RE.findall(log.read_text(errors="replace"))
+    uniq = list(dict.fromkeys(hits))[:12]
+    pcs = list(dict.fromkeys(m for h in uniq for m in PC_RE.findall(h)))
+    where = addr2line(elf, pcs)
+    out = []
+    for h in uniq:
+        pc = PC_RE.search(h)
+        out.append(h + (f"  ->  {where.get(pc.group(1), '?')}" if pc else ""))
+    if len(hits) > len(uniq):
+        out.append(f"... {len(hits)} fault lines total")
+    return out
 
 
 def contact_sheet(pngs, dest: Path, cols=3, tw=427, th=240):
@@ -68,7 +102,8 @@ def main():
         "Core": {"GFXBackend": "Vulkan", "EmulationSpeed": a.speed, "WiiSDCard": "True",
                  "WiiSDCardEnableFolderSync": "True", "WiiSDCardAllowWrites": "True", "SkipIPL": "True"},
         "General": {"WiiSDCardSyncFolder": str(sd)},
-        "Interface": {"ConfirmStop": "False", "PauseOnFocusLost": "False"},
+        # no modal panic dialogs: they block headless runs. faults go to the log and fail the test
+        "Interface": {"ConfirmStop": "False", "PauseOnFocusLost": "False", "UsePanicHandlers": "False"},
         "Analytics": {"PermissionAsked": "True", "Enabled": "False"},
         "AutoUpdate": {"UpdateTrack": ""},
         "DSP": {"Backend": "No Audio Output", "DumpAudio": str(a.audio_dump), "DumpAudioSilent": "True"},
@@ -76,6 +111,11 @@ def main():
     write_ini(user / "Config" / "GFX.ini", {
         "Settings": {"InternalResolution": "1", "ShaderCompilationMode": "0"},
         "Hacks": {"EFBToTextureEnable": "False"},
+    })
+
+    write_ini(user / "Config" / "Logger.ini", {
+        "Options": {"WriteToFile": "True", "WriteToConsole": "False", "WriteToWindow": "False", "Verbosity": "3"},
+        "Logs": {k: "True" for k in ("MASTER", "MEMMAP", "POWERPC", "OSREPORT", "OSREPORT_HLE", "VIDEO", "EXPANSIONINTERFACE")},
     })
 
     dol = str(Path(a.dol).resolve())
@@ -114,8 +154,14 @@ def main():
         if dumps:
             shutil.copy(dumps[-1], out / "audio.wav")
 
-    passed = "RESULT PASS" in log_text and not timed_out
+    dlog = user / "Logs" / "dolphin.log"
+    faults = scan_faults(dlog, Path(a.dol).resolve().with_suffix(".elf"))
+    if dlog.exists():
+        shutil.copy(dlog, out / "dolphin.log")
+    passed = "RESULT PASS" in log_text and not timed_out and not faults
     print(log_text[-4000:] if log_text else "(no log written: game never reached test_finish or sd sync failed)")
+    for f in faults:
+        print("CPU FAULT:", f)
     print(f"--- {name}: {'PASS' if passed else 'FAIL'}{' (TIMEOUT)' if timed_out else ''} in {elapsed:.1f}s, "
           f"{len(pngs)} shots -> {out}")
     if pngs:
