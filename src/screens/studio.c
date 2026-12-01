@@ -2,6 +2,7 @@
 #include "../core/app.h"
 #include "../core/draw2d.h"
 #include "../core/test.h"
+#include "studio.h"
 
 static void draw(void) {
     gfx_clear_color(rgb(250, 220, 180));
@@ -11,3 +12,5 @@ static void draw(void) {
 }
 
 const Scene scene_studio = {"studio", NULL, NULL, draw, NULL};
+
+void studio_open(int index, const Scene* return_to) { app_goto(&scene_studio); }
