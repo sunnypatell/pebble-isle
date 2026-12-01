@@ -55,6 +55,7 @@ may add flourish but never be required for basic play. menus also work with the 
 | `input.h` | wii remote pads (`g_pad[chan]`): pointer in ui coords, buttons/edges, accel, shake, nunchuk, rumble. synthetic mode for test bots (`sim_*`) |
 | `audio.h` | synthesized sfx + music (`sfx_play`, `music_play`, `music_set_tempo`) |
 | `pebs.h` | characters: `peb_draw(peb, pose, world_mtx)`, anims, faces, portraits |
+| `crowd.h` | crowd-scale lod rendering (`peb_draw_lod`) and the built-in sample cast (`peb_sample`) used for cpus and crowds |
 | `world.h` | the island, sky, sea, times of day, props, landmark spots with guaranteed flat clearings |
 | `fx.h` | particles |
 | `hud.h` | shared match hud (countdown, timer, score chips, banners, popups, tags, hints) |
@@ -96,3 +97,4 @@ real input path is exercised end to end.
 | `bumper` | Bumper Bay | `SPOT_BAY` | ride bumper tubes on a shrinking raft; charge-dash rivals into the sea |
 | `toss` | Tiki Toss | `SPOT_PIER_END` (golden hour) | everyone aims at the same carnival booth; lob coconuts at moving tikis |
 | `glide` | Sky Hoops | whole island | glider race through rings around the island, split screen for humans |
+| `spot` | Spot On! | all over the island | crowd-spotting rounds with varied rules; race rivals to point out the right peb |
