@@ -249,6 +249,9 @@ void gfx_sun(V3 dir, GXColor color, GXColor ambient) {
 void gfx_init(void) {
     VIDEO_Init();
     g_rmode = VIDEO_GetPreferredMode(NULL);
+    // game logic is a fixed 60 hz step; pal consoles that allow it run at 60 hz too
+    if (g_rmode->viTVMode >> 2 == VI_PAL && CONF_GetEuRGB60() > 0)
+        g_rmode = ((g_rmode->viTVMode & 3) == VI_PROGRESSIVE) ? &TVEurgb60Hz480Prog : &TVEurgb60Hz480IntDf;
     s_wide = CONF_GetAspectRatio() == CONF_ASPECT_16_9;
     UI_W = s_wide ? 854.0f : 640.0f;
     if (s_wide) {
