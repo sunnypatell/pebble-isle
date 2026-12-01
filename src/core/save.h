@@ -5,6 +5,7 @@
 
 #define ROSTER_MAX 12
 #define RECORD_MAX 8
+#define MEDAL_SLOTS 8
 
 typedef struct {
     u32  magic, version;
@@ -15,6 +16,8 @@ typedef struct {
     u8   music_vol, sfx_vol;         // 0..10
     u32  plays, party_runs;
     u8   trophies[ROSTER_MAX];       // party wins per roster peb
+    char medal_id[MEDAL_SLOTS][12];  // see progress.h
+    u8   medal[MEDAL_SLOTS];
 } SaveData;
 
 extern SaveData g_save;

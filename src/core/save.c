@@ -4,7 +4,7 @@
 #include <stdio.h>
 
 #define SAVE_MAGIC 0x50424c45u   // "PBLE"
-#define SAVE_VERSION 1
+#define SAVE_VERSION 2
 
 SaveData g_save;
 

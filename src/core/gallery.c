@@ -4,6 +4,7 @@
 #include "draw2d.h"
 #include "fx.h"
 #include "hud.h"
+#include "progress.h"
 #include "test.h"
 #include "world.h"
 
@@ -29,6 +30,7 @@ static void draw(void) {
     for (int g = 0; g < 11; g++) d2_button_glyph(g, 60 + (g % 6) * 56, 220 + (g / 6) * 52, 34);
     d2_ring(350, 270, 30, 10, 0, TAU_F * fmodf(t * 0.3f, 1.0f), rgb(64, 156, 255));
     d2_star(350, 270, 14, t, rgb(255, 196, 41));
+    for (int m = 0; m <= MEDAL_PLATINUM; m++) progress_draw_medal((Medal)m, 470 + m * 70, 290, 46, t + m * 0.3f);
 
     for (int i = 0; i < 4; i++) {
         Peb p;

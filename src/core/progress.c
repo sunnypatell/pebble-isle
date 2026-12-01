@@ -1,0 +1,166 @@
+#include "progress.h"
+#include "draw2d.h"
+#include "save.h"
+#include "test.h"
+
+#include <stdio.h>
+
+// solo/record score targets per game: bronze, silver, gold, platinum (-1 = win-based only)
+typedef struct { const char* id; int target[4]; } Targets;
+static const Targets TARGETS[] = {
+    {"paint",  {-1, -1, -1, 600}},       // territory in tenths of a percent
+    {"bumper", {-1, -1, -1, 3000}},
+    {"toss",   {600, 1100, 1700, 2400}},
+    {"glide",  {-1, -1, -1, 520000}},    // 600000 - finish ms
+    {"spot",   {5, 10, 16, 25}},         // solo levels cleared
+};
+
+// star costs for locked studio items, indexed from the top of each category
+// (the character art orders options so the most coveted ones come last)
+static const u8 HAT_COST[PEB_HATS]          = {0, 0, 0, 0, 0, 0, 2, 5, 9, 14};
+static const u8 HAIR_COST[PEB_HAIRS]        = {0, 0, 0, 0, 0, 0, 0, 3, 7, 12};
+static const u8 OUTFIT_COST[PEB_OUTFITS]    = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 10};
+static const u8 EYES_COST[PEB_EYES]         = {0, 0, 0, 0, 0, 0, 6, 16};
+static const u8 MOUTH_COST[PEB_MOUTHS]      = {0, 0, 0, 0, 0, 11};
+
+static UnlockKind s_new_kind[16];
+static int s_new_idx[16], s_new_count;
+
+static const Targets* targets_for(const char* id) {
+    for (int i = 0; i < ARRAY_LEN(TARGETS); i++)
+        if (!strcmp(TARGETS[i].id, id)) return &TARGETS[i];
+    return NULL;
+}
+
+static int medal_slot(const char* id, bool create) {
+    for (int i = 0; i < MEDAL_SLOTS; i++)
+        if (!strncmp(g_save.medal_id[i], id, sizeof g_save.medal_id[0])) return i;
+    if (!create) return -1;
+    for (int i = 0; i < MEDAL_SLOTS; i++)
+        if (!g_save.medal_id[i][0]) {
+            snprintf(g_save.medal_id[i], sizeof g_save.medal_id[0], "%s", id);
+            return i;
+        }
+    return -1;
+}
+
+Medal progress_medal(const char* id) {
+    int s = medal_slot(id, false);
+    return s < 0 ? MEDAL_NONE : (Medal)g_save.medal[s];
+}
+
+int progress_stars(void) {
+    int n = 0;
+    for (int i = 0; i < MEDAL_SLOTS; i++) n += g_save.medal[i];
+    return n;
+}
+
+int progress_max_stars(void) { return g_game_count * 4; }
+
+int progress_target(const char* id, Medal m) {
+    const Targets* t = targets_for(id);
+    return (t && m >= MEDAL_BRONZE) ? t->target[m - 1] : -1;
+}
+
+static const u8* cost_table(UnlockKind k, int* n) {
+    switch (k) {
+        case UNLOCK_HAT: *n = PEB_HATS; return HAT_COST;
+        case UNLOCK_HAIR: *n = PEB_HAIRS; return HAIR_COST;
+        case UNLOCK_OUTFIT: *n = PEB_OUTFITS; return OUTFIT_COST;
+        case UNLOCK_EYES: *n = PEB_EYES; return EYES_COST;
+        case UNLOCK_MOUTH: *n = PEB_MOUTHS; return MOUTH_COST;
+        default: *n = 0; return NULL;
+    }
+}
+
+int progress_unlock_cost(UnlockKind k, int index) {
+    int n;
+    const u8* t = cost_table(k, &n);
+    return (t && index >= 0 && index < n) ? t[index] : 0;
+}
+
+bool progress_unlocked(UnlockKind k, int index) {
+    // test runs see everything so creators and showcases can exercise every option
+    return test_active() || progress_unlock_cost(k, index) <= progress_stars();
+}
+
+int progress_new_unlocks(UnlockKind* kinds, int* indices, int max) {
+    int n = s_new_count < max ? s_new_count : max;
+    for (int i = 0; i < n; i++) { kinds[i] = s_new_kind[i]; indices[i] = s_new_idx[i]; }
+    return n;
+}
+
+Medal progress_report(const GameDef* g, const MatchSetup* s, const MatchResult* r) {
+    int place[MAX_PLAYERS];
+    match_places(r, s->count, place);
+    bool vs_cpu = false, human_won = false;
+    for (int i = 0; i < s->count; i++) {
+        if (!s->human[i]) vs_cpu = true;
+        if (s->human[i] && place[i] == 1) human_won = true;
+    }
+    Medal earned = MEDAL_NONE;
+    // win-based medals need at least one cpu rival and a human in first place
+    if (vs_cpu && human_won) earned = (Medal)(MEDAL_BRONZE + clampi(s->cpu_skill, 0, 2));
+    // score-based medals
+    const Targets* t = targets_for(g->id);
+    if (t && r->record_score >= 0)
+        for (int m = 3; m >= 0; m--)
+            if (t->target[m] >= 0 && r->record_score >= t->target[m]) {
+                if (m + 1 > (int)earned) earned = (Medal)(m + 1);
+                break;
+            }
+
+    int before_stars = progress_stars();
+    int slot = medal_slot(g->id, earned != MEDAL_NONE);
+    Medal prev = slot >= 0 ? (Medal)g_save.medal[slot] : MEDAL_NONE;
+    s_new_count = 0;
+    if (slot < 0 || earned <= prev) {
+        test_log("progress: %s earned=%d prev=%d (no change)", g->id, earned, prev);
+        return MEDAL_NONE;
+    }
+    g_save.medal[slot] = earned;
+    int after_stars = progress_stars();
+    for (int k = 0; k < UNLOCK_KIND_COUNT; k++) {
+        int n;
+        const u8* tab = cost_table((UnlockKind)k, &n);
+        for (int i = 0; i < n && s_new_count < ARRAY_LEN(s_new_idx); i++)
+            if (tab[i] > before_stars && tab[i] <= after_stars) {
+                s_new_kind[s_new_count] = (UnlockKind)k;
+                s_new_idx[s_new_count++] = i;
+            }
+    }
+    save_commit();
+    test_log("progress: %s new medal %d (stars %d -> %d, %d unlocks)", g->id, earned, before_stars, after_stars, s_new_count);
+    return earned;
+}
+
+const char* progress_medal_name(Medal m) {
+    static const char* names[] = {"", "Bronze", "Silver", "Gold", "Platinum"};
+    return names[m <= MEDAL_PLATINUM ? m : 0];
+}
+
+void progress_draw_medal(Medal m, float cx, float cy, float s, float shine_t) {
+    static const u32 face[5] = {0xd6dbe6, 0xd9894a, 0xcfd8e3, 0xffcb3a, 0xb8f0ff};
+    static const u32 rim[5] = {0xaab1c2, 0x9c5220, 0x8f9bab, 0xc98a00, 0x5fb7d6};
+    float r = s * 0.5f;
+    if (m == MEDAL_NONE) {
+        d2_circle(cx, cy, r, rgba(255, 255, 255, 60));
+        d2_ring(cx, cy, r * 0.86f, r * 0.12f, 0, TAU_F, rgba(255, 255, 255, 110));
+        return;
+    }
+    // ribbon tails, coin with rim, star emboss and a sweeping shine
+    GXColor rib = m == MEDAL_PLATINUM ? rgb(120, 90, 230) : rgb(230, 70, 80);
+    d2_line(cx - r * 0.22f, cy - r * 0.4f, cx - r * 0.62f, cy - r * 1.45f, r * 0.5f, color_scale(rib, 0.78f));
+    d2_line(cx + r * 0.22f, cy - r * 0.4f, cx + r * 0.62f, cy - r * 1.45f, r * 0.5f, rib);
+    d2_line(cx + r * 0.36f, cy - r * 0.75f, cx + r * 0.52f, cy - r * 1.18f, r * 0.12f, rgba(255, 255, 255, 70));
+    d2_circle(cx, cy + s * 0.05f, r, rgba(0, 0, 0, 60));
+    d2_circle(cx, cy, r, hexc(rim[m]));
+    d2_circle_grad(cx, cy - r * 0.08f, r * 0.82f, color_scale(hexc(face[m]), 1.15f), hexc(face[m]));
+    d2_star(cx, cy, r * 0.48f, 0, color_scale(hexc(rim[m]), 0.95f));
+    float sh = fmodf(shine_t * 0.5f, 1.6f) - 0.3f;
+    if (sh > 0 && sh < 1) {
+        float x = cx - r + sh * 2 * r;
+        float hh = sqrtf(maxf(0, r * r * 0.67f - (x - cx) * (x - cx)));
+        d2_line(x, cy - hh, x + r * 0.12f, cy + hh * 0.2f, r * 0.14f, rgba(255, 255, 255, 120));
+    }
+}
