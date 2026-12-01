@@ -196,7 +196,8 @@ static void build_builtin_textures(void) {
             p[3] = (u8)(a * 255);
         }
     tex_create(&g_tex_dot, 64, 64, dot, GX_TF_IA8, false, true);
-    build_ramp(rgb(150, 160, 205), rgb(255, 252, 244), 0.06f);
+    // soft, natural default: a gentle terminator and only a slightly cool shadow
+    build_ramp(rgb(168, 176, 204), rgb(255, 252, 246), 0.32f);
 }
 
 // ---------------------------------------------------------------- state

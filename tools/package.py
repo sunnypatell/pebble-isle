@@ -29,8 +29,7 @@ def icon(dest: Path):
     txt = "Pebble Isle"
     size = 30
     while True:
-        font = ImageFont.truetype(str(ROOT / "assets/fonts/Fredoka.ttf"), size * s)
-        font.set_variation_by_name("Bold")
+        font = ImageFont.truetype(str(ROOT / "assets/fonts/MPLUSRounded1c-Bold.ttf"), size * s)
         tw = d.textlength(txt, font=font)
         if tw + 8 * s <= W * 0.9 or size <= 10:
             break

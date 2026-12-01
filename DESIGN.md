@@ -1,33 +1,39 @@
 # pebble isle: design & engineering bible
 
-an original wii party game. four pointer-driven minigames on a sunny island, played by
-templated characters called **pebs**. quality bar: flagship first-party wii (wii sports,
-wii play, mii channel). polish, readability and game feel matter more than feature count.
-everything is original: no nintendo characters, art, music or names.
+an original wii party game. five pointer-driven minigames at an island resort, played by
+templated characters called **pebs**. the north star is wii sports, wii sports resort and
+wii fit: clean, sporty and grown-up, a game adults are happy to put on at a party. polish,
+readability and game feel matter more than feature count. everything is original: no
+nintendo characters, art, music or names.
 
-## the look
+## the look (v2: grown-up, not childish)
 
-- **premium, clean, bright.** soft toon shading (the engine's ramp shader) with cool tinted
-  shadows and warm light, never harsh black cartoon lines. thin *tinted* outlines (a darker
-  shade of the object color, ~0.02 to 0.03 units at peb scale) on characters and key props
-  only. no outlines on terrain, sea or sky.
-- **depth:** fog toward the sky horizon color, blob shadows (`gfx_shadow_blob`) under
-  everything that moves, particles (`fx_*`) for every impact.
-- **palette:** sand `#F4DEAA`, grass `#6EC45C`, sea from turquoise shallows to deep blue,
-  sky blue to pale horizon. player slot colors are fixed: coral, sky blue, sunflower and mint
-  (`PLAYER_COLORS`).
-- **ui:** chunky rounded white panels with soft drop shadows (`d2_shadow`), fredoka text with
-  baked outlines, bouncy easing (`ease_out_back`) on appear, 0.2 to 0.35 s transitions. every
-  interactive element reacts to hover (grow ~5%, `SFX_UI_MOVE`) and press (squash, `SFX_UI_SELECT`).
-- **readability first:** a stranger watching the tv should understand what is happening.
+- **clean and believable.** smooth soft shading (the ramp shader with a soft terminator,
+  softness ~0.35+), natural resort lighting, atmospheric fog toward the horizon. no thick
+  cartoon outlines: none on terrain, sea, sky or props; characters get at most a barely-there
+  edge in a darker shade of the part color.
+- **pebs:** grounded proportions (head ~1/3 of height), real but simple limbs, clean minimal
+  faces (simple eyes, natural brows, small nose, understated mouth). expressions read clearly
+  but stay restrained; big exaggeration is saved for big moments. a cast of everyday people,
+  not plush toys.
+- **palette:** natural and tasteful, slightly desaturated. sand `#EAD7B0`, grass `#7DB862`,
+  sea from clear turquoise to deep blue, believable sky. player slot colors (`PLAYER_COLORS`)
+  are used where they carry meaning, not everywhere.
+- **ui:** wii-menu minimalism. white and light-grey rounded panels, thin subtle borders,
+  soft shadows (`d2_shadow`), generous whitespace, one cyan-blue accent (`#29B6EC`).
+  m plus rounded 1c (clean rounded gothic); body text is dark grey with no outline, outlined
+  text only for big in-game banners. motion is smooth ease-out with at most a small overshoot.
+- **tone:** confident and friendly copy ("Ready?", not "Yay!!!"). confetti and fanfare only
+  for wins, medals and the party champion.
+- **readability first:** someone watching from the couch should understand what is happening.
 
 ## game feel checklist (every game)
 
-anticipation and follow-through on character actions, squash and stretch, hit-pause (freeze
-3 to 5 frames on big impacts), light camera shake, rumble (`input_rumble`), a sound on every
-action, particles on every impact, score popups (`hud_popup`), a countdown (`hud_countdown`),
-a clear finish moment (`hud_banner("FINISH!")` or `"TIME UP!"`), and the music speeding up in
-the last 10 s (`music_set_tempo(1.12f)`).
+anticipation and follow-through on character actions, hit-pause (freeze 3 to 5 frames on big
+impacts), light camera shake, rumble (`input_rumble`), a crisp sound on every action,
+particles on impacts, score popups (`hud_popup`), a countdown (`hud_countdown`), a clear
+finish moment (`hud_banner("FINISH")` or `"TIME UP"`), the music lifting in the last 10 s
+(`music_set_tempo(1.12f)`), and matches that stay close and swingy to the end.
 
 ## controls
 

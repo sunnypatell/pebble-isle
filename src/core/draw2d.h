@@ -28,7 +28,7 @@ void d2_image_uv(const Texture* t, float x, float y, float w, float h,
                  float u0, float v0, float u1, float v1, GXColor tint);
 void d2_image_rot(const Texture* t, float cx, float cy, float w, float h, float angle, GXColor tint);
 
-// ---- text (fredoka semibold, baked outline) ----
+// ---- text (m plus rounded 1c bold, baked outline) ----
 enum { ALIGN_LEFT = 0, ALIGN_CENTER = 1, ALIGN_RIGHT = 2 };
 #define NO_OUTLINE rgba(0, 0, 0, 0)
 // y is the vertical middle of capital letters, so centering in a box is just y = box_mid.
