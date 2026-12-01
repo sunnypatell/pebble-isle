@@ -62,6 +62,85 @@ def scan_faults(log: Path, elf: Path):
     return out
 
 
+HIDDEN_DESKTOP = "pebble-isle-tests"
+
+
+def run_dolphin(cmd, timeout, visible=False):
+    """runs dolphin and waits; returns True on timeout. on windows it runs on a separate,
+    never-shown desktop so test windows don't flash on the user's screen or steal focus.
+    on timeout it asks dolphin to close first (that syncs the sd card, keeping partial
+    logs), then terminates it."""
+    if os.name != "nt" or visible:
+        proc = subprocess.Popen(cmd)
+        try:
+            proc.wait(timeout=timeout)
+            return False
+        except subprocess.TimeoutExpired:
+            proc.terminate()
+            try:
+                proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            return True
+
+    import ctypes
+    from ctypes import wintypes as wt
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    u32 = ctypes.WinDLL("user32", use_last_error=True)
+    u32.CreateDesktopW.restype = wt.HANDLE
+    u32.CreateDesktopW.argtypes = [wt.LPCWSTR, wt.LPCWSTR, wt.LPVOID, wt.DWORD, wt.DWORD, wt.LPVOID]
+    u32.CloseDesktop.argtypes = [wt.HANDLE]
+    k32.WaitForSingleObject.argtypes = [wt.HANDLE, wt.DWORD]
+    k32.WaitForSingleObject.restype = wt.DWORD
+    k32.TerminateProcess.argtypes = [wt.HANDLE, wt.UINT]
+    k32.CloseHandle.argtypes = [wt.HANDLE]
+
+    class STARTUPINFOW(ctypes.Structure):
+        _fields_ = [("cb", wt.DWORD), ("lpReserved", wt.LPWSTR), ("lpDesktop", wt.LPWSTR), ("lpTitle", wt.LPWSTR),
+                    ("dwX", wt.DWORD), ("dwY", wt.DWORD), ("dwXSize", wt.DWORD), ("dwYSize", wt.DWORD),
+                    ("dwXCountChars", wt.DWORD), ("dwYCountChars", wt.DWORD), ("dwFillAttribute", wt.DWORD),
+                    ("dwFlags", wt.DWORD), ("wShowWindow", wt.WORD), ("cbReserved2", wt.WORD),
+                    ("lpReserved2", ctypes.c_void_p), ("hStdInput", wt.HANDLE), ("hStdOutput", wt.HANDLE),
+                    ("hStdError", wt.HANDLE)]
+
+    class PROCESS_INFORMATION(ctypes.Structure):
+        _fields_ = [("hProcess", wt.HANDLE), ("hThread", wt.HANDLE), ("dwProcessId", wt.DWORD), ("dwThreadId", wt.DWORD)]
+
+    GENERIC_ALL, WAIT_TIMEOUT, WM_CLOSE = 0x10000000, 0x102, 0x0010
+    hdesk = u32.CreateDesktopW(HIDDEN_DESKTOP, None, None, 0, GENERIC_ALL, None)
+    if not hdesk:
+        raise OSError(ctypes.get_last_error(), "CreateDesktopW failed")
+    si = STARTUPINFOW()
+    si.cb = ctypes.sizeof(si)
+    si.lpDesktop = HIDDEN_DESKTOP
+    pi = PROCESS_INFORMATION()
+    cmdline = ctypes.create_unicode_buffer(subprocess.list2cmdline(cmd))
+    if not k32.CreateProcessW(None, cmdline, None, None, False, 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
+        err = ctypes.get_last_error()
+        u32.CloseDesktop(hdesk)
+        raise OSError(err, "CreateProcessW failed")
+    timed_out = k32.WaitForSingleObject(pi.hProcess, int(timeout * 1000)) == WAIT_TIMEOUT
+    if timed_out:
+        EnumProc = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+        def close_win(hwnd, _):
+            pid = wt.DWORD()
+            u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value == pi.dwProcessId:
+                u32.PostMessageW(hwnd, WM_CLOSE, 0, 0)
+            return True
+
+        u32.EnumDesktopWindows(hdesk, EnumProc(close_win), 0)
+        if k32.WaitForSingleObject(pi.hProcess, 15000) == WAIT_TIMEOUT:
+            k32.TerminateProcess(pi.hProcess, 1)
+            k32.WaitForSingleObject(pi.hProcess, 5000)
+    k32.CloseHandle(pi.hThread)
+    k32.CloseHandle(pi.hProcess)
+    u32.CloseDesktop(hdesk)
+    return timed_out
+
+
 def contact_sheet(pngs, dest: Path, cols=3, tw=427, th=240):
     if not pngs:
         return
@@ -86,6 +165,7 @@ def main():
     ap.add_argument("--audio-dump", action="store_true", help="dump dsp audio to <out>/audio.wav")
     ap.add_argument("--dolphin", default=str(DEFAULT_DOLPHIN))
     ap.add_argument("--out-root", default="build/test")
+    ap.add_argument("--visible", action="store_true", help="show the dolphin window instead of the hidden desktop")
     a = ap.parse_args()
 
     kv = dict(s.split("=", 1) for s in a.script if "=" in s)
@@ -120,14 +200,7 @@ def main():
 
     dol = str(Path(a.dol).resolve())
     t0 = time.time()
-    proc = subprocess.Popen([a.dolphin, "-u", str(user), "-b", "-e", dol])
-    timed_out = False
-    try:
-        proc.wait(timeout=a.timeout)
-    except subprocess.TimeoutExpired:
-        timed_out = True
-        proc.kill()
-        proc.wait()
+    timed_out = run_dolphin([a.dolphin, "-u", str(user), "-b", "-e", dol], a.timeout, a.visible)
     elapsed = time.time() - t0
 
     res = sd / "pebble" / "test"
