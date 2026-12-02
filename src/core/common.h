@@ -75,6 +75,24 @@
 #define guMtx44Concat c_guMtx44Concat
 #endif
 
+// the console's cpu has no square-root instruction, so libm's sqrtf is a bit-by-bit software
+// loop. it does have a reciprocal-root estimate: three newton steps in double precision bring
+// that to float accuracy at a fraction of the cost. every sqrtf after this header uses it
+static inline float pi_sqrtf(float x) {
+    if (!(x > 0.0f)) return x < 0.0f ? 0.0f : x;   // 0 stays 0, negatives clamp, nan passes through
+    if (x > 3.0e38f) return x;
+    double hx = 0.5 * (double)x, e;
+    __asm__("frsqrte %0,%1" : "=f"(e) : "f"((double)x));
+    e = e * (1.5 - hx * e * e);
+    e = e * (1.5 - hx * e * e);
+    e = e * (1.5 - hx * e * e);
+    return (float)((double)x * e);
+}
+#ifndef PI_LIBM_SQRT
+#undef sqrtf
+#define sqrtf pi_sqrtf
+#endif
+
 #define PI_F   3.14159265f
 #define TAU_F  6.28318531f
 #define DT     (1.0f / 60.0f)
