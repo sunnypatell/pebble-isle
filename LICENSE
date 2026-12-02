@@ -1,0 +1,132 @@
+Pebble Isle Source-Available License
+Version 1.0
+
+Copyright (c) 2026 Sunny Patel. All rights reserved.
+
+SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+
+0. Ownership
+
+   Pebble Isle, including its source code, object code, binaries, build and test
+   tooling, generated and procedurally generated assets, characters (including the
+   characters known as "Pebs"), designs, names, logos, levels, music, sound effects,
+   text, documentation and all other materials in this repository (together, the
+   "Software"), is the exclusive property of Sunny Patel (the "Author"). The Software
+   is licensed, not sold. Except for the limited permissions expressly granted in
+   Section 1, all rights, title and interest in and to the Software, including all
+   copyrights, moral rights, trade secrets, trademarks and other intellectual
+   property rights, are reserved by the Author.
+
+1. Limited permissions
+
+   Subject to your continuing compliance with this License, the Author grants you a
+   personal, non-exclusive, non-transferable, non-sublicensable, revocable, royalty-
+   free permission to:
+
+   a. view and read the source code of the Software;
+   b. build the Software from unmodified source and run it, for personal and
+      non-commercial purposes only, on hardware or emulators you own or control;
+   c. share unmodified, official release packages of the Software published by the
+      Author, free of charge, provided that every copy keeps this License, the
+      NOTICE file, THIRD_PARTY_NOTICES.md and all copyright, trademark and
+      attribution notices intact, and identifies Sunny Patel as the author with a
+      link to https://github.com/sunnypatell/pebble-isle.
+
+   Forking this repository on GitHub is permitted only to the extent required by
+   the GitHub Terms of Service. No other right to copy, modify or redistribute is
+   granted by that act.
+
+2. Restrictions
+
+   Except as expressly permitted in Section 1, or with the Author's prior written
+   permission, you may not, and may not permit or assist anyone else to:
+
+   a. modify, adapt, translate, port, or create derivative works of the Software or
+      of any part of it, including its characters, designs, art, music or code;
+   b. distribute, publish, sublicense, sell, rent, lease, lend or otherwise make the
+      Software, or any modified version or portion of it, available to others;
+   c. use the Software, or any portion of it, for any commercial purpose, including
+      in or with any product or service that is sold or generates revenue;
+   d. copy any portion of the source code, assets or designs into any other work;
+   e. remove, alter or obscure any copyright, trademark, license or attribution
+      notice, or misrepresent the origin or authorship of the Software;
+   f. use the names "Pebble Isle", "Pebs", "Peb Studio", or any of the Author's
+      names, logos or characters, to identify or promote any product, service or
+      modified version, or in any way that suggests endorsement by the Author;
+   g. use the Software, or any portion of it, to train, fine-tune, evaluate or
+      otherwise develop any machine learning or artificial intelligence model or
+      dataset, or include it in any such dataset;
+   h. circumvent any limitation of this License by technical or other means.
+
+3. Contributions
+
+   The Author is not obliged to accept contributions. If you submit any
+   contribution (code, assets, documentation, issues, suggestions or other
+   material) to this repository or to the Author, you agree that:
+
+   a. you hereby assign to the Author all right, title and interest worldwide in
+      and to the contribution, including all copyrights therein, and, to the
+      extent permitted by law, waive in favour of the Author any moral rights you
+      may have in it;
+   b. to the extent such assignment is not effective under applicable law, you
+      grant the Author an exclusive, perpetual, irrevocable, worldwide, royalty-free,
+      fully paid-up, transferable and sublicensable license to use, reproduce,
+      modify, distribute, publicly perform and display, and otherwise exploit the
+      contribution in any form and for any purpose;
+   c. you have the right to make the contribution, it is your original work, and
+      it does not infringe any third party's rights; and
+   d. you will receive no compensation or credit for it unless the Author agrees
+      otherwise in writing.
+
+4. Third-party components
+
+   Certain libraries linked into the Software, and the fonts in assets/fonts, are
+   the property of their respective authors and are provided under their own
+   licenses, listed in THIRD_PARTY_NOTICES.md. This License does not apply to
+   those components, and nothing in this License limits any right granted to you
+   by a license that applies to a third-party component.
+
+5. Trademarks
+
+   "Pebble Isle", "Pebs" and "Peb Studio" are trademarks of Sunny Patel. This
+   License grants no trademark rights. "Wii" and "Wii Remote" are trademarks of
+   Nintendo, which is not affiliated with, sponsoring or endorsing the Software.
+
+6. Termination
+
+   This License and all permissions granted under it terminate automatically and
+   without notice if you breach any of its terms. On termination you must stop
+   all use of the Software and destroy all copies in your possession or control.
+   Sections 0, 2, 3, 5, 6, 7, 8 and 9 survive termination.
+
+7. Disclaimer of warranty
+
+   THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY
+   KIND, EXPRESS, IMPLIED OR STATUTORY, INCLUDING WITHOUT LIMITATION ANY
+   WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE AND
+   NON-INFRINGEMENT. YOU USE THE SOFTWARE ENTIRELY AT YOUR OWN RISK, INCLUDING ANY
+   RISK TO HARDWARE, CONSOLES, SAVE DATA OR OTHER DATA.
+
+8. Limitation of liability
+
+   TO THE MAXIMUM EXTENT PERMITTED BY LAW, IN NO EVENT SHALL THE AUTHOR BE LIABLE
+   FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, CONSEQUENTIAL OR
+   PUNITIVE DAMAGES, OR ANY LOSS OF PROFITS, DATA, USE OR GOODWILL, HOWEVER CAUSED
+   AND UNDER ANY THEORY OF LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE
+   SOFTWARE OR THIS LICENSE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+9. General
+
+   This License is governed by the laws of the Province of Ontario and the federal
+   laws of Canada applicable therein, without regard to conflict-of-laws rules. The
+   courts of Ontario have exclusive jurisdiction over any dispute arising from it,
+   except that the Author may seek injunctive or other equitable relief in any
+   court of competent jurisdiction. If any provision is held unenforceable, it
+   shall be enforced to the maximum extent permissible and the remaining
+   provisions remain in full force. No failure or delay by the Author in
+   exercising any right is a waiver of it. This License is the entire agreement
+   between you and the Author regarding the Software and may be amended only in
+   writing by the Author.
+
+Permission requests (commercial use, modification, redistribution, licensing):
+contact Sunny Patel via https://github.com/sunnypatell or https://www.sunnypatel.net
