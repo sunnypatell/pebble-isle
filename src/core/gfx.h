@@ -15,6 +15,7 @@ extern float UI_W;
 #define UI_SAFE_Y 24.0f
 extern GXRModeObj* g_rmode;
 bool gfx_widescreen(void);
+int  gfx_refresh_hz(void);           // 60, or 50 on a pal console set to 50 hz
 
 void gfx_init(void);
 void gfx_frame_begin(void);

@@ -48,6 +48,12 @@ static void shadow_frame_reset(void);
 static void post_init(void);
 
 bool gfx_widescreen(void) { return s_wide; }
+
+// consoles whose tv cannot take a 60 hz signal run the display at 50 hz
+int gfx_refresh_hz(void) {
+    u32 tv = g_rmode->viTVMode >> 2;
+    return (tv == VI_PAL || tv == VI_DEBUG_PAL) ? 50 : 60;
+}
 u32 gfx_frame_count(void) { return s_frames; }
 u32 gfx_tris_last_frame(void) { return s_tris_last; }
 u32 gfx_draws_last_frame(void) { return s_draws_last; }
@@ -1251,14 +1257,16 @@ static void target_create(Texture* t, int w, int h, u8 fmt, bool bilinear) {
     if (!bilinear) GX_InitTexObjFilterMode(&t->obj, GX_NEAR, GX_NEAR);
 }
 
-// copies the top-left sw x sh pixels of the frame buffer into t (at half size when halve is set)
-static void target_grab(Texture* t, int sw, int sh, bool halve, bool clear) {
+// copies the top-left sw x sh pixels of the frame buffer into t (at half size when halve is set).
+// copy_fmt is usually t's own format; intensity copies go through video-range luma (black
+// arrives as 16), so coverage masks copy the red channel instead
+static void target_grab(Texture* t, u32 copy_fmt, int sw, int sh, bool halve, bool clear) {
     // the copy's clear honours the write masks, and the deflicker filter would blur the result
     GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
     GX_SetColorUpdate(GX_TRUE);
     GX_SetCopyFilter(GX_FALSE, g_rmode->sample_pattern, GX_FALSE, g_rmode->vfilter);
     GX_SetTexCopySrc(0, 0, sw, sh);
-    GX_SetTexCopyDst(halve ? sw / 2 : sw, halve ? sh / 2 : sh, t->fmt, halve ? GX_TRUE : GX_FALSE);
+    GX_SetTexCopyDst(halve ? sw / 2 : sw, halve ? sh / 2 : sh, copy_fmt, halve ? GX_TRUE : GX_FALSE);
     GX_SetCopyClear(s_clear, GX_MAX_Z24);
     GX_CopyTex(t->data, clear ? GX_TRUE : GX_FALSE);
     GX_PixModeSync();
@@ -1379,7 +1387,7 @@ int gfx_shadow_begin(V3 center, float radius) {
 void gfx_shadow_end(void) {
     if (!s_shadow_pass) return;
     s_shadow_pass = false;
-    target_grab(&s_shadow_tex[s_shadow_cur], SHADOW_PX, SHADOW_PX, false, true);
+    target_grab(&s_shadow_tex[s_shadow_cur], GX_CTF_R8, SHADOW_PX, SHADOW_PX, false, true);
     s_shadow_cur = -1;
     gfx_viewport(s_shadow_saved_vp[0], s_shadow_saved_vp[1], s_shadow_saved_vp[2], s_shadow_saved_vp[3]);
     gfx_camera(&s_shadow_saved_cam);
@@ -1474,8 +1482,8 @@ void gfx_post(void) {
     GX_InitTexObj(&s_bl_b.obj, s_bl_b.data, ew, eh, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
     s_bl_a.w = s_bl_b.w = ew; s_bl_a.h = s_bl_b.h = eh;
 
-    target_grab(&s_bl_half, W, H, true, false);
-    target_grab(&s_bl_save, qw, qh, false, false);
+    target_grab(&s_bl_half, GX_TF_RGB565, W, H, true, false);
+    target_grab(&s_bl_save, GX_TF_RGBA8, qw, qh, false, false);
     pixel_space_begin();
 
     // bright pass at quarter size: (scene - threshold) * 2
@@ -1487,15 +1495,15 @@ void gfx_post(void) {
     GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
     GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
     pixel_quad(0, 0, qw, qh, WHITE);
-    target_grab(&s_bl_a, qw, qh, true, false);
+    target_grab(&s_bl_a, GX_TF_RGB565, qw, qh, true, false);
     pixel_space_begin();
 
     // two blur passes at an eighth of the frame, widening the kernel
     blur_into_corner(&s_bl_a, 1.5f, ew, eh);
-    target_grab(&s_bl_b, ew, eh, false, false);
+    target_grab(&s_bl_b, GX_TF_RGB565, ew, eh, false, false);
     pixel_space_begin();
     blur_into_corner(&s_bl_b, 2.5f, ew, eh);
-    target_grab(&s_bl_a, ew, eh, false, false);
+    target_grab(&s_bl_a, GX_TF_RGB565, ew, eh, false, false);
     pixel_space_begin();
 
     // put the borrowed corner back exactly, then lay the glow over the whole frame
