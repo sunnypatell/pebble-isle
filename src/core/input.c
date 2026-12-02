@@ -10,6 +10,7 @@ static Pad s_next[MAX_PLAYERS];
 static int s_rumble[MAX_PLAYERS];
 static int s_shake_cd[MAX_PLAYERS];
 static bool s_next_shake[MAX_PLAYERS];
+static bool s_rumble_on = true;
 
 void input_init(void) {
     WPAD_Init();
@@ -67,6 +68,7 @@ void input_update(void) {
         p->connected = WPAD_Probe(c, &type) == WPAD_ERR_NONE;
         if (!p->connected) {
             p->held = 0; p->ptr_valid = false; p->shake = false;
+            s_rumble[c] = 0;   // a remote that comes back must not resume an old rumble
             finish_pad(c, p, ph, ox, oy, ov);
             continue;
         }
@@ -102,8 +104,31 @@ void input_update(void) {
     }
 }
 
+void input_rumble_enable(bool on) {
+    s_rumble_on = on;
+    if (on || s_synth) return;
+    for (int c = 0; c < MAX_PLAYERS; c++)
+        if (s_rumble[c] > 0) { s_rumble[c] = 0; WPAD_Rumble(c, 0); }
+}
+
+// a second simulation step inside one displayed frame must not see the same button press again
+void input_clear_edges(void) {
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        g_pad[c].down = g_pad[c].up = 0;
+        g_pad[c].shake = false;
+    }
+}
+
+int input_idle_frames(void) {
+    int idle = 0x7fffffff;
+    bool any = false;
+    for (int c = 0; c < MAX_PLAYERS; c++)
+        if (g_pad[c].connected) { any = true; if (g_pad[c].idle_frames < idle) idle = g_pad[c].idle_frames; }
+    return any ? idle : 0;
+}
+
 void input_rumble(int c, int frames) {
-    if (c < 0 || c >= MAX_PLAYERS || s_synth) return;
+    if (c < 0 || c >= MAX_PLAYERS || s_synth || !s_rumble_on) return;
     if (frames > s_rumble[c]) {
         if (s_rumble[c] == 0) WPAD_Rumble(c, 1);
         s_rumble[c] = frames;

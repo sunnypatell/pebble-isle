@@ -42,6 +42,9 @@ extern Pad g_pad[MAX_PLAYERS];
 void input_init(void);
 void input_update(void);
 void input_rumble(int chan, int frames);
+void input_rumble_enable(bool on);   // the options toggle; off also stops any rumble in progress
+void input_clear_edges(void);        // engine: between two simulation steps of one frame
+int  input_idle_frames(void);        // frames since any connected remote did anything
 // first channel that pressed any of mask this frame, or -1
 int  input_any_down(u32 mask);
 

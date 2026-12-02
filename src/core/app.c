@@ -16,7 +16,7 @@ static float s_fade;          // 0 = clear, 1 = black
 static int s_fade_dir;        // 1 fading out, -1 fading in
 static u32 s_frames, s_scene_frames;
 static volatile bool s_power, s_reset;
-static bool s_ready;
+static bool s_ready, s_screensaver;
 
 void app_mark_ready(void) { s_ready = true; }
 
@@ -51,10 +51,44 @@ void app_quit(void) {
     exit(0);
 }
 
+// one fixed 1/60 s step of everything that moves
+static void step(void) {
+    // clocks advance at the start of a step (not the first), so update and draw of one frame agree
+    static bool stepped;
+    if (stepped) { s_frames++; s_scene_frames++; }
+    stepped = true;
+    // world and effects animate only once the boot splash has loaded them
+    if (s_ready) { world_update(); world_life_update(); }
+    if (s_fade_dir == 1) {
+        s_fade += DT / 0.22f;
+        if (s_fade >= 1) { s_fade = 1; enter(s_next); s_next = NULL; s_fade_dir = -1; }
+    } else if (s_fade_dir == -1) {
+        s_fade -= DT / 0.28f;
+        if (s_fade <= 0) { s_fade = 0; s_fade_dir = 0; }
+    }
+    if (s_cur->update && s_fade_dir != 1) s_cur->update();
+    if (s_ready) fx_update();
+}
+
+// the console's burn-in reduction setting: after five quiet minutes the picture dims until
+// someone touches a remote, like the system menu does
+static void draw_idle_dim(void) {
+    static float dim;
+    bool on = s_screensaver && !test_active() && input_idle_frames() > 5 * 60 * 60;
+    dim = approach(dim, on ? 1.0f : 0.0f, on ? 0.6f : 9.0f);
+    if (dim < 0.01f) return;
+    d2_begin();
+    d2_rect(0, 0, UI_W, UI_H, rgba(0, 0, 0, (u8)(dim * 170)));
+}
+
 void app_start(const Scene* first) {
     SYS_SetPowerCallback(on_power);
     SYS_SetResetCallback(on_reset);
     WPAD_SetPowerButtonCallback(on_wpad_power);
+    s_screensaver = CONF_GetScreenSaverMode() > 0;
+    // game time is 60 steps a second whatever the display does: a 50 hz picture takes two
+    // steps on every fifth frame instead of running the whole game 17% slow
+    float steps_per_frame = 60.0f / gfx_refresh_hz(), owed = 0;
     enter(first);
     for (;;) {
         if (s_power) SYS_ResetSystem(SYS_POWEROFF, 0, 0);
@@ -62,18 +96,11 @@ void app_start(const Scene* first) {
         test_frame_begin();
         input_update();
         audio_update();
-        // world and effects animate only once the boot splash has loaded them
-        if (s_ready) { world_update(); world_life_update(); }
-
-        if (s_fade_dir == 1) {
-            s_fade += DT / 0.22f;
-            if (s_fade >= 1) { s_fade = 1; enter(s_next); s_next = NULL; s_fade_dir = -1; }
-        } else if (s_fade_dir == -1) {
-            s_fade -= DT / 0.28f;
-            if (s_fade <= 0) { s_fade = 0; s_fade_dir = 0; }
+        owed += steps_per_frame;
+        for (int n = 0; owed >= 1.0f; owed -= 1.0f, n++) {
+            if (n) input_clear_edges();
+            step();
         }
-        if (s_cur->update && s_fade_dir != 1) s_cur->update();
-        if (s_ready) fx_update();
 
         gfx_frame_begin();
         if (s_cur->draw) s_cur->draw();
@@ -81,9 +108,8 @@ void app_start(const Scene* first) {
             d2_begin();
             d2_rect(0, 0, UI_W, UI_H, rgba(16, 20, 42, (u8)(ease_in_out(s_fade) * 255)));
         }
+        draw_idle_dim();
         gfx_frame_end();
         test_frame_end();
-        s_frames++;
-        s_scene_frames++;
     }
 }

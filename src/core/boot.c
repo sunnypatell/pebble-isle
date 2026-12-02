@@ -18,9 +18,14 @@
 
 typedef struct { const char* name; void (*fn)(void); } Stage;
 
+static void load_save(void) {
+    save_load();
+    input_rumble_enable(g_save.rumble);
+}
+
 static const Stage STAGES[] = {
     {"effects", fx_init}, {"characters", pebs_init}, {"island", world_init},
-    {"ground detail", world_clutter_init}, {"island life", world_life_init}, {"save", save_load},
+    {"ground detail", world_clutter_init}, {"island life", world_life_init}, {"save", load_save},
 };
 #define NSTAGES ARRAY_LEN(STAGES)
 
