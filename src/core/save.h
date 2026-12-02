@@ -6,8 +6,10 @@
 #include "pebs.h"
 
 #define ROSTER_MAX 12
-#define RECORD_MAX 8
-#define MEDAL_SLOTS 8
+#define RECORD_MAX 16
+#define MEDAL_SLOTS 16
+#define BLOB_SLOTS 16
+#define GAME_BLOB_SIZE 64
 
 typedef struct {
     u32  magic, version;
@@ -16,18 +18,42 @@ typedef struct {
     char record_id[RECORD_MAX][12];
     s32  record[RECORD_MAX];
     u8   music_vol, sfx_vol;         // 0..10
+    u8   rumble;                     // 0 off, 1 on
     u32  plays, party_runs;
     u8   trophies[ROSTER_MAX];       // party wins per roster peb
     char medal_id[MEDAL_SLOTS][12];  // see progress.h
     u8   medal[MEDAL_SLOTS];
+    char blob_id[BLOB_SLOTS][12];    // see save_game_blob
+    u8   blob[BLOB_SLOTS][GAME_BLOB_SIZE];
+    // long-term hooks, indexed like medal_id: a skill rating per saved peb per game, stamps
+    // (achievement bits) per game, and which how-to cards have been seen
+    u16  skill[ROSTER_MAX][MEDAL_SLOTS];
+    u16  stamps[MEDAL_SLOTS];
+    u16  howto_seen;
+    u32  play_seconds;
+    u8   notices;                    // one-time notices already shown (bit flags)
+    u8   reserved[63];               // zero; lets small additions land without a version bump
+    u32  crc;                        // over everything above; must stay the last field
 } SaveData;
 
 extern SaveData g_save;
 
-void save_load(void);                // loads sd:/pebble/save.dat or creates defaults
-void save_commit(void);              // writes it back (atomic)
+// loads sd:/pebble/save.dat. a missing, cut-short or corrupt file falls back to the previous
+// good save (save.bak), then to defaults, and every value is forced into range, so nothing
+// read from the card can crash the game
+void save_load(void);
+// writes it back: the old file becomes the backup only after the new one is fully on the card
+bool save_commit(void);
 void save_reset(void);               // factory defaults, committed (options "erase save")
+bool save_available(void);           // false when there is no sd card: progress will not persist
+bool save_restored_from_backup(void);   // the last load had to use the backup (worth telling the player once)
 int  save_record(const char* game_id);              // best score or -1
 bool save_submit_record(const char* game_id, int score);  // true = new record (committed)
+
+// GAME_BLOB_SIZE bytes of private storage per game (a fish log, a calibration offset). zero until
+// written, never NULL. it is raw bytes from the card: validate what you read. save_commit to keep it
+void* save_game_blob(const char* game_id);
+
+void save_selftest(void);            // mode=savetest
 
 #endif

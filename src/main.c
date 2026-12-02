@@ -19,7 +19,8 @@ static const char k_copyright[] =
     "Pebble Isle (c) 2026 Sunny Patel. All rights reserved. LicenseRef-PebbleIsle-1.0. "
     "https://github.com/sunnypatell/pebble-isle";
 
-extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase, scene_mtxstress, scene_texlab;
+extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase, scene_mtxstress, scene_texlab,
+    scene_savetest;
 // test scenes that exist only once their module is in the build
 extern const Scene scene_clutter_lab __attribute__((weak));
 extern const Scene scene_life_lab __attribute__((weak));
@@ -63,6 +64,8 @@ int main(void) {
         first = &scene_world_showcase;
     } else if (!strcmp(mode, "studio")) {
         first = &scene_studio;
+    } else if (!strcmp(mode, "savetest")) {
+        first = &scene_savetest;
     } else if (!strcmp(mode, "clutter")) {
         first = lab(&scene_clutter_lab, "mode=clutter is not in this build");
     } else if (!strcmp(mode, "life")) {
