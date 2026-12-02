@@ -1,0 +1,923 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// bumper bay 3d: the pontoon, tubes, hazards, lane rope, spectator boats and the camera
+#include "bumper.h"
+#include "../../core/crowd.h"
+#include "../../core/fx.h"
+#include "../../core/mem.h"
+#include "../../core/world.h"
+
+#include <stdlib.h>
+
+#define TUBE_Y   0.36f
+#define CHARGE_SEGS 24
+
+static Mesh *m_top[BB_RINGS][BB_MAX_SECT], *m_side[BB_RINGS][BB_MAX_SECT], *m_ring_top[BB_RINGS], *m_ring_side[BB_RINGS], *m_foam_full;
+static Mesh *m_decal, *m_flag, *m_tube[MAX_PLAYERS], *m_ball, *m_lane;
+static Mesh *m_arc[CHARGE_SEGS + 1], *m_annulus, *m_arrow, *m_blob, *m_wave, *m_foam[BB_RINGS], *m_boat;
+static Texture s_deck_tex, s_grain_tex;
+static bool s_deck_tex_ok;
+static Mtx s_raft;
+
+// ---------------------------------------------------------------- palette
+
+static const GXColor TEAK_DK = {120, 92, 66, 255};
+static const GXColor SEAM = {160, 132, 102, 255};
+static const GXColor BEAM = {140, 108, 78, 255};
+static const GXColor FLOAT_HI = {236, 238, 240, 255};
+static const GXColor FLOAT_LO = {176, 186, 196, 255};
+static const GXColor RUBBER = {46, 50, 56, 255};
+static const GXColor ACCENT = {41, 182, 236, 255};
+static const GXColor NAVY = {28, 44, 78, 255};
+
+// ---------------------------------------------------------------- mesh helpers
+
+static V3 polar(float r, float a, float y) { return v3(r * cosf(a), y, r * sinf(a)); }
+
+static void quad4(V3 a, V3 b, V3 c, V3 d, V3 n, GXColor ca, GXColor cb, GXColor cc, GXColor cd) {
+    u16 i0 = mb_vert(a, n, ca), i1 = mb_vert(b, n, cb), i2 = mb_vert(c, n, cc), i3 = mb_vert(d, n, cd);
+    mb_quad(i0, i1, i2, i3);
+}
+
+static void band_top(float r0, float r1, float a0, float a1, float y, int segs, GXColor c) {
+    for (int i = 0; i < segs; i++) {
+        float p0 = a0 + (a1 - a0) * i / segs, p1 = a0 + (a1 - a0) * (i + 1) / segs;
+        quad4(polar(r0, p0, y), polar(r0, p1, y), polar(r1, p1, y), polar(r1, p0, y), v3(0, 1, 0), c, c, c, c);
+    }
+}
+
+static void band_wall(float r, float a0, float a1, float y0, float y1, int segs, bool outward, GXColor top, GXColor bot) {
+    for (int i = 0; i < segs; i++) {
+        float p0 = a0 + (a1 - a0) * i / segs, p1 = a0 + (a1 - a0) * (i + 1) / segs;
+        float pm = 0.5f * (p0 + p1);
+        V3 n = v3(cosf(pm), 0, sinf(pm));
+        if (outward) quad4(polar(r, p0, y1), polar(r, p1, y1), polar(r, p1, y0), polar(r, p0, y0), n, top, top, bot, bot);
+        else quad4(polar(r, p1, y1), polar(r, p0, y1), polar(r, p0, y0), polar(r, p1, y0), v3_scale(n, -1), top, top, bot, bot);
+    }
+}
+
+static void end_wall(float r0, float r1, float a, float y0, float y1, bool end1, GXColor top, GXColor bot) {
+    V3 tn = v3(-sinf(a), 0, cosf(a));
+    if (end1) quad4(polar(r1, a, y1), polar(r0, a, y1), polar(r0, a, y0), polar(r1, a, y0), tn, top, top, bot, bot);
+    else quad4(polar(r0, a, y1), polar(r1, a, y1), polar(r1, a, y0), polar(r0, a, y0), v3_scale(tn, -1), top, top, bot, bot);
+}
+
+// the whole stack of a sector edge: deck plate, a teak beam, then the white float into the sea
+static void edge_stack(int kind, float r, float r0, float r1, float a0, float a1, float a, int segs, bool outward, bool end1) {
+    const float plate = BB_DECK_Y - 0.06f, beam = BB_DECK_Y - 0.2f, bottom = -0.75f;
+    if (kind == 0) {
+        band_wall(r, a0, a1, plate, BB_DECK_Y, segs, outward, TEAK_DK, TEAK_DK);
+        band_wall(r, a0, a1, beam, plate, segs, outward, BEAM, BEAM);
+        band_wall(r, a0, a1, bottom, beam, segs, outward, FLOAT_HI, FLOAT_LO);
+    } else {
+        end_wall(r0, r1, a, plate, BB_DECK_Y, end1, TEAK_DK, TEAK_DK);
+        end_wall(r0, r1, a, beam, plate, end1, BEAM, BEAM);
+        end_wall(r0, r1, a, bottom, beam, end1, FLOAT_HI, FLOAT_LO);
+    }
+}
+
+// ---------------------------------------------------------------- deck texture
+
+static float hash2(int x, int y) {
+    u32 h = (u32)x * 374761393u + (u32)y * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return ((h ^ (h >> 16)) & 0xffff) / 65535.0f;
+}
+
+// teak decking: 8 boards per tile with their own tone, soft grain, butt joints and fasteners
+static void build_deck_texture(void) {
+    const int S = 128, BOARDS = 8, BH = S / BOARDS;
+    u8* px = pi_alloc(S * S * 4, 32, "bumper deck texels");
+    for (int y = 0; y < S; y++) {
+        int b = y / BH, yy = y % BH;
+        float tone = 0.92f + 0.14f * hash2(b, 7);
+        float warm = hash2(b, 11);
+        int joint = (int)(hash2(b, 3) * S);
+        for (int x = 0; x < S; x++) {
+            float g = 0.5f * sinf(x * 0.11f + hash2(b, 1) * 6 + 1.8f * sinf(x * 0.023f + b * 1.3f)) + 0.5f * hash2(x / 4, y);
+            float grain = 0.95f + 0.05f * g;
+            float r = lerpf(222, 206, warm) * tone * grain, gg = lerpf(190, 178, warm) * tone * grain, bl = lerpf(146, 150, warm) * tone * grain;
+            // board edges catch a little less light, like a real eased edge
+            float edge = 1 - smoothstep(0.5f, 2.5f, (float)yy) * smoothstep(0.5f, 2.5f, (float)(BH - 1 - yy));
+            r *= 1 - 0.18f * edge; gg *= 1 - 0.18f * edge; bl *= 1 - 0.18f * edge;
+            int dj = abs(x - joint);
+            bool nail = (yy == 4 || yy == BH - 5) && (dj == 3 || abs(x - (joint + S / 2) % S) == 0);
+            if (yy == 0) { r = 118; gg = 96; bl = 74; }
+            else if (dj == 0) { r *= 0.7f; gg *= 0.7f; bl *= 0.7f; }
+            else if (nail) { r = 140; gg = 128; bl = 116; }
+            u8* p = px + (y * S + x) * 4;
+            p[0] = (u8)clampf(r, 0, 255);
+            p[1] = (u8)clampf(gg, 0, 255);
+            p[2] = (u8)clampf(bl, 0, 255);
+            p[3] = 255;
+        }
+    }
+    tex_create(&s_deck_tex, S, S, px, GX_TF_RGB565, true, true);
+    // fine streaky grain, mid-grey neutral, repeats faster than the boards
+    const int G = 64;
+    for (int y = 0; y < G; y++)
+        for (int x = 0; x < G; x++) {
+            float n = 0.6f * hash2(x / 6, y) + 0.4f * hash2(x / 2, y / 2);
+            float v = 128 + (n - 0.5f) * 34;
+            u8* p = px + (y * G + x) * 4;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = (u8)clampf(v, 0, 255);
+        }
+    tex_create(&s_grain_tex, G, G, px, GX_TF_I8, true, true);
+    pi_free(px);
+    s_deck_tex_ok = true;
+}
+
+// ---------------------------------------------------------------- meshes
+
+#define DECK_UV 0.5f   // texture tiles per unit: boards run straight across every sector
+
+// boards run left to right on screen, straight across every panel
+static float deck_u(V3 p) { return v3_dot(p, bb.right) * DECK_UV; }
+static float deck_v(V3 p) { return v3_dot(p, bb.fwd) * DECK_UV; }
+
+static void deck_vert_quad(V3 a, V3 b, V3 c, V3 d) {
+    V3 up = v3(0, 1, 0);
+    u16 i0 = mb_vert_uv(a, up, WHITE, deck_u(a), deck_v(a)), i1 = mb_vert_uv(b, up, WHITE, deck_u(b), deck_v(b));
+    u16 i2 = mb_vert_uv(c, up, WHITE, deck_u(c), deck_v(c)), i3 = mb_vert_uv(d, up, WHITE, deck_u(d), deck_v(d));
+    mb_quad(i0, i1, i2, i3);
+}
+
+static void emit_top(int k, int s) {
+    const BbRing* r = &bb.ring[k];
+    const float y = BB_DECK_Y, seam = 0.018f;
+    if (k == 0) {
+        int segs = 24;
+        float R = r->r1 - seam;
+        V3 up = v3(0, 1, 0);
+        u16 c = mb_vert_uv(v3(0, y, 0), up, WHITE, 0.001f, 0.001f);
+        for (int i = 0; i <= segs; i++) {
+            V3 p = polar(R, TAU_F * i / segs, y);
+            mb_vert_uv(p, up, WHITE, deck_u(p), deck_v(p));
+        }
+        for (int i = 0; i < segs; i++) mb_tri(c, c + 2 + i, c + 1 + i);
+        return;
+    }
+    float half = PI_F / r->n, phi = bb_sector_angle(k, s);
+    float r0 = r->r0 + seam, r1 = r->r1 - (k == BB_RINGS - 1 ? 0.0f : seam);
+    float a0 = phi - half + seam / r0, a1 = phi + half - seam / r0;
+    int segs = clampi((int)(2 * half * r1 / 0.45f), 2, 10);
+    for (int i = 0; i < segs; i++) {
+        float p0 = a0 + (a1 - a0) * i / segs, p1 = a0 + (a1 - a0) * (i + 1) / segs;
+        deck_vert_quad(polar(r0, p0, y), polar(r0, p1, y), polar(r1, p1, y), polar(r1, p0, y));
+    }
+}
+
+static void emit_side(int k, int s) {
+    const BbRing* r = &bb.ring[k];
+    const float plate = BB_DECK_Y - 0.06f;
+    if (k == 0) {
+        band_top(0, r->r1, 0, TAU_F, plate, 24, SEAM);
+        edge_stack(0, r->r1, 0, 0, 0, TAU_F, 0, 24, true, false);
+        return;
+    }
+    float half = PI_F / r->n, phi = bb_sector_angle(k, s);
+    float a0 = phi - half, a1 = phi + half;
+    int segs = clampi((int)(2 * half * r->r1 / 0.45f), 2, 10);
+    band_top(r->r0, r->r1, a0, a1, plate, segs, SEAM);
+    edge_stack(0, r->r1, 0, 0, a0, a1, 0, segs, true, false);
+    edge_stack(0, r->r0 + 0.001f, 0, 0, a0, a1, 0, segs, false, false);
+    edge_stack(1, 0, r->r0, r->r1, 0, 0, a1, 0, false, true);
+    edge_stack(1, 0, r->r0, r->r1, 0, 0, a0, 0, false, false);
+    if (k == BB_RINGS - 1) {
+        // d-profile rubber fender running round the outside
+        const float R = r->r1 + 0.02f, rr = 0.11f, yc = BB_DECK_Y - 0.13f;
+        int around = 6;
+        for (int i = 0; i < segs * 2; i++) {
+            float p0 = a0 + (a1 - a0) * i / (segs * 2), p1 = a0 + (a1 - a0) * (i + 1) / (segs * 2);
+            for (int q = 0; q < around; q++) {
+                float b0 = -PI_F * 0.5f + PI_F * q / around, b1 = -PI_F * 0.5f + PI_F * (q + 1) / around;
+                V3 n00 = v3(cosf(p0) * cosf(b0), sinf(b0), sinf(p0) * cosf(b0)), n01 = v3(cosf(p0) * cosf(b1), sinf(b1), sinf(p0) * cosf(b1));
+                V3 n10 = v3(cosf(p1) * cosf(b0), sinf(b0), sinf(p1) * cosf(b0)), n11 = v3(cosf(p1) * cosf(b1), sinf(b1), sinf(p1) * cosf(b1));
+                V3 c0 = polar(R, p0, yc), c1 = polar(R, p1, yc);
+                u16 i0 = mb_vert(v3_add(c0, v3_scale(n00, rr)), n00, RUBBER), i1 = mb_vert(v3_add(c1, v3_scale(n10, rr)), n10, RUBBER);
+                u16 i2 = mb_vert(v3_add(c1, v3_scale(n11, rr)), n11, RUBBER), i3 = mb_vert(v3_add(c0, v3_scale(n01, rr)), n01, RUBBER);
+                mb_quad(i0, i3, i2, i1);
+            }
+        }
+    }
+    }
+
+static Mesh* build_top(int k, int s) { mb_begin(0); emit_top(k, s); return mb_end(0); }
+static Mesh* build_side(int k, int s) { mb_begin(0); emit_side(k, s); return mb_end(0); }
+
+// a whole ring in one mesh: drawn while none of its panels is moving, which is most of a round
+static Mesh* build_ring_top(int k) { mb_begin(0); for (int s = 0; s < bb.ring[k].n; s++) emit_top(k, s); return mb_end(0); }
+static Mesh* build_ring_side(int k) { mb_begin(0); for (int s = 0; s < bb.ring[k].n; s++) emit_side(k, s); return mb_end(0); }
+
+// painted center mark: a crisp ring and the venue disc
+static Mesh* build_decal(void) {
+    mb_begin(0);
+    float y = BB_DECK_Y + 0.006f;
+    band_top(0.92f, 1.0f, 0, TAU_F, y, 40, rgb(244, 244, 240));
+    band_top(0.0f, 0.42f, 0, TAU_F, y, 32, ACCENT);
+    band_top(0.42f, 0.48f, 0, TAU_F, y + 0.002f, 32, rgb(244, 244, 240));
+    band_top(0.16f, 0.2f, 0, TAU_F, y + 0.002f, 24, rgb(244, 244, 240));
+    return mb_end(0);
+}
+
+static Mesh* build_flag(void) {
+    mb_begin(0);
+    Mtx m;
+    mtx_trs(m, v3(0, 0, 0), 0, v3(0.03f, 1.5f, 0.03f));
+    mb_cylinder(m, 8, false, rgb(214, 220, 226));
+    mtx_trs(m, v3(0, 1.5f, 0), 0, v3(0.05f, 0.05f, 0.05f));
+    mb_sphere(m, 8, 5, rgb(214, 220, 226));
+    // swallowtail racing flag, both sides
+    V3 p[5] = {{0, 1.46f, 0}, {0, 1.08f, 0}, {0.58f, 1.08f, 0}, {0.44f, 1.27f, 0}, {0.58f, 1.46f, 0}};
+    for (int side = 0; side < 2; side++) {
+        V3 n = v3(0, 0, side ? -1.0f : 1.0f);
+        u16 b = mb_count();
+        for (int k = 0; k < 5; k++) mb_vert(p[k], n, WHITE);
+        if (!side) { mb_tri(b, b + 1, b + 3); mb_tri(b + 1, b + 2, b + 3); mb_tri(b, b + 3, b + 4); }
+        else { mb_tri(b, b + 3, b + 1); mb_tri(b + 1, b + 3, b + 2); mb_tri(b, b + 4, b + 3); }
+    }
+    return mb_end(0);
+}
+
+// bumper tube: a glossy collar in the player color with a black rubber strip round the waist
+static Mesh* build_tube(GXColor col) {
+    mb_begin(0);
+    mb_torus(NULL, 0.54f, 0.21f, 24, 10, col);
+    Mtx m;
+    mtx_trs(m, v3(0, 0, 0), 0, v3(1, 0.9f, 1));
+    mb_torus(m, 0.745f, 0.05f, 24, 4, rgb(36, 38, 44));
+    // two grab handles on top
+    for (int h = 0; h < 2; h++) {
+        mtx_trs_euler(m, v3(h ? 0.54f : -0.54f, 0.2f, 0), v3(0, 0, PI_F * 0.5f), v3(1, 1, 1));
+        mb_torus(m, 0.1f, 0.025f, 10, 4, rgb(36, 38, 44));
+    }
+    return mb_end(0);
+}
+
+static Mesh* build_ball(void) {
+    static const u32 gore[6] = {0xf4f4f0, 0x29b6ec, 0xf4f4f0, 0x1c2c4e, 0xf4f4f0, 0xffc629};
+    mb_begin(0);
+    const int sv = 12, per = 5;
+    for (int g = 0; g < 6; g++) {
+        GXColor c = hexc(gore[g]);
+        u16 base = mb_count();
+        for (int j = 0; j <= sv; j++) {
+            float th = PI_F * j / sv;
+            for (int i = 0; i <= per; i++) {
+                float ph = TAU_F * (g + (float)i / per) / 6;
+                V3 n = v3(sinf(th) * sinf(ph), cosf(th), sinf(th) * cosf(ph));
+                mb_vert(n, n, c);
+            }
+        }
+        for (int j = 0; j < sv; j++)
+            for (int i = 0; i < per; i++) {
+                u16 a = base + j * (per + 1) + i, b = a + per + 1;
+                if (j != 0) mb_tri(a, b, a + 1);
+                if (j != sv - 1) mb_tri(a + 1, b, b + 1);
+            }
+    }
+    return mb_end(0);
+}
+
+// circular lane line of floats that marks the arena, one mesh
+static Mesh* build_lane(void) {
+    mb_begin(0);
+    const int N = 84;
+    mb_torus(NULL, BB_LANE_R, 0.022f, 64, 3, rgb(230, 230, 224));
+    for (int i = 0; i < N; i++) {
+        float a = TAU_F * i / N;
+        GXColor c = (i / 4) % 2 ? rgb(244, 244, 240) : rgb(220, 56, 52);
+        if (i % 21 < 4) c = ACCENT;
+        Mtx m;
+        mtx_trs_euler(m, polar(BB_LANE_R, a, 0.02f), v3(0, -(a + PI_F * 0.5f), PI_F * 0.5f), v3(0.19f, 0.32f, 0.19f));
+        Mtx t, mm;
+        guMtxTrans(t, 0, -0.5f, 0);
+        mtx_mul(mm, m, t);
+        mb_cylinder(mm, 6, true, c);
+    }
+    return mb_end(0);
+}
+
+// charge ring filled to k of CHARGE_SEGS segments, one mesh per fill level so a ring is one draw
+static Mesh* build_arc(int k) {
+    mb_begin(0);
+    float step = TAU_F / CHARGE_SEGS;
+    for (int i = 0; i < k; i++) band_top(0.84f, 1.0f, i * step, i * step + step * 0.8f, 0, 2, WHITE);
+    return mb_end(0);
+}
+
+static Mesh* build_annulus(float r0, float r1) {
+    mb_begin(0);
+    band_top(r0, r1, 0, TAU_F, 0, 40, WHITE);
+    return mb_end(0);
+}
+
+static Mesh* build_blob(void) {
+    mb_begin(0);
+    int segs = 24;
+    V3 up = v3(0, 1, 0);
+    u16 c = mb_vert(v3(0, 0, 0), up, WHITE);
+    u16 base = mb_count();
+    for (int i = 0; i <= segs; i++) mb_vert(polar(0.62f, TAU_F * i / segs, 0), up, rgba(255, 255, 255, 215));
+    u16 rim = mb_count();
+    for (int i = 0; i <= segs; i++) mb_vert(polar(1.0f, TAU_F * i / segs, 0), up, rgba(255, 255, 255, 0));
+    for (int i = 0; i < segs; i++) {
+        mb_tri(c, base + i + 1, base + i);
+        mb_quad(base + i, base + i + 1, rim + i + 1, rim + i);
+    }
+    return mb_end(0);
+}
+
+static Mesh* build_arrow(void) {
+    mb_begin(0);
+    V3 up = v3(0, 1, 0);
+    GXColor c = WHITE;
+    u16 a = mb_vert(v3(-0.1f, 0, 0), up, rgba(255, 255, 255, 40)), b = mb_vert(v3(0.1f, 0, 0), up, rgba(255, 255, 255, 40));
+    u16 cc = mb_vert(v3(0.1f, 0, 0.7f), up, c), d = mb_vert(v3(-0.1f, 0, 0.7f), up, c);
+    mb_quad(a, d, cc, b);
+    u16 h0 = mb_vert(v3(-0.28f, 0, 0.64f), up, c), h1 = mb_vert(v3(0.28f, 0, 0.64f), up, c), h2 = mb_vert(v3(0, 0, 1.0f), up, c);
+    mb_tri(h0, h2, h1);
+    return mb_end(0);
+}
+
+static Mesh* build_wave(void) {
+    mb_begin(0);
+    const int nx = 28, nz = 14;
+    const float L = 22.0f, Wd = 6.0f, H = 1.25f, w = 2.2f;
+    for (int j = 0; j <= nz; j++)
+        for (int i = 0; i <= nx; i++) {
+            float x = -L + 2 * L * i / nx, z = -Wd + 2 * Wd * j / nz;
+            float taper = 1 - powf(fabsf(x) / L, 4);
+            float y = H * taper * expf(-(z / w) * (z / w));
+            float dy = -2 * z / (w * w) * y;
+            V3 n = v3_norm(v3(0, 1, -dy));
+            float crest = saturate(y / H);
+            float edge = saturate(1 - fabsf(z) / Wd) * taper;
+            GXColor c = color_lerp(rgb(46, 132, 190), rgb(236, 248, 252), smoothstep(0.6f, 0.97f, crest));
+            c.a = (u8)(255 * saturate(edge * 1.6f) * (0.5f + 0.5f * crest));
+            mb_vert(v3(x, y - 0.05f, z), n, c);
+        }
+    for (int j = 0; j < nz; j++)
+        for (int i = 0; i < nx; i++) {
+            u16 a = j * (nx + 1) + i, b = a + nx + 1;
+            mb_quad(a, b, b + 1, a + 1);
+        }
+    return mb_end(0);
+}
+
+static Mesh* build_foam(int k) {
+    mb_begin(0);
+    float half = PI_F / bb.ring[k].n, r = bb.ring[k].r1 + (k == BB_RINGS - 1 ? 0.12f : 0);
+    int segs = clampi((int)(2 * half * r / 0.3f), 3, 14);
+    for (int i = 0; i < segs; i++) {
+        float p0 = -half + 2 * half * i / segs, p1 = -half + 2 * half * (i + 1) / segs;
+        quad4(polar(r - 0.02f, p0, 0.03f), polar(r - 0.02f, p1, 0.03f), polar(r + 0.5f, p1, 0.03f), polar(r + 0.5f, p0, 0.03f),
+              v3(0, 1, 0), rgba(255, 255, 255, 200), rgba(255, 255, 255, 200), rgba(255, 255, 255, 0), rgba(255, 255, 255, 0));
+    }
+    return mb_end(0);
+}
+
+static Mesh* build_boat(void) {
+    mb_begin(0);
+    Mtx m;
+    mtx_trs_euler(m, v3(0, 0.3f, 0), v3(PI_F, 0, 0), v3(2.3f, 0.7f, 0.95f));
+    mb_hemisphere(m, 20, 6, rgb(244, 244, 242));
+    mtx_trs(m, v3(0, 0.2f, 0), 0, v3(2.32f, 0.08f, 0.97f));
+    mb_cylinder(m, 20, false, NAVY);
+    mtx_trs(m, v3(0, 0.31f, 0), 0, v3(2.2f, 0.04f, 0.9f));
+    mb_disc(m, 20, rgb(176, 128, 84));
+    mtx_trs(m, v3(-0.5f, 0.42f, 0), 0, v3(0.5f, 0.2f, 1.5f));
+    mb_rounded_box(m, v3(1, 1, 1), 0.2f, 2, rgb(236, 236, 232));
+    return mb_end(0);
+}
+
+void bb_draw_init(void) {
+    build_deck_texture();
+    for (int k = 0; k < BB_RINGS; k++) {
+        for (int s = 0; s < bb.ring[k].n; s++) {
+            m_top[k][s] = build_top(k, s);
+            m_side[k][s] = build_side(k, s);
+        }
+        m_ring_top[k] = k ? build_ring_top(k) : NULL;
+        m_ring_side[k] = k ? build_ring_side(k) : NULL;
+        m_foam[k] = k ? build_foam(k) : NULL;
+    }
+    m_decal = build_decal();
+    mb_begin(0);
+    {
+        float r = BB_RAFT_R + 0.12f;
+        for (int i = 0; i < 64; i++) {
+            float p0 = TAU_F * i / 64, p1 = TAU_F * (i + 1) / 64;
+            quad4(polar(r - 0.02f, p0, 0.03f), polar(r - 0.02f, p1, 0.03f), polar(r + 0.5f, p1, 0.03f), polar(r + 0.5f, p0, 0.03f),
+                  v3(0, 1, 0), rgba(255, 255, 255, 200), rgba(255, 255, 255, 200), rgba(255, 255, 255, 0), rgba(255, 255, 255, 0));
+        }
+    }
+    m_foam_full = mb_end(0);
+    m_flag = build_flag();
+    for (int i = 0; i < MAX_PLAYERS; i++) m_tube[i] = build_tube(PLAYER_COLORS[i]);
+    m_ball = build_ball();
+    m_lane = build_lane();
+    for (int k = 1; k <= CHARGE_SEGS; k++) m_arc[k] = build_arc(k);
+    m_annulus = build_annulus(0.86f, 1.0f);
+    m_blob = build_blob();
+    m_arrow = build_arrow();
+    m_wave = build_wave();
+    m_boat = build_boat();
+}
+
+void bb_draw_free(void) {
+    Mesh** all[] = {&m_decal, &m_foam_full, &m_flag, &m_ball, &m_lane, &m_annulus, &m_blob, &m_arrow, &m_wave, &m_boat};
+    for (int i = 0; i < ARRAY_LEN(all); i++) { mesh_free(*all[i]); *all[i] = NULL; }
+    for (int k = 0; k < BB_RINGS; k++) {
+        for (int s = 0; s < BB_MAX_SECT; s++) {
+            mesh_free(m_top[k][s]); mesh_free(m_side[k][s]);
+            m_top[k][s] = m_side[k][s] = NULL;
+        }
+        mesh_free(m_foam[k]);
+        mesh_free(m_ring_top[k]);
+        mesh_free(m_ring_side[k]);
+        m_foam[k] = m_ring_top[k] = m_ring_side[k] = NULL;
+    }
+    for (int i = 0; i < MAX_PLAYERS; i++) { mesh_free(m_tube[i]); m_tube[i] = NULL; }
+    for (int k = 0; k <= CHARGE_SEGS; k++) { mesh_free(m_arc[k]); m_arc[k] = NULL; }
+    if (s_deck_tex_ok) { pi_free(s_deck_tex.data); pi_free(s_grain_tex.data); s_deck_tex_ok = false; }
+}
+
+// ---------------------------------------------------------------- camera
+
+V3 bb_world(V3 bay) { return v3_add(bb.C, bay); }
+
+static void cam_basis(const Camera* c, V3* f, V3* r, V3* u) {
+    *f = v3_norm(v3_sub(c->target, c->eye));
+    *r = v3_norm(v3_cross(*f, v3(0, 1, 0)));
+    *u = v3_cross(*r, *f);
+}
+
+bool bb_project(V3 bay, float* ux, float* uy) {
+    const Camera* c = &bb.cam.cam;
+    V3 f, r, u;
+    cam_basis(c, &f, &r, &u);
+    V3 d = v3_sub(bb_world(bay), c->eye);
+    float z = v3_dot(d, f);
+    if (z < c->znear) return false;
+    float t = tanf(c->fovy * PI_F / 360.0f), aspect = UI_W / UI_H;
+    float nx = v3_dot(d, r) / (z * t * aspect), ny = v3_dot(d, u) / (z * t);
+    *ux = (nx * 0.5f + 0.5f) * UI_W;
+    *uy = (0.5f - ny * 0.5f) * UI_H;
+    return true;
+}
+
+bool bb_pick(float ux, float uy, float plane_y, V3* out) {
+    const Camera* c = &bb.cam.cam;
+    V3 f, r, u;
+    cam_basis(c, &f, &r, &u);
+    float t = tanf(c->fovy * PI_F / 360.0f), aspect = UI_W / UI_H;
+    float nx = ux / UI_W * 2 - 1, ny = 1 - uy / UI_H * 2;
+    V3 dir = v3_norm(v3_add(f, v3_add(v3_scale(r, nx * t * aspect), v3_scale(u, ny * t))));
+    if (dir.y > -1e-4f) return false;
+    float k = (bb.C.y + plane_y - c->eye.y) / dir.y;
+    if (k <= 0) return false;
+    V3 hit = v3_add(c->eye, v3_scale(dir, k));
+    *out = v3(hit.x - bb.C.x, plane_y, hit.z - bb.C.z);
+    return true;
+}
+
+void bb_camera_update(float dt, int focus_slot, int mode) {
+    BbCam* c = &bb.cam;
+    float aspect = UI_W / UI_H;
+    const float fovy = 40.0f;
+    float tv = tanf(fovy * PI_F / 360.0f), th = tv * aspect;
+    V3 focus = v3(0, BB_DECK_Y, 0);
+    float dist = 18.5f, pitch = 0.88f, yaw_off = 0;
+    if (mode == CAM_PLAY) {
+        float minu = 1e9f, maxu = -1e9f, minv = 1e9f, maxv = -1e9f;
+        int n = 0;
+        for (int i = 0; i < bb.n; i++) {
+            BbPlayer* p = &bb.pl[i];
+            bool track = p->state == PS_DECK || (p->state == PS_FALL && p->fall_t < 0.5f);
+            if (!track) continue;
+            float u = v3_dot(p->pos, bb.right), v = v3_dot(p->pos, bb.fwd);
+            minu = minf(minu, u); maxu = maxf(maxu, u);
+            minv = minf(minv, v); maxv = maxf(maxv, v);
+            n++;
+        }
+        float R = bb_outer_radius();
+        if (n == 0) { minu = minv = -R; maxu = maxv = R; }
+        // keep most of the remaining raft in frame so the danger is always readable
+        float keep = 0.65f * R;
+        minu = minf(minu, -keep); maxu = maxf(maxu, keep);
+        minv = minf(minv, -keep); maxv = maxf(maxv, keep);
+        float cu = 0.5f * (minu + maxu), cv = 0.5f * (minv + maxv);
+        float hu = 0.5f * (maxu - minu) + 2.0f, hv = 0.5f * (maxv - minv) + 2.0f;
+        focus = v3_add(v3_scale(bb.right, cu * 0.8f), v3_scale(bb.fwd, cv * 0.8f - 0.4f));
+        focus.y = BB_DECK_Y;
+        float zoom = saturate((maxf(hu, hv) - 4.0f) / 6.0f);
+        pitch = lerpf(0.82f, 0.94f, zoom);
+        float need = maxf(hu / th, (hv * sinf(pitch) + 1.4f) / tv);
+        dist = clampf(need * 1.04f, 12.5f, 21.0f);
+        yaw_off = sinf(bb.time * 0.11f) * 0.05f;
+    } else if (mode == CAM_WINNER || mode == CAM_VICTORY) {
+        BbPlayer* p = &bb.pl[clampi(focus_slot, 0, bb.n - 1)];
+        V3 at = p->state == PS_DECK ? p->pos : v3(p->pos.x, 0, p->pos.z);
+        focus = v3(at.x, maxf(at.y, 0) + 0.6f, at.z);
+        // shots below the play camera face out to sea: the open horizon keeps the frame inside the triangle budget
+        dist = mode == CAM_VICTORY ? 6.0f : 8.0f;
+        pitch = mode == CAM_VICTORY ? 0.3f : 0.48f;
+        yaw_off = PI_F + (mode == CAM_VICTORY ? sinf(bb.time * 0.35f) * 0.45f + 0.3f : 0.15f);
+    } else if (mode == CAM_INTRO) {
+        dist = 22.0f;
+        pitch = 0.38f;
+        yaw_off = PI_F - 0.5f + bb.time * 0.04f;
+    } else if (mode == CAM_CARD) {
+        dist = 17.0f;
+        pitch = 0.7f;
+        yaw_off = PI_F + 0.35f + bb.time * 0.05f;
+    }
+    float rate = mode == CAM_PLAY ? 2.4f : 2.0f;
+    if (c->dist <= 0) { c->focus = focus; c->dist = dist; c->pitch = pitch; c->yaw = yaw_off; }
+    c->focus = v3_lerp(c->focus, focus, 1 - expf(-rate * dt));
+    c->dist = approach(c->dist, dist, rate * 0.8f);
+    c->pitch = approach(c->pitch, pitch, rate * 0.8f);
+    c->yaw = approach(c->yaw, yaw_off, rate * 0.7f);
+    c->shake = maxf(0, c->shake - dt * 1.4f);
+    c->punch = maxf(0, c->punch - dt * 2.5f);
+
+    // the hit punch eases in and out instead of snapping
+    float pk = c->punch > 0.7f ? (1 - c->punch) / 0.3f : c->punch / 0.7f;
+    float d = c->dist * (1 - 0.08f * ease_in_out(pk));
+    V3 fo = v3_lerp(c->focus, c->punch_at, 0.15f * ease_in_out(pk));
+    V3 back = v3_add(v3_scale(bb.fwd, -cosf(c->yaw)), v3_scale(bb.right, sinf(c->yaw)));
+    V3 eye = v3_add(fo, v3_add(v3_scale(back, cosf(c->pitch) * d), v3(0, sinf(c->pitch) * d, 0)));
+    float s = c->shake * c->shake * 0.9f;
+    V3 jit = v3(sinf(bb.time * 61) * s, sinf(bb.time * 53 + 1) * s * 0.7f, cosf(bb.time * 57) * s);
+    c->cam.eye = bb_world(v3_add(eye, jit));
+    c->cam.target = bb_world(v3_add(fo, v3_scale(jit, 0.5f)));
+    c->cam.up = v3(0, 1, 0);
+    c->cam.fovy = fovy;
+    c->cam.znear = 0.3f;
+    c->cam.zfar = 500.0f;
+}
+
+// ---------------------------------------------------------------- 3d drawing
+
+static void raft_matrix(void) {
+    Mtx t, r;
+    float ang = v3_len(bb.tilt);
+    if (ang > 1e-4f) {
+        V3 ax = v3(bb.tilt.z / ang, 0, -bb.tilt.x / ang);
+        guMtxRotAxisRad(r, &ax, ang);
+    } else {
+        mtx_identity(r);
+    }
+    mtx_trs(t, v3(bb.C.x, bb.C.y + bb.bob * 0.4f, bb.C.z), 0, v3(1, 1, 1));
+    mtx_mul(s_raft, t, r);
+}
+
+static void raft_local(Mtx out, V3 pos, float yaw, V3 scale) {
+    Mtx l;
+    mtx_trs(l, pos, yaw, scale);
+    mtx_mul(out, s_raft, l);
+}
+
+static void alpha_on(void) { gfx_blend(BLEND_ALPHA); gfx_depth(true, false); }
+static void alpha_off(void) { gfx_depth(true, true); gfx_blend(BLEND_OFF); }
+
+// sector motion in its own frame (+x out from the middle): shaking while it warns, hinging over once it drops
+static bool sector_matrix(int k, int s, Mtx out, GXColor* tint) {
+    BbSeg* g = &bb.ring[k].seg[s];
+    if (g->state == SEG_GONE) return false;
+    *tint = color_scale(WHITE, g->shade);
+    if (g->state == SEG_SOLID) {
+        guMtxCopy(s_raft, out);
+        return true;
+    }
+    float phi = k ? bb_sector_angle(k, s) : 0;
+    Mtx yaw, unyaw, local, tmp, rot, a, b;
+    mtx_trs(yaw, v3(0, 0, 0), -phi, v3(1, 1, 1));
+    mtx_trs(unyaw, v3(0, 0, 0), phi, v3(1, 1, 1));
+    mtx_identity(local);
+    if (g->state == SEG_WOBBLE) {
+        float lim = bb.sudden ? 1.0f : 1.6f;
+        float amp = 0.3f + 0.7f * saturate(g->t / lim);
+        float pulse = 0.5f + 0.5f * sinf(g->t * (10 + 10 * amp));
+        guMtxRotRad(rot, 'x', sinf(g->t * 31) * 0.03f * amp);
+        guMtxRotRad(tmp, 'z', sinf(g->t * 23 + 1) * 0.025f * amp);
+        mtx_mul(local, rot, tmp);
+        local[1][3] = -0.05f * amp + sinf(g->t * 40) * 0.02f * amp;
+        *tint = color_lerp(*tint, rgb(255, 150, 110), pulse * amp * 0.7f);
+    } else {
+        float t = g->t, r0 = bb.ring[k].r0;
+        float ang = minf(1.25f, 3.2f * t * t + 0.4f * t);
+        guMtxTrans(a, -r0, 0, 0);
+        guMtxRotRad(rot, 'z', -ang);
+        mtx_mul(tmp, rot, a);
+        guMtxTrans(b, r0 + 0.6f * t, -(t > 0.25f ? 3.6f * (t - 0.25f) * (t - 0.25f) : 0) - 0.3f * t, 0);
+        mtx_mul(local, b, tmp);
+    }
+    mtx_mul(tmp, local, unyaw);
+    mtx_mul(a, yaw, tmp);
+    mtx_mul(out, s_raft, a);
+    return true;
+}
+
+static void draw_raft(void) {
+    static const GXColor FLAGS[4] = {{41, 182, 236, 255}, {244, 244, 240, 255}, {28, 44, 78, 255}, {230, 70, 62, 255}};
+    static const int FLAG_AT[4] = {0, 4, 7, 11};
+    for (int k = 0; k < BB_RINGS; k++) {
+        bool whole = k > 0;
+        for (int s = 0; s < bb.ring[k].n && whole; s++) whole = bb.ring[k].seg[s].state == SEG_SOLID;
+        if (whole) {
+            if (s_deck_tex_ok) gfx_draw_tex2(m_ring_top[k], s_raft, &s_deck_tex, &s_grain_tex, 3.0f, WHITE, true);
+            gfx_draw(m_ring_side[k], s_raft, WHITE);
+        }
+        for (int s = 0; s < bb.ring[k].n; s++) {
+            Mtx m;
+            GXColor tint;
+            if (!sector_matrix(k, s, m, &tint)) continue;
+            Mtx core_m;
+            if (k == 0 && bb.core_r < 1.34f) {
+                Mtx sc;
+                float kk = maxf(bb.core_r, 0.01f) / 1.35f;
+                guMtxScale(sc, kk, 1, kk);
+                mtx_mul(core_m, m, sc);
+                guMtxCopy(core_m, m);
+                tint = color_lerp(tint, rgb(255, 150, 110), 0.5f + 0.5f * sinf(bb.time * 16));
+            }
+            if (!whole) {
+                if (s_deck_tex_ok) gfx_draw_tex2(m_top[k][s], m, &s_deck_tex, &s_grain_tex, 3.0f, tint, true);
+                gfx_draw(m_side[k][s], m, tint);
+            }
+            if (k == 0) gfx_draw(m_decal, m, WHITE);
+            if (k == BB_RINGS - 1)
+                for (int f = 0; f < 4; f++) {
+                    if (FLAG_AT[f] != s) continue;
+                    Mtx fl, w;
+                    float half = PI_F / bb.ring[k].n;
+                    float a = bb_sector_angle(k, s) - half;
+                    V3 pp = polar(BB_RAFT_R - 0.18f, a, BB_DECK_Y);
+                    float flap = sinf(bb.time * 4.0f + s) * 0.18f;
+                    mtx_trs(fl, pp, -a + PI_F * 0.5f + flap, v3(1, 1, 1 + 0.15f * sinf(bb.time * 9 + s)));
+                    mtx_mul(w, m, fl);
+                    gfx_draw(m_flag, w, FLAGS[f]);
+                }
+        }
+    }
+}
+
+static void draw_foam(void) {
+    alpha_on();
+    float pulse = 0.75f + 0.25f * sinf(bb.time * 2.1f);
+    bool whole = true;
+    for (int s = 0; s < bb.ring[BB_RINGS - 1].n && whole; s++) whole = bb.ring[BB_RINGS - 1].seg[s].state == SEG_SOLID;
+    if (whole) {
+        // an intact rim hides every inner ring: one ring of foam is all there is to draw
+        Mtx m;
+        mtx_trs(m, bb.C, 0, v3(1, 1, 1));
+        gfx_draw_unlit(m_foam_full, m, rgba(255, 255, 255, (u8)(190 * pulse)));
+        alpha_off();
+        return;
+    }
+    for (int k = 1; k < BB_RINGS; k++)
+        for (int s = 0; s < bb.ring[k].n; s++) {
+            BbSeg* g = &bb.ring[k].seg[s];
+            if (g->state == SEG_GONE || g->state == SEG_DROP) continue;
+            float phi = bb_sector_angle(k, s), r = bb.ring[k].r1 + 0.25f;
+            bool exposed = k == BB_RINGS - 1;
+            for (int q = -1; q <= 1 && !exposed; q++) {
+                float a = phi + q * 0.35f * TAU_F / bb.ring[k].n;
+                if (!bb_supported(cosf(a) * r, sinf(a) * r)) exposed = true;
+            }
+            if (!exposed) continue;
+            Mtx m;
+            mtx_trs(m, v3(bb.C.x, bb.C.y, bb.C.z), -phi, v3(1, 1, 1));
+            gfx_draw_unlit(m_foam[k], m, rgba(255, 255, 255, (u8)(190 * pulse)));
+        }
+    alpha_off();
+}
+
+static void draw_blob_at(V3 bay_on_deck, float r, float a) {
+    Mtx m;
+    raft_local(m, v3(bay_on_deck.x, BB_DECK_Y + 0.012f, bay_on_deck.z), 0, v3(r, 1, r));
+    gfx_draw_unlit(m_blob, m, rgba(20, 26, 46, (u8)(a * 255)));
+}
+
+static int leader_mask(void) {
+    int best = 0, mask = 0;
+    for (int i = 0; i < bb.n; i++) best = bb.pl[i].wins > best ? bb.pl[i].wins : best;
+    if (!best || bb.mode == MODE_LADDER) return 0;
+    for (int i = 0; i < bb.n; i++)
+        if (bb.pl[i].wins == best) mask |= 1 << i;
+    return mask;
+}
+
+static void draw_ground_marks(void) {
+    alpha_on();
+    for (int i = 0; i < bb.n; i++) {
+        BbPlayer* p = &bb.pl[i];
+        if (p->state != PS_DECK) continue;
+        draw_blob_at(p->pos, 0.95f, 0.45f);
+    }
+    if (bb.ball.state == 1 || bb.ball.state == 2) {
+        float h = bb.ball.pos.y - BB_DECK_Y;
+        float k = 1.0f / (1.0f + h * 0.15f);
+        if (bb.ball.state == 1) {
+            float t = saturate(1 - h / 16.0f);
+            draw_blob_at(bb.ball.pos, 0.4f + 0.5f * t, 0.25f + 0.35f * t);
+            Mtx m;
+            float pr = 0.95f + 0.1f * sinf(bb.time * 18);
+            raft_local(m, v3(bb.ball.pos.x, BB_DECK_Y + 0.02f, bb.ball.pos.z), 0, v3(pr, 1, pr));
+            gfx_draw_unlit(m_annulus, m, rgba(255, 120, 80, 190));
+        } else if (bb_supported(bb.ball.pos.x, bb.ball.pos.z)) {
+            draw_blob_at(bb.ball.pos, 0.75f * k, 0.4f * k);
+        }
+    }
+    int lead = leader_mask();
+    for (int i = 0; i < bb.n; i++) {
+        BbPlayer* p = &bb.pl[i];
+        if (p->state != PS_DECK) continue;
+        bool human = bb.setup.human[i];
+        GXColor col = PLAYER_COLORS[i];
+        Mtx m;
+        V3 at = v3(p->pos.x, BB_DECK_Y + 0.02f, p->pos.z);
+        // a thin ring in the slot color under every tube, gold for whoever leads the match
+        raft_local(m, at, 0, v3(1.06f, 1, 1.06f));
+        gfx_draw_unlit(m_annulus, m, (lead >> i) & 1 ? rgba(255, 200, 60, 230) : with_alpha(col, human ? 0.7f : 0.45f));
+        if (p->brace) {
+            float pr = 1.18f + 0.04f * sinf(bb.time * 20);
+            raft_local(m, at, 0, v3(pr, 1, pr));
+            gfx_draw_unlit(m_annulus, m, p->brace_t <= BB_PARRY_WIN ? rgba(150, 230, 255, 240) : rgba(220, 236, 250, 170));
+        }
+        if (p->charging) {
+            int lit = (int)(p->charge * CHARGE_SEGS + 0.5f);
+            bool win = bb_in_power_window(p);
+            bool late = p->held_t > BB_CHARGE_T + BB_POWER_WIN;
+            float rr = 1.28f;
+            float base = atan2f(bb.fwd.z, bb.fwd.x);
+            raft_local(m, at, -base, v3(rr, 1, rr));
+            gfx_draw_unlit(m_arc[CHARGE_SEGS], m, rgba(10, 18, 36, 120));
+            if (lit > 0) {
+                GXColor c = with_alpha(col, 0.95f);
+                if (win) c = color_lerp(rgb(255, 255, 255), ACCENT, 0.5f + 0.5f * sinf(bb.time * 40));
+                else if (late) c = with_alpha(color_scale(col, 0.6f), 0.8f);
+                raft_local(m, v3_add(at, v3(0, 0.003f, 0)), -base, v3(rr, 1, rr));
+                gfx_draw_unlit(m_arc[clampi(lit, 1, CHARGE_SEGS)], m, c);
+            }
+            V3 dir = v3(p->in.aim.x - p->pos.x, 0, p->in.aim.z - p->pos.z);
+            if (v3_len(dir) < 0.3f) dir = v3(sinf(p->face), 0, cosf(p->face));
+            dir = v3_norm(dir);
+            float len = 0.7f + 1.9f * p->charge;
+            V3 start = v3_add(at, v3_scale(dir, BB_TUBE_R + 0.25f));
+            raft_local(m, start, atan2f(dir.x, dir.z), v3(0.9f + 0.4f * p->charge, 1, len));
+            gfx_draw_unlit(m_arrow, m, win ? rgba(255, 255, 255, 230) : with_alpha(col, 0.8f));
+        }
+    }
+    alpha_off();
+}
+
+static void lean_mtx(Mtx out, V3 lean) {
+    float a = v3_len(lean);
+    if (a < 1e-4f) { mtx_identity(out); return; }
+    V3 ax = v3(lean.z / a, 0, -lean.x / a);
+    guMtxRotAxisRad(out, &ax, a);
+}
+
+static void draw_player(int i) {
+    BbPlayer* p = &bb.pl[i];
+    if (p->state == PS_UNDER) return;
+    Mtx base, lean, yaw, m, tmp, tube;
+    if (p->state == PS_DECK) {
+        Mtx t;
+        V3 lv = p->lean;
+        if (p->stun > 0.3f) lv = v3_add(lv, v3(sinf(bb.time * 9) * 0.08f, 0, cosf(bb.time * 9) * 0.08f));
+        lean_mtx(lean, lv);
+        mtx_trs(t, p->pos, 0, v3(1, 1, 1));
+        mtx_mul(tmp, t, lean);
+        mtx_mul(base, s_raft, tmp);
+    } else {
+        Mtx t;
+        mtx_trs(t, bb_world(p->pos), 0, v3(1, 1, 1));
+        if (p->state == PS_FALL) guMtxRotAxisRad(lean, &p->tumble_axis, p->tumble);
+        else lean_mtx(lean, v3(sinf(bb.time * 1.7f + i) * 0.08f, 0, cosf(bb.time * 1.3f + i) * 0.08f));
+        mtx_mul(base, t, lean);
+    }
+    mtx_trs(yaw, v3(0, 0, 0), p->face, v3(1, 1, 1));
+    mtx_mul(m, base, yaw);
+    peb_draw(&bb.setup.peb[i], &p->pose, m);
+
+    float sq = p->sq - (p->charging ? 0.22f * p->charge : 0) - (p->brace ? 0.18f : 0);
+    float sy = 1 + sq * 0.6f, sxz = 1 - sq * 0.35f;
+    float ty = TUBE_Y;
+    if (p->state == PS_SWIM) ty = -p->pos.y + 0.03f;
+    mtx_trs(tmp, v3(0, ty, 0), p->tube_yaw, v3(sxz, sy, sxz));
+    mtx_mul(tube, base, tmp);
+    GXColor tint = p->flash_t > 0 ? rgb(255, 255, 255) : WHITE;
+    gfx_draw(m_tube[i], tube, tint);
+}
+
+static void draw_ball(void) {
+    BbBall* b = &bb.ball;
+    if (!b->state) return;
+    float s = b->sq;
+    V3 sc = v3(0.62f * (1 + s * 0.3f), 0.62f * (1 - s * 0.45f), 0.62f * (1 + s * 0.3f));
+    Mtx r, t, m, sm;
+    guMtxScale(sm, sc.x, sc.y, sc.z);
+    mtx_mul(r, sm, b->rot);
+    V3 at = v3(b->pos.x, b->pos.y + sc.y, b->pos.z);
+    if (b->state == 2 && bb_supported(b->pos.x, b->pos.z)) {
+        mtx_trs(t, at, 0, v3(1, 1, 1));
+        mtx_mul(m, s_raft, t);
+    } else {
+        mtx_trs(m, bb_world(at), 0, v3(1, 1, 1));
+    }
+    mtx_mul(t, m, r);
+    gfx_draw(m_ball, t, WHITE);
+}
+
+static void draw_wave(void) {
+    BbWave* w = &bb.wave;
+    if (!w->state) return;
+    float s = -34.0f + 13.0f * w->t;
+    float fade = saturate(w->t / 0.6f) * saturate((36.0f - s) / 6.0f);
+    Mtx m;
+    V3 at = v3_add(bb.C, v3_scale(w->dir, s));
+    mtx_trs(m, v3(at.x, bb.C.y, at.z), atan2f(w->dir.x, w->dir.z), v3(1, 0.55f + 0.45f * fade, 1));
+    alpha_on();
+    gfx_draw_soft(m_wave, m, rgba(255, 255, 255, (u8)(235 * fade)));
+    if (w->t < 2.4f) {
+        float k = 0.5f + 0.5f * sinf(w->t * 14);
+        Mtx a;
+        raft_local(a, v3_add(v3_scale(w->dir, -2.2f), v3(0, BB_DECK_Y + 0.03f, 0)), atan2f(w->dir.x, w->dir.z), v3(3.2f, 1, 4.6f));
+        gfx_draw_unlit(m_arrow, a, rgba(255, 255, 255, (u8)(50 + 60 * k)));
+    }
+    alpha_off();
+    if (fade > 0.5f && rng_f(&bb.rng) < 0.3f) {
+        V3 side = v3(-w->dir.z, 0, w->dir.x);
+        V3 p = v3_add(v3_scale(w->dir, s + 0.3f), v3_scale(side, rng_range(&bb.rng, -16, 16)));
+        fx_spawn(FX_SPLASH, bb_world(v3(p.x, 1.1f, p.z)), v3(w->dir.x * 3, 2.5f, w->dir.z * 3), rgb(240, 250, 255), 0.25f, 0.5f);
+    }
+}
+
+static void draw_lane(void) {
+    Mtx m;
+    mtx_trs(m, bb_world(v3(0, sinf(bb.time * 1.3f) * 0.04f, 0)), 0, v3(1, 1, 1));
+    gfx_draw(m_lane, m, WHITE);
+}
+
+// spectator boats just outside the lane line
+static void draw_boats(void) {
+    for (int b = 0; b < 2; b++) {
+        float side = b ? 1.0f : -1.0f;
+        V3 at = v3_add(v3_scale(bb.right, side * 14.0f), v3_scale(bb.fwd, b ? 4.5f : 2.0f));
+        float yaw = -atan2f(bb.fwd.z, bb.fwd.x) + side * 0.12f;
+        float bob = sinf(bb.time * 1.4f + b * 2) * 0.06f;
+        float roll = sinf(bb.time * 1.1f + b) * 0.035f;
+        Mtx m, r;
+        mtx_trs_euler(m, bb_world(v3(at.x, bob, at.z)), v3(roll * 0.4f, yaw, roll), v3(1, 1, 1));
+        gfx_draw(m_boat, m, WHITE);
+        for (int k = 0; k < 3; k++) {
+            int idx = b * 3 + k;
+            const Peb* pb = peb_sample(idx * 7 + 3);
+            PebPose pose;
+            pose_reset(&pose);
+            float ct = bb.time - idx * 0.13f;
+            bool cheer = bb.cheer_t > 0;
+            pose.anim = cheer ? PEB_CHEER : ((int)(ct / 3.0f + idx) % 4 == 0 ? PEB_WAVE : PEB_IDLE);
+            pose.t = ct;
+            pose.face = cheer ? FACE_GRIN : FACE_AUTO;
+            V3 lp = v3((k - 1) * 1.0f + 0.4f, 0.31f, (k == 1) ? 0.1f : -0.1f);
+            V3 wp = mtx_apply(m, lp);
+            float fy = atan2f(bb.C.x - wp.x, bb.C.z - wp.z);
+            mtx_trs(r, wp, fy, v3(0.9f, 0.9f, 0.9f));
+            peb_draw_lod(pb, &pose, r, peb_lod_for(wp));
+        }
+    }
+}
+
+static void draw_buoys(void) {
+    for (int k = 0; k < 4; k++) {
+        float a = k * TAU_F / 4 + 0.785f;
+        Mtx m;
+        float bob = sinf(bb.time * 1.6f + k) * 0.06f;
+        mtx_trs(m, bb_world(v3(cosf(a) * (BB_LANE_R + 0.2f), bob, sinf(a) * (BB_LANE_R + 0.2f))), a, v3(0.7f, 0.7f, 0.7f));
+        world_draw_buoy(m, bb.time + k);
+    }
+}
+
+void bb_draw_world(void) {
+    gfx_camera(&bb.cam.cam);
+    world_draw_sky();
+    world_draw_island();
+    raft_matrix();
+    draw_raft();
+    draw_lane();
+    draw_boats();
+    draw_buoys();
+    draw_ground_marks();
+    for (int i = 0; i < bb.n; i++) draw_player(i);
+    draw_ball();
+    world_draw_sea(bb.C.y);
+    draw_foam();
+    draw_wave();
+    fx_draw();
+}
