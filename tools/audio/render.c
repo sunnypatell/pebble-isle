@@ -201,7 +201,7 @@ static void do_replica(void) {
     const double buf_us = 1e6 * TS_BUF / AUD_RATE;
     for (int p = 1; p < PH_END; p++) {
         if (!ph_n[p]) continue;
-        printf("  host %-8s avg %7.1f us/buf (%5.2f%% of a buffer)  max %7.1f us\n", k_phase_names[p],
+        printf("  host %-8s avg %7.1f us/buf (%5.2f%% of a buffer)  max %7.1f us\n", phase_name(p),
                1e6 * ph_cpu[p] / ph_n[p], 100.0 * 1e6 * ph_cpu[p] / ph_n[p] / buf_us, 1e6 * ph_max[p]);
     }
     manifest("{\"kind\":\"replica\",\"file\":\"replica.wav\",\"frames\":%u}", b.n);

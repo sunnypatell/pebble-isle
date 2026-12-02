@@ -11,6 +11,11 @@
 // asnd calls in interrupt context. the render thread keeps the ring two ticks ahead of
 // the dsp. the main thread never waits on audio: every api call is a push into the
 // engine's lock-free command ring, so uncapped test runs can't deadlock.
+//
+// init: audio_init_step starts asnd and the render thread at once (silent), then pre-renders
+// the sounds on a lowest-priority worker that only runs while the caller sleeps inside the
+// step (or waits for vsync), so a boot splash keeps its frame rate. sounds become playable
+// as they land: the splash sparkle and ui clicks first, then the music, then the rest.
 #include <gccore.h>
 #include <asndlib.h>
 #include <ogc/lwp.h>
@@ -19,6 +24,7 @@
 #include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "audio.h"
 #include "mem.h"
@@ -29,6 +35,9 @@
 #define TICK_BYTES  (TICK_FRAMES * 4)
 #define RING_TICKS  4
 #define AUDIO_PRIO  100             // above the game loop so a heavy frame can't starve audio
+#define WORKER_PRIO 1               // below everything: it only fills time the game gives up
+#define WORKER_STACK (64 * 1024)
+#define STEP_US     7000            // time handed to the worker per audio_init_step
 
 static s16 s_ring[RING_TICKS * TICK_FRAMES * 2] ATTRIBUTE_ALIGN(32);
 static u8 s_stack[32 * 1024] ATTRIBUTE_ALIGN(32);
@@ -81,6 +90,19 @@ static void* audio_thread(void* arg) {
     return NULL;
 }
 
+static lwp_t s_worker = LWP_THREAD_NULL;
+static void* s_worker_stack;
+static volatile int s_work_done;
+static int s_started, s_done;
+static u64 s_init_t0;
+
+static void* init_worker(void* arg) {
+    (void)arg;
+    aud_init_work();
+    s_work_done = 1;
+    return NULL;
+}
+
 static void audio_shutdown(void) {
     if (!s_inited) return;
     s_running = 0;
@@ -92,10 +114,7 @@ static void audio_shutdown(void) {
     s_inited = 0;
 }
 
-void audio_init(void) {
-    if (s_inited) return;
-    u64 t0 = gettime();
-    aud_init();
+static void backend_start(void) {
     ASND_Init();     // starts paused: no ticks until ASND_Pause(0)
     LWP_SemInit(&s_sem, 0, 64);
     s_running = 1;
@@ -112,7 +131,30 @@ void audio_init(void) {
     ASND_Pause(0);
     atexit(audio_shutdown);
     s_inited = 1;
-    s_st.init_ticks = gettime() - t0;
+}
+
+bool audio_init_step(void) {
+    if (s_done) return true;
+    if (!s_started) {
+        s_started = 1;
+        s_init_t0 = gettime();
+        aud_init_begin();
+        backend_start();
+        s_worker_stack = pi_alloc(WORKER_STACK, 32, "audio init stack");
+        LWP_CreateThread(&s_worker, init_worker, NULL, s_worker_stack, WORKER_STACK, 0x80 | WORKER_PRIO);
+    }
+    if (!s_work_done) usleep(STEP_US);
+    if (!s_work_done) return false;
+    LWP_JoinThread(s_worker, NULL);
+    pi_free(s_worker_stack);
+    s_worker_stack = NULL;
+    s_st.init_ticks = gettime() - s_init_t0;
+    s_done = 1;
+    return true;
+}
+
+void audio_init(void) {
+    while (!audio_init_step()) {}
 }
 
 // engine memory (only during audio_init: instrument/sfx banks, songs, a temporary scratch)
@@ -128,6 +170,7 @@ void sfx_loop_set(int handle, float vol, float pitch, float pan) { aud_sfx_loop_
 void music_play(MusicId id) { aud_music_play((int)id); }
 void music_stop(float fade_seconds) { aud_music_stop(fade_seconds); }
 void music_set_tempo(float scale) { aud_music_set_tempo(scale); }
+void music_set_layer(float intensity) { aud_music_set_layer(intensity); }
 MusicId music_current(void) { return (MusicId)aud_music_current(); }
 void audio_set_volume(float music, float sfx) { aud_set_volume(music, sfx); }
 

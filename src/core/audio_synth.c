@@ -917,7 +917,6 @@ static void patch(int id, float atk, float dec, float sus, float rel, float ring
 }
 
 void aud_synth_init(float* scratch, int scratch_len) {
-    dsp_tables_init();
     static const int r_ep[] = {50, 59, 68, 77};
     static const int r_vib[] = {53, 65, 77};
     static const int r_mar[] = {55, 67, 79};

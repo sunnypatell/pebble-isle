@@ -54,6 +54,8 @@ typedef enum {
     MUS_NONE = -1,
     MUS_TITLE, MUS_MENU, MUS_PAINT, MUS_BUMPER, MUS_TOSS, MUS_GLIDE,
     MUS_RESULTS, MUS_FINALE,
+    // appended below this line only
+    MUS_SPOT,             // spot on!: curious, light, sneaky
     MUS_COUNT
 } MusicId;
 
@@ -71,6 +73,9 @@ void music_play(MusicId id);             // crossfades from the current track
 void music_stop(float fade_seconds);
 void music_set_tempo(float scale);       // 1 = normal; games speed up near the end
 MusicId music_current(void);
+// 0..1: crossfades the current track's intensity stem in (and its calm-only parts out) when it
+// has one; resets to 0 whenever a new track starts
+void music_set_layer(float intensity);
 
 void audio_set_volume(float music, float sfx);
 
@@ -86,5 +91,11 @@ float music_beats(void);                 // beats of the current track heard so 
                                          // music_set_tempo; 0 when nothing plays
 float music_bpm(void);                   // the current track's written tempo, 0 when nothing plays
 float audio_level(void);                 // rms of the final mix over the last ~100 ms, 0..1
+
+// incremental init for a boot splash: each call hands ~7 ms to the pre-render (a worker that
+// only runs while this sleeps or the game waits for vsync) and returns true once everything is
+// ready. the sparkle and ui clicks play after the first few calls, music once its instruments
+// exist (a music_play before that starts the track as soon as it can). audio_init loops over it
+bool audio_init_step(void);
 
 #endif

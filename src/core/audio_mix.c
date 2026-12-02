@@ -4,6 +4,7 @@
 // voices mix in fixed point (s16 samples, q14 gains, int32 buses) because int->float
 // conversions are expensive on the 750; fx and the master run in float at the end.
 #include "audio_engine.h"
+void dsp_tables_init(void);
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,7 +15,8 @@
 
 // ---------------------------------------------------------------- command ring (spsc)
 
-enum { C_SFX_PLAY, C_SFX_STOP, C_SFX_LOOP, C_SFX_SET, C_MUS_PLAY, C_MUS_STOP, C_MUS_TEMPO, C_VOLUME, C_AMB, C_AMB_VOL };
+enum { C_SFX_PLAY, C_SFX_STOP, C_SFX_LOOP, C_SFX_SET, C_MUS_PLAY, C_MUS_STOP, C_MUS_TEMPO, C_VOLUME, C_AMB, C_AMB_VOL,
+       C_MUS_LAYER };
 typedef struct { uint8_t op, id; int16_t pad; int32_t h; float a, b, c; } Cmd;
 #define CMDQ 512
 static Cmd s_q[CMDQ];
@@ -68,6 +70,7 @@ static Player s_pl[2];
 static int s_inited;
 static uint32_t s_serial;
 static float s_tempo = 1.0f, s_tempo_target = 1.0f;
+static float s_layer, s_layer_t;          // intensity stem crossfade, 0..1
 static float s_mvol = 1.0f, s_svol = 1.0f, s_mvol_t = 1.0f, s_svol_t = 1.0f;
 // ambience gain stage: its own volume, ducked harder than music under big moments
 #define AMB_GAIN 0.295f
@@ -93,6 +96,9 @@ static volatile float s_level;
 // producer-side state (main thread only)
 static int32_t s_next_handle = 1;
 static int s_cur_music = MUS_NONE;
+static volatile int s_music_ready, s_init_done;
+static int s_pend_mus = -1;               // a music_play that arrived before the songs existed
+static float* s_scratch;
 static volatile uint32_t s_render_count;
 static uint32_t s_burst_mark[SFX_COUNT];
 static uint8_t s_burst_n[SFX_COUNT];
@@ -359,6 +365,9 @@ static void music_note(int owner, const AudSong* sg, const AudEvent* e, int offs
     const AudPart* part = &sg->part[e->part];
     const AudPatch* pt = &g_aud_patch[part->patch];
     if (s_solo >= 0 && e->part != s_solo) return;
+    // a stem that is silent and staying silent costs nothing
+    if (part->layer == 1 && s_layer < 0.002f && s_layer_t < 0.002f) return;
+    if (part->layer == 2 && s_layer > 0.998f && s_layer_t > 0.998f) return;
     float velg = powf((float)e->vel / 127.0f, pt->vel_curve);
     // per-part polyphony cap: fade the oldest voice of this part
     int count = 0;
@@ -513,11 +522,26 @@ static void player_fade(int pi, float secs) {
     p->gain_step = secs > 0.02f ? (float)BLK / (secs * AUD_RATE) * (p->gain > 0 ? p->gain : 1.0f) : 0.25f;
 }
 
+static void mus_play(int id) {
+    int cur = -1;
+    for (int i = 0; i < 2; i++) if (s_pl[i].active && s_pl[i].gain_target > 0) cur = i;
+    if (cur >= 0 && s_pl[cur].id == id) return;
+    // reuse an idle slot, else the quieter fading one
+    int slot = -1;
+    for (int i = 0; i < 2 && slot < 0; i++) if (!s_pl[i].active) slot = i;
+    if (slot < 0) slot = cur >= 0 ? 1 - cur : (s_pl[0].gain < s_pl[1].gain ? 0 : 1);
+    if (cur >= 0) player_fade(cur, 0.8f);
+    player_start(slot, id, cur >= 0 ? 0.15f : 0);
+    // a new track starts at its written tempo (a match-end speed-up must not leak into results)
+    s_tempo = s_tempo_target = 1.0f;
+    s_layer_t = 0;
+}
+
 // ---------------------------------------------------------------- sfx
 
 static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle, int loop) {
     const AudSfx* fx = aud_sfx_get(id);
-    if (!fx || !fx->s.data) return;
+    if (!fx || !aud_sfx_ready(id) || !fx->s.data) return;
     // keep at most max_inst copies of the same sound: fade the oldest
     int n = 0;
     Voice* oldest = NULL;
@@ -581,7 +605,7 @@ static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle,
 // ambience one-shots (and the babble loop) from the director, in their own small pool
 void aud_amb_spawn(int id, float gain, float pitch, float pan, int slot, int loop) {
     const AudSfx* fx = aud_sfx_get(id);
-    if (!fx || !fx->s.data || !fx->s.len) return;
+    if (!fx || !aud_sfx_ready(id) || !fx->s.data || !fx->s.len) return;
     Voice* v = NULL;
     for (int i = 0; i < AUD_MAX_AVOICES && !v; i++) if (s_av[i].stage == ST_FREE) v = &s_av[i];
     if (!v) {
@@ -653,24 +677,16 @@ static void process_commands(void) {
                 }
                 break;
             }
-            case C_MUS_PLAY: {
-                int cur = -1;
-                for (int i = 0; i < 2; i++) if (s_pl[i].active && s_pl[i].gain_target > 0) cur = i;
-                if (cur >= 0 && s_pl[cur].id == c.id) break;
-                // reuse an idle slot, else the quieter fading one
-                int slot = -1;
-                for (int i = 0; i < 2 && slot < 0; i++) if (!s_pl[i].active) slot = i;
-                if (slot < 0) slot = cur >= 0 ? 1 - cur : (s_pl[0].gain < s_pl[1].gain ? 0 : 1);
-                if (cur >= 0) player_fade(cur, 0.8f);
-                player_start(slot, c.id, cur >= 0 ? 0.15f : 0);
-                // a new track starts at its written tempo (a match-end speed-up must not leak into results)
-                s_tempo = s_tempo_target = 1.0f;
+            case C_MUS_PLAY:
+                if (!s_music_ready) s_pend_mus = c.id;
+                else mus_play(c.id);
                 break;
-            }
             case C_MUS_STOP:
+                s_pend_mus = -1;
                 for (int i = 0; i < 2; i++) player_fade(i, c.a);
                 break;
             case C_MUS_TEMPO: s_tempo_target = clampf_(c.a, 0.25f, 4.0f); break;
+            case C_MUS_LAYER: s_layer_t = clampf_(c.a, 0, 1); break;
             case C_VOLUME: s_mvol_t = clampf_(c.a, 0, 1); s_svol_t = clampf_(c.b, 0, 1); break;
             case C_AMB: aud_amb_set(c.id == 0xff ? AMB_NONE : (int)c.id, c.h); break;
             case C_AMB_VOL: s_avol_t = clampf_(c.a, 0, 1); break;
@@ -814,6 +830,12 @@ static void render_block(int16_t* out) {
     memset(h_l, 0, sizeof h_l); memset(h_r, 0, sizeof h_r);
     memset(h_rv, 0, sizeof h_rv); memset(h_dl, 0, sizeof h_dl);
     s_tempo += (s_tempo_target - s_tempo) * (1.0f - expf(-bs / 0.25f));
+    // stems move linearly over ~0.7 s and crossfade at equal power
+    if (s_layer != s_layer_t) {
+        float st = bs / 0.7f;
+        s_layer = s_layer < s_layer_t ? fminf(s_layer + st, s_layer_t) : fmaxf(s_layer - st, s_layer_t);
+    }
+    float lay[3] = {1.0f, sinf(s_layer * 1.5707963f), cosf(s_layer * 1.5707963f)};
     s_mvol += (s_mvol_t - s_mvol) * 0.2f;
     s_svol += (s_svol_t - s_svol) * 0.2f;
     player_block(0);
@@ -837,7 +859,7 @@ static void render_block(int16_t* out) {
     for (int p = 0; p < 2; p++) {
         const AudSong* sg = s_pl[p].song;
         for (int k = 0; k < AUD_MAX_PARTS; k++)
-            pg[p][k] = sg && k < sg->nparts ? sg->part[k].vol * sg->gain * s_pl[p].gain * s_mvol * s_duck : 0;
+            pg[p][k] = sg && k < sg->nparts ? sg->part[k].vol * sg->gain * s_pl[p].gain * s_mvol * s_duck * lay[sg->part[k].layer % 3] : 0;
     }
     for (int i = 0; i < AUD_MAX_MVOICES; i++) {
         Voice* v = &s_mv[i];
@@ -886,6 +908,7 @@ static int cur_player(void) {
 void aud_render(int16_t* out, int frames) {
     if (!s_inited) { memset(out, 0, sizeof(int16_t) * 2 * (size_t)frames); return; }
     process_commands();
+    if (s_pend_mus >= 0 && s_music_ready) { mus_play(s_pend_mus); s_pend_mus = -1; }
     // commands only land here, so a new track always starts on an anchor boundary at beat 0
     int cp = cur_player();
     Anchor* a = &s_anch[s_anch_n % NANCH];
@@ -914,33 +937,62 @@ void aud_render(int16_t* out, int frames) {
 
 // ---------------------------------------------------------------- init
 
-void aud_init(void) {
-    if (s_inited) return;
-    const int scratch_len = 144000;
-    float* scratch = (float*)aud_platform_alloc((uint32_t)(sizeof(float) * (size_t)scratch_len));
-    if (!scratch) return;
-    uint32_t m0 = aud_alloc_total();
-    aud_synth_init(scratch, scratch_len);
-    uint32_t m1 = aud_alloc_total();
-    aud_sfx_init(scratch, scratch_len);
-    uint32_t m2 = aud_alloc_total();
-    aud_songs_init();
-    if (g_aud_prof) g_aud_prof("songs");
-    uint32_t m3 = aud_alloc_total();
-    aud_platform_free(scratch);
-    s_stats.mem_samples = m1 - m0;
-    s_stats.mem_sfx = m2 - m1;
-    s_stats.mem_songs = m3 - m2;
-    s_stats.mem_fx = (uint32_t)(sizeof rv_line + sizeof rv_pre + sizeof rv_ap1 + sizeof rv_ap2 + sizeof dl_l + sizeof dl_r
-                              + sizeof s_mv + sizeof s_sv + sizeof s_q + sizeof b_l * 4);
-    s_stats.mem_total = m3 - m0 + s_stats.mem_fx;
-    s_stats.limiter_min_gain = 1.0f;
+#define SCRATCH_LEN 144000
+
+static void reverb_defaults(void) {
     const int base[4] = {1153, 1399, 1597, 1867};
     for (int k = 0; k < 4; k++) {
         rv_len[k] = base[k];
         rv_g[k] = powf(10.0f, -3.0f * (float)base[k] / (1.55f * (AUD_RATE / 2)));
     }
+}
+
+void aud_init_begin(void) {
+    if (s_inited) return;
+    dsp_tables_init();
+    reverb_defaults();
+    s_stats.limiter_min_gain = 1.0f;
+    s_scratch = (float*)aud_platform_alloc((uint32_t)(sizeof(float) * SCRATCH_LEN));
     s_inited = 1;
+}
+
+// the boot splash needs its sparkle and the ui clicks before anything else
+static const uint8_t k_first[] = {
+    SFX_SPARKLE, SFX_UI_MOVE, SFX_UI_SELECT, SFX_UI_BACK, SFX_UI_ERROR, SFX_UI_TOGGLE, SFX_UI_WHOOSH,
+    SFX_UI_SLIDE, SFX_UI_CAROUSEL, SFX_UI_TYPE, SFX_UI_TOAST, SFX_UI_CONFIRM,
+};
+
+void aud_init_work(void) {
+    if (s_init_done || !s_scratch) return;
+    uint32_t m0 = aud_alloc_total();
+    for (unsigned i = 0; i < sizeof k_first; i++) aud_sfx_build(k_first[i], s_scratch, SCRATCH_LEN);
+    uint32_t m1 = aud_alloc_total();
+    aud_synth_init(s_scratch, SCRATCH_LEN);
+    uint32_t m2 = aud_alloc_total();
+    aud_songs_init();
+    if (g_aud_prof) g_aud_prof("songs");
+    uint32_t m3 = aud_alloc_total();
+    __sync_synchronize();
+    s_music_ready = 1;
+    for (int i = 0; i < AUD_SFX_TOTAL; i++) aud_sfx_build(i, s_scratch, SCRATCH_LEN);
+    uint32_t m4 = aud_alloc_total();
+    aud_platform_free(s_scratch);
+    s_scratch = NULL;
+    s_stats.mem_samples = m2 - m1;
+    s_stats.mem_sfx = (m1 - m0) + (m4 - m3);
+    s_stats.mem_songs = m3 - m2;
+    s_stats.mem_fx = (uint32_t)(sizeof rv_line + sizeof rv_pre + sizeof rv_ap1 + sizeof rv_ap2 + sizeof dl_l + sizeof dl_r
+                              + sizeof s_mv + sizeof s_sv + sizeof s_av + sizeof s_q + sizeof b_l * 4);
+    s_stats.mem_total = m4 - m0 + s_stats.mem_fx;
+    __sync_synchronize();
+    s_init_done = 1;
+}
+
+int aud_init_done(void) { return s_init_done; }
+
+void aud_init(void) {
+    aud_init_begin();
+    aud_init_work();
 }
 
 // ---------------------------------------------------------------- producer api
@@ -1009,6 +1061,12 @@ void aud_music_stop(float fade_seconds) {
     if (!s_inited) return;
     Cmd c = {C_MUS_STOP, 0, 0, 0, clampf_(finite_or(fade_seconds, 0), 0, 30), 0, 0};
     if (push(&c)) s_cur_music = MUS_NONE;
+}
+
+void aud_music_set_layer(float intensity) {
+    if (!s_inited) return;
+    Cmd c = {C_MUS_LAYER, 0, 0, 0, clampf_(finite_or(intensity, 0), 0, 1), 0, 0};
+    push(&c);
 }
 
 void aud_music_set_tempo(float scale) {
@@ -1126,8 +1184,15 @@ void aud_debug_reset(void) {
     dc_xl = dc_yl = dc_xr = dc_yr = 0;
     lim_peak_prev = 0; lim_g = 1.0f;
     s_tempo = s_tempo_target = 1.0f;
+    s_layer = s_layer_t = 0;
     s_duck = 1.0f;
     s_cur_music = MUS_NONE;
+    s_pend_mus = -1;
+    dl_time = dl_time_t = 10800.0f;
+    reverb_defaults();
+    s_mvol = s_svol = s_mvol_t = s_svol_t = 1.0f;
+    memset(s_burst_mark, 0, sizeof s_burst_mark);
+    memset(s_burst_n, 0, sizeof s_burst_n);
     memset(s_anch, 0, sizeof s_anch);
     s_anch_n = 0;
     s_frames = 0;

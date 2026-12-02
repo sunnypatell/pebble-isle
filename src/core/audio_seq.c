@@ -696,7 +696,7 @@ AudSong* aud_compile(const SongDef* def) {
         const PartDef* pd = &def->part[i];
         AudPart* ap = &sg->part[i];
         ap->patch = pd->patch; ap->vol = pd->vol; ap->pan = pd->pan; ap->rev = pd->rev; ap->dly = pd->dly;
-        ap->mono = pd->mono; ap->glide = pd->glide;
+        ap->mono = pd->mono; ap->glide = pd->glide; ap->layer = pd->layer;
     }
     return sg;
 }

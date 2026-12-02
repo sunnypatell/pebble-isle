@@ -10,6 +10,8 @@
 #define PL(patch, vol, pan, rev, dly) {patch, vol, pan, rev, dly, 0, 0, 0, 0, 1}
 #define PR(patch, vol, pan, rev, dly, lo, hi) {patch, vol, pan, rev, dly, 0, 0, lo, hi, 0}
 #define PM(patch, vol, pan, rev, dly, glide) {patch, vol, pan, rev, dly, 1, glide, 0, 0, 1}
+// a stem that crossfades with music_set_layer (1 = intensity, 2 = calm-only)
+#define PX(patch, vol, pan, rev, dly, lo, hi, layer) {patch, vol, pan, rev, dly, 0, 0, lo, hi, 0, layer}
 
 // the theme's first seven bars (bar 8 is written per section). transposed with kN.
 #define THEME7 "r c f g a4 >c< a | g4 f4 d4. c | r d g a b-4 >d< b- | a4 g4 e2 |" \
@@ -527,6 +529,82 @@ static const SongDef s_finale = {
     k_finale, 5, {0, 1, 2, 3, 4, -1}, 1, 0xf1a1e,
 };
 
+// ============================================================ SPOT (d minor sneak, 112 bpm)
+// tiptoe chromatic climbs over a minor-sixth vamp; the intensity stem adds a ticking clock,
+// a heartbeat tom and tense strings for the last seconds of a round
+enum { O_VIB, O_FL, O_MAR, O_NY, O_EP, O_BS, O_DR, O_BEL, O_STR, O_TK };
+
+#define SPOT_A_CHORDS "Dm6 | Dm6 | Gm6 | A7b9 | Dm6 | Bb7 | Em7b5 A7b9 | Dm6 A7"
+#define SPOT_MEL "o4 r4 a r b r o5 c+ d | f4 e d c+ d r4 | r4 d r e r f+ g | b-4 a g e4 c+4 |" \
+                 " o4 r4 a r b r o5 c+ d | a-4 g f d4 r4 | g4 e b- a4 g e | d4 r o4 a o5 c+4 e4 |"
+#define SPOT_DRUMS "k:x.......x.o..... n:....x.......x... u:,.o.,.o.,.o.,.o. z:,,o,,,o,,,o,,,o,"
+#define SPOT_TICK "d:@16 l:o.,.o.,.o.,.o.,. T:x..o....x..o.... Z:,,,,,,,,,,,,,,,,"
+
+static const SecDef k_spot[] = {
+    {"intro", 2, "Dm6 | A7b9", {
+        [O_BS]  = "m:o2 l8 v96 q3 d r r a r d r r | a r r e r a r c+ |",
+        [O_MAR] = "m:o5 l16 v80 q4 r2 r8 a a r4 | r2 r8 g+ a r4 |",
+        [O_DR]  = "d:@16 n:....x.......x... z:,,o,,,o,,,o,,,o, !u:........,.o.x.X.",
+        [O_TK]  = SPOT_TICK,
+    }},
+    {"a", 8, SPOT_A_CHORDS, {
+        [O_VIB] = "m:v92 q5 l8 " SPOT_MEL,
+        [O_NY]  = "s:v58 @8 .d-..d-.",
+        [O_BS]  = "b:@8 1.5.8.5b",
+        [O_EP]  = "p:v40 @8 X-......",
+        [O_DR]  = "d:@16 ^y:o " SPOT_DRUMS,
+        [O_MAR] = "a:v46 @8 ...2...1",
+        [O_STR] = "p:v44",
+        [O_TK]  = SPOT_TICK,
+    }},
+    {"a2", 8, SPOT_A_CHORDS, {
+        [O_FL]  = "m:v90 q4 l8 k12 " SPOT_MEL,
+        [O_VIB] = "a:v50 @8 .2.1.3.2",
+        [O_NY]  = "s:v58 @8 .d-..d-.",
+        [O_BS]  = "b:@8 1.5.8.5b",
+        [O_EP]  = "p:v40 @8 X-......",
+        [O_DR]  = "d:@16 " SPOT_DRUMS " r:......o.......o.",
+        [O_STR] = "p:v44",
+        [O_TK]  = SPOT_TICK,
+    }},
+    {"b", 8, "F^7 | Bb^7 | Em7b5 | A7b9 | Dm9 | G13 | Gm9 C13 | Em7b5 A7b9", {
+        [O_MAR] = "m:v96 q6 l8 o5 c d e g f e c o4 a | o4 b- o5 d f a g f d o4 b- | o5 e g b- o6 d c+ o5 b- g e |"
+                  " o5 a g e c+ o4 b- o5 c+ e g | o5 a4. f e4 d4 | o5 b4 d f e4 r4 | o5 b- a g f e g b- o6 d |"
+                  " o6 d4 o5 b- g e4 c+4 |",
+        [O_VIB] = "m:v58 q8 l2 o4 a e | f a | g b- | a g | a f | g f | f e | e c+ |",
+        [O_NY]  = "s:v54 @8 d-.u-.d-",
+        [O_BS]  = "b:@4 135b",
+        [O_EP]  = "p:v42 @8 ..X-..x-",
+        [O_DR]  = "d:@16 k:x.......x....... u:,.o.,.o.,.o.,.o. n:....x.......x... e:x..x..x.x..x..x.",
+        [O_STR] = "p:v52",
+        [O_BEL] = "m:o5 l16 v52 r1 | r1 | r1 | r1 | r2 a >d f a< r4 | r1 | r1 | r1 |",
+        [O_TK]  = SPOT_TICK,
+    }},
+    {"break", 4, "Dm6 | Dm6 | A7b9 | A7b9", {
+        [O_BS]  = "m:o2 l8 v100 q3 d r r r r r d r | d r r r r r d r | a r r r r r a r | a r e r a r o3 c+ r |",
+        [O_VIB] = "m:v86 q4 l8 o4 r4 a r b r o5 c+ d | r1 | o4 r4 e r f r g a | r1 |",
+        [O_MAR] = "m:o5 l16 v78 q4 r2 r8 a a r4 | r2 r8 a a r4 | r2 r8 g+ a r4 | r2 r8 g+ a r4 |",
+        [O_DR]  = "d:@16 n:....x.......x... k:x.........x..... !s:........o.o.xxXX",
+        [O_TK]  = SPOT_TICK,
+    }},
+};
+
+static const SongDef s_spot = {
+    "spot", 112.0f, 0, 0.30f, 0.336f, 0.75f, 0.9f, 10, {
+        [O_VIB] = PL(P_VIBES, 0.70f, 0.15f, 0.22f, 0.10f),
+        [O_FL]  = PM(P_FLUTE, 0.52f, -0.15f, 0.22f, 0.12f, 0.02f),
+        [O_MAR] = PR(P_MARIMBA, 0.60f, -0.22f, 0.12f, 0.04f, 60, 84),
+        [O_NY]  = PR(P_NYLON, 0.50f, -0.35f, 0.10f, 0.0f, 55, 74),
+        [O_EP]  = PR(P_EPIANO, 0.34f, 0.25f, 0.18f, 0.0f, 55, 76),
+        [O_BS]  = PR(P_FINGERBASS, 0.85f, 0.0f, 0.02f, 0.0f, 28, 0),
+        [O_DR]  = P(P_DRUMS, 1.10f, 0.0f, 0.08f, 0.0f),
+        [O_BEL] = PL(P_BELL, 0.26f, 0.30f, 0.36f, 0.22f),
+        [O_STR] = PX(P_STRINGS, 0.40f, 0.0f, 0.40f, 0.0f, 57, 79, 1),
+        [O_TK]  = PX(P_DRUMS, 1.15f, 0.0f, 0.06f, 0.0f, 0, 0, 1),
+    },
+    k_spot, 5, {0, 1, 2, 3, 4, -1}, 1, 0x5907,
+};
+
 // ============================================================ registry
 
 static const SongDef* const k_songs[MUS_COUNT] = {
@@ -538,6 +616,7 @@ static const SongDef* const k_songs[MUS_COUNT] = {
     [MUS_GLIDE] = &s_glide,
     [MUS_RESULTS] = &s_results,
     [MUS_FINALE] = &s_finale,
+    [MUS_SPOT] = &s_spot,
 };
 
 static AudSong* s_compiled[MUS_COUNT];

@@ -69,17 +69,19 @@ static volatile int s_cur_phase;
 static u64 s_ph_ticks[PH_COUNT], s_ph_max[PH_COUNT];
 static u32 s_ph_n[PH_COUNT];
 
+static uint32_t s_n0;
 static void hook(uint32_t n, uint64_t last) {
     // attribute the previous buffer's cost to the phase it was rendered in
-    if (n > 0) {
+    if (s_n0 && n > s_n0) {
         s_ph_ticks[s_cur_phase] += last;
         s_ph_n[s_cur_phase]++;
         if (last > s_ph_max[s_cur_phase]) s_ph_max[s_cur_phase] = last;
     }
     if (s_script_done) return;
-    // buffer 0 is asnd's silent primer, so script buffer k is backend buffer k + 1
-    if (n == 1) script_init();
-    if (!script_step(n - 1)) { s_script_done = 1; s_cur_phase = PH_END; return; }
+    // the script starts on the first buffer after the hook goes in, from a freshly booted engine
+    // state (the init test before it played sounds), so it matches the native replica
+    if (!s_n0) { s_n0 = n; aud_debug_reset(); script_init(); }
+    if (!script_step(n - s_n0)) { s_script_done = 1; s_cur_phase = PH_END; return; }
     s_cur_phase = ts_phase;
 }
 
@@ -116,7 +118,6 @@ int main(void) {
         s_log = fopen("sd:/pebble/test/log.txt", "w");
     }
     logf_("audio test dol\n");
-    audio_backend_set_hook(hook);
     g_aud_prof = prof;
     // newlib caches the bigints behind %f on first use; fill that cache before measuring the heap
     {
@@ -126,10 +127,42 @@ int main(void) {
     }
     size_t heap0 = pi_heap_used();
     u64 t0 = gettime();
-    audio_init();
+    // incremental init the way a boot splash drives it: one step per frame, sounds requested
+    // while later ones are still rendering (the title music has to wait for its instruments)
+    u64 step_first = 0, step_max = 0, at_splash = 0, at_music = 0;
+    int steps = 0, splash_step = -1, music_step = -1;
+    for (;;) {
+        u64 a = gettime();
+        int done = audio_init_step();
+        u64 d = gettime() - a;
+        steps++;
+        if (steps == 1) {
+            step_first = d;
+            music_play(MUS_TITLE);
+            audio_ambience(AMB_PLAZA, false);
+        } else if (d > step_max) step_max = d;
+        if (splash_step < 0 && aud_sfx_ready(SFX_SPARKLE) && aud_sfx_ready(SFX_UI_CONFIRM)) { splash_step = steps; at_splash = gettime() - t0; }
+        if (music_step < 0 && aud_stats()->music_voices > 0) { music_step = steps; at_music = gettime() - t0; }
+        if (steps % 5 == 0) { sfx_play(SFX_SPARKLE, 0.6f, 1, 0); sfx_play((SfxId)(steps % SFX_COUNT), 0.4f, 1, 0); }
+        if (done) break;
+        VIDEO_WaitVSync();
+    }
     size_t heap_init = pi_heap_used();
     u64 t_init = gettime() - t0;
     g_aud_prof = NULL;
+    for (int f = 0; f < 60; f++) VIDEO_WaitVSync();
+    float lvl_after = audio_level();
+    int music_after = aud_stats()->music_voices;
+    logf_("init steps: %d calls, first %.1f ms (starts asnd), then max %.1f ms per call; splash sounds after %d calls "
+          "(%.0f ms), title music playing after %d calls (%.0f ms); 1 s later level %.3f, %d music voices\n",
+          steps, ticks_to_microsecs(step_first) / 1000.0, ticks_to_microsecs(step_max) / 1000.0, splash_step,
+          ticks_to_microsecs(at_splash) / 1000.0, music_step, ticks_to_microsecs(at_music) / 1000.0, lvl_after, music_after);
+    int init_ok = ticks_to_microsecs(step_max) < 12000 && splash_step > 0 && splash_step <= 8 && music_step > 0
+                  && lvl_after > 0.005f && music_after > 0;
+    music_stop(0);
+    audio_ambience(AMB_NONE, false);
+    for (int f = 0; f < 180; f++) VIDEO_WaitVSync();
+    audio_backend_set_hook(hook);
     AudioBackendStats bs;
     audio_backend_stats(&bs);
     const AudStats* st = aud_stats();
@@ -169,7 +202,7 @@ int main(void) {
         double avg = ticks_to_microsecs(s_ph_ticks[p]) / (double)s_ph_n[p];
         double mx = ticks_to_microsecs(s_ph_max[p]);
         if (avg > worst) worst = avg;
-        logf_("  cpu %-8s avg %7.1f us/buf = %5.2f%%  max %7.1f us = %5.2f%%  (%u bufs)\n", k_phase_names[p], avg,
+        logf_("  cpu %-8s avg %7.1f us/buf = %5.2f%%  max %7.1f us = %5.2f%%  (%u bufs)\n", phase_name(p), avg,
               100.0 * avg / buf_us, mx, 100.0 * mx / buf_us, s_ph_n[p]);
     }
     logf_("peak voices: music %d, sfx %d, limiter min gain %.3f, dropped cmds %u\n", st->peak_music_voices,
@@ -303,7 +336,7 @@ int main(void) {
           (long)heap_end - (long)heap_init, s_phase_leak);
     int stress_ok = live1 == 0 && nan_n == 0 && under_n == 0 && s_phase_leak == 0;
     logf_("stress: %s\n", stress_ok ? "PASS" : "FAIL");
-    int ok = stress_ok && clock_ok && s_script_done && bs.underruns <= 2 && worst < buf_us;
+    int ok = stress_ok && clock_ok && init_ok && s_script_done && bs.underruns <= 2 && worst < buf_us;
     logf_("RESULT %s\n", ok ? "PASS" : "FAIL");
     if (s_log) fclose(s_log);
     SYS_ResetSystem(SYS_POWEROFF, 0, 0);

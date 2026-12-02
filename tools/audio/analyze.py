@@ -298,8 +298,8 @@ def wii_report(rep, manifest):
     print(f"  alignment: dump lags the replica by {lag} frames ({lag / sry * 1000:.1f} ms)")
     marks = {m["kind"]: m for m in manifest["items"] if m["kind"] in ("replica_marks",)}
     sfx_frames = [m for m in manifest["items"] if m["kind"] == "replica_sfx"]
-    segs = [(f"music {n}", int((6 * i + 0.5) * srx), int((6 * i + 5.5) * srx))
-            for i, n in enumerate(["title", "menu", "paint", "bumper", "toss", "glide", "results", "finale"])]
+    songs = [m["name"] for m in manifest["items"] if m["kind"] == "music"]
+    segs = [(f"music {n}", int((6 * i + 0.5) * srx), int((6 * i + 5.5) * srx)) for i, n in enumerate(songs)]
     if sfx_frames:
         segs.append(("sfx sequence", sfx_frames[0]["frame"], marks["replica_marks"]["loop"]))
         rm = marks["replica_marks"]

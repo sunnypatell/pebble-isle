@@ -10,13 +10,16 @@
 
 #define TS_BUF 1024
 
-enum { PH_NONE, PH_TITLE, PH_MENU, PH_PAINT, PH_BUMPER, PH_TOSS, PH_GLIDE, PH_RESULTS, PH_FINALE,
-       PH_SFX, PH_LOOP, PH_AMB, PH_BUSY, PH_END, PH_COUNT };
-static const char* const k_phase_names[PH_COUNT] = {
-    "none", "title", "menu", "paint", "bumper", "toss", "glide", "results", "finale",
-    "sfx", "loop", "ambience", "busy", "end"};
+// phases 1..MUS_COUNT are the songs, one 6 s window each
+enum { PH_NONE, PH_SFX = 1 + MUS_COUNT, PH_LOOP, PH_AMB, PH_BUSY, PH_END, PH_COUNT };
+#define TS_SONG_SEC 6.0f
 
-static const char* const k_mus_names[MUS_COUNT] = {"title", "menu", "paint", "bumper", "toss", "glide", "results", "finale"};
+static const char* const k_mus_names[MUS_COUNT] = {"title", "menu", "paint", "bumper", "toss", "glide", "results", "finale",
+                                                   "spot"};
+static inline const char* phase_name(int p) {
+    static const char* const tail[] = {"sfx", "loop", "ambience", "busy", "end"};
+    return p == PH_NONE ? "none" : p < PH_SFX ? k_mus_names[p - 1] : tail[p - PH_SFX];
+}
 static const char* const k_sfx_names[SFX_COUNT] = {
     "ui_move", "ui_select", "ui_back", "ui_error", "ui_toggle",
     "count_beep", "count_go", "whistle", "tick", "timeup", "fanfare", "sparkle", "cheer", "aww",
@@ -41,7 +44,7 @@ static inline float ts_r01(void) {
 }
 
 static void script_init(void) {
-    float t = 50.0f;
+    float t = TS_SONG_SEC * MUS_COUNT + 2.0f;
     for (int i = 0; i < SFX_COUNT; i++) {
         if (i == SFX_WIND) continue;
         const AudSfx* fx = aud_sfx_get(i);
@@ -63,15 +66,13 @@ static void script_init(void) {
 
 // returns 0 once the script is over
 static int script_step(uint32_t n) {
-    static const struct { float t; int mus; int phase; } mus[] = {
-        {0, MUS_TITLE, PH_TITLE}, {6, MUS_MENU, PH_MENU}, {12, MUS_PAINT, PH_PAINT}, {18, MUS_BUMPER, PH_BUMPER},
-        {24, MUS_TOSS, PH_TOSS}, {30, MUS_GLIDE, PH_GLIDE}, {36, MUS_RESULTS, PH_RESULTS}, {42, MUS_FINALE, PH_FINALE},
-    };
-    for (unsigned i = 0; i < sizeof mus / sizeof mus[0]; i++)
-        if (n == ts_buf(mus[i].t)) { aud_music_play(mus[i].mus); ts_phase = mus[i].phase; }
+    for (int i = 0; i < MUS_COUNT; i++)
+        if (n == ts_buf(TS_SONG_SEC * i)) { aud_music_play(i); ts_phase = 1 + i; }
     if (n == ts_buf(15.0f)) aud_music_set_tempo(1.15f);
     if (n == ts_buf(18.0f)) aud_music_set_tempo(1.0f);
-    if (n == ts_buf(48.0f)) aud_music_stop(0.5f);
+    // the intensity stem comes in halfway through the spot window
+    if (n == ts_buf(TS_SONG_SEC * MUS_SPOT + 3.0f)) aud_music_set_layer(1.0f);
+    if (n == ts_buf(TS_SONG_SEC * MUS_COUNT)) aud_music_stop(0.5f);
     for (int i = 0; i < SFX_COUNT; i++) {
         if (i == SFX_WIND || n != ts_sfx_at[i]) continue;
         ts_phase = PH_SFX;

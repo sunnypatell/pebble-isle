@@ -53,6 +53,7 @@ typedef struct {
     int burst_left[NEV];
     float burst_t[NEV];
     const AmbDef* def;
+    int mur_pend;                // the babble loop starts once its sample exists
 } Slot;
 
 static Slot s_slot[NSLOT];
@@ -245,7 +246,7 @@ static void slot_start(Slot* s, int id, int night) {
     }
     // stagger the first events so a location never opens with everything at once
     for (int e = 0; e < NEV; e++) s->next[e] = s->def->ev[e].mean > 0 ? rrange(0.3f, 1.0f) * s->def->ev[e].mean : 1e9f;
-    if (s->def->murmur > 0) aud_amb_spawn(AMBX_MURMUR, s->def->murmur, 1.0f, 0.0f, (int)(s - s_slot), 1);
+    s->mur_pend = s->def->murmur > 0;
 }
 
 void aud_amb_reset(void) {
@@ -286,6 +287,10 @@ void aud_amb_block(int32_t* l24, int32_t* r24, int32_t* rv24, float gain) {
             s->active = 0;
             aud_amb_kill_slot(i);
             continue;
+        }
+        if (s->mur_pend && s->target > 0 && aud_sfx_ready(AMBX_MURMUR)) {
+            s->mur_pend = 0;
+            aud_amb_spawn(AMBX_MURMUR, s->def->murmur, 1.0f, 0.0f, i, 1);
         }
         for (int k = 0; k < NLAYER; k++)
             if (s->layer[k].kind != L_NONE) render_layer(&s->layer[k], gain * s->gain, l24, r24, rv24);

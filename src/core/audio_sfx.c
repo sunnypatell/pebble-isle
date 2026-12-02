@@ -1388,33 +1388,33 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_COUNT_GO]   = {s_count_go,   32000, 0.152f, 0.15f, 0.35f, 2, 0, 1, 0.00f},
     [SFX_WHISTLE]    = {s_whistle,    24000, 0.131f, 0.14f, 0.30f, 2, 0, 1, 0.00f},
     [SFX_TICK]       = {s_tick,       48000, 0.783f, 0.06f, 0,     2, 0, 2, 0.00f},
-    [SFX_TIMEUP]     = {s_timeup,     24000, 0.382f, 0.14f, 0.50f, 1, 0, 1, 0.00f},
-    [SFX_FANFARE]    = {s_fanfare,    24000, 0.342f, 0.18f, 0.55f, 1, 0, 1, 0.00f},
+    [SFX_TIMEUP]     = {s_timeup,     24000, 0.383f, 0.14f, 0.50f, 1, 0, 1, 0.00f},
+    [SFX_FANFARE]    = {s_fanfare,    24000, 0.344f, 0.18f, 0.55f, 1, 0, 1, 0.00f},
     [SFX_SPARKLE]    = {s_sparkle,    32000, 0.097f, 0.28f, 0,     3, 0, 1, 0.03f},
     [SFX_CHEER]      = {s_cheer,      24000, 0.308f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
     [SFX_AWW]        = {s_aww,        24000, 0.211f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
     [SFX_POP]        = {s_pop,        32000, 0.388f, 0.08f, 0,     4, 0, 3, 0.05f},
     [SFX_SPLAT]      = {s_splat,      32000, 0.904f, 0.08f, 0,     4, 0, 2, 0.05f},
     [SFX_THROW]      = {s_throw,      32000, 0.282f, 0.05f, 0,     4, 0, 2, 0.05f},
-    [SFX_HIT]        = {s_hit,        32000, 0.584f, 0.06f, 0,     4, 0, 2, 0.04f},
+    [SFX_HIT]        = {s_hit,        32000, 0.585f, 0.06f, 0,     4, 0, 2, 0.04f},
     [SFX_BOING]      = {s_boing,      32000, 0.425f, 0.08f, 0,     3, 0, 1, 0.03f},
-    [SFX_SPLASH]     = {s_splash,     32000, 0.485f, 0.12f, 0,     3, 0, 1, 0.05f},
-    [SFX_DASH]       = {s_dash,       32000, 0.484f, 0.05f, 0,     4, 0, 2, 0.04f},
+    [SFX_SPLASH]     = {s_splash,     32000, 0.486f, 0.12f, 0,     3, 0, 1, 0.05f},
+    [SFX_DASH]       = {s_dash,       32000, 0.485f, 0.05f, 0,     4, 0, 2, 0.04f},
     [SFX_BUMP]       = {s_bump,       24000, 0.534f, 0.06f, 0,     4, 0, 3, 0.05f},
     [SFX_COIN]       = {s_coin,       32000, 0.178f, 0.12f, 0,     3, 0, 1, 0.01f},
     [SFX_COMBO]      = {s_combo,      32000, 0.174f, 0.18f, 0,     2, 0, 1, 0.00f},
-    [SFX_RING]       = {s_ring,       32000, 0.214f, 0.28f, 0,     3, 0, 1, 0.00f},
+    [SFX_RING]       = {s_ring,       32000, 0.215f, 0.28f, 0,     3, 0, 1, 0.00f},
     [SFX_BOOST]      = {s_boost,      24000, 0.261f, 0.10f, 0,     3, 0, 1, 0.00f},
     [SFX_FALL]       = {s_fall,       24000, 0.068f, 0.10f, 0,     3, 0, 1, 0.00f},
-    [SFX_STEP]       = {s_step,       24000, 0.436f, 0.02f, 0,     4, 0, 3, 0.06f},
+    [SFX_STEP]       = {s_step,       24000, 0.437f, 0.02f, 0,     4, 0, 3, 0.06f},
     [SFX_JUMP]       = {s_jump,       32000, 0.287f, 0.05f, 0,     4, 0, 2, 0.03f},
     [SFX_LAND]       = {s_land,       24000, 0.513f, 0.04f, 0,     4, 0, 3, 0.05f},
     [SFX_BREAK]      = {s_break,      32000, 1.012f, 0.10f, 0,     3, 0, 1, 0.05f},
     [SFX_WIND]       = {s_wind,       24000, 0.108f, 0.00f, 0,     4, 1, 1, 0.00f},
-    [SFX_VOICE_YAY]  = {s_v_yay,      24000, 0.266f, 0.08f, 0,     4, 0, 1, 0.02f},
+    [SFX_VOICE_YAY]  = {s_v_yay,      24000, 0.267f, 0.08f, 0,     4, 0, 1, 0.02f},
     [SFX_VOICE_OOF]  = {s_v_oof,      24000, 0.366f, 0.06f, 0,     4, 0, 1, 0.02f},
     [SFX_VOICE_HUH]  = {s_v_huh,      24000, 0.226f, 0.08f, 0,     4, 0, 1, 0.02f},
-    [SFX_VOICE_HMM]  = {s_v_hmm,      24000, 0.164f, 0.08f, 0,     4, 0, 1, 0.02f},
+    [SFX_VOICE_HMM]  = {s_v_hmm,      24000, 0.163f, 0.08f, 0,     4, 0, 1, 0.02f},
     // pass 2: ui texture, footsteps, world, private ambience samples
     [SFX_UI_WHOOSH]    = {s_ui_whoosh,    32000, 0.112f, 0.12f, 0,     2, 0, 1, 0.03f},
     [SFX_UI_SLIDE]     = {s_ui_slide,     48000, 0.271f, 0.02f, 0,     3, 0, 2, 0.03f},
@@ -1423,22 +1423,22 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_UI_TOAST]     = {s_ui_toast,     32000, 0.086f, 0.12f, 0,     2, 0, 1, 0.00f},
     [SFX_UI_CONFIRM]   = {s_ui_confirm,   32000, 0.236f, 0.14f, 0.15f, 2, 0, 1, 0.00f},
     [SFX_FOOT_SAND]    = {s_foot_sand,    24000, 0.245f, 0.02f, 0,     4, 0, 3, 0.07f},
-    [SFX_FOOT_WOOD]    = {s_foot_wood,    24000, 0.643f, 0.04f, 0,     4, 0, 3, 0.06f},
-    [SFX_FOOT_STONE]   = {s_foot_stone,   32000, 0.467f, 0.04f, 0,     4, 0, 3, 0.06f},
+    [SFX_FOOT_WOOD]    = {s_foot_wood,    24000, 0.642f, 0.04f, 0,     4, 0, 3, 0.06f},
+    [SFX_FOOT_STONE]   = {s_foot_stone,   32000, 0.468f, 0.04f, 0,     4, 0, 3, 0.06f},
     [SFX_FOOT_GRASS]   = {s_foot_grass,   24000, 0.138f, 0.02f, 0,     4, 0, 3, 0.07f},
     [SFX_FOOT_WATER]   = {s_foot_water,   24000, 0.154f, 0.05f, 0,     4, 0, 3, 0.07f},
     [SFX_GULL]         = {s_gull,         16000, 0.079f, 0.15f, 0,     3, 0, 2, 0.05f},
     [SFX_WAVE_LAP]     = {s_wave_lap,     16000, 0.265f, 0.10f, 0,     3, 0, 2, 0.06f},
-    [SFX_FOGHORN]      = {s_foghorn,      12000, 0.182f, 0.15f, 0,     1, 0, 1, 0.00f},
-    [SFX_BELL]         = {s_bell,         12000, 0.135f, 0.15f, 0,     2, 0, 1, 0.00f},
-    [SFX_SPLASH_SMALL] = {s_splash_small, 24000, 0.350f, 0.10f, 0,     3, 0, 2, 0.06f},
+    [SFX_FOGHORN]      = {s_foghorn,      12000, 0.183f, 0.15f, 0,     1, 0, 1, 0.00f},
+    [SFX_BELL]         = {s_bell,         12000, 0.136f, 0.15f, 0,     2, 0, 1, 0.00f},
+    [SFX_SPLASH_SMALL] = {s_splash_small, 24000, 0.351f, 0.10f, 0,     3, 0, 2, 0.06f},
     [SFX_RUSTLE]       = {s_rustle,       16000, 0.175f, 0.06f, 0,     3, 0, 2, 0.05f},
-    [AMBX_MURMUR]      = {s_murmur,       12000, 0.392f, 0.10f, 0,     1, 1, 1, 0.00f},
-    [AMBX_CRICKET]     = {s_cricket,      16000, 0.428f, 0.12f, 0,     4, 0, 2, 0.03f},
-    [AMBX_LAUGH]       = {s_laugh,        16000, 0.585f, 0.12f, 0,     2, 0, 2, 0.06f},
-    [AMBX_CREAK]       = {s_creak,        16000, 0.673f, 0.10f, 0,     2, 0, 2, 0.06f},
-    [AMBX_CLINK]       = {s_clink,        24000, 0.341f, 0.10f, 0,     3, 0, 2, 0.05f},
-    [AMBX_KNOCK]       = {s_knock,        16000, 0.838f, 0.08f, 0,     2, 0, 2, 0.06f},
+    [AMBX_MURMUR]      = {s_murmur,       12000, 0.398f, 0.10f, 0,     1, 1, 1, 0.00f},
+    [AMBX_CRICKET]     = {s_cricket,      16000, 0.433f, 0.12f, 0,     4, 0, 2, 0.03f},
+    [AMBX_LAUGH]       = {s_laugh,        16000, 0.592f, 0.12f, 0,     2, 0, 2, 0.06f},
+    [AMBX_CREAK]       = {s_creak,        16000, 0.682f, 0.10f, 0,     2, 0, 2, 0.06f},
+    [AMBX_CLINK]       = {s_clink,        24000, 0.346f, 0.10f, 0,     3, 0, 2, 0.05f},
+    [AMBX_KNOCK]       = {s_knock,        16000, 0.851f, 0.08f, 0,     2, 0, 2, 0.06f},
 };
 
 static AudSfx s_sfx[AUD_SFX_TOTAL];
@@ -1447,16 +1447,22 @@ void aud_sfx_reset_round_robin(void) {
     for (int i = 0; i < AUD_SFX_TOTAL; i++) s_sfx[i].last_var = 0xff;
 }
 
+// set once an entry is complete; the mixer may be running while later ids are still rendering
+static volatile uint8_t s_ready[AUD_SFX_TOTAL];
+
 const AudSfx* aud_sfx_get(int id) {
     if (id < 0 || id >= AUD_SFX_TOTAL) return NULL;
     return &s_sfx[id];
 }
 
-void aud_sfx_init(float* scratch, int scratch_len) {
-    for (int i = 0; i < AUD_SFX_TOTAL; i++) {
+int aud_sfx_ready(int id) { return id >= 0 && id < AUD_SFX_TOTAL && s_ready[id]; }
+
+void aud_sfx_build(int i, float* scratch, int scratch_len) {
+    if (i < 0 || i >= AUD_SFX_TOTAL || s_ready[i]) return;
+    {
         const SfxDef* d = &k_defs[i];
         // ids without a recipe yet stay silent instead of calling a null generator
-        if (!d->fn) { memset(&s_sfx[i], 0, sizeof s_sfx[i]); s_sfx[i].last_var = 0xff; continue; }
+        if (!d->fn) { memset(&s_sfx[i], 0, sizeof s_sfx[i]); s_sfx[i].last_var = 0xff; return; }
         float sc = 0;
         int nv = d->nvar < 1 ? 1 : d->nvar > AUD_SFX_VARS ? AUD_SFX_VARS : d->nvar;
         for (int v = 0; v < nv; v++) {
@@ -1480,6 +1486,8 @@ void aud_sfx_init(float* scratch, int scratch_len) {
         s_sfx[i].rev = d->rev;
         s_sfx[i].duck = d->duck;
         s_sfx[i].max_inst = d->max_inst;
+        __sync_synchronize();
+        s_ready[i] = 1;
         if (g_aud_prof) { char nm[8] = {'s', 'f', 'x', (char)('0' + i / 10), (char)('0' + i % 10), 0}; g_aud_prof(nm); }
     }
 }

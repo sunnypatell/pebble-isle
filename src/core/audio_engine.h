@@ -96,6 +96,7 @@ typedef struct {
     float   vol, pan, rev, dly;
     uint8_t mono;      // legato glide between overlapping notes
     float   glide;     // seconds
+    uint8_t layer;     // 0 always on, 1 fades in with music_set_layer, 2 fades out with it
 } AudPart;
 
 typedef struct {
@@ -130,14 +131,21 @@ void aud_platform_free(void* p);
 void* aud_alloc(uint32_t bytes);
 uint32_t aud_alloc_total(void);
 void aud_synth_init(float* scratch, int scratch_len);   // instruments + drums
-void aud_sfx_init(float* scratch, int scratch_len);
+void aud_sfx_build(int id, float* scratch, int scratch_len);   // renders one id and publishes it
 const AudSfx* aud_sfx_get(int id);
 void aud_songs_init(void);
 const AudSong* aud_song_get(int id);
 AudSample aud_make_sample(const float* src, int n, float rate, float root, int loop_start, int do_loop, float* peak_out);
 
 // ---- public engine api (wrapped by audio.c / tools/audio/render.c) ----
-void aud_init(void);                                 // heavy: pre-renders everything
+void aud_init(void);                                 // heavy: pre-renders everything (begin + work)
+// split init: begin is cheap and turns the engine on (silent); work pre-renders everything and
+// may run on another thread while the engine renders, publishing each sound as it lands
+// (splash sounds first, then music, then the rest). music commands wait until songs exist
+void aud_init_begin(void);
+void aud_init_work(void);
+int  aud_init_done(void);
+int  aud_sfx_ready(int id);
 void aud_render(int16_t* out, int frames);           // consumer thread only
 int  aud_sfx_play(int id, float vol, float pitch, float pan);
 void aud_sfx_stop(int handle);
@@ -146,6 +154,7 @@ void aud_sfx_loop_set(int handle, float vol, float pitch, float pan);
 void aud_music_play(int id);
 void aud_music_stop(float fade_seconds);
 void aud_music_set_tempo(float scale);
+void aud_music_set_layer(float intensity);
 int  aud_music_current(void);
 void aud_set_volume(float music, float sfx);
 void aud_ambience(int id, int night);
