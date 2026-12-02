@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+#include "flow.h"
+
+#include <stdio.h>
+
+Flow g_flow;
+
+const GameDef* flow_game(void) { return g_games[clampi(g_flow.game, 0, g_game_count - 1)]; }
+
+void flow_begin_session(bool party, int lead_pad) {
+    g_flow.party = party;
+    g_flow.lead_pad = clampi(lead_pad, 0, MAX_PLAYERS - 1);
+    g_flow.has_result = false;
+    g_flow.length = g_flow.round = 0;
+}
+
+bool flow_game_fits(const GameDef* g, int count) { return count >= g->min_players && count <= g->max_players; }
+
+void flow_freeplay_range(int* lo, int* hi) {
+    int a = MAX_PLAYERS, b = 1;
+    for (int i = 0; i < g_game_count; i++) {
+        a = clampi(g_games[i]->min_players < a ? g_games[i]->min_players : a, 1, MAX_PLAYERS);
+        b = clampi(g_games[i]->max_players > b ? g_games[i]->max_players : b, 1, MAX_PLAYERS);
+    }
+    *lo = a; *hi = b;
+}
+
+void flow_party_range(int* lo, int* hi) {
+    int a = 2, b = MAX_PLAYERS;
+    for (int i = 0; i < g_game_count; i++) {
+        if (g_games[i]->min_players > a) a = g_games[i]->min_players;
+        if (g_games[i]->max_players < b) b = g_games[i]->max_players;
+    }
+    if (a > b) a = b;
+    *lo = clampi(a, 1, MAX_PLAYERS); *hi = clampi(b, 1, MAX_PLAYERS);
+}
+
+int flow_humans(void) {
+    int n = 0;
+    for (int i = 0; i < g_flow.setup.count; i++) n += g_flow.setup.human[i];
+    return n;
+}
+
+void flow_play(int gi) {
+    g_flow.game = clampi(gi, 0, g_game_count - 1);
+    g_flow.setup.seed = rng_u32(&g_rng);
+    g_flow.setup.party = g_flow.party;
+    g_flow.has_result = false;
+    app_goto(&scene_intro);
+}
+
+void flow_party_start(int length) {
+    int pool[PARTY_MAX_GAMES], n = 0;
+    for (int i = 0; i < g_game_count && n < PARTY_MAX_GAMES; i++)
+        if (flow_game_fits(g_games[i], g_flow.setup.count)) pool[n++] = i;
+    for (int i = n - 1; i > 0; i--) {
+        int j = rng_int(&g_rng, i + 1);
+        int t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    g_flow.length = clampi(length, 1, n > 0 ? n : 1);
+    for (int i = 0; i < g_flow.length; i++) g_flow.order[i] = n > 0 ? pool[i] : 0;
+    g_flow.round = 0;
+    memset(g_flow.points, 0, sizeof g_flow.points);
+    memset(g_flow.prev_points, 0, sizeof g_flow.prev_points);
+    memset(g_flow.wins, 0, sizeof g_flow.wins);
+    test_log("party: %d games, %d players", g_flow.length, g_flow.setup.count);
+    flow_play(g_flow.order[0]);
+}
+
+int flow_party_points(int place, int count) {
+    if (place == 1) return 4;
+    if (count > 1 && place == count) return 0;
+    if (place == 2) return 2;
+    if (place == 3) return 1;
+    return 0;
+}
+
+void flow_finish_match(const MatchResult* r) {
+    const GameDef* g = flow_game();
+    MatchSetup* s = &g_flow.setup;
+    g_flow.res = *r;
+    match_places(r, s->count, g_flow.place);
+    g_save.plays++;
+    g_flow.new_record = r->record_score >= 0 && save_submit_record(g->id, r->record_score);
+    g_flow.medal = progress_report(g, s, r);
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        g_flow.prev_points[i] = g_flow.points[i];
+        g_flow.gained[i] = 0;
+    }
+    if (g_flow.party) {
+        for (int i = 0; i < s->count; i++) {
+            g_flow.gained[i] = flow_party_points(g_flow.place[i], s->count);
+            g_flow.points[i] += g_flow.gained[i];
+            if (g_flow.place[i] == 1) g_flow.wins[i]++;
+        }
+    }
+    save_commit();
+    g_flow.has_result = true;
+    for (int i = 0; i < s->count; i++)
+        test_log("result %s slot %d (%s, %s): place %d score %d label '%s'%s", g->id, i, s->peb[i].name,
+                 s->human[i] ? "human" : "cpu", g_flow.place[i], r->score[i], r->label[i],
+                 g_flow.party ? "" : "");
+    test_log("match done: plays=%u new_record=%d medal=%d", (unsigned)g_save.plays, g_flow.new_record, g_flow.medal);
+}
+
+int flow_champion(void) {
+    int best = 0;
+    for (int i = 1; i < g_flow.setup.count; i++) {
+        if (g_flow.points[i] > g_flow.points[best] ||
+            (g_flow.points[i] == g_flow.points[best] && g_flow.wins[i] > g_flow.wins[best]))
+            best = i;
+    }
+    return best;
+}
+
+void flow_medal_goal(const GameDef* g, char* out, int n) {
+    Medal cur = progress_medal(g->id);
+    if (cur >= MEDAL_PLATINUM) { snprintf(out, n, "Every medal earned!"); return; }
+    Medal next = (Medal)(cur + 1);
+    int target = progress_target(g->id, next);
+    const char* name = progress_medal_name(next);
+    if (target < 0) {
+        static const char* lv[] = {"Easy", "Normal", "Hard"};
+        snprintf(out, n, "Beat %s CPUs for %s", lv[clampi(next - 1, 0, 2)], name);
+        return;
+    }
+    char v[24];
+    ui_fmt_record(v, sizeof v, g, target);
+    if (!strcmp(g->id, "paint")) snprintf(out, n, "Paint %s for %s", v, name);
+    else if (!strcmp(g->id, "glide")) snprintf(out, n, "Finish in %s for %s", v, name);
+    else if (!strcmp(g->id, "spot")) snprintf(out, n, "Clear %d levels for %s", target, name);
+    else snprintf(out, n, "Score %s for %s", v, name);
+}

@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// player setup: remotes press A to join, each human picks a peb from a carousel
+// (their roster, then the sample cast, then random); cpus fill the other seats.
+#include "flow.h"
+
+#include <stdio.h>
+
+// shared controls
+enum { C_CARD, C_MINUS, C_PLUS, C_LVL0, C_LVL1, C_LVL2, C_LEN0, C_LEN1, C_START, C_COUNT };
+static UiBtn s_btn[C_COUNT];
+static UiNav s_nav;
+// per-human carousel arrows
+static UiBtn s_arrow[MAX_PLAYERS][2];
+static UiNav s_anav[MAX_PLAYERS];
+
+static int s_nh;                       // humans, seated in slots 0..s_nh-1
+static int s_pad[MAX_PLAYERS];
+static int s_pick[MAX_PLAYERS];        // carousel entry per human
+static int s_cpu[MAX_PLAYERS];         // sample index per cpu seat
+static float s_join_t[MAX_PLAYERS], s_pick_t[MAX_PLAYERS];
+static int s_pick_dir[MAX_PLAYERS];
+static int s_count = 4, s_skill = 1, s_len = 1;
+static int s_last_p1_pick = 0;
+static float s_cx, s_cw, s_cy, s_ch;   // slot card geometry
+static float s_panel_x, s_panel_y, s_panel_w, s_panel_h;
+static float s_group_x[3];             // caption x per settings group
+
+static const char* ARROW_ID[MAX_PLAYERS][2] = {
+    {"players.p0.prev", "players.p0.next"}, {"players.p1.prev", "players.p1.next"},
+    {"players.p2.prev", "players.p2.next"}, {"players.p3.prev", "players.p3.next"}};
+
+static int entry_total(void) { return g_save.roster_count + peb_sample_count() + 1; }
+static int entry_random(void) { return g_save.roster_count + peb_sample_count(); }
+static const Peb* entry_peb(int e) {
+    if (e < g_save.roster_count) return &g_save.roster[e];
+    return peb_sample(e - g_save.roster_count);
+}
+
+static bool entry_taken(int e, int except) {
+    if (e == entry_random()) return false;
+    for (int i = 0; i < s_nh; i++)
+        if (i != except && s_pick[i] == e) return true;
+    return false;
+}
+
+static int next_free(int from, int dir, int slot) {
+    int n = entry_total();
+    int e = from;
+    for (int k = 0; k < n; k++) {
+        e = ((e + dir) % n + n) % n;
+        if (!entry_taken(e, slot)) return e;
+    }
+    return from;
+}
+
+static int range_lo(void) { int lo, hi; g_flow.party ? flow_party_range(&lo, &hi) : flow_freeplay_range(&lo, &hi); return lo; }
+static int range_hi(void) { int lo, hi; g_flow.party ? flow_party_range(&lo, &hi) : flow_freeplay_range(&lo, &hi); return hi; }
+
+static int len_option(int i) {
+    if (g_game_count <= 3) return g_game_count;
+    return i == 0 ? 3 : g_game_count;
+}
+
+static bool cpu_ok(int sample, int seat) {
+    const Peb* p = peb_sample(sample);
+    for (int i = 0; i < s_nh; i++) {
+        if (s_pick[i] == g_save.roster_count + sample) return false;
+        if (s_pick[i] != entry_random() && !strcmp(entry_peb(s_pick[i])->name, p->name)) return false;
+    }
+    for (int i = s_nh; i < MAX_PLAYERS; i++)
+        if (i != seat && s_cpu[i] == sample) return false;
+    return true;
+}
+
+static void fix_cpus(void) {
+    int n = peb_sample_count();
+    for (int i = s_nh; i < MAX_PLAYERS; i++) {
+        if (s_cpu[i] >= 0 && cpu_ok(s_cpu[i], i)) continue;
+        int start = rng_int(&g_rng, n);
+        for (int k = 0; k < n; k++) {
+            int c = (start + k) % n;
+            if (cpu_ok(c, i)) { s_cpu[i] = c; break; }
+        }
+    }
+}
+
+static void join(int pad) {
+    if (s_nh >= MAX_PLAYERS) return;
+    int i = s_nh++;
+    s_pad[i] = pad;
+    s_pick[i] = i < g_save.roster_count && !entry_taken(i, i) ? i : next_free(i == 0 ? -1 : s_pick[i - 1], 1, i);
+    if (i == 0 && s_last_p1_pick < entry_total()) s_pick[0] = s_last_p1_pick;
+    s_join_t[i] = app_time();
+    s_pick_t[i] = -10;
+    if (s_count < s_nh) s_count = s_nh;
+    ui_nav_init(&s_anav[i], s_arrow[i], 2, -1, pad);
+    s_anav[i].ignore = BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN;
+    s_anav[i].silent = true;
+    fix_cpus();
+    if (app_scene_time() > 0.1f) {
+        sfx_play(SFX_UI_SELECT, 0.8f, 1, 0);
+        sfx_play(SFX_VOICE_YAY, 0.7f, 1.0f + 0.08f * i, 0);
+    }
+    test_log("players: pad %d joined as P%d", pad, i + 1);
+}
+
+static void leave(int slot) {
+    for (int i = slot; i < s_nh - 1; i++) {
+        s_pad[i] = s_pad[i + 1];
+        s_pick[i] = s_pick[i + 1];
+        s_join_t[i] = s_join_t[i + 1];
+        s_anav[i] = s_anav[i + 1];
+        s_anav[i].b = s_arrow[i];
+    }
+    s_nh--;
+    s_cpu[s_nh] = -1;
+    fix_cpus();
+    sfx_play(SFX_UI_BACK, 0.7f, 1, 0);
+}
+
+static void cycle(int slot, int dir) {
+    s_pick[slot] = next_free(s_pick[slot], dir, slot);
+    s_pick_t[slot] = app_time();
+    s_pick_dir[slot] = dir;
+    if (slot == 0) s_last_p1_pick = s_pick[0];
+    fix_cpus();
+    sfx_play(SFX_UI_MOVE, 0.6f, dir > 0 ? 1.08f : 0.94f, 0);
+}
+
+#define PORTRAIT_H 150.0f
+
+static void layout(void) {
+    float m = UI_W > 700 ? 36 : 14, gap = UI_W > 700 ? 14 : 8;
+    s_cw = (UI_W - 2 * m - 3 * gap) / 4;
+    if (s_cw > 190) s_cw = 190;
+    s_cx = UI_W * 0.5f - (4 * s_cw + 3 * gap) * 0.5f;
+    s_cy = 84; s_ch = 248;
+    ui_btn(&s_btn[C_CARD], "players.card0", s_cx, s_cy, s_cw, s_ch, 0.05f);
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        float x = s_cx + i * (s_cw + gap);
+        float py = s_cy + 40 + PORTRAIT_H * 0.5f;
+        ui_btn(&s_arrow[i][0], ARROW_ID[i][0], x + 6, py - 24, 30, 48, 0.1f + i * 0.05f);
+        ui_btn(&s_arrow[i][1], ARROW_ID[i][1], x + s_cw - 36, py - 24, 30, 48, 0.1f + i * 0.05f);
+    }
+    // settings bar: fixed parts first, segments share what is left
+    s_panel_x = s_cx; s_panel_w = 4 * s_cw + 3 * gap; s_panel_y = s_cy + s_ch + 12; s_panel_h = 56;
+    bool games = g_flow.party && g_game_count > 3;
+    float cy = s_panel_y + s_panel_h * 0.5f, bh = 36, lg = 12, G = 26, step = 34, numw = 34;
+    float c0 = ui_caps_width("Total", 13), c1 = ui_caps_width("CPU level", 13), c2 = games ? ui_caps_width("Games", 13) : 0;
+    float fixed = 20 + c0 + lg + step * 2 + numw + G + c1 + lg + 20 + (games ? G + c2 + lg : 0);
+    float seg = minf(78, (s_panel_w - fixed) / (games ? 5.0f : 3.0f));
+    float x = s_panel_x + 20;
+    s_group_x[0] = x;
+    x += c0 + lg;
+    ui_btn(&s_btn[C_MINUS], "players.minus", x, cy - bh * 0.5f, step, bh, 0.2f);
+    x += step + numw;
+    ui_btn(&s_btn[C_PLUS], "players.plus", x, cy - bh * 0.5f, step, bh, 0.22f);
+    x += step + G;
+    s_group_x[1] = x;
+    x += c1 + lg;
+    for (int i = 0; i < 3; i++) ui_btn(&s_btn[C_LVL0 + i], i == 0 ? "players.lvl0" : i == 1 ? "players.lvl1" : "players.lvl2",
+                                       x + i * seg, cy - bh * 0.5f, seg, bh, 0.24f + i * 0.02f);
+    x += 3 * seg + G;
+    s_group_x[2] = x;
+    x += c2 + lg;
+    for (int i = 0; i < 2; i++) ui_btn(&s_btn[C_LEN0 + i], i == 0 ? "players.len0" : "players.len1",
+                                       x + i * seg, cy - bh * 0.5f, seg, bh, 0.3f + i * 0.02f);
+    ui_btn(&s_btn[C_START], "players.start", s_panel_x, UI_H - 18 - 50, g_flow.party ? 250 : 270, 50, 0.3f);
+}
+
+static void update_enabled(void);
+
+static void enter(void) {
+    s_nh = 0;
+    for (int i = 0; i < MAX_PLAYERS; i++) s_cpu[i] = -1;
+    layout();
+    ui_nav_init(&s_nav, s_btn, C_COUNT, C_START, g_flow.lead_pad);
+    s_nav.dpad = true;
+    join(g_flow.lead_pad);
+    update_enabled();
+    ui_music(MUS_MENU);
+}
+
+static void update_enabled(void) {
+    int lo = range_lo(), hi = range_hi();
+    if (lo < s_nh) lo = s_nh;
+    s_count = clampi(s_count, lo, hi);
+    s_btn[C_MINUS].enabled = s_count > lo;
+    s_btn[C_PLUS].enabled = s_count < hi;
+    bool cpus = s_count > s_nh;
+    for (int i = 0; i < 3; i++) s_btn[C_LVL0 + i].enabled = cpus;
+    bool lens = g_flow.party && g_game_count > 3;
+    for (int i = 0; i < 2; i++) s_btn[C_LEN0 + i].enabled = lens;
+    if (!lens) { s_btn[C_LEN0].delay = s_btn[C_LEN1].delay = 1e6f; }
+}
+
+static void start(void) {
+    MatchSetup* s = &g_flow.setup;
+    memset(s, 0, sizeof *s);
+    s->count = s_count;
+    s->cpu_skill = s_skill;
+    s->seed = rng_u32(&g_rng);
+    s->party = g_flow.party;
+    // resolve random picks to untaken entries
+    for (int i = 0; i < s_nh; i++) {
+        if (s_pick[i] != entry_random()) continue;
+        int n = entry_random();
+        int st = rng_int(&g_rng, n);
+        for (int k = 0; k < n; k++) {
+            int e = (st + k) % n;
+            if (!entry_taken(e, i)) { s_pick[i] = e; break; }
+        }
+    }
+    fix_cpus();
+    for (int i = 0; i < s->count; i++) {
+        if (i < s_nh) {
+            s->human[i] = true;
+            s->pad[i] = s_pad[i];
+            s->peb[i] = *entry_peb(s_pick[i]);
+            g_flow.src[i] = s_pick[i] < g_save.roster_count ? s_pick[i] : -2 - (s_pick[i] - g_save.roster_count);
+        } else {
+            s->human[i] = false;
+            s->pad[i] = i;
+            s->peb[i] = *peb_sample(s_cpu[i]);
+            g_flow.src[i] = -1;
+        }
+    }
+    int humans = 0;
+    for (int i = 0; i < s->count; i++) {
+        humans += s->human[i];
+        test_expect(s->peb[i].name[0] != 0, "slot %d has a named peb", i);
+        for (int j = 0; j < i; j++)
+            test_expect(strcmp(s->peb[i].name, s->peb[j].name) != 0, "slots %d and %d share the name %s", i, j, s->peb[i].name);
+    }
+    test_expect(s->count >= 1 && s->count <= MAX_PLAYERS, "setup count %d in 1..4", s->count);
+    test_expect(humans >= 1 && humans <= s->count, "humans %d within count %d", humans, s->count);
+    test_expect(s->cpu_skill >= 0 && s->cpu_skill <= 2, "cpu skill %d", s->cpu_skill);
+    test_log("players: start %s with %d participants (%d human), skill %d", g_flow.party ? "party" : "free play",
+             s->count, humans, s->cpu_skill);
+    if (g_flow.party) flow_party_start(len_option(s_len));
+    else app_goto(&scene_freeplay);
+}
+
+static void update(void) {
+    if (bot_on()) bot_tick();
+    layout();
+    update_enabled();
+    if (app_transitioning()) return;
+    // joins from new remotes
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        if (!g_pad[c].connected || !(g_pad[c].down & BTN_A)) continue;
+        bool in = false;
+        for (int i = 0; i < s_nh; i++) in |= s_pad[i] == c;
+        if (!in) join(c);
+    }
+    // leaving / backing out
+    for (int i = s_nh - 1; i >= 0; i--) {
+        if (!(g_pad[s_pad[i]].down & BTN_B)) continue;
+        if (i == 0) {
+            sfx_play(SFX_UI_BACK, 0.7f, 1, 0);
+            app_goto(&scene_menu);
+            return;
+        }
+        leave(i);
+    }
+    // carousels
+    for (int i = 0; i < s_nh; i++) {
+        int k = ui_nav(&s_anav[i]);
+        if (k == 0) cycle(i, -1);
+        if (k == 1) cycle(i, 1);
+        if (i > 0) {
+            u32 d = g_pad[s_pad[i]].down;
+            if (d & BTN_LEFT) cycle(i, -1);
+            if (d & BTN_RIGHT) cycle(i, 1);
+        }
+    }
+    // p1's d-pad on the card cycles; elsewhere it walks the settings
+    s_nav.ignore = 0;
+    if (s_nav.dpad && s_nav.focus == C_CARD) {
+        u32 d = g_pad[s_pad[0]].down;
+        if (d & BTN_LEFT) cycle(0, -1);
+        if (d & BTN_RIGHT) cycle(0, 1);
+        s_nav.ignore = BTN_LEFT | BTN_RIGHT;
+    }
+    int k = ui_nav(&s_nav);
+    switch (k) {
+        case C_CARD: if (s_nav.dpad) s_nav.focus = C_START; break;
+        case C_MINUS: s_count--; sfx_play(SFX_UI_TOGGLE, 0.6f, 0.95f, 0); fix_cpus(); break;
+        case C_PLUS: s_count++; sfx_play(SFX_UI_TOGGLE, 0.6f, 1.05f, 0); fix_cpus(); break;
+        case C_LVL0: case C_LVL1: case C_LVL2: s_skill = k - C_LVL0; break;
+        case C_LEN0: case C_LEN1: s_len = k - C_LEN0; break;
+        case C_START: start(); break;
+    }
+    update_enabled();
+}
+
+
+// ---------------------------------------------------------------- drawing
+
+static void entry_caption(int slot, char* out, int n) {
+    int e = s_pick[slot], R = g_save.roster_count;
+    if (e == entry_random()) snprintf(out, n, "Random pick");
+    else if (e < R) snprintf(out, n, "My Peb  %d / %d", e + 1, R);
+    else snprintf(out, n, "Guest  %d / %d", e - R + 1, peb_sample_count());
+}
+
+static void draw_slot(int i) {
+    float gap = UI_W > 700 ? 14 : 8;
+    float x = s_cx + i * (s_cw + gap), y = s_cy, w = s_cw, h = s_ch;
+    float ap = ui_appear(0.03f + i * 0.05f);
+    if (ap <= 0) return;
+    float e = ease_out_cubic(ap);
+    x += (1 - e) * 60;
+    float a = saturate(ap * 1.8f);
+    bool human = i < s_nh, playing = i < s_count, cpu = playing && !human;
+    float jt = human ? app_time() - s_join_t[i] : 10;
+    GXColor col = PLAYER_COLORS[i], dk = PLAYER_COLORS_DARK[i];
+    char tag[8];
+    snprintf(tag, sizeof tag, "P%d", (i + 1) % 10);
+    float sk = 8;
+    if (!playing) {
+        d2_rrect(x, y, w, h, UI_R, rgba(14, 22, 36, (u8)(150 * a)));
+        ui_outline(x, y, w, h, UI_R, 1, rgba(255, 255, 255, (u8)(60 * a)));
+        d2_skew_rect(x - 3, y - 6, w + 6, 34, sk, ui_fade(with_alpha(col, 0.35f), a));
+        ui_display(tag, x + 14, y + 11, 26, ALIGN_LEFT, rgba(255, 255, 255, (u8)(140 * a)), NO_OUTLINE);
+        float cy = y + h * 0.46f;
+        float pulse = 0.6f + 0.4f * sinf(app_time() * 2.6f + i);
+        d2_ring(x + w * 0.5f, cy, 24, 2, 0, TAU_F, rgba(255, 255, 255, (u8)(120 * a * pulse)));
+        d2_rect(x + w * 0.5f - 9, cy - 1.5f, 18, 3, rgba(255, 255, 255, (u8)(200 * a)));
+        d2_rect(x + w * 0.5f - 1.5f, cy - 9, 3, 18, rgba(255, 255, 255, (u8)(200 * a)));
+        ui_caps("Open", x + w * 0.5f, cy + 46, 13, ALIGN_CENTER, rgba(255, 255, 255, (u8)(200 * a)));
+        float jw = hud_glyph_text_width("[A] to join", 15);
+        hud_glyph_text("[A] to join", x + w * 0.5f - jw * 0.5f, y + h - 28, 15, ALIGN_LEFT, rgba(255, 255, 255, (u8)(220 * a)), NO_OUTLINE);
+        return;
+    }
+    ui_panel(x, y, w, h, UI_R, a);
+    // seat bar: color = seat, text says who sits there
+    GXColor bar = human ? col : UI_DARK2;
+    ui_skew_shadow(x - 3, y - 6, w + 6, 34, sk, a);
+    d2_skew_rect_grad(x - 3, y - 6, w + 6, 34, sk, ui_fade(ui_lighten(bar, 0.08f), a), ui_fade(ui_darken(bar, 0.08f), a));
+    if (!human) d2_skew_rect(x - 3, y - 6, 12, 34, sk, ui_fade(col, a));
+    ui_display(human ? tag : "CPU", x + (human ? 14 : 20), y + 11, 26, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    static const char* lv[] = {"Easy", "Normal", "Hard"};
+    static const char* who[] = {"Player 1", "Player 2", "Player 3", "Player 4"};
+    ui_caps(human ? who[i] : lv[s_skill], x + w - 12, y + 11, 11, ALIGN_RIGHT, ui_fade(rgba(255, 255, 255, 220), a));
+    if (jt < 0.5f) ui_outline(x - 2, y - 2, w + 4, h + 4, UI_R + 2, 3, with_alpha(col, (1 - jt / 0.5f) * a));
+    // portrait stage in the seat color
+    float px = x + 6, py = y + 40, pw = w - 12, ph = PORTRAIT_H;
+    GXColor g0 = human ? ui_lighten(col, 0.3f) : rgb(196, 204, 216), g1 = human ? dk : rgb(120, 130, 148);
+    d2_rrect_grad(px, py, pw, ph, 4, ui_fade(g0, a), ui_fade(g1, a));
+    d2_circle(px + pw * 0.5f, py + ph * 0.42f, ph * 0.36f, rgba(255, 255, 255, (u8)(40 * a)));
+    const Peb* p = NULL;
+    bool rnd = human && s_pick[i] == entry_random();
+    if (human && !rnd) p = entry_peb(s_pick[i]);
+    if (cpu && s_cpu[i] >= 0) p = peb_sample(s_cpu[i]);
+    float ct = human ? app_time() - s_pick_t[i] : 10;
+    float slide = ct < 0.2f ? (1 - ease_out_cubic(ct / 0.2f)) * s_pick_dir[i] * 22 : 0;
+    float pa = ct < 0.2f ? 0.4f + 0.6f * ct / 0.2f : 1;
+    if (a > 0.9f && e > 0.95f) {
+        if (rnd) {
+            ui_dice(px + pw * 0.5f - 16 + slide, py + ph * 0.5f + 8, 40, -0.25f, pa);
+            ui_dice(px + pw * 0.5f + 18 + slide, py + ph * 0.5f - 12, 40, 0.3f, pa);
+        } else if (p) {
+            PebFace face = (human && (jt < 1.0f || ct < 0.8f)) ? FACE_HAPPY : FACE_AUTO;
+            float side = (pw - ph) * 0.5f;
+            ui_portrait(p, face, px + side + slide, py, ph, ph, app_time() + i * 1.7f);
+        }
+    }
+    // name plate
+    const char* name = rnd ? "Random" : p ? p->name : "";
+    float ny = py + ph + 25;
+    ui_display(name, x + w * 0.5f, ny, ui_display_fit(name, 28, w - 20), ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
+    char cap[32];
+    if (human) entry_caption(i, cap, sizeof cap);
+    else snprintf(cap, sizeof cap, "Guest");
+    ui_caps(cap, x + w * 0.5f, ny + 24, 11, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a));
+    if (human) {
+        for (int k = 0; k < 2; k++) {
+            UiBtn* b = &s_arrow[i][k];
+            UiXf xf = ui_btn_xf(b);
+            bool hot = b->hover > 0.5f;
+            float bx = b->x + (1 - e) * 60, by = b->y;
+            d2_rrect(bx, by, b->w, b->h, 4, hot ? ui_fade(UI_ACCENT, xf.a) : rgba(10, 16, 28, (u8)(110 * xf.a)));
+            ui_chevron(bx + b->w * 0.5f + (k ? 1 : -1), by + b->h * 0.5f, 22, k ? 1 : -1, 3, ui_fade(WHITE, xf.a));
+        }
+    }
+    if (i == 0 && s_nav.focus == C_CARD) ui_focus_ring(x, y - 6, w, h + 6, UI_R, s_btn[C_CARD].hover * a);
+}
+
+static void draw_segment(int idx, const char* label, bool on) {
+    UiBtn* b = &s_btn[idx];
+    UiXf xf = ui_btn_xf(b);
+    if (xf.a <= 0.01f) return;
+    float w = b->w - 6, h = b->h, x = b->x + 3 + xf.slide, y = b->y, sk = 7;
+    if (on) d2_skew_rect_grad(x, y, w, h, sk, ui_fade(UI_ACCENT_LT, xf.a), ui_fade(UI_ACCENT_DK, xf.a));
+    else d2_skew_rect(x, y, w, h, sk, ui_fade(b->hover > 0.5f && b->enabled ? rgb(214, 236, 248) : UI_FILL, xf.a));
+    if (s_nav.focus == idx && s_nav.dpad && b->hover > 0.01f) {
+        d2_rect(x - 2, y - 3, w + sk + 4, 2, ui_fade(UI_ACCENT, b->hover * xf.a));
+        d2_rect(x - 2, y + h + 1, w + sk + 4, 2, ui_fade(UI_ACCENT, b->hover * xf.a));
+    }
+    GXColor fg = on ? WHITE : b->enabled ? UI_INK : UI_INK_FAINT;
+    ui_display(label, x + w * 0.5f + sk * 0.5f, y + h * 0.5f + 1, ui_display_fit(label, 21, w - 12), ALIGN_CENTER, ui_fade(fg, xf.a), NO_OUTLINE);
+}
+
+static void draw_step(int idx, bool plus) {
+    UiBtn* b = &s_btn[idx];
+    UiXf xf = ui_btn_xf(b);
+    if (xf.a <= 0.01f) return;
+    bool hot = b->hover > 0.5f && b->enabled;
+    float x = b->x + xf.slide, y = b->y, w = b->w, h = b->h;
+    d2_rrect(x, y, w, h, 4, ui_fade(hot ? UI_ACCENT : b->enabled ? UI_DARK2 : UI_FILL, xf.a));
+    GXColor ic = b->enabled ? WHITE : UI_INK_FAINT;
+    float cx = x + w * 0.5f, cy = y + h * 0.5f;
+    d2_rect(cx - 7, cy - 1.5f, 14, 3, ui_fade(ic, xf.a));
+    if (plus) d2_rect(cx - 1.5f, cy - 7, 3, 14, ui_fade(ic, xf.a));
+    if (s_nav.focus == idx && s_nav.dpad) ui_focus_ring(x, y, w, h, 4, b->hover * xf.a);
+}
+
+static void draw(void) {
+    ui_backdrop(0.9f);
+    ui_header("Players", g_flow.party ? "Party Mode" : "Free Play");
+    for (int i = 0; i < MAX_PLAYERS; i++) draw_slot(i);
+
+    float pa = ui_appear(0.16f);
+    ui_panel(s_panel_x, s_panel_y, s_panel_w, s_panel_h, UI_R, pa);
+    float cy = s_panel_y + s_panel_h * 0.5f;
+    ui_caps("Total", s_group_x[0], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
+    float mx = s_btn[C_MINUS].x + s_btn[C_MINUS].w, px = s_btn[C_PLUS].x;
+    char num[4];
+    snprintf(num, sizeof num, "%d", s_count % 10);
+    ui_display(num, (mx + px) * 0.5f, cy + 1, 32, ALIGN_CENTER, ui_fade(UI_INK, pa), NO_OUTLINE);
+    draw_step(C_MINUS, false);
+    draw_step(C_PLUS, true);
+    bool cpus = s_count > s_nh;
+    ui_caps("CPU level", s_group_x[1], cy, 13, ALIGN_LEFT, ui_fade(cpus ? UI_INK_SOFT : UI_INK_FAINT, pa));
+    static const char* lv[] = {"Easy", "Normal", "Hard"};
+    for (int i = 0; i < 3; i++) draw_segment(C_LVL0 + i, lv[i], cpus && s_skill == i);
+    if (g_flow.party && g_game_count > 3) {
+        ui_caps("Games", s_group_x[2], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
+        char l0[16], l1[16];
+        snprintf(l0, sizeof l0, "%d", len_option(0) % 100);
+        snprintf(l1, sizeof l1, "All %d", len_option(1) % 100);
+        draw_segment(C_LEN0, l0, s_len == 0);
+        draw_segment(C_LEN1, l1, s_len == 1);
+    }
+    ui_button(&s_btn[C_START], g_flow.party ? "Start Party" : "Choose a Game", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == C_START);
+    ui_footer("[A] Join   [DPAD] Change Peb   [B] Back");
+    for (int c = MAX_PLAYERS - 1; c >= 0; c--) {
+        int slot = -1;
+        for (int i = 0; i < s_nh; i++) if (s_pad[i] == c) slot = i;
+        if (slot >= 0) ui_pointer_slot(c, slot);
+        else if (g_pad[c].connected && g_pad[c].ptr_valid) d2_pointer(g_pad[c].px, g_pad[c].py, c, 0, 0.45f);
+    }
+}
+
+const Scene scene_players = {"players", enter, update, draw, NULL};

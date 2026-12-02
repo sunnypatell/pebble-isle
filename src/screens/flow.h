@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+#ifndef PI_FLOW_H
+#define PI_FLOW_H
+
+// match flow shared by free play and party mode: who is playing, which game is
+// next, the last result and the party scoreboard.
+
+#include "ui.h"
+#include "../core/progress.h"
+
+#define PARTY_MAX_GAMES 16
+
+typedef struct {
+    bool party;
+    int  lead_pad;                    // remote that drives the shared menus
+    MatchSetup setup;                 // lineup for every match in this session
+    int  src[MAX_PLAYERS];            // human pick: >=0 roster index, <=-2 sample (-2 - i), -1 none
+    int  game;                        // g_games index of the current/next match
+    // party
+    int  order[PARTY_MAX_GAMES];
+    int  length, round;               // games in this party, index of the current one
+    int  points[MAX_PLAYERS], prev_points[MAX_PLAYERS], wins[MAX_PLAYERS];
+    // last finished match
+    MatchResult res;
+    int  place[MAX_PLAYERS];
+    int  gained[MAX_PLAYERS];
+    bool new_record;
+    Medal medal;
+    bool has_result;
+} Flow;
+
+extern Flow g_flow;
+
+extern const Scene scene_title, scene_menu, scene_players, scene_freeplay, scene_intro, scene_match,
+    scene_results, scene_standings, scene_ceremony, scene_records, scene_options, scene_roster;
+
+const GameDef* flow_game(void);
+void flow_begin_session(bool party, int lead_pad);
+// checks player count limits for a game (with the current lineup)
+bool flow_game_fits(const GameDef* g, int count);
+void flow_party_range(int* lo, int* hi);
+void flow_freeplay_range(int* lo, int* hi);
+void flow_party_start(int length);
+void flow_play(int game_index);                 // fresh seed, then the intro card
+void flow_finish_match(const MatchResult* r);   // places, points, records, saves
+int  flow_party_points(int place, int count);
+int  flow_champion(void);
+int  flow_humans(void);
+// one-line goal toward the next medal ("Beat Hard CPUs for Gold")
+void flow_medal_goal(const GameDef* g, char* out, int n);
+
+// island life: sample pebs hanging out around the island
+void life_draw(void);
+V3   life_beach_center(void);
+V3   life_sea_dir(void);
+void life_cheer(void);
+void life_menu_camera(Camera* c, float t);
+
+// about card (options and pause): who made the game, version, build, credits
+void about_open(void);
+bool about_active(void);
+void about_update(void);
+void about_draw(void);
+
+// flow autotest bot (mode=flow)
+bool bot_on(void);
+void bot_tick(void);
+// set by the scenes so the bot can read their state
+extern int g_bot_freeplay_focus;
+extern bool g_bot_paused, g_bot_title_nudge;
+const Scene* studio_probe(const Scene* return_to);
+
+#endif

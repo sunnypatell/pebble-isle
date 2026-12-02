@@ -1,10 +1,59 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "hud.h"
+#include "app.h"
 #include "draw2d.h"
 
 #include <stdio.h>
 
+// sports-broadcast styling: dark angled boxes, condensed italic numerals, one cyan
+// accent, seat colors only where they identify someone. motion is quick ease-out.
+
 static int s_count_last = -1;
 static int s_tick_last = -1;
+
+static const GXColor HUD_INK = {26, 32, 44, 255};
+static const GXColor HUD_SOFT = {106, 114, 128, 255};
+static const GXColor HUD_DARK = {20, 27, 40, 255};
+static const GXColor HUD_ACCENT = {41, 182, 236, 255};
+static const GXColor HUD_RED = {214, 52, 58, 255};
+static const GXColor HUD_GOLD = {246, 186, 40, 255};
+static const GXColor HUD_SHADOW = {0, 16, 40, 60};
+
+static GXColor fade(GXColor c, float a) { c.a = (u8)(c.a * saturate(a)); return c; }
+static GXColor darker(GXColor c, float t) { return color_lerp(c, rgba(14, 18, 28, c.a), t); }
+static GXColor lighter(GXColor c, float t) { return color_lerp(c, rgba(255, 255, 255, c.a), t); }
+
+static void display(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline) {
+    text_font(FONT_DISPLAY);
+    text_draw(s, x, y, size, align, fill, outline);
+    text_font(FONT_UI);
+}
+
+static float display_width(const char* s, float size) {
+    text_font(FONT_DISPLAY);
+    float w = text_width(s, size);
+    text_font(FONT_UI);
+    return w;
+}
+
+// digits in fixed cells so a ticking clock never jitters sideways
+static void digits(const char* s, float cx, float y, float size, GXColor fill) {
+    text_font(FONT_DISPLAY);
+    float cell = text_width("0", size) * 1.04f, w = 0;
+    for (const char* p = s; *p; p++) {
+        char ch[2] = {*p, 0};
+        w += (*p >= '0' && *p <= '9') ? cell : text_width(ch, size);
+    }
+    float x = cx - w * 0.5f;
+    for (; *s; s++) {
+        char ch[2] = {*s, 0};
+        float cw = (*s >= '0' && *s <= '9') ? cell : text_width(ch, size);
+        text_draw(ch, x + cw * 0.5f, y, size, ALIGN_CENTER, fill, NO_OUTLINE);
+        x += cw;
+    }
+    text_font(FONT_UI);
+}
 
 bool hud_countdown(float t) {
     if (t < 0) return false;
@@ -14,19 +63,31 @@ bool hud_countdown(float t) {
         s_count_last = idx;
         sfx_play(idx < 3 ? SFX_COUNT_BEEP : SFX_COUNT_GO, 0.9f, 1, 0);
     }
+    float cx = UI_W * 0.5f, cy = UI_H * 0.42f;
     if (t < 3.0f) {
         float f = t - idx;
-        float s = 120 * (0.6f + 0.4f * ease_out_back(f * 2.2f)) * (1 + 0.15f * smoothstep(0.75f, 1, f));
-        GXColor c = with_alpha(WHITE, 1 - smoothstep(0.8f, 1.0f, f));
-        char buf[12];
-        snprintf(buf, sizeof buf, "%d", 3 - idx);
-        text_draw_shadowed(buf, UI_W * 0.5f, UI_H * 0.42f, s, ALIGN_CENTER, c, with_alpha(rgb(40, 60, 140), c.a / 255.0f));
+        // slam in, hold, fade
+        float in = ease_out_cubic(saturate(f / 0.14f)), out = smoothstep(0.78f, 1.0f, f);
+        float a = saturate(f / 0.06f) * (1 - out);
+        float s = 150 * (1.35f - 0.35f * in) * (1 - 0.08f * out);
+        float bw = 230 * in, bh = 104;
+        d2_skew_rect(cx - bw * 0.5f - 10, cy - bh * 0.5f, bw, bh, 24, fade(rgba(20, 27, 40, 170), a));
+        d2_skew_rect(cx + bw * 0.5f + 4, cy - bh * 0.5f, 10, bh, 24, fade(HUD_ACCENT, a));
+        char buf[4];
+        snprintf(buf, sizeof buf, "%d", (3 - idx) % 10);
+        display(buf, cx + 4, cy + 4, s, ALIGN_CENTER, fade(rgba(0, 10, 30, 90), a), NO_OUTLINE);
+        display(buf, cx, cy, s, ALIGN_CENTER, fade(WHITE, a), NO_OUTLINE);
     } else if (t < 4.0f) {
         float f = t - 3.0f;
-        float s = 130 * (0.5f + 0.5f * ease_out_elastic(f * 1.8f));
-        float a = 1 - smoothstep(0.6f, 1.0f, f);
-        text_draw_shadowed("GO!", UI_W * 0.5f, UI_H * 0.42f, s, ALIGN_CENTER, with_alpha(rgb(255, 226, 70), a),
-                           with_alpha(rgb(200, 60, 30), a));
+        float a = 1 - smoothstep(0.55f, 1.0f, f);
+        float in = ease_out_cubic(saturate(f / 0.16f));
+        float bw = UI_W * in, bh = 120;
+        d2_skew_rect(cx - bw * 0.5f - 10, cy - bh * 0.5f, bw, bh, 26, fade(rgba(41, 182, 236, 210), a));
+        d2_rect(cx - bw * 0.5f, cy - bh * 0.5f + 6, bw, 2, fade(rgba(255, 255, 255, 150), a));
+        d2_rect(cx - bw * 0.5f, cy + bh * 0.5f - 8, bw, 2, fade(rgba(255, 255, 255, 150), a));
+        float s = 170 * (1.25f - 0.25f * in);
+        display("GO!", cx + 4, cy + 4, s, ALIGN_CENTER, fade(rgba(0, 40, 80, 90), a), NO_OUTLINE);
+        display("GO!", cx, cy, s, ALIGN_CENTER, fade(WHITE, a), NO_OUTLINE);
     }
     return t >= 3.0f;
 }
@@ -37,97 +98,181 @@ void hud_timer(float sec) {
     bool hurry = sec <= 10.0f;
     if (hurry && whole != s_tick_last && whole <= 5 && whole > 0) sfx_play(SFX_TICK, 0.7f, 1, 0);
     s_tick_last = whole;
-    float pulse = hurry ? 1 + 0.08f * (1 - (sec - floorf(sec))) : 1;
-    float w = 132 * pulse, h = 46 * pulse, x = UI_W * 0.5f - w * 0.5f, y = 16;
-    d2_shadow(x, y + 4, w, h, h * 0.5f, 10, rgba(0, 20, 60, 70));
-    d2_rrect_grad(x, y, w, h, h * 0.5f, hurry ? rgb(255, 110, 90) : rgb(255, 255, 255), hurry ? rgb(220, 50, 50) : rgb(226, 232, 245));
+    float frac = sec - floorf(sec);
+    // a short kick as each second turns over in the last ten
+    float beat = hurry && sec > 0 ? saturate((frac - 0.84f) / 0.16f) : 0;
+    float kick = 1 + 0.07f * sinf(beat * PI_F);
+    float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f, y = 14 - (kick - 1) * 14;
+    GXColor box = hurry ? HUD_RED : HUD_DARK;
+    d2_skew_rect(x + 2, y + 3, w, h, 12, rgba(0, 16, 40, 34));
+    d2_skew_rect(x + 4, y + 7, w, h, 12, rgba(0, 16, 40, 22));
+    d2_skew_rect_grad(x, y, w, h, 12, fade(lighter(box, 0.1f), 0.94f), fade(box, 0.94f));
+    d2_skew_rect(x + w - 2, y, 7, h, 12, hurry ? WHITE : HUD_ACCENT);
     char buf[16];
-    snprintf(buf, sizeof buf, "%d:%02d", whole / 60, whole % 60);
-    text_draw(buf, UI_W * 0.5f + 12, y + h * 0.5f, 34 * pulse, ALIGN_CENTER, hurry ? WHITE : rgb(50, 60, 90), NO_OUTLINE);
-    float cx = x + 26 * pulse, cy = y + h * 0.5f;
-    d2_circle(cx, cy, 12 * pulse, hurry ? WHITE : rgb(50, 60, 90));
-    d2_circle(cx, cy, 9 * pulse, hurry ? rgb(230, 70, 60) : WHITE);
-    d2_line(cx, cy, cx, cy - 6 * pulse, 2.5f, hurry ? WHITE : rgb(50, 60, 90));
-    d2_line(cx, cy, cx + 4 * pulse, cy, 2.5f, hurry ? WHITE : rgb(50, 60, 90));
+    snprintf(buf, sizeof buf, "%d:%02d", (whole / 60) % 100, whole % 60);
+    digits(buf, x + w * 0.5f + 16 * kick, y + h * 0.5f + 1, 36 * kick, WHITE);
+    float cx = x + 30 * kick, cy = y + h * 0.5f + 1, r = 10 * kick;
+    GXColor ic = hurry ? WHITE : HUD_ACCENT;
+    d2_rect(cx - 2, cy - r - 4.5f, 4, 3.5f, ic);
+    d2_ring(cx, cy, r - 1, 2.2f, 0, TAU_F, ic);
+    float ha = -frac * TAU_F;
+    d2_line(cx, cy, cx + sinf(ha) * (r - 4), cy - cosf(ha) * (r - 4), 2, ic);
+}
+
+// per-slot label kick + leader state
+static char s_label_last[MAX_PLAYERS][24];
+static float s_label_t[MAX_PLAYERS];
+static int s_lead_last;
+static float s_lead_t[MAX_PLAYERS];
+
+static void crown(float cx, float cy, float s, GXColor c) {
+    float base[8] = {cx - s, cy + s * 0.45f, cx + s, cy + s * 0.45f, cx + s * 0.92f, cy, cx - s * 0.92f, cy};
+    d2_poly(base, 4, c);
+    d2_tri(cx - s, cy + s * 0.05f, cx - s * 0.95f, cy - s * 0.6f, cx - s * 0.35f, cy + s * 0.05f, c);
+    d2_tri(cx - s * 0.42f, cy + s * 0.05f, cx, cy - s * 0.8f, cx + s * 0.42f, cy + s * 0.05f, c);
+    d2_tri(cx + s * 0.35f, cy + s * 0.05f, cx + s * 0.95f, cy - s * 0.6f, cx + s, cy + s * 0.05f, c);
 }
 
 void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int lead_mask) {
-    int n = s->count;
-    float cw = 178, ch = 54, gap = 14;
+    int n = clampi(s->count, 1, MAX_PLAYERS);
+    float gap = 12, ch = 50;
+    float cw = minf(184, (UI_W - 32 - gap * (n - 1)) / n);
     float total = n * cw + (n - 1) * gap;
-    float x0 = UI_W * 0.5f - total * 0.5f, y = UI_H - ch - 18;
+    float x0 = UI_W * 0.5f - total * 0.5f, y = UI_H - ch - 16;
+    float now = app_time();
+    for (int i = 0; i < n; i++) {
+        const char* lab = labels[i] ? labels[i] : "";
+        if (strncmp(lab, s_label_last[i], sizeof s_label_last[i] - 1)) {
+            if (s_label_last[i][0]) s_label_t[i] = now;
+            snprintf(s_label_last[i], sizeof s_label_last[i], "%s", lab);
+        }
+        if ((lead_mask & (1 << i)) && !(s_lead_last & (1 << i))) s_lead_t[i] = now;
+    }
+    s_lead_last = lead_mask;
+
     for (int i = 0; i < n; i++) {
         float x = x0 + i * (cw + gap);
-        d2_shadow(x, y + 4, cw, ch, 16, 10, rgba(0, 20, 60, 70));
-        d2_rrect_grad(x, y, cw, ch, 16, PLAYER_COLORS[i], PLAYER_COLORS_DARK[i]);
-        d2_rrect(x + 4, y + 4, cw - 8, ch * 0.42f, 12, rgba(255, 255, 255, 40));
-        d2_circle(x + 27, y + ch * 0.5f, 19, WHITE);
-        char tag[4];
-        snprintf(tag, sizeof tag, s->human[i] ? "P%d" : "C", i + 1);
-        text_draw(s->human[i] ? tag : "CPU", x + 27, y + ch * 0.5f, s->human[i] ? 17 : 13, ALIGN_CENTER, PLAYER_COLORS_DARK[i], NO_OUTLINE);
-        text_draw(s->peb[i].name, x + 54, y + 17, 16, ALIGN_LEFT, rgba(255, 255, 255, 220), NO_OUTLINE);
-        text_draw(labels[i] ? labels[i] : "", x + 54, y + 37, 26, ALIGN_LEFT, WHITE, with_alpha(PLAYER_COLORS_DARK[i], 0.9f));
-        if (lead_mask & (1 << i)) {
-            float cx = x + cw - 22, cy = y - 2;
-            float pts[10] = {cx - 14, cy + 8, cx - 14, cy - 8, cx - 5, cy, cx + 5, cy, cx + 14, cy - 8};
-            d2_rect(cx - 14, cy, 28, 9, rgb(255, 200, 40));
-            d2_tri(pts[2], pts[3], cx - 14, cy + 1, cx - 3, cy + 1, rgb(255, 200, 40));
-            d2_tri(cx, cy - 11, cx - 7, cy + 1, cx + 7, cy + 1, rgb(255, 200, 40));
-            d2_tri(pts[8], pts[9], cx + 3, cy + 1, cx + 14, cy + 1, rgb(255, 200, 40));
-            d2_circle(cx, cy - 11, 2.5f, rgb(255, 240, 150));
+        GXColor c = PLAYER_COLORS[i];
+        bool lead = lead_mask & (1 << i);
+        d2_shadow(x, y + 4, cw, ch, 2, 12, HUD_SHADOW);
+        d2_rect_grad(x, y, cw, ch, fade(WHITE, 0.96f), fade(rgb(238, 241, 245), 0.96f));
+        if (lead) d2_rect(x, y, cw, 3, HUD_GOLD);
+        // seat tab
+        float tw = 46;
+        d2_skew_rect_grad(x - 4, y, tw, ch, 10, lighter(c, 0.08f), darker(c, 0.12f));
+        char tag[8];
+        snprintf(tag, sizeof tag, "P%d", (i + 1) % 10);
+        display(s->human[i] ? tag : "CPU", x + tw * 0.5f, y + ch * 0.5f + 1, s->human[i] ? 24 : 17, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        float tx = x + tw + 10, room = cw - tw - 16;
+        float ns = text_width(s->peb[i].name, 13) > room ? 13 * room / text_width(s->peb[i].name, 13) : 13;
+        text_draw(s->peb[i].name, tx, y + 14, ns, ALIGN_LEFT, HUD_SOFT, NO_OUTLINE);
+        float pt = now - s_label_t[i];
+        float k = pt < 0.22f ? 1 + 0.14f * sinf(saturate(pt / 0.22f) * PI_F) : 1;
+        const char* lab = labels[i] ? labels[i] : "";
+        float ls = 28 * k;
+        float lw = display_width(lab, ls);
+        if (lw > room) ls *= room / lw;
+        display(lab, tx, y + 33, ls, ALIGN_LEFT, HUD_INK, NO_OUTLINE);
+        if (lead) {
+            float e = ease_out_cubic(saturate((now - s_lead_t[i]) / 0.25f));
+            crown(x + cw - 16, y - 6 + (1 - e) * 6, 8 * e, HUD_GOLD);
         }
     }
 }
 
 bool hud_banner(const char* text, float t, GXColor color) {
     if (t < 0 || t > 2.2f) return t <= 2.2f && t >= 0;
-    float in = ease_out_back(t / 0.35f), out = smoothstep(1.7f, 2.2f, t);
-    float h = 110 * in, y = UI_H * 0.42f;
-    float slide = out * UI_W;
-    d2_rect(-slide, y - h * 0.5f, UI_W, h, with_alpha(color, 0.92f));
-    d2_rect(-slide, y - h * 0.5f, UI_W, 6, rgba(255, 255, 255, 120));
-    d2_rect(-slide, y + h * 0.5f - 6, UI_W, 6, rgba(0, 0, 0, 50));
-    float s = 86 * (0.7f + 0.3f * in);
-    text_draw_shadowed(text, UI_W * 0.5f + slide, y, s, ALIGN_CENTER, WHITE, color_scale(color, 0.55f));
+    float in = ease_out_cubic(saturate(t / 0.24f)), out = ease_in_cubic(saturate((t - 1.75f) / 0.4f));
+    float y = UI_H * 0.42f, h = 112;
+    float x = (1 - in) * -UI_W * 1.1f + out * UI_W * 1.1f;
+    d2_shadow(x - 40, y - h * 0.5f + 6, UI_W + 80, h, 2, 24, HUD_SHADOW);
+    d2_skew_rect_grad(x - 40, y - h * 0.5f, UI_W + 80, h, 24, fade(lighter(color, 0.06f), 0.95f), fade(darker(color, 0.2f), 0.95f));
+    d2_rect(x - 40, y - h * 0.5f + 7, UI_W + 80, 2, rgba(255, 255, 255, 140));
+    d2_rect(x - 40, y + h * 0.5f - 9, UI_W + 80, 2, rgba(255, 255, 255, 140));
+    float tx = UI_W * 0.5f + (1 - in) * -160 + out * UI_W * 1.4f;
+    float s = 96;
+    display(text, tx + 5, y + 5, s, ALIGN_CENTER, rgba(0, 10, 30, 90), NO_OUTLINE);
+    display(text, tx, y, s, ALIGN_CENTER, WHITE, darker(color, 0.5f));
     return true;
 }
 
 void hud_popup(float x, float y, const char* text, GXColor color, float age) {
     if (age < 0 || age > 1.1f) return;
-    float a = 1 - smoothstep(0.65f, 1.1f, age);
-    float s = 30 * (0.6f + 0.4f * ease_out_back(age / 0.25f));
-    text_draw(text, x, y - 46 * ease_out_cubic(age), s, ALIGN_CENTER, with_alpha(color, a), with_alpha(rgb(30, 30, 60), a));
+    float a = 1 - smoothstep(0.7f, 1.1f, age);
+    float s = 34 * (1.25f - 0.25f * ease_out_cubic(saturate(age / 0.15f)));
+    float yy = y - 44 * ease_out_cubic(saturate(age / 0.9f));
+    display(text, x, yy, s, ALIGN_CENTER, fade(color, a), fade(darker(color, 0.65f), a));
 }
 
 void hud_player_tag(float x, float y, int slot, bool human, float alpha) {
+    if (alpha <= 0.01f) return;
+    slot &= 3;
     char buf[16];
     snprintf(buf, sizeof buf, human ? "P%d" : "CPU", slot + 1);
-    float w = human ? 38 : 46, h = 22;
-    d2_rrect(x - w * 0.5f, y - h, w, h, 9, with_alpha(PLAYER_COLORS[slot], alpha));
-    d2_tri(x - 6, y - 1, x + 6, y - 1, x, y + 7, with_alpha(PLAYER_COLORS[slot], alpha));
-    text_draw(buf, x, y - h * 0.5f, 15, ALIGN_CENTER, with_alpha(WHITE, alpha), NO_OUTLINE);
+    float s = 18, w = display_width(buf, s) + 18, h = 22;
+    GXColor c = PLAYER_COLORS[slot];
+    d2_skew_rect(x - w * 0.5f - 4, y - h - 2, w + 4, h, 5, fade(c, alpha));
+    d2_tri(x - 5, y - 2.5f, x + 5, y - 2.5f, x, y + 4, fade(c, alpha));
+    display(buf, x, y - h * 0.5f - 1, s, ALIGN_CENTER, fade(WHITE, alpha), NO_OUTLINE);
 }
 
-static int glyph_for(const char* tok) {
+// ---------------------------------------------------------------- glyph text
+
+static int glyph_for(const char* tok, int* len) {
     static const char* names[] = {"[A]", "[B]", "[1]", "[2]", "[+]", "[-]", "[HOME]", "[DPAD]", "[PTR]", "[SHAKE]", "[TILT]"};
-    for (int i = 0; i < ARRAY_LEN(names); i++)
-        if (!strncmp(tok, names[i], strlen(names[i]))) return i;
+    for (int i = 0; i < ARRAY_LEN(names); i++) {
+        int l = strlen(names[i]);
+        if (!strncmp(tok, names[i], l)) { *len = l; return i; }
+    }
     return -1;
+}
+
+// walks a line, drawing each text run or glyph. returns the total width
+static float glyph_walk(const char* line, float size, float x, float y, GXColor fill, GXColor outline, bool draw) {
+    float pen = 0, gs = size * 1.18f, gadv = size * 1.32f;
+    char run[160];
+    int rl = 0;
+    const char* p = line;
+    while (1) {
+        int tl = 0, g = (*p == '[') ? glyph_for(p, &tl) : -1;
+        if (g >= 0 || !*p) {
+            if (rl) {
+                run[rl] = 0;
+                if (draw) text_draw(run, x + pen, y, size, ALIGN_LEFT, fill, outline);
+                pen += text_width(run, size);
+                rl = 0;
+            }
+            if (!*p) break;
+            if (draw) d2_button_glyph(g, x + pen + gadv * 0.5f, y, gs);
+            pen += gadv;
+            p += tl;
+            if (*p == ' ') { p++; pen += size * 0.22f; }
+            continue;
+        }
+        if (rl < (int)sizeof run - 1) run[rl++] = *p;
+        p++;
+    }
+    return pen;
+}
+
+float hud_glyph_text_width(const char* line, float size) {
+    return line ? glyph_walk(line, size, 0, 0, WHITE, NO_OUTLINE, false) : 0;
+}
+
+void hud_glyph_text(const char* line, float x, float y, float size, int align, GXColor fill, GXColor outline) {
+    if (!line || !*line) return;
+    float w = hud_glyph_text_width(line, size);
+    glyph_walk(line, size, x - w * 0.5f * align, y, fill, outline, true);
 }
 
 void hud_hint(const char* line, float alpha) {
     if (!line || alpha <= 0) return;
-    int g = -1;
-    const char* txt = line;
-    if (line[0] == '[') {
-        g = glyph_for(line);
-        const char* e = strchr(line, ']');
-        if (e) txt = e + 1;
-        while (*txt == ' ') txt++;
-    }
-    float tw = text_width(txt, 22) + (g >= 0 ? 34 : 0);
-    float x = UI_W * 0.5f - tw * 0.5f - 14, y = UI_H - 44;
-    d2_rrect(x, y, tw + 28, 34, 17, rgba(20, 30, 60, (u8)(150 * alpha)));
-    if (g >= 0) d2_button_glyph(g, x + 28, y + 17, 24);
-    text_draw(txt, x + 14 + (g >= 0 ? 34 : 0), y + 17, 22, ALIGN_LEFT, with_alpha(WHITE, alpha), NO_OUTLINE);
+    float s = 18;
+    float tw = hud_glyph_text_width(line, s);
+    float h = 36, w = tw + 44;
+    float x = UI_W * 0.5f - w * 0.5f, y = UI_H - 46;
+    d2_skew_rect(x + 2, y + 3, w, h, 8, rgba(0, 16, 40, (u8)(40 * alpha)));
+    d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(240 * alpha)));
+    d2_skew_rect(x - 9, y, 6, h, 8, fade(HUD_ACCENT, alpha));
+    hud_glyph_text(line, x + 22, y + h * 0.5f, s, ALIGN_LEFT, fade(HUD_INK, alpha), NO_OUTLINE);
 }

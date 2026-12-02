@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SPDX = "SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0"
 COPY = "Copyright (c) 2026 Sunny Patel. All rights reserved."
 # baseline files owned by in-flight work; remove entries as each branch lands
-PENDING = {"src/core/hud.c"}
+PENDING: set[str] = set()
 STYLE = {".c": "//", ".h": "//", ".py": "#", ".sh": "#", ".yml": "#", ".yaml": "#", "Makefile": "#"}
 
 

@@ -24,4 +24,9 @@ void hud_player_tag(float x, float y, int slot, bool human, float alpha);
 // controls hint line with glyph tokens like "[A] Throw" at the bottom center
 void hud_hint(const char* line, float alpha);
 
+// ---- appended by the front end ----
+// a line with inline controller glyph tokens ("[A] Throw  [B] Jump"), y = text middle
+void  hud_glyph_text(const char* line, float x, float y, float size, int align, GXColor fill, GXColor outline);
+float hud_glyph_text_width(const char* line, float size);
+
 #endif

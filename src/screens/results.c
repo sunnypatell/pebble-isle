@@ -1,0 +1,386 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// results: pebs drop onto a beach podium, a ranked scoreboard, record badge,
+// then the medal moment and studio unlocks
+#include "stage.h"
+
+#include <stdio.h>
+
+typedef struct { int slot, place; float side, height, land_t; bool landed; float squash; } Seat;
+static Seat s_seat[MAX_PLAYERS];
+static int s_n;
+static float s_t, s_center, s_reveal_end, s_record_t, s_medal_t, s_unlock_t, s_ready_t;
+static UiBtn s_btn[2];
+static UiNav s_nav;
+static char s_unlock[4][40];
+static int s_nunlock;
+static bool s_shot_medal;
+
+static float seat_height(int place) {
+    switch (place) { case 1: return 1.0f; case 2: return 0.66f; case 3: return 0.4f; default: return 0; }
+}
+
+static PebAnim seat_anim(int place, int count) {
+    if (place == 1) return PEB_CELEBRATE;
+    if (count > 1 && place == count) return PEB_SAD;
+    return place == 2 ? PEB_CHEER : PEB_WAVE;
+}
+
+static PebFace seat_face(PebAnim a) {
+    return a == PEB_CELEBRATE ? FACE_GRIN : a == PEB_SAD ? FACE_SAD : FACE_HAPPY;
+}
+
+static void layout_buttons(void) {
+    float h = 50, y = UI_H - 18 - h;
+    if (g_flow.party) {
+        ui_btn(&s_btn[0], "results.next", UI_W - 24 - 230, y, 230, h, 0);
+        ui_btn(&s_btn[1], "results.again", -1000, y, 10, h, 0);
+    } else {
+        ui_btn(&s_btn[0], "results.next", UI_W - 24 - 190, y, 190, h, 0);
+        ui_btn(&s_btn[1], "results.again", UI_W - 24 - 190 - 14 - 200, y, 200, h, 0);
+    }
+    s_btn[0].delay = s_btn[1].delay = -10;
+}
+
+static const char* unlock_kind(UnlockKind k) {
+    switch (k) {
+        case UNLOCK_HAT: return "hat"; case UNLOCK_HAIR: return "hairstyle"; case UNLOCK_OUTFIT: return "outfit";
+        case UNLOCK_EYES: return "eye style"; case UNLOCK_MOUTH: return "smile"; default: return "item";
+    }
+}
+
+static void enter(void) {
+    const MatchSetup* s = &g_flow.setup;
+    s_n = s->count;
+    int order[MAX_PLAYERS];
+    for (int i = 0; i < s_n; i++) order[i] = i;
+    for (int i = 0; i < s_n; i++)
+        for (int j = i + 1; j < s_n; j++)
+            if (g_flow.place[order[j]] < g_flow.place[order[i]]) { int t = order[i]; order[i] = order[j]; order[j] = t; }
+    static const float sides[4][4] = {{0}, {0, -1.5f}, {0, -1.5f, 1.5f}, {0, -1.5f, 1.5f, 3.0f}};
+    float lo = 1e9f, hi = -1e9f;
+    for (int k = 0; k < s_n; k++) {
+        Seat* st = &s_seat[k];
+        st->slot = order[k];
+        st->place = g_flow.place[order[k]];
+        st->side = sides[s_n - 1][k];
+        st->height = seat_height(s_n == 1 ? 1 : st->place);
+        st->land_t = 0.9f + (s_n - 1 - k) * 0.5f;
+        st->landed = false;
+        st->squash = 0;
+        lo = minf(lo, st->side); hi = maxf(hi, st->side);
+    }
+    s_center = (lo + hi) * 0.5f;
+    float first = 0.9f + (s_n - 1) * 0.5f;
+    s_reveal_end = first + 0.4f;
+    s_record_t = g_flow.new_record ? first + 0.6f : -1;
+    // autotest only (medal_demo=1): stage the medal moment on the first result so its
+    // presentation is covered even when the bot loses; nothing is saved
+    static bool demo_done;
+    bool demo = bot_on() && test_get_int("medal_demo", 0) && !demo_done && g_flow.medal == MEDAL_NONE;
+    if (demo) { demo_done = true; g_flow.medal = MEDAL_GOLD; test_log("results: medal demo (presentation only)"); }
+    s_medal_t = g_flow.medal != MEDAL_NONE ? first + (g_flow.new_record ? 1.5f : 0.9f) : -1;
+    UnlockKind kinds[8];
+    int idx[8];
+    s_nunlock = 0;
+    int nu = g_flow.medal != MEDAL_NONE ? progress_new_unlocks(kinds, idx, 8) : 0;
+    for (int i = 0; i < nu && s_nunlock < 4; i++) {
+        // merge repeats into "2 new hats unlocked"
+        int same = 1;
+        bool dup = false;
+        for (int j = 0; j < i; j++) dup |= kinds[j] == kinds[i];
+        if (dup) continue;
+        for (int j = i + 1; j < nu; j++) same += kinds[j] == kinds[i];
+        if (same > 1) snprintf(s_unlock[s_nunlock++], sizeof s_unlock[0], "%d new %ss unlocked", same, unlock_kind(kinds[i]));
+        else snprintf(s_unlock[s_nunlock++], sizeof s_unlock[0], "New %s unlocked", unlock_kind(kinds[i]));
+    }
+    if (demo) {
+        snprintf(s_unlock[0], sizeof s_unlock[0], "New hat unlocked");
+        snprintf(s_unlock[1], sizeof s_unlock[1], "2 new hairstyles unlocked");
+        s_nunlock = 2;
+    }
+    s_unlock_t = s_nunlock ? s_medal_t + 2.5f : -1;
+    s_ready_t = s_reveal_end + 0.3f;
+    if (s_record_t > 0) s_ready_t = maxf(s_ready_t, s_record_t + 0.6f);
+    if (s_medal_t > 0) s_ready_t = maxf(s_ready_t, s_medal_t + 2.3f);
+    if (s_unlock_t > 0) s_ready_t = maxf(s_ready_t, s_unlock_t + 0.5f);
+    s_t = 0;
+    s_shot_medal = false;
+    layout_buttons();
+    ui_nav_init(&s_nav, s_btn, 2, 0, -1);
+    s_nav.dpad = true;
+    if (g_flow.party) s_btn[1].enabled = false;
+    music_set_tempo(1);
+    music_play(MUS_RESULTS);
+    fx_clear();
+    world_set_time(TIME_DAY);
+    test_expect(g_flow.has_result, "results entered with a finished match");
+}
+
+static bool crossed(float prev, float now, float at) { return at >= 0 && prev < at && now >= at; }
+
+static void update(void) {
+    if (bot_on()) bot_tick();
+    float prev = s_t;
+    s_t += DT;
+    if (!app_transitioning() && s_t < s_ready_t && input_any_down(BTN_A) >= 0 && s_t > 0.4f) {
+        // skip ahead to the next beat, never past the medal moment
+        if (s_t < s_reveal_end) s_t = s_reveal_end;
+        else if (s_medal_t > 0 && s_t > s_medal_t + 0.8f && s_t < s_medal_t + 2.3f) s_t = s_medal_t + 2.3f;
+    }
+    const MatchSetup* s = &g_flow.setup;
+    for (int k = 0; k < s_n; k++) {
+        Seat* st = &s_seat[k];
+        if (!st->landed && s_t >= st->land_t) {
+            st->landed = true;
+            st->squash = -0.32f;
+            sfx_play(SFX_LAND, 0.7f, 1.0f + 0.05f * k, 0);
+            V3 p = stage_point(st->side, 0.18f + st->height, 0);
+            if (st->place == 1) {
+                bool human_win = s->human[st->slot];
+                if (human_win) fx_burst(FX_CONFETTI, v3_add(p, v3(0, 2.2f, 0)), 40, 5.0f, WHITE, 0.14f);
+                sfx_play(human_win ? SFX_FANFARE : SFX_CHEER, 0.75f, 1, 0);
+            } else if (s_n > 1 && st->place == s_n) {
+                sfx_play(SFX_AWW, 0.45f, 1, 0);
+            }
+        }
+        st->squash = approach(st->squash, 0, 7.0f);
+    }
+    if (crossed(prev, s_t, s_record_t)) sfx_play(SFX_SPARKLE, 0.8f, 1, 0);
+    if (crossed(prev, s_t, s_medal_t)) sfx_play(SFX_UI_TOGGLE, 0.6f, 1.2f, 0);
+    if (crossed(prev, s_t, s_medal_t + 0.55f)) {
+        sfx_play(SFX_FANFARE, 0.9f, 1.05f, 0);
+        sfx_play(SFX_SPARKLE, 0.8f, 1, 0);
+        const Camera* c = gfx_current_camera();
+        V3 f = v3_norm(v3_sub(c->target, c->eye));
+        fx_burst(FX_CONFETTI, v3_add(c->eye, v3_add(v3_scale(f, 3.0f), v3(0, 1.6f, 0))), 70, 4.5f, WHITE, 0.09f);
+    }
+    if (crossed(prev, s_t, s_unlock_t)) sfx_play(SFX_SPARKLE, 0.7f, 1.2f, 0);
+
+    if (s_t < s_ready_t || app_transitioning()) return;
+    layout_buttons();
+    int k = ui_nav(&s_nav);
+    if (!g_flow.party && ui_back_pressed(-1)) k = 0;
+    if (k == 0) {
+        if (g_flow.party) app_goto(&scene_standings);
+        else app_goto(&scene_freeplay);
+    } else if (k == 1) {
+        flow_play(g_flow.game);
+    }
+    (void)s;
+}
+
+static float board_w(void) { return UI_W > 700 ? 320 : 264; }
+static float board_y(void) { return 84; }
+#define ROW_H 54.0f
+
+static void draw_scoreboard(const GameDef* g) {
+    const MatchSetup* s = &g_flow.setup;
+    float pw = board_w();
+    float px = UI_W - 24 - pw, py = board_y();
+    float a = saturate((s_t - 0.3f) / 0.25f), e = ease_out_cubic(a);
+    px += (1 - e) * 60;
+    // header strip
+    d2_shadow(px, py + 4, pw, 38 + s_n * ROW_H, 2, 16, ui_fade(UI_SHADOW, a));
+    d2_skew_rect_grad(px - 6, py, pw + 6, 36, 8, ui_fade(UI_DARK2, a), ui_fade(UI_DARK, a));
+    d2_skew_rect(px + pw - 8, py, 8, 36, 8, ui_fade(g->color, a));
+    ui_display("Results", px + 14, py + 18, 22, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    if (g_flow.res.stat_name[0]) ui_caps(g_flow.res.stat_name, px + pw - 24, py + 18, 11, ALIGN_RIGHT, ui_fade(rgba(255, 255, 255, 200), a));
+    for (int k = 0; k < s_n; k++) {
+        Seat* st = &s_seat[k];
+        float ra = saturate((s_t - st->land_t) / 0.22f);
+        if (ra <= 0) continue;
+        float re = ease_out_cubic(ra);
+        int i = st->slot;
+        float ry = py + 38 + k * ROW_H, rx = px + (1 - re) * 40, rw = pw;
+        bool first = st->place == 1;
+        d2_rect(rx, ry, rw, ROW_H - 2, ui_fade(first ? rgb(255, 250, 232) : WHITE, ra * 0.97f));
+        d2_rect(rx, ry, 5, ROW_H - 2, ui_fade(PLAYER_COLORS[i], ra));
+        float cy = ry + ROW_H * 0.5f - 1;
+        int pl = s_n == 1 ? 1 : st->place;
+        char pn[4];
+        snprintf(pn, sizeof pn, "%d", pl % 10);
+        ui_display(pn, rx + 28, cy + 1, 34, ALIGN_CENTER, ui_fade(pl == 1 ? UI_GOLD_DARK : UI_INK_SOFT, ra), NO_OUTLINE);
+        ui_avatar(&s->peb[i], FACE_AUTO, rx + 70, cy, 17, PLAYER_COLORS[i], ra);
+        char tag[8];
+        snprintf(tag, sizeof tag, "P%d", (i + 1) % 10);
+        float nx = rx + 96;
+        float lab_room = g_flow.party ? 128 : 100;
+        text_draw(s->peb[i].name, nx, cy - 8, ui_fit(s->peb[i].name, 18, rw - (nx - rx) - lab_room), ALIGN_LEFT, ui_fade(UI_INK, ra), NO_OUTLINE);
+        ui_caps(s->human[i] ? tag : "CPU", nx, cy + 12, 10, ALIGN_LEFT, ui_fade(s->human[i] ? PLAYER_COLORS_DARK[i] : UI_INK_SOFT, ra));
+        const char* lab = g_flow.res.label[i];
+        float lx = rx + rw - 14;
+        if (g_flow.party) {
+            char gp[8];
+            snprintf(gp, sizeof gp, "+%d", g_flow.gained[i] % 100);
+            float ga = saturate((s_t - st->land_t - 0.2f) / 0.2f);
+            bool got = g_flow.gained[i] > 0;
+            float gw = 40, gx = lx - gw;
+            d2_skew_rect(gx, cy - 13, gw, 26, 6, ui_fade(got ? UI_ACCENT : UI_FILL, ga));
+            ui_display(gp, gx + gw * 0.5f + 3, cy + 1, 20, ALIGN_CENTER, ui_fade(got ? WHITE : UI_INK_SOFT, ga), NO_OUTLINE);
+            lx -= gw + 10;
+        }
+        ui_display(lab, lx, cy + 1, ui_display_fit(lab, 28, 96), ALIGN_RIGHT, ui_fade(UI_INK, ra), NO_OUTLINE);
+    }
+}
+
+static void draw_record_badge(const GameDef* g) {
+    if (s_record_t < 0 || s_t < s_record_t) return;
+    float k = saturate((s_t - s_record_t) / 0.25f), e = ease_out_cubic(k);
+    char v[24];
+    ui_fmt_record(v, sizeof v, g, g_flow.res.record_score);
+    float pw = board_w(), px = UI_W - 24 - pw, y = board_y() + 38 + s_n * ROW_H + 14;
+    float h = 40;
+    float x = px + (1 - e) * 50;
+    ui_skew_shadow(x - 6, y, pw + 6, h, 9, k);
+    d2_skew_rect_grad(x - 6, y, pw + 6, h, 9, ui_fade(rgb(255, 214, 84), k), ui_fade(UI_GOLD, k));
+    d2_star(x + 22, y + h * 0.5f, 10, 0, ui_fade(WHITE, k));
+    ui_display("New record", x + 40, y + h * 0.5f + 1, 24, ALIGN_LEFT, ui_fade(rgb(80, 48, 0), k), NO_OUTLINE);
+    ui_display(v, x + pw - 16, y + h * 0.5f + 1, 24, ALIGN_RIGHT, ui_fade(rgb(80, 48, 0), k), NO_OUTLINE);
+}
+
+static void medal_rest(float* x, float* y) {
+    *x = (g_flow.party ? UI_W - 24 - 230 : UI_W - 24 - 190 - 14 - 200) - 40;
+    *y = UI_H - 18 - 25;
+}
+
+static void draw_medal_moment(const GameDef* g) {
+    if (s_medal_t < 0 || s_t < s_medal_t) return;
+    float t = s_t - s_medal_t;
+    float t_out = 2.0f;
+    float ex, ey;
+    medal_rest(&ex, &ey);
+    if (t < t_out + 0.35f) {
+        float a = saturate(t / 0.18f) * (1 - saturate((t - t_out) / 0.35f));
+        d2_rect(0, 0, UI_W, UI_H, rgba(8, 14, 26, (u8)(170 * a)));
+        float fly = ease_out_cubic(saturate(t / 0.45f));
+        float land = saturate((t - 0.42f) / 0.25f);
+        float cx = UI_W * 0.5f, cy = lerpf(-90, 190, fly);
+        float size = 130 * (1 + 0.06f * sinf(land * PI_F));
+        float shrink = ease_in_out(saturate((t - t_out) / 0.35f));
+        cx = lerpf(cx, ex, shrink);
+        cy = lerpf(cy, ey, shrink);
+        size = lerpf(size, 40, shrink);
+        if (land > 0) {
+            float ra = (1 - shrink) * land;
+            float bw = UI_W * ease_out_cubic(land);
+            d2_skew_rect(UI_W * 0.5f - bw * 0.5f, 278, bw, 64, 14, ui_fade(UI_ACCENT_DK, ra * 0.95f));
+            d2_skew_rect(UI_W * 0.5f - bw * 0.5f, 278, bw, 4, 0, ui_fade(UI_ACCENT_LT, ra));
+        }
+        progress_draw_medal(g_flow.medal, cx, cy, size, app_time() * 1.2f);
+        if (land > 0 && shrink < 1) {
+            float ca = ease_out_cubic(saturate((t - 0.5f) / 0.3f)) * (1 - shrink);
+            char cap[32];
+            snprintf(cap, sizeof cap, "%s Medal", progress_medal_name(g_flow.medal));
+            ui_display(cap, UI_W * 0.5f - (1 - ca) * 30, 311, 46, ALIGN_CENTER, ui_fade(WHITE, ca), NO_OUTLINE);
+            ui_caps(g->title, UI_W * 0.5f, 362, 13, ALIGN_CENTER, ui_fade(WHITE, ca));
+            char st[24];
+            snprintf(st, sizeof st, "%d / %d", progress_stars(), progress_max_stars());
+            float sw = ui_display_width(st, 22) + 50, sx = UI_W * 0.5f - sw * 0.5f, sy = 382;
+            d2_skew_rect(sx, sy, sw, 32, 7, ui_fade(WHITE, ca));
+            d2_star(sx + 22, sy + 16, 9, 0, ui_fade(UI_GOLD, ca));
+            ui_display(st, sx + 36, sy + 17, 22, ALIGN_LEFT, ui_fade(UI_INK, ca), NO_OUTLINE);
+            if (!s_shot_medal && t > 1.0f && bot_on()) { s_shot_medal = true; test_shot("medal_moment"); }
+        }
+    } else {
+        progress_draw_medal(g_flow.medal, ex, ey, 40, app_time() * 0.5f);
+    }
+}
+
+static void draw_unlocks(void) {
+    if (s_unlock_t < 0 || s_t < s_unlock_t) return;
+    float k = saturate((s_t - s_unlock_t) / 0.25f), e = ease_out_cubic(k);
+    float w = 300, h = 46 + s_nunlock * 22;
+    float x = 24 - (1 - e) * 40, y = UI_H - 18 - h;
+    ui_panel(x, y, w, h, UI_R, k);
+    d2_skew_rect(x - 4, y + 10, 150, 24, 6, ui_fade(UI_ACCENT, k));
+    ui_display("New in Peb Studio", x + 10, y + 23, 18, ALIGN_LEFT, ui_fade(WHITE, k), NO_OUTLINE);
+    for (int i = 0; i < s_nunlock; i++)
+        text_draw(s_unlock[i], x + 16, y + 52 + i * 22, 15, ALIGN_LEFT, ui_fade(UI_INK, k), NO_OUTLINE);
+}
+
+static void draw(void) {
+    const GameDef* g = flow_game();
+    const MatchSetup* s = &g_flow.setup;
+    float intro = ease_out_cubic(saturate(s_t / 1.2f));
+    // frame the podium in the space left of the scoreboard
+    float dist = UI_W > 700 ? 9.4f : 11.0f, fov = 36;
+    float ppu = (UI_H * 0.5f) / (dist * tanf(fov * PI_F / 360.0f));
+    float region = (UI_W - 24 - board_w() - 8) * 0.5f;
+    float offset = (UI_W * 0.5f - region) / ppu;
+    V3 target = stage_point(s_center + offset, 1.15f, 0);
+    Camera c;
+    stage_camera(&c, target, lerpf(13.0f, dist, intro), lerpf(2.6f, 0.45f, intro),
+                 lerpf(0.4f, 0, intro) + 0.02f * sinf(app_time() * 0.25f), fov);
+    gfx_camera(&c);
+    stage_draw_world();
+    for (int k = 0; k < s_n; k++) stage_draw_block(s_seat[k].side, s_seat[k].height, s_n == 1 ? 1 : s_seat[k].place);
+    float tag_x[MAX_PLAYERS], tag_y[MAX_PLAYERS];
+    bool tag_ok[MAX_PLAYERS];
+    for (int k = 0; k < s_n; k++) {
+        Seat* st = &s_seat[k];
+        float drop0 = st->land_t - 0.4f;
+        tag_ok[k] = false;
+        if (s_t < drop0) continue;
+        V3 base = stage_point(st->side, 0.18f + st->height, 0);
+        PebPose pose;
+        pose_reset(&pose);
+        V3 p = base;
+        if (!st->landed) {
+            float u = saturate((s_t - drop0) / 0.4f);
+            p.y += 3.2f * (1 - u * u);
+            pose.anim = PEB_FALL;
+            pose.t = s_t - drop0;
+        } else {
+            pose.anim = seat_anim(st->place, s_n);
+            pose.t = s_t - st->land_t;
+            pose.face = seat_face(pose.anim);
+            pose.squash = st->squash;
+        }
+        Mtx m;
+        mtx_trs(m, p, stage_yaw_to_camera(p) + (pose.anim == PEB_SAD ? 0.3f : 0), v3(1, 1, 1));
+        gfx_shadow_blob(base, 0.4f, 0.5f * (1 - saturate((p.y - base.y) / 3.2f)));
+        peb_draw(&s->peb[st->slot], &pose, m);
+        if (st->landed) tag_ok[k] = gfx_project(v3_add(base, v3(0, peb_height(&s->peb[st->slot]) + 0.25f, 0)), &tag_x[k], &tag_y[k]);
+    }
+    world_draw_sea(0);
+    fx_draw();
+    float nx[MAX_PLAYERS], ny[MAX_PLAYERS];
+    bool vis[MAX_PLAYERS];
+    for (int k = 0; k < s_n; k++) {
+        float h = s_seat[k].height;
+        vis[k] = h > 0 && gfx_project(stage_point(s_seat[k].side, 0.18f + h * 0.5f, 0.66f), &nx[k], &ny[k]);
+    }
+    d2_begin();
+    for (int k = 0; k < s_n; k++) {
+        if (!vis[k]) continue;
+        char n[4];
+        int pl = s_n == 1 ? 1 : s_seat[k].place;
+        snprintf(n, sizeof n, "%d", pl % 10);
+        ui_display(n, nx[k], ny[k], 22 + s_seat[k].height * 26, ALIGN_CENTER, ui_darken(stage_place_color(pl), 0.55f), NO_OUTLINE);
+    }
+    // who is who on the podium
+    labels_begin();
+    for (int k = 0; k < s_n; k++) {
+        if (!tag_ok[k]) continue;
+        int i = s_seat[k].slot;
+        char t[24];
+        if (s->human[i]) snprintf(t, sizeof t, "P%d %s", i + 1, s->peb[i].name);
+        else snprintf(t, sizeof t, "%s", s->peb[i].name);
+        float la = saturate((s_t - s_seat[k].land_t - 0.15f) / 0.25f);
+        labels_add(i, tag_x[k], tag_y[k], t, s->human[i] ? PLAYER_COLORS_DARK[i] : rgb(60, 70, 88), WHITE, s_seat[k].place == 1 ? 2 : 1, la);
+    }
+    labels_draw();
+    ui_header(g->title, "Results");
+    draw_scoreboard(g);
+    draw_record_badge(g);
+    if (s_t >= s_ready_t) {
+        ui_button(&s_btn[0], g_flow.party ? "Continue" : "Next", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == 0);
+        if (!g_flow.party) ui_button(&s_btn[1], "Play Again", UI_SECONDARY, -1, s_nav.focus == 1);
+    }
+    draw_unlocks();
+    draw_medal_moment(g);
+    if (s_t >= s_ready_t) ui_pointers(-1);
+}
+
+const Scene scene_results = {"results", enter, update, draw, NULL};

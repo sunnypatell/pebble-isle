@@ -1,0 +1,559 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+#include "ui.h"
+#include "../core/version.h"
+
+#include <ctype.h>
+#include <stdio.h>
+
+// ---------------------------------------------------------------- bot targets
+
+#define MAX_TARGETS 96
+typedef struct { const char* id; float x, y, w, h; u32 frame; } Target;
+static Target s_tg[MAX_TARGETS];
+static int s_ntg;
+
+void ui_target(const char* id, float x, float y, float w, float h) {
+    if (!id || !test_active()) return;
+    u32 f = gfx_frame_count();
+    int slot = -1;
+    for (int i = 0; i < s_ntg; i++)
+        if (!strcmp(s_tg[i].id, id)) { slot = i; break; }
+    if (slot < 0) {
+        for (int i = 0; i < s_ntg && slot < 0; i++)
+            if (f - s_tg[i].frame > 2) slot = i;
+        if (slot < 0 && s_ntg < MAX_TARGETS) slot = s_ntg++;
+        if (slot < 0) return;
+    }
+    s_tg[slot] = (Target){id, x, y, w, h, f};
+}
+
+bool ui_target_find(const char* id, float* x, float* y, float* w, float* h) {
+    u32 f = gfx_frame_count();
+    for (int i = 0; i < s_ntg; i++)
+        if (!strcmp(s_tg[i].id, id) && f - s_tg[i].frame <= 1) {
+            *x = s_tg[i].x; *y = s_tg[i].y; *w = s_tg[i].w; *h = s_tg[i].h;
+            return true;
+        }
+    return false;
+}
+
+// ---------------------------------------------------------------- buttons
+
+void ui_btn(UiBtn* b, const char* id, float x, float y, float w, float h, float delay) {
+    b->id = id; b->x = x; b->y = y; b->w = w; b->h = h; b->delay = delay;
+}
+
+float ui_appear(float delay) { return saturate((app_scene_time() - delay) / 0.3f); }
+
+bool ui_btn_contains(const UiBtn* b, float px, float py) {
+    return px >= b->x && px <= b->x + b->w && py >= b->y && py <= b->y + b->h;
+}
+
+// quick dip, soft settle
+static float press_curve(float t) {
+    if (t < 0) return 0;
+    if (t < 0.05f) return t / 0.05f;
+    float u = (t - 0.05f) / 0.2f;
+    return u >= 1 ? 0 : 1 - ease_out_cubic(u);
+}
+
+UiXf ui_btn_xf(const UiBtn* b) {
+    UiXf xf;
+    float ap = ui_appear(b->delay);
+    float e = ease_out_cubic(ap);
+    float pc = b->press_t >= 0 ? press_curve(app_time() - b->press_t) : 0;
+    float grow = (1 + 0.03f * b->hover) * (1 - 0.04f * pc);
+    xf.slide = (1 - e) * 46;
+    xf.cx = b->x + b->w * 0.5f + xf.slide;
+    xf.cy = b->y + b->h * 0.5f;
+    xf.sx = grow;
+    xf.sy = grow;
+    xf.a = saturate(ap * 1.8f) * (b->enabled ? 1.0f : 0.55f);
+    return xf;
+}
+
+void ui_nav_init(UiNav* nav, UiBtn* b, int n, int focus, int pad) {
+    memset(nav, 0, sizeof *nav);
+    nav->b = b; nav->n = n; nav->focus = focus; nav->pad = pad; nav->clicked_pad = -1;
+    for (int i = 0; i < n; i++) { b[i].hover = 0; b[i].press_t = -1; b[i].enabled = true; }
+}
+
+static bool pad_ok(int want, int c) { return g_pad[c].connected && (want < 0 || want == c); }
+
+static int dpad_move(UiNav* nav, float dx, float dy) {
+    if (nav->focus < 0 || nav->focus >= nav->n) {
+        for (int i = 0; i < nav->n; i++) if (nav->b[i].enabled && nav->b[i].x > -500) return i;
+        return 0;
+    }
+    UiBtn* f = &nav->b[nav->focus];
+    float fx = f->x + f->w * 0.5f, fy = f->y + f->h * 0.5f;
+    int best = nav->focus;
+    float best_s = 1e9f;
+    for (int i = 0; i < nav->n; i++) {
+        if (i == nav->focus || !nav->b[i].enabled || nav->b[i].x < -500) continue;
+        UiBtn* o = &nav->b[i];
+        float ox = o->x + o->w * 0.5f - fx, oy = o->y + o->h * 0.5f - fy;
+        float along = ox * dx + oy * dy, across = fabsf(ox * dy - oy * dx);
+        // overlapping on the cross axis counts as perfectly aligned
+        if (dx != 0 && o->y < f->y + f->h && o->y + o->h > f->y) across = 0;
+        if (dy != 0 && o->x < f->x + f->w && o->x + o->w > f->x) across = 0;
+        if (along <= 4) continue;
+        float s = along + across * 2.2f;
+        if (s < best_s) { best_s = s; best = i; }
+    }
+    return best;
+}
+
+static int hit(UiNav* nav, float px, float py) {
+    for (int i = 0; i < nav->n; i++)
+        if (ui_appear(nav->b[i].delay) >= 0.5f && ui_btn_contains(&nav->b[i], px, py)) return i;
+    return -1;
+}
+
+int ui_nav(UiNav* nav) {
+    int clicked = -1;
+    int prev = nav->focus;
+    int hovered = -1;
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        if (!pad_ok(nav->pad, c) || !g_pad[c].ptr_valid) continue;
+        bool moved = fabsf(g_pad[c].pvx) + fabsf(g_pad[c].pvy) > 0.6f;
+        int h = hit(nav, g_pad[c].px, g_pad[c].py);
+        if (moved) { nav->dpad = false; if (h >= 0 || hovered < 0) hovered = h; }
+        else if (!nav->dpad && h >= 0 && hovered < 0) hovered = h;
+    }
+    if (!nav->dpad) nav->focus = hovered;
+
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        if (!pad_ok(nav->pad, c)) continue;
+        u32 d = g_pad[c].down & ~nav->ignore;
+        float dx = 0, dy = 0;
+        if (d & BTN_LEFT) dx = -1;
+        else if (d & BTN_RIGHT) dx = 1;
+        else if (d & BTN_UP) dy = -1;
+        else if (d & BTN_DOWN) dy = 1;
+        if (dx != 0 || dy != 0) {
+            bool was = nav->dpad && nav->focus >= 0;
+            nav->dpad = true;
+            int nf = dpad_move(nav, dx, dy);
+            if (nf == nav->focus && was) sfx_play(SFX_UI_ERROR, 0.2f, 1.3f, 0);
+            nav->focus = nf;
+        }
+        if (g_pad[c].down & BTN_A) {
+            int target = -1;
+            if (!nav->dpad && g_pad[c].ptr_valid) target = hit(nav, g_pad[c].px, g_pad[c].py);
+            else if (nav->dpad) target = nav->focus;
+            if (target >= 0 && target < nav->n) {
+                nav->b[target].press_t = app_time();
+                if (nav->b[target].enabled) {
+                    clicked = target;
+                    nav->clicked_pad = c;
+                    nav->focus = target;
+                    sfx_play(SFX_UI_SELECT, 0.75f, 1, 0);
+                } else {
+                    sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
+                }
+                break;
+            }
+        }
+    }
+    if (nav->focus != prev && nav->focus >= 0 && !nav->silent) sfx_play(SFX_UI_MOVE, 0.45f, 1, 0);
+    for (int i = 0; i < nav->n; i++) {
+        UiBtn* b = &nav->b[i];
+        b->hover = approach(b->hover, i == nav->focus ? 1.0f : 0.0f, 20.0f);
+        ui_target(b->id, b->x, b->y, b->w, b->h);
+    }
+    return clicked;
+}
+
+// rounded-rect border band inside the shape edge (edges plus corner arcs)
+void ui_outline(float x, float y, float w, float h, float r, float t, GXColor c) {
+    if (c.a == 0 || w <= 0 || h <= 0) return;
+    r = clampf(r, t, minf(w, h) * 0.5f);
+    float rr = r - t * 0.5f;
+    d2_ring(x + r, y + r, rr, t, -PI_F * 0.5f, 0, c);
+    d2_ring(x + w - r, y + r, rr, t, 0, PI_F * 0.5f, c);
+    d2_ring(x + w - r, y + h - r, rr, t, PI_F * 0.5f, PI_F, c);
+    d2_ring(x + r, y + h - r, rr, t, PI_F, PI_F * 1.5f, c);
+    if (w > 2 * r) {
+        d2_rect(x + r, y, w - 2 * r, t, c);
+        d2_rect(x + r, y + h - t, w - 2 * r, t, c);
+    }
+    if (h > 2 * r) {
+        d2_rect(x, y + r, t, h - 2 * r, c);
+        d2_rect(x + w - t, y + r, t, h - 2 * r, c);
+    }
+}
+
+void ui_skew_shadow(float x, float y, float w, float h, float sk, float a) {
+    if (a <= 0.01f) return;
+    d2_skew_rect(x + 2, y + 3, w, h, sk, rgba(0, 16, 40, (u8)(34 * a)));
+    d2_skew_rect(x + 4, y + 7, w, h, sk, rgba(0, 16, 40, (u8)(22 * a)));
+}
+
+// accent band with a soft halo, drawn only outside the element so it never tints it
+void ui_focus_ring(float x, float y, float w, float h, float r, float a) {
+    if (a <= 0.01f) return;
+    ui_outline(x - 9, y - 9, w + 18, h + 18, r + 9, 3, rgba(41, 182, 236, (u8)(40 * a)));
+    ui_outline(x - 6.5f, y - 6.5f, w + 13, h + 13, r + 6.5f, 3, rgba(41, 182, 236, (u8)(80 * a)));
+    ui_outline(x - 3.5f, y - 3.5f, w + 7, h + 7, r + 3.5f, 3, with_alpha(UI_ACCENT, a));
+}
+
+void ui_button(const UiBtn* b, const char* label, int style, int glyph, bool focused) {
+    UiXf xf = ui_btn_xf(b);
+    if (xf.a <= 0.01f) return;
+    float w = b->w * xf.sx, h = b->h * xf.sy, x = xf.cx - w * 0.5f, y = xf.cy - h * 0.5f;
+    float sk = h * 0.24f;
+    GXColor top, bot, fg;
+    switch (style) {
+        case UI_PRIMARY: top = UI_ACCENT_LT; bot = UI_ACCENT_DK; fg = WHITE; break;
+        case UI_DANGER: top = rgb(240, 100, 96); bot = rgb(196, 46, 52); fg = WHITE; break;
+        case UI_DARK_BTN: top = UI_DARK2; bot = UI_DARK; fg = WHITE; break;
+        default: top = UI_PANEL_TOP; bot = rgb(232, 236, 241); fg = UI_INK; break;
+    }
+    if (!b->enabled) { top = rgb(236, 238, 242); bot = rgb(222, 226, 232); fg = UI_INK_FAINT; }
+    ui_skew_shadow(x, y, w, h, sk, xf.a);
+    if (focused && b->hover > 0.01f) {
+        float g = 4;
+        d2_skew_rect(x - g, y - g, w + 2 * g, h + 2 * g, sk * (h + 2 * g) / h, ui_fade(UI_ACCENT, b->hover * xf.a));
+        d2_skew_rect(x - 1.5f, y - 1.5f, w + 3, h + 3, sk * (h + 3) / h, ui_fade(WHITE, b->hover * xf.a));
+    } else if (style == UI_SECONDARY || !b->enabled) {
+        d2_skew_rect(x - 1.5f, y - 1.5f, w + 3, h + 3, sk * (h + 3) / h, ui_fade(UI_BORDER, xf.a));
+    }
+    d2_skew_rect_grad(x, y, w, h, sk, ui_fade(top, xf.a), ui_fade(bot, xf.a));
+    if (style != UI_SECONDARY && b->enabled) d2_skew_rect(x + 2, y + 2, w - 4, h * 0.32f, sk * 0.32f, rgba(255, 255, 255, (u8)(34 * xf.a)));
+    float s = minf(h * 0.5f, 26);
+    char up[64];
+    snprintf(up, sizeof up, "%s", label);
+    float gw = glyph >= 0 ? s * 1.25f : 0;
+    float tw = ui_display_width(up, s) + gw;
+    float tx = xf.cx + sk * 0.5f - tw * 0.5f;
+    if (glyph >= 0) d2_button_glyph(glyph, tx + gw * 0.36f, xf.cy, s * 0.95f);
+    ui_display(up, tx + gw, xf.cy, s, ALIGN_LEFT, ui_fade(fg, xf.a), NO_OUTLINE);
+}
+
+// ---------------------------------------------------------------- panels & text
+
+void ui_panel(float x, float y, float w, float h, float r, float a) {
+    if (a <= 0.01f) return;
+    d2_shadow(x, y + 5, w, h, r, 18, ui_fade(UI_SHADOW, a));
+    d2_rrect_grad(x, y, w, h, r, ui_fade(UI_PANEL_TOP, a), ui_fade(UI_PANEL_BOT, a));
+    ui_outline(x, y, w, h, r, 1, ui_fade(UI_BORDER, a));
+}
+
+static void upper(char* out, int n, const char* s) {
+    int i = 0;
+    for (; s && s[i] && i < n - 1; i++) out[i] = (char)toupper((unsigned char)s[i]);
+    out[i] = 0;
+}
+
+void ui_display(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline) {
+    char up[96];
+    upper(up, sizeof up, s);
+    text_font(FONT_DISPLAY);
+    text_draw(up, x, y, size, align, fill, outline);
+    text_font(FONT_UI);
+}
+
+float ui_display_width(const char* s, float size) {
+    char up[96];
+    upper(up, sizeof up, s);
+    text_font(FONT_DISPLAY);
+    float w = text_width(up, size);
+    text_font(FONT_UI);
+    return w;
+}
+
+float ui_display_fit(const char* s, float size, float max_w) {
+    float w = ui_display_width(s, size);
+    return w > max_w && w > 0 ? size * max_w / w : size;
+}
+
+float ui_caps_width(const char* s, float size) {
+    char up[96];
+    upper(up, sizeof up, s);
+    int n = strlen(up);
+    float total = 0;
+    for (int i = 0; i < n; i++) { char ch[2] = {up[i], 0}; total += text_width(ch, size) + (i < n - 1 ? size * 0.12f : 0); }
+    return total;
+}
+
+void ui_caps(const char* s, float x, float y, float size, int align, GXColor fill) {
+    char up[96];
+    upper(up, sizeof up, s);
+    float track = size * 0.12f, total = 0;
+    int n = strlen(up);
+    for (int i = 0; i < n; i++) { char ch[2] = {up[i], 0}; total += text_width(ch, size) + (i < n - 1 ? track : 0); }
+    float pen = x - total * 0.5f * align;
+    for (int i = 0; i < n; i++) {
+        char ch[2] = {up[i], 0};
+        text_draw(ch, pen, y, size, ALIGN_LEFT, fill, NO_OUTLINE);
+        pen += text_width(ch, size) + track;
+    }
+}
+
+void ui_header(const char* title, const char* sub) {
+    float a = ui_appear(0), e = ease_out_cubic(a);
+    float x0 = UI_W > 700 ? 36 : 18, y = 20, h = 46;
+    float tw = ui_display_width(title, 30);
+    float barw = x0 + tw + 30;
+    float slide = (1 - e) * -(barw + 60);
+    ui_skew_shadow(-20 + slide, y, barw + 20, h, 12, a);
+    d2_skew_rect_grad(-20 + slide, y, barw + 20, h, 12, ui_fade(UI_DARK2, a), ui_fade(UI_DARK, a));
+    d2_skew_rect(barw + 4 + slide, y, 9, h, 12, ui_fade(UI_ACCENT, a));
+    ui_display(title, x0 + slide, y + h * 0.5f, 30, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    if (sub && *sub) {
+        float sa = ui_appear(0.08f), se = ease_out_cubic(sa);
+        float sw = text_width(sub, 16) + 34, sx = barw + 22 - (1 - se) * 40, sh = h - 14;
+        d2_skew_rect(sx, y + 7, sw, sh, 8, rgba(255, 255, 255, (u8)(236 * sa)));
+        text_draw(sub, sx + 15, y + h * 0.5f, 16, ALIGN_LEFT, ui_fade(UI_INK, sa), NO_OUTLINE);
+    }
+}
+
+void ui_footer(const char* hints) {
+    float a = ui_appear(0.12f), e = ease_out_cubic(a);
+    float s = 16;
+    float w = hud_glyph_text_width(hints, s) + 44, h = 36;
+    float x = UI_W - (UI_W > 700 ? 28 : 14) - w + (1 - e) * 40, y = UI_H - 18 - h;
+    ui_skew_shadow(x, y, w, h, 8, a);
+    d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(242 * a)));
+    d2_skew_rect(x - 9, y, 6, h, 8, ui_fade(UI_ACCENT, a));
+    hud_glyph_text(hints, x + 22, y + h * 0.5f, s, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
+}
+
+float ui_fit(const char* s, float size, float max_w) {
+    float w = text_width(s, size);
+    return w > max_w && w > 0 ? size * max_w / w : size;
+}
+
+// word wrap into at most 8 lines
+static int wrap_lines(const char* s, float size, float max_w, char lines[8][96]) {
+    int n = 0;
+    char cur[96] = "";
+    const char* p = s;
+    while (*p && n < 8) {
+        while (*p == ' ') p++;
+        const char* e = p;
+        while (*e && *e != ' ' && *e != '\n') e++;
+        char word[64];
+        int wl = (int)(e - p) < 63 ? (int)(e - p) : 63;
+        memcpy(word, p, wl);
+        word[wl] = 0;
+        char trial[192];
+        snprintf(trial, sizeof trial, "%s%s%s", cur, cur[0] ? " " : "", word);
+        if (cur[0] && text_width(trial, size) > max_w) {
+            snprintf(lines[n++], 96, "%s", cur);
+            snprintf(cur, sizeof cur, "%s", word);
+        } else {
+            snprintf(cur, sizeof cur, "%.95s", trial);
+        }
+        p = e;
+        if (*p == '\n') { if (n < 8) snprintf(lines[n++], 96, "%s", cur); cur[0] = 0; p++; }
+    }
+    if (cur[0] && n < 8) snprintf(lines[n++], 96, "%s", cur);
+    return n;
+}
+
+float ui_wrap(const char* s, float x, float y, float size, float max_w, float lh, int align, GXColor fill, GXColor outline) {
+    char lines[8][96];
+    int n = wrap_lines(s, size, max_w, lines);
+    for (int i = 0; i < n; i++) text_draw(lines[i], x, y + i * lh, size, align, fill, outline);
+    return n;
+}
+
+void ui_fmt_int(char* out, int n, int v) {
+    char raw[16];
+    snprintf(raw, sizeof raw, "%d", v < 0 ? -v : v);
+    int len = strlen(raw), o = 0;
+    if (v < 0 && o < n - 1) out[o++] = '-';
+    for (int i = 0; i < len && o < n - 1; i++) {
+        out[o++] = raw[i];
+        int left = len - 1 - i;
+        if (left > 0 && left % 3 == 0 && o < n - 1) out[o++] = ',';
+    }
+    out[o] = 0;
+}
+
+// record units follow progress.c: paint is tenths of a percent, glide is 600000 - finish ms
+void ui_fmt_record(char* out, int n, const GameDef* g, int score) {
+    char num[16];
+    const char* id = g ? g->id : "";
+    if (!strcmp(id, "paint")) {
+        snprintf(out, n, "%d.%d%%", score / 10, score % 10);
+    } else if (!strcmp(id, "glide")) {
+        int ms = 600000 - score;
+        if (ms < 0) ms = 0;
+        snprintf(out, n, "%d:%02d.%02d", ms / 60000, (ms / 1000) % 60, (ms / 10) % 100);
+    } else if (!strcmp(id, "spot")) {
+        snprintf(out, n, "%d %s", score, score == 1 ? "level" : "levels");
+    } else {
+        ui_fmt_int(num, sizeof num, score);
+        snprintf(out, n, "%s pts", num);
+    }
+}
+
+// ---------------------------------------------------------------- little drawings
+
+void ui_check(float cx, float cy, float s, GXColor c) {
+    float w = s * 0.15f;
+    d2_line(cx - s * 0.3f, cy + s * 0.02f, cx - s * 0.08f, cy + s * 0.24f, w, c);
+    d2_line(cx - s * 0.08f, cy + s * 0.24f, cx + s * 0.32f, cy - s * 0.2f, w, c);
+    d2_circle(cx - s * 0.08f, cy + s * 0.24f, w * 0.5f, c);
+}
+
+void ui_chevron(float cx, float cy, float s, int dir, float thick, GXColor c) {
+    float d = (float)dir;
+    d2_line(cx - d * s * 0.18f, cy - s * 0.34f, cx + d * s * 0.2f, cy, thick, c);
+    d2_line(cx + d * s * 0.2f, cy, cx - d * s * 0.18f, cy + s * 0.34f, thick, c);
+    d2_circle(cx + d * s * 0.2f, cy, thick * 0.5f, c);
+}
+
+void ui_trophy(float cx, float cy, float s, float a) {
+    GXColor g0 = ui_fade(rgb(252, 214, 96), a), g1 = ui_fade(rgb(234, 168, 40), a), dk = ui_fade(rgb(196, 128, 24), a);
+    d2_ring(cx - s * 0.33f, cy - s * 0.2f, s * 0.15f, s * 0.06f, -PI_F, 0, dk);
+    d2_ring(cx + s * 0.33f, cy - s * 0.2f, s * 0.15f, s * 0.06f, 0, PI_F, dk);
+    float bowl[12] = {cx - s * 0.34f, cy - s * 0.4f, cx + s * 0.34f, cy - s * 0.4f, cx + s * 0.29f, cy - s * 0.1f,
+                      cx + s * 0.12f, cy + s * 0.06f, cx - s * 0.12f, cy + s * 0.06f, cx - s * 0.29f, cy - s * 0.1f};
+    d2_poly(bowl, 6, g1);
+    float hi[8] = {cx - s * 0.27f, cy - s * 0.38f, cx - s * 0.12f, cy - s * 0.38f, cx - s * 0.07f, cy - s * 0.02f, cx - s * 0.17f, cy - s * 0.08f};
+    d2_poly(hi, 4, g0);
+    d2_rect(cx - s * 0.045f, cy + s * 0.04f, s * 0.09f, s * 0.16f, dk);
+    d2_rrect(cx - s * 0.19f, cy + s * 0.18f, s * 0.38f, s * 0.09f, s * 0.02f, g1);
+    d2_rrect(cx - s * 0.24f, cy + s * 0.26f, s * 0.48f, s * 0.12f, s * 0.02f, ui_fade(rgb(60, 66, 80), a));
+}
+
+void ui_gear(float cx, float cy, float r, float ang, GXColor c, GXColor hole) {
+    for (int i = 0; i < 8; i++) {
+        float a = ang + TAU_F * i / 8;
+        d2_image_rot(&g_tex_white, cx + sinf(a) * r * 0.86f, cy - cosf(a) * r * 0.86f, r * 0.34f, r * 0.4f, a, c);
+    }
+    d2_circle(cx, cy, r * 0.82f, c);
+    d2_circle(cx, cy, r * 0.34f, hole);
+}
+
+void ui_dice(float cx, float cy, float s, float ang, float a) {
+    d2_image_rot(&g_tex_white, cx + 1, cy + 2, s + 2, s + 2, ang, ui_fade(UI_BORDER, a));
+    d2_image_rot(&g_tex_white, cx, cy, s, s, ang, ui_fade(WHITE, a));
+    float c = cosf(ang), sn = sinf(ang);
+    static const float pips[5][2] = {{0, 0}, {-0.25f, -0.25f}, {0.25f, 0.25f}, {0.25f, -0.25f}, {-0.25f, 0.25f}};
+    for (int i = 0; i < 5; i++) {
+        float px = pips[i][0] * s, py = pips[i][1] * s;
+        d2_circle(cx + px * c - py * sn, cy + px * sn + py * c, s * 0.085f, ui_fade(UI_INK, a));
+    }
+}
+
+// the same lockup as the boot splash (title, cyan underline, spaced tag) so the title
+// screen reads as its continuation. cx is the center of the title, cy its middle
+void ui_wordmark(float cx, float cy, float size, float appear, bool on_photo) {
+    GXColor ink = on_photo ? WHITE : UI_INK;
+    float e = ease_out_cubic(saturate(appear * 1.6f));
+    float bar = ease_out_cubic(saturate((appear - 0.15f) * 2.0f));
+    float tag = saturate((appear - 0.35f) * 2.5f);
+    text_font(FONT_DISPLAY);
+    float ww = text_width(PI_TITLE, size);
+    d2_skew_rect(cx - ww * 0.5f - size * 0.077f, cy + size * 0.4f, ww * 0.62f * bar, size * 0.067f, -size * 0.058f, ui_fade(UI_ACCENT, e));
+    float ty = cy - size * 0.077f + (1 - e) * size * 0.13f;
+    if (on_photo) text_draw_shadowed(PI_TITLE, cx, ty, size, ALIGN_CENTER, ui_fade(ink, e), NO_OUTLINE);
+    else text_draw(PI_TITLE, cx, ty, size, ALIGN_CENTER, ui_fade(ink, e), NO_OUTLINE);
+    text_font(FONT_UI);
+    if (size < 60) return;   // the tag is unreadable on small lockups
+    static const char* t = "PARTY GAMES";
+    float ts = size * 0.145f, track = size * 0.048f;
+    float x = cx + ww * 0.5f - size * 0.67f;
+    for (const char* p = t; *p; p++) {
+        char ch[2] = {*p, 0};
+        text_draw(ch, x, cy + size * 0.44f, ts, ALIGN_LEFT, ui_fade(ink, 0.75f * tag), NO_OUTLINE);
+        x += text_width(ch, ts) + track;
+    }
+}
+
+void ui_pointer_slot(int pad, int slot) {
+    Pad* p = &g_pad[pad];
+    if (!p->connected || !p->ptr_valid) return;
+    d2_pointer(p->px, p->py, slot, (p->held & BTN_A) ? 1.0f : 0.0f, 1);
+}
+
+void ui_pointers(int only_pad) {
+    for (int c = MAX_PLAYERS - 1; c >= 0; c--)
+        if (only_pad < 0 || only_pad == c) ui_pointer_slot(c, c);
+}
+
+void ui_portrait(const Peb* p, PebFace face, float x, float y, float w, float h, float t) {
+    Camera saved = *gfx_current_camera();
+    peb_portrait(p, face, x, y, w, h, t);
+    gfx_camera(&saved);
+    d2_begin();
+}
+
+void ui_avatar(const Peb* p, PebFace face, float cx, float cy, float r, GXColor ring, float a) {
+    if (a <= 0.01f) return;
+    GXColor rc = ring.a ? ring : UI_BORDER;
+    d2_circle(cx, cy, r + 2.5f, ui_fade(rc, a));
+    d2_circle_grad(cx, cy, r, ui_fade(rgb(246, 248, 251), a), ui_fade(rgb(218, 226, 236), a));
+    if (a > 0.85f && p) ui_portrait(p, face, cx - r, cy - r, r * 2, r * 2, app_time() + cx * 0.01f);
+    d2_ring(cx, cy, r + 0.5f, 3, 0, TAU_F, ui_fade(rc, a));
+}
+
+// ---------------------------------------------------------------- confirm
+
+void ui_confirm_open(UiConfirm* c, const char* title, const char* body, const char* yes, const char* no, bool danger) {
+    c->open = true;
+    c->t0 = app_time();
+    c->title = title; c->body = body; c->yes = yes; c->no = no; c->danger = danger;
+    ui_nav_init(&c->nav, c->btn, 2, 1, -1);
+    c->nav.dpad = true;
+    sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
+}
+
+static void confirm_layout(UiConfirm* c, float* px, float* py, float* pw, float* ph) {
+    float w = minf(480, UI_W - 60), h = 214;
+    *px = UI_W * 0.5f - w * 0.5f; *py = UI_H * 0.5f - h * 0.5f; *pw = w; *ph = h;
+    float bw = (w - 64 - 18) * 0.5f, by = *py + h - 26 - 46;
+    ui_btn(&c->btn[1], "confirm.no", *px + 30, by, bw, 46, -10);
+    ui_btn(&c->btn[0], "confirm.yes", *px + 30 + bw + 18, by, bw, 46, -10);
+}
+
+int ui_confirm_update(UiConfirm* c) {
+    if (!c->open) return -1;
+    float px, py, pw, ph;
+    confirm_layout(c, &px, &py, &pw, &ph);
+    if (app_time() - c->t0 < 0.15f) {
+        for (int i = 0; i < 2; i++) ui_target(c->btn[i].id, c->btn[i].x, c->btn[i].y, c->btn[i].w, c->btn[i].h);
+        return -1;
+    }
+    if (ui_back_pressed(-1)) { c->open = false; sfx_play(SFX_UI_BACK, 0.6f, 1, 0); return 0; }
+    int k = ui_nav(&c->nav);
+    if (k == 0) { c->open = false; return 1; }
+    if (k == 1) { c->open = false; return 0; }
+    return -1;
+}
+
+void ui_confirm_draw(UiConfirm* c) {
+    if (!c->open) return;
+    float px, py, pw, ph;
+    confirm_layout(c, &px, &py, &pw, &ph);
+    float t = app_time() - c->t0;
+    float a = saturate(t / 0.14f), e = ease_out_cubic(saturate(t / 0.22f));
+    d2_rect(0, 0, UI_W, UI_H, rgba(10, 16, 28, (u8)(130 * a)));
+    float y = py + (1 - e) * 16;
+    ui_panel(px, y, pw, ph, UI_R, a);
+    d2_rect(px, y, 5, ph, ui_fade(c->danger ? UI_RED : UI_ACCENT, a));
+    text_draw(c->title, px + 30, y + 40, 22, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
+    if (c->body) ui_wrap(c->body, px + 30, y + 76, 16, pw - 60, 22, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+    if (t > 0.05f) {
+        ui_button(&c->btn[1], c->no, UI_SECONDARY, -1, c->nav.focus == 1);
+        ui_button(&c->btn[0], c->yes, c->danger ? UI_DANGER : UI_PRIMARY, -1, c->nav.focus == 0);
+    }
+}
+
+// ---------------------------------------------------------------- misc
+
+void ui_music(MusicId id) {
+    if (music_current() != id) music_play(id);
+}
+
+bool ui_back_pressed(int pad) {
+    for (int c = 0; c < MAX_PLAYERS; c++)
+        if (g_pad[c].connected && (pad < 0 || pad == c) && (g_pad[c].down & BTN_B)) return true;
+    return false;
+}
