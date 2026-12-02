@@ -24,13 +24,26 @@ PI_GIT   ?= dev
 
 CFLAGS   := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
             -ffast-math -fno-strict-aliasing $(MACHDEP) -I$(LIBOGC_INC) -Isrc $(GAMEDEF) -DPI_GIT='"$(PI_GIT)"' $(EXTRA_CFLAGS)
+# ci builds with WERROR=1 so a warning can never land on main
+ifeq ($(WERROR),1)
+CFLAGS   += -Werror
+endif
 LD       := $(CC)
 LDFLAGS  := -g $(MACHDEP) -Wl,-Map,$(OUT)/$(TARGET).map
 LIBPATHS := -L$(LIBOGC_LIB)
 LIBS     := -lfat -lwiiuse -lbte -lasnd -logc -lm
 
-.PHONY: all clean
+# every header must compile on its own: catches missing includes between modules
+HEADERS  := $(wildcard src/core/*.h src/screens/*.h src/games/*/*.h)
+
+.PHONY: all clean headers
 all: $(OUT)/$(TARGET).dol
+
+headers:
+	@for h in $(HEADERS); do \
+		echo "#include \"$${h#src/}\"" | $(CC) $(CFLAGS) -Werror -fsyntax-only -x c - || exit 1; \
+	done
+	@echo "$(words $(HEADERS)) headers compile on their own"
 
 $(OUT)/$(TARGET).dol: $(OUT)/$(TARGET).elf
 $(OUT)/$(TARGET).elf: $(OFILES)
