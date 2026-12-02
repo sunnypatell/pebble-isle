@@ -27,7 +27,15 @@ SFX_REL = {
     "pop": -7, "splat": -3, "throw": -7, "hit": -2, "boing": -5, "splash": -3, "dash": -7, "bump": -4,
     "coin": -5, "combo": -4, "ring": -4, "boost": -4, "fall": -5, "step": -13, "jump": -9, "land": -8,
     "break": -6, "wind": -9, "voice_yay": -4, "voice_oof": -5, "voice_huh": -5, "voice_hmm": -6,
+    # pass 2: ui texture sits under everything, steps are felt more than heard, world one-shots
+    # are measured dry here and then placed by the ambience director's event gains
+    "ui_whoosh": -14, "ui_slide": -18, "ui_carousel": -14, "ui_type": -15, "ui_toast": -9, "ui_confirm": -5,
+    "foot_sand": -15, "foot_wood": -14, "foot_stone": -15, "foot_grass": -16, "foot_water": -13,
+    "gull": -8, "wave_lap": -9, "foghorn": -7, "bell": -8, "splash_small": -8, "rustle": -10,
+    "amb_murmur": -12, "amb_cricket": -14, "amb_laugh": -10, "amb_creak": -10, "amb_clink": -11, "amb_knock": -10,
 }
+AMB_LUFS = -28.0   # mean ambience level: ~12 lu under the music, it frames the mix and never competes
+MIX = ROOT / "src" / "core" / "audio_mix.c"
 
 
 def main():
@@ -55,7 +63,7 @@ def main():
             continue
         # sfx are measured against the pre-calibration music; aim at the calibrated level
         delta = (MUSIC_LUFS + want) - s["momentary_max"]
-        enum = "SFX_" + s["name"].upper()
+        enum = ("AMBX_" + s["name"][4:].upper()) if s["name"].startswith("amb_") else "SFX_" + s["name"].upper()
         pat = re.compile(r"(\[%s\]\s*= \{\w+,\s*\d+, )([\d.]+)f" % enum)
         hit = pat.search(sfx)
         if not hit:
@@ -66,9 +74,18 @@ def main():
         print(f"sfx {s['name']:<11} {s['momentary_max']:6.1f} -> target {MUSIC_LUFS + want:6.1f}  gain {old:.3f} -> {new:.3f}")
         sfx = sfx[:hit.start(2)] + f"{new:.3f}" + sfx[hit.end(2):]
     print(f"(music mean before: {mean:.1f} LUFS)")
+    mix = MIX.read_text(encoding="utf-8")
+    if rep.get("ambience"):
+        al = sum(r["lufs"] for r in rep["ambience"]) / len(rep["ambience"])
+        hit = re.search(r"#define AMB_GAIN ([\d.]+)f", mix)
+        old = float(hit.group(1))
+        new = old * 10 ** ((AMB_LUFS - al) / 20)
+        print(f"ambience mean {al:6.1f} LUFS -> AMB_GAIN {old:.3f} -> {new:.3f}")
+        mix = mix[:hit.start(1)] + f"{new:.3f}" + mix[hit.end(1):]
     if a.apply:
         SCORE.write_text(score, encoding="utf-8", newline="\n")
         SFX.write_text(sfx, encoding="utf-8", newline="\n")
+        MIX.write_text(mix, encoding="utf-8", newline="\n")
         print("applied")
 
 

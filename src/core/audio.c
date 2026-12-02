@@ -33,6 +33,8 @@
 static s16 s_ring[RING_TICKS * TICK_FRAMES * 2] ATTRIBUTE_ALIGN(32);
 static u8 s_stack[32 * 1024] ATTRIBUTE_ALIGN(32);
 static volatile u32 s_ticks;        // ticks the dsp has started on the ring (interrupt-owned)
+static volatile u64 s_tick_at;      // timebase when the last tick began (interrupt-owned)
+static u32 s_region_frame[8];       // engine frame at the start of each rendered region
 static u32 s_rendered;              // ring regions rendered so far (thread-owned)
 static volatile int s_running;
 static int s_inited;
@@ -42,6 +44,7 @@ static AudioBackendStats s_st;
 static void (*volatile s_hook)(uint32_t n, uint64_t last);
 
 static void tick_cb(void) {
+    s_tick_at = gettime();
     s_ticks++;
     s_st.callbacks++;
     LWP_SemPost(s_sem);
@@ -50,6 +53,7 @@ static void tick_cb(void) {
 static void render_region(u32 n) {
     s16* b = s_ring + (n % RING_TICKS) * TICK_FRAMES * 2;
     if (s_hook) s_hook(s_st.buffers_rendered + 1, s_st.render_ticks_last);
+    s_region_frame[n & 7] = aud_frames_rendered();
     u64 t0 = gettime();
     aud_render(b, TICK_FRAMES);
     u64 dt = gettime() - t0;
@@ -130,7 +134,25 @@ void audio_set_volume(float music, float sfx) { aud_set_volume(music, sfx); }
 void audio_backend_stats(AudioBackendStats* out) { *out = s_st; }
 void audio_backend_set_hook(void (*hook)(uint32_t n, uint64_t last)) { s_hook = hook; }
 
-// ambience and footsteps: contract in audio.h; the synthesis lands with the ambience pass
-void audio_ambience(AmbienceId id, bool night) { (void)id; (void)night; }
-void audio_ambience_volume(float v) { (void)v; }
-void sfx_footstep(Surface surf, float speed, float pan) { (void)surf; (void)speed; (void)pan; }
+// engine frame at the speaker: during tick t the dsp mixes region t-1 into the buffer the
+// audio interface plays next, so what is heard now is region t-2 plus the time since the tick
+static u32 audible_frame(void) {
+    u32 t, f;
+    u64 at;
+    do {
+        t = s_ticks;
+        at = s_tick_at;
+        f = s_region_frame[(t - 2) & 7];
+    } while (t != s_ticks);
+    if (t < 4) return 0;   // regions 0 and 1 are the silent primer
+    u64 us = ticks_to_microsecs(gettime() - at);
+    return f + (us >= 21333 ? TICK_FRAMES - 1 : (u32)(us * 48 / 1000));
+}
+
+float music_beats(void) { return aud_music_beats_at(audible_frame()); }
+float music_bpm(void) { return aud_music_bpm(); }
+float audio_level(void) { return aud_level(); }
+
+void audio_ambience(AmbienceId id, bool night) { aud_ambience((int)id, night ? 1 : 0); }
+void audio_ambience_volume(float v) { aud_ambience_volume(v); }
+void sfx_footstep(Surface surf, float speed, float pan) { aud_sfx_footstep((int)surf, speed, pan); }

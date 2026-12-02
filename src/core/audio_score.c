@@ -281,7 +281,7 @@ static const SecDef k_bumper[] = {
 };
 
 static const SongDef s_bumper = {
-    "bumper", 120.0f, 0, 0.42f, 0.305f, 0.75f, 0.95f, 6, {
+    "bumper", 120.0f, 0, 0.42f, 0.306f, 0.75f, 0.95f, 6, {
         [U_TU] = PL(P_TUBA, 0.95f, 0.0f, 0.04f, 0.0f),
         [U_TP] = PL(P_BRASS, 0.68f, 0.14f, 0.14f, 0.06f),
         [U_TB] = PR(P_BRASS, 0.48f, -0.24f, 0.14f, 0.0f, 53, 72),
@@ -407,7 +407,7 @@ static const SecDef k_glide[] = {
 };
 
 static const SongDef s_glide = {
-    "glide", 105.0f, 0, 0.06f, 0.195f, 0.75f, 1.35f, 9, {
+    "glide", 105.0f, 0, 0.06f, 0.194f, 0.75f, 1.35f, 9, {
         [G_LD]  = PM(P_LEAD, 0.60f, 0.0f, 0.30f, 0.22f, 0.07f),
         [G_FL]  = PM(P_FLUTE, 0.50f, -0.20f, 0.30f, 0.16f, 0.05f),
         [G_NY]  = PR(P_NYLON, 0.95f, 0.34f, 0.18f, 0.12f, 59, 79),
@@ -513,7 +513,7 @@ static const SecDef k_finale[] = {
 };
 
 static const SongDef s_finale = {
-    "finale", 96.0f, 0, 0.06f, 0.266f, 0.75f, 1.25f, 9, {
+    "finale", 96.0f, 0, 0.06f, 0.265f, 0.75f, 1.25f, 9, {
         [F_BR]  = PL(P_BRASS, 0.72f, 0.06f, 0.20f, 0.06f),
         [F_BR2] = PR(P_BRASS, 0.48f, -0.24f, 0.18f, 0.0f, 55, 74),
         [F_STR] = PR(P_STRINGS, 0.40f, 0.18f, 0.40f, 0.0f, 55, 79),

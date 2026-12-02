@@ -80,4 +80,11 @@ void audio_ambience_volume(float v);     // 0..1, e.g. duck under a big moment
 // one footstep on a surface with natural variation; speed 0..1 scales weight
 void sfx_footstep(Surface s, float speed, float pan);
 
+// music clock and meter (lock-free, main thread). beats are measured at the speaker, so a
+// rhythm game can judge hits against them directly; tv latency still needs a user offset
+float music_beats(void);                 // beats of the current track heard so far, follows
+                                         // music_set_tempo; 0 when nothing plays
+float music_bpm(void);                   // the current track's written tempo, 0 when nothing plays
+float audio_level(void);                 // rms of the final mix over the last ~100 ms, 0..1
+
 #endif

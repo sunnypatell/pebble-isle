@@ -50,8 +50,8 @@ static void prof_cb(const char* stage) {
     if (!strncmp(stage, "sfx", 3)) {
         s_prof_sfx += dt;
         int id = atoi(stage + 3);
-        if (dt > 0.0015) printf("  init sfx %-10s %6.2f ms\n", k_sfx_names[id], dt * 1e3);
-        if (id == SFX_COUNT - 1) { printf("  init %-12s %6.2f ms\n", "sfx(all)", s_prof_sfx * 1e3); s_prof_sfx = 0; }
+        if (dt > 0.0015) printf("  init sfx %-10s %6.2f ms\n", id < SFX_COUNT ? k_sfx_names[id] : "(ambience)", dt * 1e3);
+        if (id == AUD_SFX_TOTAL - 1) { printf("  init %-12s %6.2f ms\n", "sfx(all)", s_prof_sfx * 1e3); s_prof_sfx = 0; }
         return;
     }
     printf("  init %-12s %6.2f ms\n", stage, dt * 1e3);
@@ -130,35 +130,46 @@ static void do_music(void) {
     free(b.d);
 }
 
+static const char* sfx_name(int id) {
+    static const char* const amb[] = {"amb_murmur", "amb_cricket", "amb_laugh", "amb_creak", "amb_clink", "amb_knock"};
+    return id < SFX_COUNT ? k_sfx_names[id] : amb[id - SFX_COUNT];
+}
+
 static void do_sfx(void) {
     Buf b = {0};
-    for (int id = 0; id < SFX_COUNT; id++) {
+    for (int id = 0; id < AUD_SFX_TOTAL; id++) {
         const AudSfx* fx = aud_sfx_get(id);
         double len = (double)fx->s.len / fx->s.rate;
         aud_debug_reset();
         b.n = 0;
-        if (id == SFX_WIND) {
-            int h = aud_sfx_loop(id, 1.0f, 1.0f);
+        if (id == SFX_WIND || id == AMBX_MURMUR) {
+            int h = -1;
+            if (id == SFX_WIND) h = aud_sfx_loop(id, 1.0f, 1.0f);
+            else aud_amb_spawn(id, 1.0f, 1.0f, 0.0f, -1, 1);
             render_into(&b, (uint32_t)(len * 2.5 * AUD_RATE));
-            aud_sfx_stop(h);
+            if (h > 0) aud_sfx_stop(h); else aud_amb_kill_slot(-1);
             render_into(&b, AUD_RATE / 2);
+        } else if (id >= SFX_COUNT) {
+            // private ambience samples go through the director's pool at unity gain
+            aud_amb_spawn(id, 1.0f, 1.0f, 0.0f, -1, 0);
+            render_into(&b, (uint32_t)((len + 0.9) * AUD_RATE));
         } else {
             aud_sfx_play(id, 1.0f, 1.0f, 0.0f);
             render_into(&b, (uint32_t)((len + 0.9) * AUD_RATE));
         }
         char path[256];
-        snprintf(path, sizeof path, "%s/sfx_%s.wav", OUT, k_sfx_names[id]);
+        snprintf(path, sizeof path, "%s/sfx_%s.wav", OUT, sfx_name(id));
         write_wav(path, b.d, b.n);
         manifest("{\"kind\":\"sfx\",\"name\":\"%s\",\"file\":\"sfx_%s.wav\",\"len\":%.4f,\"rate\":%.0f,\"vars\":%d,"
                  "\"gain\":%.3f,\"loop_frames\":%u}",
-                 k_sfx_names[id], k_sfx_names[id], len, fx->s.rate, fx->nvar, fx->gain,
+                 sfx_name(id), sfx_name(id), len, fx->s.rate, fx->nvar, fx->gain,
                  id == SFX_WIND ? (uint32_t)(len * AUD_RATE + 0.5) : 0);
         // the raw pre-rendered variants too (no engine processing), for click/seam checks
         for (int v = 0; v < fx->nvar; v++) {
             const AudSample* s = &fx->var[v];
             int16_t* st = (int16_t*)malloc((size_t)s->len * 4);
             for (uint32_t i = 0; i < s->len; i++) st[2 * i] = st[2 * i + 1] = s->data[i];
-            snprintf(path, sizeof path, "%s/raw/sfx_%s_v%d_%dhz.wav", OUT, k_sfx_names[id], v, (int)s->rate);
+            snprintf(path, sizeof path, "%s/raw/sfx_%s_v%d_%dhz.wav", OUT, sfx_name(id), v, (int)s->rate);
             write_wav(path, st, s->len);   // header says 48k; analyze.py reads the true rate from the name
             free(st);
         }
@@ -196,7 +207,7 @@ static void do_replica(void) {
     manifest("{\"kind\":\"replica\",\"file\":\"replica.wav\",\"frames\":%u}", b.n);
     for (int i = 0; i < SFX_COUNT; i++)
         if (i != SFX_WIND) manifest("{\"kind\":\"replica_sfx\",\"name\":\"%s\",\"frame\":%u}", k_sfx_names[i], ts_sfx_at[i] * TS_BUF);
-    manifest("{\"kind\":\"replica_marks\",\"loop\":%u,\"busy\":%u,\"end\":%u}", ts_loop_at * TS_BUF, ts_busy_at * TS_BUF, ts_end_at * TS_BUF);
+    manifest("{\"kind\":\"replica_marks\",\"loop\":%u,\"amb\":%u,\"busy\":%u,\"end\":%u}", ts_loop_at * TS_BUF, ts_amb_at * TS_BUF, ts_busy_at * TS_BUF, ts_end_at * TS_BUF);
     free(b.d);
 }
 
@@ -250,6 +261,43 @@ static void do_patches(void) {
         snprintf(path, sizeof path, "%s/patch_%s.wav", OUT, names[p]);
         write_wav(path, b.d, b.n);
         manifest("{\"kind\":\"patch\",\"name\":\"%s\",\"file\":\"patch_%s.wav\"}", names[p], names[p]);
+    }
+    free(b.d);
+}
+
+// every location by day and night (45 s), footstep runs per surface, and the ambience cost
+static void do_amb(void) {
+    Buf b = {0};
+    double cpu = 0, secs = 0;
+    for (int night = 0; night < 2; night++) {
+        for (int id = 0; id < AMB_COUNT; id++) {
+            aud_debug_reset();
+            aud_ambience(id, night);
+            b.n = 0;
+            cpu += render_into(&b, AUD_RATE * 45);
+            secs += 45;
+            char path[256];
+            snprintf(path, sizeof path, "%s/amb_%s_%s.wav", OUT, k_amb_names[id], night ? "night" : "day");
+            write_wav(path, b.d, b.n);
+            manifest("{\"kind\":\"amb\",\"name\":\"%s_%s\",\"file\":\"amb_%s_%s.wav\"}",
+                     k_amb_names[id], night ? "night" : "day", k_amb_names[id], night ? "night" : "day");
+        }
+    }
+    printf("ambience: %.0f s rendered in %.2f s (%.1f us/buf, %.3f%% of a buffer on host)\n", secs, cpu,
+           1e6 * cpu / (secs * AUD_RATE / TS_BUF), 100.0 * cpu / secs);
+    static const char* const surf[5] = {"sand", "wood", "stone", "grass", "water"};
+    for (int sf = 0; sf < 5; sf++) {
+        aud_debug_reset();
+        b.n = 0;
+        for (int k = 0; k < 10; k++) {
+            aud_sfx_footstep(sf, k < 5 ? 0.3f : 0.95f, (k & 1) ? 0.2f : -0.2f);
+            render_into(&b, (uint32_t)(0.33f * AUD_RATE));
+        }
+        render_into(&b, AUD_RATE / 2);
+        char path[256];
+        snprintf(path, sizeof path, "%s/steps_%s.wav", OUT, surf[sf]);
+        write_wav(path, b.d, b.n);
+        manifest("{\"kind\":\"steps\",\"name\":\"%s\",\"file\":\"steps_%s.wav\"}", surf[sf], surf[sf]);
     }
     free(b.d);
 }
@@ -365,6 +413,7 @@ int main(int argc, char** argv) {
     if (all || !strcmp(mode, "music")) do_music();
     if (all || !strcmp(mode, "sfx")) do_sfx();
     if (all || !strcmp(mode, "replica")) do_replica();
+    if (all || !strcmp(mode, "amb")) do_amb();
     if (!strcmp(mode, "stems")) do_stems();
     if (all || !strcmp(mode, "patches")) do_patches();
     if (all || !strcmp(mode, "bench")) do_bench();

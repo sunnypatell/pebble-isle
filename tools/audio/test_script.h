@@ -11,10 +11,10 @@
 #define TS_BUF 1024
 
 enum { PH_NONE, PH_TITLE, PH_MENU, PH_PAINT, PH_BUMPER, PH_TOSS, PH_GLIDE, PH_RESULTS, PH_FINALE,
-       PH_SFX, PH_LOOP, PH_BUSY, PH_END, PH_COUNT };
+       PH_SFX, PH_LOOP, PH_AMB, PH_BUSY, PH_END, PH_COUNT };
 static const char* const k_phase_names[PH_COUNT] = {
     "none", "title", "menu", "paint", "bumper", "toss", "glide", "results", "finale",
-    "sfx", "loop", "busy", "end"};
+    "sfx", "loop", "ambience", "busy", "end"};
 
 static const char* const k_mus_names[MUS_COUNT] = {"title", "menu", "paint", "bumper", "toss", "glide", "results", "finale"};
 static const char* const k_sfx_names[SFX_COUNT] = {
@@ -22,10 +22,14 @@ static const char* const k_sfx_names[SFX_COUNT] = {
     "count_beep", "count_go", "whistle", "tick", "timeup", "fanfare", "sparkle", "cheer", "aww",
     "pop", "splat", "throw", "hit", "boing", "splash", "dash", "bump", "coin", "combo", "ring",
     "boost", "fall", "step", "jump", "land", "break", "wind",
-    "voice_yay", "voice_oof", "voice_huh", "voice_hmm"};
+    "voice_yay", "voice_oof", "voice_huh", "voice_hmm",
+    "ui_whoosh", "ui_slide", "ui_carousel", "ui_type", "ui_toast", "ui_confirm",
+    "foot_sand", "foot_wood", "foot_stone", "foot_grass", "foot_water",
+    "gull", "wave_lap", "foghorn", "bell", "splash_small", "rustle"};
+static const char* const k_amb_names[AMB_COUNT] = {"beach", "plaza", "pier", "bay", "hilltop", "sky", "menu"};
 
 static uint32_t ts_sfx_at[SFX_COUNT];   // buffer index each sfx fires in the sfx phase
-static uint32_t ts_loop_at, ts_loop_end, ts_busy_at, ts_busy_end, ts_end_at;
+static uint32_t ts_loop_at, ts_loop_end, ts_amb_at, ts_amb_end, ts_busy_at, ts_busy_end, ts_end_at;
 static int ts_phase;
 static int ts_loop_handle = -1;
 static uint32_t ts_rng = 0x1badf00du;
@@ -46,9 +50,13 @@ static void script_init(void) {
     }
     ts_loop_at = ts_buf(t);
     ts_loop_end = ts_buf(t + 4.0f);
-    ts_busy_at = ts_buf(t + 4.6f);
-    ts_busy_end = ts_buf(t + 10.6f);
-    ts_end_at = ts_buf(t + 12.5f);
+    // ambience tour: every location by day for 4 s, three by night, footsteps on each surface
+    ts_amb_at = ts_buf(t + 4.6f);
+    ts_amb_end = ts_buf(t + 4.6f + 4.0f * 10);
+    float tb = t + 4.6f + 4.0f * 10 + 0.6f;
+    ts_busy_at = ts_buf(tb);
+    ts_busy_end = ts_buf(tb + 6.0f);
+    ts_end_at = ts_buf(tb + 8.5f);
     ts_phase = PH_NONE;
     ts_rng = 0x1badf00du;
 }
@@ -77,6 +85,15 @@ static int script_step(uint32_t n) {
         aud_sfx_loop_set(ts_loop_handle, 0.2f + 0.8f * u, 0.8f + 0.6f * u, -1.0f + 2.0f * u);
     }
     if (n == ts_loop_end) aud_sfx_stop(ts_loop_handle);
+    if (n >= ts_amb_at && n < ts_amb_end) {
+        static const int tour[10][2] = {{AMB_BEACH, 0}, {AMB_PLAZA, 0}, {AMB_PIER, 0}, {AMB_BAY, 0}, {AMB_HILLTOP, 0},
+                                        {AMB_SKY, 0}, {AMB_MENU, 0}, {AMB_BEACH, 1}, {AMB_PLAZA, 1}, {AMB_PIER, 1}};
+        uint32_t k = n - ts_amb_at, per = ts_buf(4.0f);
+        if (k % per == 0) { ts_phase = PH_AMB; aud_ambience(tour[k / per][0], tour[k / per][1]); }
+        // a walk: a footstep every ~0.35 s cycling the surfaces
+        if (k % 16 == 8) aud_sfx_footstep((int)((k / 16) % 5), 0.3f + 0.7f * ts_r01(), ts_r01() * 0.6f - 0.3f);
+    }
+    if (n == ts_amb_end) aud_ambience(AMB_BEACH, 0);
     if (n == ts_busy_at) { ts_phase = PH_BUSY; aud_music_play(MUS_PAINT); }
     if (n > ts_busy_at && n < ts_busy_end && (n % 3) == 0) {
         // a busy 4-player moment: two random one-shots every 64 ms
@@ -86,7 +103,7 @@ static int script_step(uint32_t n) {
             aud_sfx_play(id, 0.6f + 0.4f * ts_r01(), 0.8f + 0.45f * ts_r01(), ts_r01() * 2.0f - 1.0f);
         }
     }
-    if (n == ts_busy_end) aud_music_stop(1.0f);
+    if (n == ts_busy_end) { aud_music_stop(1.0f); aud_ambience(AMB_NONE, 0); }
     if (n >= ts_end_at) { ts_phase = PH_END; return 0; }
     return 1;
 }
@@ -102,6 +119,9 @@ static int script_step(uint32_t n) {
 #define ST_MUSIC_STOP(f) aud_music_stop(f)
 #define ST_TEMPO(s) aud_music_set_tempo(s)
 #define ST_VOLUME(m, s) aud_set_volume((m), (s))
+#define ST_AMB(id, night) aud_ambience((id), (night))
+#define ST_AMB_VOL(v) aud_ambience_volume(v)
+#define ST_FOOT(s, sp, pn) aud_sfx_footstep((s), (sp), (pn))
 #endif
 
 typedef struct {
@@ -158,6 +178,10 @@ static void stress_step(uint32_t f, StressStats* s) {
         s->live[i] = s->live[--s->nlive];
         s->stops++;
     }
+    // ambience switch storms (including invalid ids and night flips) and hostile footsteps
+    if (f % 4 == 0) ST_AMB((AmbienceId)((int)(st_u() % (AMB_COUNT + 3)) - 2), (int)(st_u() & 1));
+    if (f % 9 == 0) ST_AMB_VOL(st_val(0.0f, 1.0f));
+    for (int k = 0; k < 3; k++) ST_FOOT((Surface)((int)(st_u() % 8) - 1), st_val(0.0f, 1.0f), st_val(-1.0f, 1.0f));
     // stale and invalid handles must be harmless
     if (f % 13 == 0) { ST_SFX_STOP(-1); ST_SFX_STOP(0); ST_SFX_STOP(0x7fffffff); ST_SFX_LOOP_SET(-5, 1, 1, 0); }
 }
@@ -167,6 +191,8 @@ static void stress_finish(StressStats* s) {
     ST_MUSIC_STOP(0.0f);
     ST_TEMPO(1.0f);
     ST_VOLUME(1.0f, 1.0f);
+    ST_AMB(AMB_NONE, 0);
+    ST_AMB_VOL(1.0f);
 }
 
 #endif

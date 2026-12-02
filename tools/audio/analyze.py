@@ -230,6 +230,42 @@ def sfx_report(items, rep, music_lufs):
     sheet.save(OUT / "sfx_sheet.png")
 
 
+def band_power(x, sr, lo=1000, hi=4000):
+    f, p = signal.welch(x.mean(axis=1), sr, nperseg=4096)
+    return float(p[(f >= lo) & (f < hi)].sum())
+
+
+def amb_report(items, rep, music_lufs, music_band):
+    print("\nambience (45 s each)        LUFS   ST range   TP dBFS  L/R corr  clicks  1-4k vs music  vs music LU")
+    rep["ambience"] = []
+    for it in items:
+        x, sr = load(AUD / it["file"])
+        L = lufs(x, sr)
+        st = block_loudness(x[sr * 3:], sr, 3.0, 1.0)
+        tp = true_peak(x)
+        corr = float(np.corrcoef(x[:, 0], x[:, 1])[0, 1])
+        nclick, _ = click_scan(x, sr)
+        bd = 10 * np.log10(band_power(x, sr) / music_band + 1e-12)
+        r = dict(name=it["name"], lufs=round(L, 2), st_min=round(float(st.min()), 1), st_max=round(float(st.max()), 1),
+                 true_peak_dbfs=round(db(tp), 2), lr_corr=round(corr, 3), clicks=nclick, band_vs_music_db=round(float(bd), 1),
+                 vs_music_lu=round(L - music_lufs, 1))
+        rep["ambience"].append(r)
+        print(f"  {it['name']:<24} {L:6.1f}  {st.min():5.1f}..{st.max():5.1f}  {db(tp):7.2f}   {corr:5.2f}    {nclick:4d}    {bd:+6.1f} dB     {L - music_lufs:+5.1f}")
+        spectro_png(x, sr, OUT / f"amb_{it['name']}.png", (), it["name"], width=900, height=220)
+
+
+def steps_report(items, rep):
+    print("\nfootstep runs (10 steps, slow then fast)   M-max LUFS  TP dBFS  clicks")
+    rep["steps"] = []
+    for it in items:
+        x, sr = load(AUD / it["file"])
+        mom = block_loudness(x, sr, 0.4, 0.05)
+        tp = true_peak(x)
+        nclick, _ = click_scan(x, sr)
+        rep["steps"].append(dict(name=it["name"], momentary_max=round(float(mom.max()), 1), true_peak_dbfs=round(db(tp), 2), clicks=nclick))
+        print(f"  {it['name']:<40} {mom.max():7.1f}   {db(tp):6.2f}   {nclick:4d}")
+
+
 def find_dump():
     p = ROOT / "build" / "test" / "audio" / "dsp48k.wav"
     return p if p.exists() else None
@@ -266,8 +302,13 @@ def wii_report(rep, manifest):
             for i, n in enumerate(["title", "menu", "paint", "bumper", "toss", "glide", "results", "finale"])]
     if sfx_frames:
         segs.append(("sfx sequence", sfx_frames[0]["frame"], marks["replica_marks"]["loop"]))
-        segs.append(("wind loop", marks["replica_marks"]["loop"], marks["replica_marks"]["busy"]))
-        segs.append(("busy mix", marks["replica_marks"]["busy"], marks["replica_marks"]["end"] - srx))
+        rm = marks["replica_marks"]
+        segs.append(("wind loop", rm["loop"], rm.get("amb", rm["busy"])))
+        if "amb" in rm:
+            # event pitches round to fixed-point increments, so ppc and x86 can drift apart by a
+            # sample per second: judge this segment on level and spectrum, not waveform
+            segs.append(("ambience tour", rm["amb"], rm["busy"]))
+        segs.append(("busy mix", rm["busy"], rm["end"] - srx))
     print("  segment                corr     level diff   spectral diff (mean |dB|, 50 hz-16 khz)")
     out = []
     for name, a, b in segs:
@@ -329,6 +370,11 @@ def main():
     ml = float(np.mean([m["lufs"] for m in rep["music"]]))
     print(f"  music loudness spread: {min(m['lufs'] for m in rep['music']):.1f} .. {max(m['lufs'] for m in rep['music']):.1f} LUFS (mean {ml:.1f})")
     sfx_report(sfx, rep, ml)
+    amb = [i for i in man["items"] if i["kind"] == "amb"]
+    if amb:
+        mb = float(np.mean([band_power(*load(AUD / m["file"])) for m in music]))
+        amb_report(amb, rep, ml, mb)
+        steps_report([i for i in man["items"] if i["kind"] == "steps"], rep)
     if a.wii:
         wii_report(rep, man)
     if a.stems:

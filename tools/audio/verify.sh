@@ -16,7 +16,7 @@ fi
 bash tools/audio/build_wii.sh | grep -iE "warning|error" || true
 # dolphin starts a new dump file when asnd switches the dsp from 32 to 48 khz, so keep the
 # profile, take the big *dspdump1.wav ourselves, then drop the profile and sd image
-python tools/dtest.py build/audio/wii/audiotest.dol --name audio --audio-dump --keep-profile --timeout 240 \
+python tools/dtest.py build/audio/wii/audiotest.dol --name audio --audio-dump --keep-profile --timeout 330 \
     | grep -vE "^$" || true
 T=build/test/audio
 big=$(ls -S "$T"/dolphin-user/Dump/Audio/*dspdump*.wav 2>/dev/null | head -1 || true)

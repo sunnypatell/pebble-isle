@@ -12,6 +12,6 @@ mkdir -p "$ROOT/build/audio"
     -ffast-math -fno-strict-aliasing -I"$ROOT/src/core" \
     "$ROOT/tools/audio/render.c" \
     "$ROOT/src/core/audio_synth.c" "$ROOT/src/core/audio_sfx.c" "$ROOT/src/core/audio_seq.c" \
-    "$ROOT/src/core/audio_score.c" "$ROOT/src/core/audio_mix.c" \
+    "$ROOT/src/core/audio_score.c" "$ROOT/src/core/audio_mix.c" "$ROOT/src/core/audio_amb.c" \
     -lm -o "$ROOT/build/audio/render.exe"
 echo "built $ROOT/build/audio/render.exe"

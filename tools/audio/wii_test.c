@@ -8,6 +8,7 @@
 #include <gccore.h>
 #include <fat.h>
 #include <ogc/lwp_watchdog.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,8 @@
 
 #include "../../src/core/audio.h"
 #include "../../src/core/audio_backend.h"
+#include "../../src/core/mem.h"
+#include "../../src/core/test.h"
 // the robustness phase drives the real public api, not the engine directly
 #define ST_SFX_PLAY(id, v, p, pn) sfx_play((id), (v), (p), (pn))
 #define ST_SFX_STOP(h) sfx_stop(h)
@@ -25,6 +28,9 @@
 #define ST_MUSIC_STOP(f) music_stop(f)
 #define ST_TEMPO(s) music_set_tempo(s)
 #define ST_VOLUME(m, s) audio_set_volume((m), (s))
+#define ST_AMB(id, night) audio_ambience((id), (night))
+#define ST_AMB_VOL(v) audio_ambience_volume(v)
+#define ST_FOOT(s, sp, pn) sfx_footstep((s), (sp), (pn))
 #include "test_script.h"
 
 static FILE* s_log;
@@ -36,6 +42,27 @@ static void logf_(const char* fmt, ...) {
     va_end(ap);
     if (s_log) { va_start(ap, fmt); vfprintf(s_log, fmt, ap); va_end(ap); fflush(s_log); }
 }
+
+// mem.c reports allocation failure through the game's test harness; this dol has its own log
+bool test_active(void) { return true; }
+void test_log(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+    if (s_log) { va_start(ap, fmt); vfprintf(s_log, fmt, ap); va_end(ap); fputc('\n', s_log); fflush(s_log); }
+}
+void test_finish_now(bool pass, const char* reason) {
+    logf_("RESULT %s (%s)\n", pass ? "PASS" : "FAIL", reason);
+    if (s_log) fclose(s_log);
+    SYS_ResetSystem(SYS_POWEROFF, 0, 0);
+}
+
+// heap drift inside the measured phases only: the log itself may grow newlib's printf caches
+static long s_phase_leak;
+static size_t s_mark;
+static void heap_mark(void) { s_mark = pi_heap_used(); }
+static void heap_check(void) { s_phase_leak += (long)pi_heap_used() - (long)s_mark; }
 
 static volatile int s_script_done;
 static volatile int s_cur_phase;
@@ -55,6 +82,8 @@ static void hook(uint32_t n, uint64_t last) {
     if (!script_step(n - 1)) { s_script_done = 1; s_cur_phase = PH_END; return; }
     s_cur_phase = ts_phase;
 }
+
+static const char* sfx_label(int id) { return id >= 0 && id < SFX_COUNT ? k_sfx_names[id] : "(ambience)"; }
 
 // init profile: engine stages report through g_aud_prof
 static char s_pf_name[64][8];
@@ -89,8 +118,16 @@ int main(void) {
     logf_("audio test dol\n");
     audio_backend_set_hook(hook);
     g_aud_prof = prof;
+    // newlib caches the bigints behind %f on first use; fill that cache before measuring the heap
+    {
+        char tmp[96];
+        for (double v = 1e-8; v < 1e8; v *= 3.7)
+            for (int prec = 0; prec <= 6; prec++) snprintf(tmp, sizeof tmp, "%.*f %+ld", prec, v, (long)v);
+    }
+    size_t heap0 = pi_heap_used();
     u64 t0 = gettime();
     audio_init();
+    size_t heap_init = pi_heap_used();
     u64 t_init = gettime() - t0;
     g_aud_prof = NULL;
     AudioBackendStats bs;
@@ -105,7 +142,7 @@ int main(void) {
             prev = s_pf_t[i];
             if (!strncmp(s_pf_name[i], "sfx", 3)) {
                 sfx += dt;
-                if (ticks_to_microsecs(dt) > 8000) logf_("    sfx %-10s %6.1f ms\n", k_sfx_names[atoi(s_pf_name[i] + 3)], ticks_to_microsecs(dt) / 1000.0);
+                if (ticks_to_microsecs(dt) > 8000) logf_("    sfx %-10s %6.1f ms\n", sfx_label(atoi(s_pf_name[i] + 3)), ticks_to_microsecs(dt) / 1000.0);
                 continue;
             }
             logf_("  init %-8s %7.1f ms\n", s_pf_name[i], ticks_to_microsecs(dt) / 1000.0);
@@ -114,10 +151,14 @@ int main(void) {
     }
     logf_("memory %.1f KB total: instruments+drums %.1f KB, sfx %.1f KB, songs %.1f KB, fx+voices %.1f KB\n",
           st->mem_total / 1024.0, st->mem_samples / 1024.0, st->mem_sfx / 1024.0, st->mem_songs / 1024.0, st->mem_fx / 1024.0);
+    logf_("heap: %.1f KB before audio_init, %.1f KB after (+%.1f KB), peak %.1f KB\n", heap0 / 1024.0, heap_init / 1024.0,
+          (heap_init - heap0) / 1024.0, pi_heap_peak() / 1024.0);
 
     // phase 1: deterministic script on the audio thread
     u32 frames = 0;
+    heap_mark();
     while (!s_script_done && frames < 60 * 240) { VIDEO_WaitVSync(); frames++; }
+    heap_check();
     audio_backend_stats(&bs);
     logf_("script %s after %u vsyncs, %u buffers, %u callbacks, %u underruns\n", s_script_done ? "done" : "TIMEOUT",
           frames, bs.buffers_rendered, bs.callbacks, bs.underruns);
@@ -136,6 +177,7 @@ int main(void) {
 
     // phase 2: real main-thread api under abuse, as uncapped game frames would do it
     audio_backend_set_hook(NULL);
+    heap_mark();
     u32 under0 = bs.underruns;
     u64 call_ticks = 0, call_max = 0;
     u32 calls = 0, refused = 0;
@@ -163,6 +205,7 @@ int main(void) {
     sfx_stop(wind);
     music_stop(0.5f);
     for (int f = 0; f < 60; f++) VIDEO_WaitVSync();
+    heap_check();
     audio_backend_stats(&bs);
     logf_("api stress: %u sfx_play calls, avg %.2f us, max %.2f us, %u coalesced/refused, underruns during stress %u\n",
           calls, ticks_to_microsecs(call_ticks) / (double)calls, (double)ticks_to_microsecs(call_max), refused,
@@ -171,9 +214,60 @@ int main(void) {
           ticks_to_microsecs(bs.render_ticks_total) / (double)bs.buffers_rendered, (double)ticks_to_microsecs(bs.render_ticks_max), buf_us);
     logf_("music_current after stop: %d\n", (int)music_current());
 
+    // phase 2b: the music clock and the meter through the public api, sampled once per vsync.
+    // 6 s at the written tempo, then 1.25x; the clock must be monotonic, run at bpm / 60 and
+    // sit on a straight line against the timebase (it is interpolated at the speaker position)
+    enum { CN = 720 };
+    static float cb[CN];
+    static u64 ct[CN];
+    heap_mark();
+    music_play(MUS_BUMPER);
+    for (int f = 0; f < 60; f++) VIDEO_WaitVSync();
+    float bpm = music_bpm(), lvl_min = 1, lvl_max = 0;
+    int back = 0;
+    for (int f = 0; f < CN; f++) {
+        if (f == 360) music_set_tempo(1.25f);
+        VIDEO_WaitVSync();
+        ct[f] = gettime();
+        cb[f] = music_beats();
+        float l = audio_level();
+        if (l < lvl_min) lvl_min = l;
+        if (l > lvl_max) lvl_max = l;
+        if (f > 0 && cb[f] < cb[f - 1]) back++;
+    }
+    double rate[2], resid[2];
+    for (int seg = 0; seg < 2; seg++) {
+        int a = seg ? 480 : 0, b = seg ? CN : 360, n = b - a;
+        double sx = 0, sy = 0, sxx = 0, sxy = 0;
+        for (int f = a; f < b; f++) {
+            double x = ticks_to_microsecs(ct[f] - ct[a]) * 1e-6, y = cb[f];
+            sx += x; sy += y; sxx += x * x; sxy += x * y;
+        }
+        double k = (n * sxy - sx * sy) / (n * sxx - sx * sx), c = (sy - k * sx) / n, worst = 0;
+        for (int f = a; f < b; f++) {
+            double x = ticks_to_microsecs(ct[f] - ct[a]) * 1e-6, e = fabs(cb[f] - (k * x + c));
+            if (e > worst) worst = e;
+        }
+        rate[seg] = k * 60.0 / bpm;
+        resid[seg] = worst / k * 1000.0;
+    }
+    music_stop(0.3f);
+    float after_stop = music_beats(), bpm_stop = music_bpm();
+    for (int f = 0; f < 240; f++) VIDEO_WaitVSync();
+    float lvl_quiet = audio_level();
+    music_set_tempo(1.0f);
+    heap_check();
+    logf_("clock: bpm %.1f, rate %.4f x written (tempo 1) and %.4f x (tempo 1.25), worst deviation %.2f / %.2f ms, "
+          "%d backward steps, after stop beats %.2f bpm %.1f\n", bpm, rate[0], rate[1], resid[0], resid[1], back, after_stop, bpm_stop);
+    logf_("level: %.4f..%.4f while playing, %.6f 4 s after stop\n", lvl_min, lvl_max, lvl_quiet);
+    int clock_ok = back == 0 && fabs(rate[0] - 1) < 0.003 && fabs(rate[1] - 1.25) < 0.004 && resid[0] < 3 && resid[1] < 3
+                   && after_stop == 0 && bpm_stop == 0 && lvl_min > 0.005f && lvl_quiet < 0.001f;
+    logf_("clock: %s\n", clock_ok ? "PASS" : "FAIL");
+
     // phase 3: robustness gate. hundreds of hostile calls per second for ~30 s: invalid ids,
     // 0 / negative / huge / nan / inf parameters, music switch storms and stop/play races,
     // loop start/stop churn with stale handles. then everything must drain to zero voices.
+    heap_mark();
     for (int f = 0; f < 90; f++) VIDEO_WaitVSync();
     audio_backend_stats(&bs);
     u32 under_s = bs.underruns;
@@ -196,15 +290,20 @@ int main(void) {
     stress_finish(&ss);
     for (int f = 0; f < 600; f++) VIDEO_WaitVSync();   // the slowest one-shot at the minimum pitch
     int live1 = aud_debug_live_voices(&lid, &lloop, &lstage);
+    heap_check();
     audio_backend_stats(&bs);
     u32 nan_n = st->nan_blocks - nan0, drop_n = st->cmd_dropped - drop0, under_n = bs.underruns - under_s;
     logf_("stress: %u sfx_play (%u refused), %u loops, %u loop_set, %u stops, %u music calls, max %.1f us per frame of calls\n",
           ss.plays, ss.refused, ss.loops_started, ss.loop_sets, ss.stops, ss.music_calls, (double)ticks_to_microsecs(smax));
     logf_("stress: live voices before %d, peak m%d s%d, after %d%s | nan blocks %u | dropped cmds %u | underruns %u\n",
           live0, pm, ps, live1, live1 ? " (LEAK)" : "", nan_n, drop_n, under_n);
-    int stress_ok = live1 == 0 && nan_n == 0 && under_n == 0;
+    // the engine only allocates in audio_init, so after every phase the heap must be exactly where init left it
+    size_t heap_end = pi_heap_used();
+    logf_("heap after all phases: %.1f KB (%+ld bytes vs after init, %+ld inside the audio phases)\n", heap_end / 1024.0,
+          (long)heap_end - (long)heap_init, s_phase_leak);
+    int stress_ok = live1 == 0 && nan_n == 0 && under_n == 0 && s_phase_leak == 0;
     logf_("stress: %s\n", stress_ok ? "PASS" : "FAIL");
-    int ok = stress_ok && s_script_done && bs.underruns <= 2 && worst < buf_us;
+    int ok = stress_ok && clock_ok && s_script_done && bs.underruns <= 2 && worst < buf_us;
     logf_("RESULT %s\n", ok ? "PASS" : "FAIL");
     if (s_log) fclose(s_log);
     SYS_ResetSystem(SYS_POWEROFF, 0, 0);

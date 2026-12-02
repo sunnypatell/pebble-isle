@@ -19,6 +19,10 @@
 #define AUD_MAX_MVOICES 64           // music voices (both players share the pool)
 #define AUD_SFX_AUDIBLE 16           // sfx voices allowed to sound at once
 #define AUD_MAX_SVOICES 20           // + spare slots so evicted voices can fade instead of cutting
+#define AUD_MAX_AVOICES 10           // ambience one-shots and loops (own pool, own gain stage)
+
+// private ambience samples live after the public ids, so sfx_play can never reach them
+enum { AMBX_MURMUR = SFX_COUNT, AMBX_CRICKET, AMBX_LAUGH, AMBX_CREAK, AMBX_CLINK, AMBX_KNOCK, AUD_SFX_TOTAL };
 
 // ---- pcm samples (mono s16, pre-rendered at init) ----
 typedef struct {
@@ -144,7 +148,26 @@ void aud_music_stop(float fade_seconds);
 void aud_music_set_tempo(float scale);
 int  aud_music_current(void);
 void aud_set_volume(float music, float sfx);
+void aud_ambience(int id, int night);
+void aud_ambience_volume(float v);
+int  aud_sfx_footstep(int surface, float speed, float pan);
 void aud_frame(void);                                // once per game frame, producer thread
+// music clock and meter: written by the consumer, read lock-free by the producer
+uint32_t aud_frames_rendered(void);                  // engine frames rendered so far (wraps)
+float aud_music_beats_at(uint32_t frame);            // current track's beat at a recent engine frame
+float aud_music_bpm(void);
+float aud_level(void);                               // final mix rms over the last 100 ms, 0..1
+
+// ---- ambience director (audio_amb.c), consumer thread only ----
+void  aud_amb_reset(void);
+void  aud_amb_set(int id, int night);                // starts the crossfade
+// renders the synthesized beds into the 24 khz buses and schedules one-shots
+void  aud_amb_block(int32_t* l24, int32_t* r24, int32_t* rv24, float gain);
+float aud_amb_slot_gain(int slot);
+int   aud_amb_beds_active(void);
+// provided by audio_mix.c: start an ambience one-shot (or a loop when loop != 0)
+void  aud_amb_spawn(int sample_id, float gain, float pitch, float pan, int slot, int loop);
+void  aud_amb_kill_slot(int slot);
 
 typedef struct {
     uint32_t mem_total, mem_samples, mem_sfx, mem_songs, mem_fx;
@@ -153,6 +176,7 @@ typedef struct {
     int music_voices, sfx_voices, peak_music_voices, peak_sfx_voices;
     float limiter_min_gain;    // lowest limiter gain since last reset
     uint32_t nan_blocks;       // blocks where a non-finite value reached the master (healed)
+    int amb_voices, amb_beds;  // ambience one-shot/loop voices and synthesized bed layers
 } AudStats;
 const AudStats* aud_stats(void);
 void aud_stats_reset_peaks(void);

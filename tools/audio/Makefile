@@ -11,14 +11,15 @@ include $(DEVKITPPC)/wii_rules
 OUT      := build/audio/wii
 OBJ      := $(OUT)/obj
 TARGET   := audiotest
-CFILES   := $(wildcard src/core/audio*.c) tools/audio/wii_test.c
+# mem.c is the game's checked allocator (pi_alloc) with exact heap accounting
+CFILES   := $(wildcard src/core/audio*.c) src/core/mem.c tools/audio/wii_test.c
 OFILES   := $(patsubst %.c,$(OBJ)/%.o,$(CFILES))
 
 # same flags as the game build so the measured cost is the shipped cost
 CFLAGS   := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
             -ffast-math -fno-strict-aliasing $(MACHDEP) -I$(LIBOGC_INC) -Isrc -Isrc/core
 LD       := $(CC)
-LDFLAGS  := -g $(MACHDEP) -Wl,-Map,$(OUT)/$(TARGET).map
+LDFLAGS  := -g $(MACHDEP) -Wl,-Map,$(OUT)/$(TARGET).map -Wl,--wrap=_malloc_r,--wrap=_memalign_r,--wrap=_free_r,--wrap=_realloc_r
 LIBPATHS := -L$(LIBOGC_LIB)
 LIBS     := -lfat -lasnd -logc -lm
 

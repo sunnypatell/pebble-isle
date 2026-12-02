@@ -14,7 +14,7 @@
 
 // ---------------------------------------------------------------- command ring (spsc)
 
-enum { C_SFX_PLAY, C_SFX_STOP, C_SFX_LOOP, C_SFX_SET, C_MUS_PLAY, C_MUS_STOP, C_MUS_TEMPO, C_VOLUME };
+enum { C_SFX_PLAY, C_SFX_STOP, C_SFX_LOOP, C_SFX_SET, C_MUS_PLAY, C_MUS_STOP, C_MUS_TEMPO, C_VOLUME, C_AMB, C_AMB_VOL };
 typedef struct { uint8_t op, id; int16_t pad; int32_t h; float a, b, c; } Cmd;
 #define CMDQ 512
 static Cmd s_q[CMDQ];
@@ -23,7 +23,7 @@ static volatile uint32_t s_qw, s_qr;
 // ---------------------------------------------------------------- state
 
 enum { ST_FREE, ST_ATK, ST_DEC, ST_REL, ST_KILL };
-enum { OWN_P0, OWN_P1, OWN_SFX, OWN_DBG };
+enum { OWN_P0, OWN_P1, OWN_SFX, OWN_DBG, OWN_AMB };
 
 typedef struct {
     const int16_t* d;
@@ -63,15 +63,32 @@ typedef struct {
 
 static Voice s_mv[AUD_MAX_MVOICES];
 static Voice s_sv[AUD_MAX_SVOICES];
+static Voice s_av[AUD_MAX_AVOICES];   // ambience one-shots + the town babble loop
 static Player s_pl[2];
 static int s_inited;
 static uint32_t s_serial;
 static float s_tempo = 1.0f, s_tempo_target = 1.0f;
 static float s_mvol = 1.0f, s_svol = 1.0f, s_mvol_t = 1.0f, s_svol_t = 1.0f;
+// ambience gain stage: its own volume, ducked harder than music under big moments
+#define AMB_GAIN 0.295f
+static float s_avol = 1.0f, s_avol_t = 1.0f, s_amb_duck = 1.0f;
+static int s_cur_amb = AMB_NONE, s_cur_amb_night;
 static float s_duck = 1.0f;
 static int s_solo = -1;
 static AudStats s_stats;
 static uint32_t s_rng = 0x2545f491u;
+
+// each aud_render call publishes one beat anchor (frame span -> beat span of the current track).
+// the main thread reads them without locks; a per-slot sequence count rejects torn reads
+#define NANCH 16
+typedef struct { volatile uint32_t seq; uint32_t f0, f1; float b0, b1; int32_t id; } Anchor;
+static Anchor s_anch[NANCH];
+static volatile uint32_t s_anch_n;
+static volatile uint32_t s_frames;
+#define LVL_BLKS 75                        // 75 x 64 frames = 100 ms
+static uint64_t s_lvl_ring[LVL_BLKS], s_lvl_sum;
+static int s_lvl_pos;
+static volatile float s_level;
 
 // producer-side state (main thread only)
 static int32_t s_next_handle = 1;
@@ -561,6 +578,50 @@ static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle,
     }
 }
 
+// ambience one-shots (and the babble loop) from the director, in their own small pool
+void aud_amb_spawn(int id, float gain, float pitch, float pan, int slot, int loop) {
+    const AudSfx* fx = aud_sfx_get(id);
+    if (!fx || !fx->s.data || !fx->s.len) return;
+    Voice* v = NULL;
+    for (int i = 0; i < AUD_MAX_AVOICES && !v; i++) if (s_av[i].stage == ST_FREE) v = &s_av[i];
+    if (!v) {
+        // steal the quietest non-loop one-shot (ambience detail is the first thing to give way)
+        float qv = 1e9f;
+        for (int i = 0; i < AUD_MAX_AVOICES; i++) {
+            Voice* o = &s_av[i];
+            if (o->loop) continue;
+            float lvl = o->env * o->amp * o->uvol * (o->stage == ST_KILL ? 0.05f : 1.0f);
+            if (lvl < qv) { qv = lvl; v = o; }
+        }
+        if (!v) return;
+    }
+    const AudSample* smp = &fx->s;
+    if (fx->nvar > 1) {
+        int var = (int)(xr() % (uint32_t)fx->nvar);
+        if (var == fx->last_var) var = (var + 1) % fx->nvar;
+        ((AudSfx*)fx)->last_var = (uint8_t)var;
+        smp = &fx->var[var];
+    }
+    float p = clampf_(pitch, 0.25f, 4.0f) * (fx->vary > 0 ? 1.0f + fx->vary * (xr01() * 2.0f - 1.0f) : 1.0f);
+    voice_start(v, smp, p * smp->rate / (float)AUD_RATE, fx->gain, clampf_(pan, -1, 1), fx->rev, 0, NULL, OWN_AMB, slot, 0, 0);
+    v->half = smp->rate <= 24000.0f;
+    v->sfx = (uint8_t)id;
+    v->uvol = clampf_(gain, 0, 2);
+    v->hold = 1;
+    if (!loop && v->loop) {
+        v->loop = 0;
+        uint32_t tail = (uint32_t)(0.12f * smp->rate);
+        v->fade_at = (smp->len > tail ? smp->len - tail : 0) << FRAC;
+        if (!v->fade_at) v->fade_at = 1;
+    }
+    if (loop) { v->stage = ST_ATK; v->env = 0; v->atk_inc = (float)BLK / (0.5f * AUD_RATE); v->sus = 1.0f; }
+}
+
+void aud_amb_kill_slot(int slot) {
+    for (int i = 0; i < AUD_MAX_AVOICES; i++)
+        if (s_av[i].stage != ST_FREE && s_av[i].part == (uint8_t)slot) voice_kill(&s_av[i]);
+}
+
 static Voice* sfx_find(int32_t h) {
     if (h <= 0) return NULL;
     for (int i = 0; i < AUD_MAX_SVOICES; i++) if (s_sv[i].stage != ST_FREE && s_sv[i].handle == h) return &s_sv[i];
@@ -611,6 +672,8 @@ static void process_commands(void) {
                 break;
             case C_MUS_TEMPO: s_tempo_target = clampf_(c.a, 0.25f, 4.0f); break;
             case C_VOLUME: s_mvol_t = clampf_(c.a, 0, 1); s_svol_t = clampf_(c.b, 0, 1); break;
+            case C_AMB: aud_amb_set(c.id == 0xff ? AMB_NONE : (int)c.id, c.h); break;
+            case C_AMB_VOL: s_avol_t = clampf_(c.a, 0, 1); break;
         }
     }
 }
@@ -766,6 +829,9 @@ static void render_block(int16_t* out) {
     }
     float dt = 1.0f - duck;
     s_duck += (dt - s_duck) * (dt < s_duck ? 0.35f : 0.012f);
+    float adt = clampf_(1.0f - 1.6f * duck, 0.15f, 1.0f);
+    s_amb_duck += (adt - s_amb_duck) * (adt < s_amb_duck ? 0.3f : 0.008f);
+    s_avol += (s_avol_t - s_avol) * 0.05f;
     int nm = 0, ns = 0;
     float pg[2][AUD_MAX_PARTS];
     for (int p = 0; p < 2; p++) {
@@ -789,20 +855,59 @@ static void render_block(int16_t* out) {
     }
     s_stats.music_voices = nm;
     s_stats.sfx_voices = ns;
+    float ag = AMB_GAIN * s_avol * s_svol * s_amb_duck;
+    aud_amb_block(h_l, h_r, h_rv, ag);
+    int na = 0;
+    for (int i = 0; i < AUD_MAX_AVOICES; i++) {
+        Voice* v = &s_av[i];
+        if (v->stage == ST_FREE) continue;
+        na += voice_render(v, v->uvol * ag * aud_amb_slot_gain(v->part));
+    }
+    s_stats.amb_voices = na;
+    s_stats.amb_beds = aud_amb_beds_active();
     if (nm > s_stats.peak_music_voices) s_stats.peak_music_voices = nm;
     if (ns > s_stats.peak_sfx_voices) s_stats.peak_sfx_voices = ns;
     master_block(out);
 }
 
+static void level_block(const int16_t* o) {
+    int64_t acc = 0;
+    for (int i = 0; i < 2 * BLK; i++) acc += (int32_t)o[i] * o[i];
+    s_lvl_sum += (uint64_t)acc - s_lvl_ring[s_lvl_pos];
+    s_lvl_ring[s_lvl_pos] = (uint64_t)acc;
+    if (++s_lvl_pos == LVL_BLKS) s_lvl_pos = 0;
+}
+
+static int cur_player(void) {
+    for (int i = 0; i < 2; i++) if (s_pl[i].active && s_pl[i].gain_target > 0) return i;
+    return -1;
+}
+
 void aud_render(int16_t* out, int frames) {
     if (!s_inited) { memset(out, 0, sizeof(int16_t) * 2 * (size_t)frames); return; }
     process_commands();
+    // commands only land here, so a new track always starts on an anchor boundary at beat 0
+    int cp = cur_player();
+    Anchor* a = &s_anch[s_anch_n % NANCH];
+    a->seq++;
+    __sync_synchronize();
+    a->f0 = s_frames;
+    a->id = cp >= 0 ? s_pl[cp].id : -1;
+    a->b0 = cp >= 0 ? (float)(s_pl[cp].tick / AUD_PPQ) : 0;
     int done = 0;
     while (done + BLK <= frames) {
         render_block(out + 2 * done);
+        level_block(out + 2 * done);
         done += BLK;
     }
     if (done < frames) memset(out + 2 * done, 0, sizeof(int16_t) * 2 * (size_t)(frames - done));
+    s_frames += (uint32_t)frames;
+    a->f1 = s_frames;
+    a->b1 = cp >= 0 ? (float)(s_pl[cp].tick / AUD_PPQ) : 0;
+    __sync_synchronize();
+    a->seq++;
+    s_anch_n++;
+    s_level = sqrtf((float)s_lvl_sum / (float)(LVL_BLKS * BLK * 2)) * (1.0f / 32768.0f);
     s_stats.frames_rendered += (uint32_t)frames;
     s_render_count++;
 }
@@ -914,10 +1019,67 @@ void aud_music_set_tempo(float scale) {
 
 int aud_music_current(void) { return s_cur_music; }
 
+uint32_t aud_frames_rendered(void) { return s_frames; }
+
+float aud_music_beats_at(uint32_t frame) {
+    int cur = s_cur_music;
+    if (!s_inited || cur < 0) return 0;
+    uint32_t n = s_anch_n;
+    for (uint32_t k = 1; k < NANCH && k <= n; k++) {
+        const Anchor* a = &s_anch[(n - k) % NANCH];
+        uint32_t s0, f0, f1;
+        float b0, b1;
+        int32_t id;
+        do {
+            s0 = a->seq;
+            __sync_synchronize();
+            f0 = a->f0; f1 = a->f1; b0 = a->b0; b1 = a->b1; id = a->id;
+            __sync_synchronize();
+        } while ((s0 & 1) || s0 != a->seq);
+        if ((int32_t)(frame - f0) < 0) continue;
+        // the frame belongs to the old track (or silence): the new one hasn't been heard yet
+        if (id != cur) return 0;
+        float b = b0 + (b1 - b0) * (float)(int32_t)(frame - f0) / (float)(f1 != f0 ? f1 - f0 : 1);
+        return b > 0 ? b : 0;
+    }
+    return 0;
+}
+
+float aud_music_bpm(void) {
+    const AudSong* sg = s_inited && s_cur_music >= 0 ? aud_song_get(s_cur_music) : NULL;
+    return sg ? sg->bpm : 0;
+}
+
+float aud_level(void) { return s_level; }
+
 void aud_set_volume(float music, float sfx) {
     if (!s_inited) return;
     Cmd c = {C_VOLUME, 0, 0, 0, clampf_(finite_or(music, 1), 0, 1), clampf_(finite_or(sfx, 1), 0, 1), 0};
     push(&c);
+}
+
+void aud_ambience(int id, int night) {
+    if (!s_inited) return;
+    if (id < 0 || id >= AMB_COUNT) id = AMB_NONE;
+    night = night ? 1 : 0;
+    if (id == s_cur_amb && (id == AMB_NONE || night == s_cur_amb_night)) return;
+    Cmd c = {C_AMB, (uint8_t)(id == AMB_NONE ? 0xff : id), 0, night, 0, 0, 0};
+    if (push(&c)) { s_cur_amb = id; s_cur_amb_night = night; }
+}
+
+void aud_ambience_volume(float v) {
+    if (!s_inited) return;
+    Cmd c = {C_AMB_VOL, 0, 0, 0, clampf_(finite_or(v, 1), 0, 1), 0, 0};
+    push(&c);
+}
+
+// one step: weight (louder, a touch lower and fuller) follows speed; variants and pitch
+// spread come from the sfx table so a run never repeats itself
+int aud_sfx_footstep(int surface, float speed, float pan) {
+    static const int map[5] = {SFX_FOOT_SAND, SFX_FOOT_WOOD, SFX_FOOT_STONE, SFX_FOOT_GRASS, SFX_FOOT_WATER};
+    if (surface < 0 || surface > 4) return -1;
+    float sp = clampf_(finite_or(speed, 0.5f), 0, 1);
+    return aud_sfx_play(map[surface], 0.32f + 0.68f * sp, 1.04f - 0.09f * sp, pan);
 }
 
 void aud_frame(void) {}
@@ -940,6 +1102,7 @@ void aud_debug_solo_part(int part) { s_solo = part; }
 int aud_debug_live_voices(int* sfx_id, int* loop, int* stage) {
     int n = 0;
     for (int i = 0; i < AUD_MAX_MVOICES; i++) n += s_mv[i].stage != ST_FREE;
+    for (int i = 0; i < AUD_MAX_AVOICES; i++) n += s_av[i].stage != ST_FREE;
     for (int i = 0; i < AUD_MAX_SVOICES; i++) {
         if (s_sv[i].stage == ST_FREE) continue;
         if (!n && sfx_id) { *sfx_id = s_sv[i].sfx; *loop = s_sv[i].loop; *stage = s_sv[i].stage; }
@@ -965,9 +1128,18 @@ void aud_debug_reset(void) {
     s_tempo = s_tempo_target = 1.0f;
     s_duck = 1.0f;
     s_cur_music = MUS_NONE;
+    memset(s_anch, 0, sizeof s_anch);
+    s_anch_n = 0;
+    s_frames = 0;
+    memset(s_lvl_ring, 0, sizeof s_lvl_ring);
+    s_lvl_sum = 0; s_lvl_pos = 0; s_level = 0;
     // same random/round-robin state as a freshly booted console, so renders match the dol
     s_rng = 0x2545f491u;
     aud_sfx_reset_round_robin();
+    memset(s_av, 0, sizeof s_av);
+    aud_amb_reset();
+    s_avol = s_avol_t = 1.0f; s_amb_duck = 1.0f;
+    s_cur_amb = AMB_NONE; s_cur_amb_night = 0;
     s_qr = s_qw;
 }
 
