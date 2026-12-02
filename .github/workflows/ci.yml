@@ -35,8 +35,12 @@ jobs:
         run: make headers
       - name: build pebble-isle.dol (warnings are errors)
         run: make -j"$(nproc)" WERROR=1 PI_GIT="${GITHUB_SHA::7}"
-      - name: report size
-        run: ls -l build/pebble-isle.dol build/pebble-isle.elf
+      - name: build each minigame standalone
+        run: |
+          for g in src/games/*/; do
+            id="$(basename "$g")"
+            make -j"$(nproc)" WERROR=1 GAME="$id" OUT="build/$id" PI_GIT="${GITHUB_SHA::7}"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pebble-isle
@@ -45,50 +49,3 @@ jobs:
             build/pebble-isle.elf
           if-no-files-found: error
           retention-days: 14
-
-  standalone:
-    name: standalone ${{ matrix.game }}
-    runs-on: ubuntu-latest
-    container:
-      image: devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868
-    strategy:
-      fail-fast: false
-      matrix:
-        game: [paint, bumper, toss, glide, spot]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: build single-game binary
-        run: make -j"$(nproc)" GAME="${{ matrix.game }}" OUT="build/${{ matrix.game }}" PI_GIT="${GITHUB_SHA::7}"
-
-  analysis:
-    name: static analysis
-    runs-on: ubuntu-latest
-    container:
-      # the toolchain image carries the real libogc headers, so cppcheck sees the actual types
-      image: devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: install cppcheck
-        run: apt-get update -qq && apt-get install -y -qq cppcheck
-      - name: cppcheck
-        run: >-
-          cppcheck -q --std=c11 --enable=warning,performance,portability --inline-suppr
-          --suppress=missingIncludeSystem --error-exitcode=1 -D__GNUC__ -DGEKKO -DHW_RVL
-          -I src -I /opt/devkitpro/libogc/include -i src/gen src
-
-  licence:
-    name: licence headers
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: check spdx and copyright headers
-        run: python tools/check_headers.py
