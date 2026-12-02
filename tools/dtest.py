@@ -21,6 +21,60 @@ except ImportError:
 
 DEFAULT_DOLPHIN = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Dolphin-x64/Dolphin.exe"
 
+# machine-wide cap on concurrent dolphins: many parallel runs oversubscribe the cpu, emulation
+# slows below real time and runs time out for reasons unrelated to the code under test
+SLOT_DIR = Path(os.environ.get("TEMP", "/tmp")) / "pebble-isle-dtest-slots"
+MAX_SLOTS = int(os.environ.get("DTEST_SLOTS", "4"))
+
+
+def pid_alive(pid: int) -> bool:
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    import ctypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    ok = k32.GetExitCodeProcess(h, ctypes.byref(code))
+    k32.CloseHandle(h)
+    return bool(ok) and code.value == 259  # STILL_ACTIVE
+
+
+class DolphinSlot:
+    """blocks until one of MAX_SLOTS machine-wide slots is free; reclaims slots of dead runners."""
+
+    def __enter__(self):
+        SLOT_DIR.mkdir(parents=True, exist_ok=True)
+        announced = False
+        while True:
+            for i in range(MAX_SLOTS):
+                p = SLOT_DIR / f"slot{i}"
+                try:
+                    fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                    os.write(fd, str(os.getpid()).encode())
+                    os.close(fd)
+                    self.path = p
+                    return self
+                except FileExistsError:
+                    try:
+                        owner = int(p.read_text().strip() or "0")
+                    except (OSError, ValueError):
+                        owner = 0
+                    if owner and not pid_alive(owner):
+                        p.unlink(missing_ok=True)
+            if not announced:
+                print(f"waiting for a free dolphin slot ({MAX_SLOTS} max)...", flush=True)
+                announced = True
+            time.sleep(1.0)
+
+    def __exit__(self, *exc):
+        self.path.unlink(missing_ok=True)
+
 
 def write_ini(path: Path, sections: dict):
     lines = []
@@ -168,6 +222,7 @@ def main():
     ap.add_argument("--dolphin", default=str(DEFAULT_DOLPHIN))
     ap.add_argument("--out-root", default="build/test")
     ap.add_argument("--visible", action="store_true", help="show the dolphin window instead of the hidden desktop")
+    ap.add_argument("--keep-profile", action="store_true", help="keep the throwaway dolphin profile and raw sd folder")
     a = ap.parse_args()
 
     kv = dict(s.split("=", 1) for s in a.script if "=" in s)
@@ -182,7 +237,9 @@ def main():
 
     write_ini(user / "Config" / "Dolphin.ini", {
         "Core": {"GFXBackend": "Vulkan", "EmulationSpeed": a.speed, "WiiSDCard": "True",
-                 "WiiSDCardEnableFolderSync": "True", "WiiSDCardAllowWrites": "True", "SkipIPL": "True"},
+                 "WiiSDCardEnableFolderSync": "True", "WiiSDCardAllowWrites": "True", "SkipIPL": "True",
+                 # explicit size: unset, dolphin pads every run's sd image to 512 mb, which thrashed the disk
+                 "WiiSDCardFilesize": str(128 * 1024 * 1024)},
         "General": {"WiiSDCardSyncFolder": str(sd)},
         # no modal panic dialogs: they block headless runs. faults go to the log and fail the test
         "Interface": {"ConfirmStop": "False", "PauseOnFocusLost": "False", "UsePanicHandlers": "False"},
@@ -201,9 +258,10 @@ def main():
     })
 
     dol = str(Path(a.dol).resolve())
-    t0 = time.time()
-    timed_out = run_dolphin([a.dolphin, "-u", str(user), "-b", "-e", dol], a.timeout, a.visible)
-    elapsed = time.time() - t0
+    with DolphinSlot():
+        t0 = time.time()
+        timed_out = run_dolphin([a.dolphin, "-u", str(user), "-b", "-e", dol], a.timeout, a.visible)
+        elapsed = time.time() - t0
 
     res = sd / "pebble" / "test"
     log = res / "log.txt"
@@ -234,6 +292,11 @@ def main():
     if dlog.exists():
         shutil.copy(dlog, out / "dolphin.log")
     passed = "RESULT PASS" in log_text and not timed_out and not faults
+    if not a.keep_profile:
+        # results are extracted; the profile (with its sd image) and raw tga shots are disposable
+        for heavy in (user, sd):
+            if heavy.parent == out and heavy.name in ("dolphin-user", "sd"):
+                shutil.rmtree(heavy, ignore_errors=True)
     print(log_text[-4000:] if log_text else "(no log written: game never reached test_finish or sd sync failed)")
     for f in faults:
         print("CPU FAULT:", f)
