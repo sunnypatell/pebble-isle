@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
+name: Idea
+description: A game, a mechanic, a Peb Studio option or anything that would make Pebble Isle better.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What it is and what it would feel like to play.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it's worth it
+      description: What it adds at the couch, for solo play, or for mastery.
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Contribution terms
+      options:
+        - label: I agree that this suggestion is covered by section 3 of the LICENSE.
+          required: true

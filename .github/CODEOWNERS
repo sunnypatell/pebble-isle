@@ -1,0 +1,13 @@
+# default owner for everything in the repository
+*                           @sunnypatell
+
+# ownership, licensing and policy are not delegated
+/LICENSE                    @sunnypatell
+/NOTICE                     @sunnypatell
+/THIRD_PARTY_NOTICES.md     @sunnypatell
+/SECURITY.md                @sunnypatell
+/CONTRIBUTING.md            @sunnypatell
+/assets/fonts/              @sunnypatell
+
+# generated output: change the generator in tools/, not the files
+/src/gen/                   @sunnypatell

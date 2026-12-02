@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
+name: Bug report
+description: Something broke, looked wrong or felt off.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Free Play -> Bumper Bay, 4 players, Hard CPUs
+        2. Dash into the raft edge during the shrink
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it ran
+      options:
+        - Wii (Homebrew Channel)
+        - Wii U (vWii)
+        - Dolphin
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Build
+      description: Release tag or commit, plus the console model or Dolphin version.
+      placeholder: v1.0.0 on Dolphin 2609b, Vulkan
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots, video or logs
+      description: For automated runs, attach build/test/<name>/log.txt and the contact sheet.

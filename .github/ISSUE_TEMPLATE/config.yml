@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/sunnypatell/pebble-isle/security/advisories/new
+    about: Report privately. Do not open a public issue.
+  - name: Licensing and permission requests
+    url: https://github.com/sunnypatell
+    about: Commercial use, modification or redistribution need written permission from the author.
