@@ -48,13 +48,19 @@ the whole game ships as a single `boot.dol`.
 
 ## The games
 
-| Game | The pitch |
-| :--- | :--- |
-| **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' colour. Own the most floor when the clock runs out. |
-| **Bumper Bay** | Charge-dash bumper tubes on a raft that sheds planks every few seconds. Last one dry wins the round. |
-| **Tiki Toss** | Everyone aims at the same golden-hour boardwalk booth. Lead the moving tikis, chain hits, steal the gold. |
-| **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. |
-| **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. |
+| Game | The pitch | Status |
+| :--- | :--- | :--- |
+| **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' colour. Own the most floor when the clock runs out. | playable |
+| **Tiki Toss** | Everyone aims at the same golden-hour boardwalk booth. Lead the moving tikis, chain hits, steal the gold. | playable |
+| **Bumper Bay** | Charge-dash bumper tubes on a pontoon that sheds planks every few seconds. Last one dry wins the round. | playable |
+| **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. | final testing |
+| **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. | final testing |
+| **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. | in development |
+| **Pier Puck** | Pointer-driven mallets on a lacquered deck table. One on one, two on two, first to seven. | in development |
+| **Beach Bocce** | Turn-based precision on the sand: land closest to the jack, knock rivals away, read the slope. | designed |
+| **Reel Deal** | Cast, read the bite, play the fish against the line. Biggest haul off the pier wins. | designed |
+| **River Run** | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. | designed |
+| **Bonfire Beat** | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. | designed |
 
 Each game has CPU opponents with distinct play styles at three difficulty levels and a solo **challenge
 ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock new gear in Peb Studio.
@@ -68,8 +74,15 @@ ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock 
 - **Party mode.** Every game in a row, placement points, standings between rounds and a trophy ceremony.
 - **Made for the couch.** Pointer and A/B controls that also work with Dolphin's default mouse mapping,
   16:9 and 4:3, 480p, and labels that never overlap when characters bunch up.
+- **Lit like a real place.** Characters and props throw their true outline onto the ground along the sun
+  ray, glossy materials catch a sun-coloured highlight, and bright sky, water and firelight glow, all
+  within the console's fixed-function pipeline.
+- **Never silent.** A synthesized soundtrack, ambience beds for every part of the island by day and night,
+  surface-correct footsteps and a cue on every interaction.
 - **Real hardware first.** Every automated test fails if a frame would exceed a conservative Wii budget
-  for triangles, draw calls or CPU time.
+  for triangles, draw calls, CPU time or memory, and the game keeps full speed on 50 Hz PAL displays.
+- **Saves that survive.** Checksummed, written beside the old file and swapped in only when complete, with
+  an automatic backup; a corrupt card can never crash the game.
 
 ## Play it
 
@@ -165,9 +178,14 @@ flowchart TB
 - [x] The island: mountain, waterfall, town, marina and five times of day
 - [x] Menus, player select, party mode, results, medals, about screen and boot splash
 - [x] Medals and unlocks, saves, Homebrew Channel packaging
+- [x] Synthesized soundtrack, sound effects, ambience beds and footsteps
+- [x] Real projected shadows, glossy materials and glow
+- [x] Crash-proof saves, exact memory budget, 50 Hz PAL pacing
+- [x] Paint Panic, Tiki Toss, Bumper Bay
+- [ ] Sky Hoops, Spot On!
 - [ ] Pebs, Peb Studio and Mii import
-- [x] Synthesized soundtrack and sound effects
-- [ ] Paint Panic, Bumper Bay, Tiki Toss, Sky Hoops, Spot On!
+- [ ] Harbor Havoc, Pier Puck, Beach Bocce, Reel Deal, River Run, Bonfire Beat
+- [ ] Ground detail and island life: stones, shells, grass, strollers, boats, birds
 - [ ] Gameplay clips in this readme, recorded from the game itself by the test harness
 - [ ] Disc images for USB Loader GX and WiiFlow (NTSC-U, PAL, NTSC-J) and a Wii Menu channel
 - [ ] Release checksums and build provenance attestations

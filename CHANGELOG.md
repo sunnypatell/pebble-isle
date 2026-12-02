@@ -19,6 +19,15 @@ all notable changes to this project are documented here. the format follows
   via addr2line, and a real-wii frame budget
 - homebrew channel packaging with licence and third-party notices
 - source-available licence, notice and third-party notices
+- the island: mountain, waterfall gorge, town, marina, pier and lighthouse at five times of day
+- menus, player select, free play, party mode with standings and a trophy ceremony, records, options, about
+- synthesized soundtrack and sound effects, ambience beds by day and night, surface footsteps, a beat clock
+- paint panic, tiki toss and bumper bay, each with cpu personalities and a solo challenge ladder
+- real projected shadows, glossy materials, glow and batched particles
+- exact heap accounting with a memory budget in every automated run
+- checksummed saves with an automatic backup, per-game save data and a save self-test
+- 50 hz pal pacing (two simulation steps on every fifth frame) and the console's burn-in dimming
+- automated detection of text outside the title-safe area and of silent stretches
 
 ### fixed
 
