@@ -5,8 +5,6 @@
 #include <stdio.h>
 
 #define MAXP 160
-static GXTexObj s_font;
-static bool s_font_ready;
 static const Texture* s_bound;
 static int s_text_mode = -1;     // -1 shapes/images, 0 text outline pass, 1 text fill pass
 
@@ -290,21 +288,39 @@ void d2_image_rot(const Texture* t, float cx, float cy, float w, float h, float 
 
 // ---------------------------------------------------------------- text
 
-static void font_init(void) {
-    DCFlushRange((void*)g_font_tex, sizeof(g_font_tex));
-    GX_InitTexObj(&s_font, (void*)g_font_tex, g_font_info.tex_w, g_font_info.tex_h, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_TRUE);
-    GX_InitTexObjLOD(&s_font, GX_LIN_MIP_LIN, GX_LINEAR, 0, g_font_info.levels - 1, 0, GX_FALSE, GX_TRUE, GX_ANISO_1);
-    s_font_ready = true;
+typedef struct {
+    const FontInfo* info;
+    const FontGlyph* glyphs;
+    const unsigned char* tex;
+    u32 tex_size;
+    GXTexObj obj;
+    bool ready;
+} Font;
+
+static Font s_fonts[FONT_COUNT] = {
+    {&g_font_ui_info, g_font_ui_glyphs, g_font_ui_tex, sizeof(g_font_ui_tex)},
+    {&g_font_display_info, g_font_display_glyphs, g_font_display_tex, sizeof(g_font_display_tex)},
+};
+static Font* s_cur = &s_fonts[FONT_UI];
+
+void text_font(FontId f) { s_cur = &s_fonts[f < FONT_COUNT ? f : FONT_UI]; }
+
+static void font_ready(Font* f) {
+    if (f->ready) return;
+    DCFlushRange((void*)f->tex, f->tex_size);
+    GX_InitTexObj(&f->obj, (void*)f->tex, f->info->tex_w, f->info->tex_h, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_TRUE);
+    GX_InitTexObjLOD(&f->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, f->info->levels - 1, 0, GX_FALSE, GX_TRUE, GX_ANISO_1);
+    f->ready = true;
 }
 
-float text_cap_height(float size) { return g_font_info.cap_height * size / g_font_info.em; }
+float text_cap_height(float size) { return s_cur->info->cap_height * size / s_cur->info->em; }
 
 static float line_width(const char* s, float size) {
-    float w = 0, k = size / g_font_info.em;
+    float w = 0, k = size / s_cur->info->em;
     for (; *s && *s != '\n'; s++) {
         int c = (unsigned char)*s;
         if (c < 32 || c > 126) c = '?';
-        w += g_font_glyphs[c - 32].adv * k;
+        w += s_cur->glyphs[c - 32].adv * k;
     }
     return w;
 }
@@ -320,16 +336,17 @@ float text_width(const char* s, float size) {
 }
 
 static void text_pass(const char* s, float x, float y, float size, int align, GXColor col) {
-    float k = size / g_font_info.em;
+    const FontInfo* fi = s_cur->info;
+    float k = size / fi->em;
     float base = y + text_cap_height(size) * 0.5f;
-    float lh = g_font_info.line_height * k * 0.92f;
-    const float iw = 1.0f / g_font_info.tex_w, ih = 1.0f / g_font_info.tex_h;
+    float lh = fi->line_height * k * 0.92f;
+    const float iw = 1.0f / fi->tex_w, ih = 1.0f / fi->tex_h;
     while (*s) {
         float pen = x - line_width(s, size) * (align * 0.5f);
         for (; *s && *s != '\n'; s++) {
             int c = (unsigned char)*s;
             if (c < 32 || c > 126) c = '?';
-            const FontGlyph* g = &g_font_glyphs[c - 32];
+            const FontGlyph* g = &s_cur->glyphs[c - 32];
             if (g->w) {
                 float x0 = pen + g->ox * k, y0 = base + g->oy * k;
                 GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
@@ -347,8 +364,8 @@ static void text_pass(const char* s, float x, float y, float size, int align, GX
 
 void text_draw(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline) {
     if (!s || !*s) return;
-    if (!s_font_ready) font_init();
-    GX_LoadTexObj(&s_font, GX_TEXMAP0);
+    font_ready(s_cur);
+    GX_LoadTexObj(&s_cur->obj, GX_TEXMAP0);
     s_bound = NULL;
     if (outline.a) {
         setup_2d_tev(0);
@@ -358,6 +375,15 @@ void text_draw(const char* s, float x, float y, float size, int align, GXColor f
     text_pass(s, x, y, size, align, fill);
     setup_2d_tev(-1);
 }
+
+// parallelogram: the top edge is shifted right by skew (broadcast-style banners and bars)
+void d2_skew_rect_grad(float x, float y, float w, float h, float skew, GXColor top, GXColor bottom) {
+    float xy[8] = {x + skew, y, x + w + skew, y, x + w, y + h, x, y + h};
+    GXColor cols[4] = {top, top, bottom, bottom};
+    convex(xy, cols, 4, 1.0f);
+}
+
+void d2_skew_rect(float x, float y, float w, float h, float skew, GXColor c) { d2_skew_rect_grad(x, y, w, h, skew, c, c); }
 
 void text_draw_shadowed(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline) {
     GXColor sh = rgba(10, 20, 50, (u8)(fill.a * 0.35f));
@@ -377,6 +403,8 @@ void text_drawf(float x, float y, float size, int align, GXColor fill, GXColor o
 // ---------------------------------------------------------------- glyphs & pointers
 
 void d2_button_glyph(int glyph, float cx, float cy, float s) {
+    Font* saved = s_cur;
+    text_font(FONT_UI);
     GXColor dark = rgb(52, 58, 78), light = rgb(250, 250, 252), mid = rgb(205, 210, 222);
     float r = s * 0.5f;
     switch (glyph) {
@@ -435,6 +463,7 @@ void d2_button_glyph(int glyph, float cx, float cy, float s) {
             break;
         }
     }
+    s_cur = saved;
 }
 
 void d2_pointer(float x, float y, int player, float press, float alpha) {

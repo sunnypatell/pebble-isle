@@ -19,10 +19,14 @@ nintendo characters, art, music or names.
 - **palette:** natural and tasteful, slightly desaturated. sand `#EAD7B0`, grass `#7DB862`,
   sea from clear turquoise to deep blue, believable sky. player slot colors (`PLAYER_COLORS`)
   are used where they carry meaning, not everywhere.
-- **ui:** wii-menu minimalism. white and light-grey rounded panels, thin subtle borders,
-  soft shadows (`d2_shadow`), generous whitespace, one cyan-blue accent (`#29B6EC`).
-  m plus rounded 1c (clean rounded gothic); body text is dark grey with no outline, outlined
-  text only for big in-game banners. motion is smooth ease-out with at most a small overshoot.
+- **ui:** sharp, premium sports-broadcast design, not bubbly homebrew. light panels with small
+  corner radii (4 to 8 px), thin rules, soft shadows (`d2_shadow`), angled accent bars
+  (`d2_skew_rect`), generous whitespace, one cyan-blue accent (`#29B6EC`). two faces:
+  `FONT_UI` (barlow semibold) for menus and body text, `FONT_DISPLAY` (barlow condensed bold
+  italic) for scores, timers, banners and big numbers (`text_font()`). body text is dark grey
+  with no outline; outlined text only for big in-game banners. motion is smooth ease-out.
+- **labels never overlap:** every world-anchored tag or callout goes through `labels.h`, which
+  stacks colliding labels with leader lines and smooths them per id.
 - **tone:** confident and friendly copy ("Ready?", not "Yay!!!"). confetti and fanfare only
   for wins, medals and the party champion.
 - **readability first:** someone watching from the couch should understand what is happening.
@@ -34,6 +38,23 @@ impacts), light camera shake, rumble (`input_rumble`), a crisp sound on every ac
 particles on impacts, score popups (`hud_popup`), a countdown (`hud_countdown`), a clear
 finish moment (`hud_banner("FINISH")` or `"TIME UP"`), the music lifting in the last 10 s
 (`music_set_tempo(1.12f)`), and matches that stay close and swingy to the end.
+
+## depth (the tanks / balance bubble / resort standard)
+
+tiny rule sets, high skill ceilings. every game needs: a verb that feels great on its own; a
+mastery layer that experts exploit (ricochets, charge timing, racing lines, combo risk);
+distinct opponent behaviours instead of one ai with a skill dial; and a solo **challenge
+ladder** of 10 to 20 handcrafted stages that escalate like wii play's tanks missions, feeding
+the medal system. a first-time player should get it in 5 seconds; an expert should still be
+improving after 50 plays.
+
+## real hardware
+
+everything must run at 60 fps on a real wii (729 mhz broadway, hollywood gpu, 88 mb ram).
+tests fail when a frame exceeds 60k triangles or 1,200 draws, or the cpu estimate exceeds
+6 ms average / 12 ms peak (dolphin's timing is approximate, so this keeps ~2.5x headroom).
+use `peb_draw_lod` for crowds, build meshes at init, never allocate per frame, and prefer
+fewer, larger meshes. libogc's paired-single gu* math is disabled engine-wide (see common.h).
 
 ## controls
 

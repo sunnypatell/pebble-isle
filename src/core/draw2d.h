@@ -22,14 +22,22 @@ void d2_line(float x0, float y0, float x1, float y1, float w, GXColor c);
 void d2_tri(float x0, float y0, float x1, float y1, float x2, float y2, GXColor c);
 void d2_poly(const float* xy, int n, GXColor c);   // convex, any winding
 void d2_star(float cx, float cy, float r, float angle, GXColor c);
+// parallelogram with its top edge shifted right by skew: sporty broadcast-style bars
+void d2_skew_rect(float x, float y, float w, float h, float skew, GXColor c);
+void d2_skew_rect_grad(float x, float y, float w, float h, float skew, GXColor top, GXColor bottom);
 
 void d2_image(const Texture* t, float x, float y, float w, float h, GXColor tint);
 void d2_image_uv(const Texture* t, float x, float y, float w, float h,
                  float u0, float v0, float u1, float v1, GXColor tint);
 void d2_image_rot(const Texture* t, float cx, float cy, float w, float h, float angle, GXColor tint);
 
-// ---- text (m plus rounded 1c bold, baked outline) ----
+// ---- text ----
+// two faces: FONT_UI (barlow semibold) for menus, body and labels; FONT_DISPLAY (barlow
+// condensed bold italic) for scores, timers, banners and big numbers. text_font() picks the
+// face for following calls; set it back to FONT_UI when you're done
 enum { ALIGN_LEFT = 0, ALIGN_CENTER = 1, ALIGN_RIGHT = 2 };
+typedef enum { FONT_UI, FONT_DISPLAY, FONT_COUNT } FontId;
+void  text_font(FontId f);
 #define NO_OUTLINE rgba(0, 0, 0, 0)
 // y is the vertical middle of capital letters, so centering in a box is just y = box_mid.
 // size is the em size in ui px. outline alpha 0 skips the outline pass
