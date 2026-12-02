@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// low-level gx helpers for the world: culling, vertex-color hulls, additive passes
+#include "world_internal.h"
+
+#include <malloc.h>
+
+static V3 s_eye, s_fwd, s_right, s_up;
+static float s_tan_v, s_tan_h, s_zfar;
+static float s_fog_start = 80, s_fog_end = 360;
+
+void wr_begin_view(void) {
+    const Camera* c = gfx_current_camera();
+    s_eye = c->eye;
+    s_fwd = v3_norm(v3_sub(c->target, c->eye));
+    V3 up0 = (c->up.x == 0 && c->up.y == 0 && c->up.z == 0) ? v3(0, 1, 0) : c->up;
+    s_right = v3_norm(v3_cross(s_fwd, up0));
+    s_up = v3_cross(s_right, s_fwd);
+    s_tan_v = tanf(c->fovy * PI_F / 360.0f);
+    s_zfar = c->zfar;
+    // gx has no viewport getter: recover the viewport height from a projection and assume the
+    // viewport touches a screen edge, which over- (never under-) estimates the aspect
+    float aspect = 3.6f, cx, cy, ux, uy;
+    V3 p0 = v3_add(s_eye, v3_scale(s_fwd, 10));
+    if (gfx_project(p0, &cx, &cy) && gfx_project(v3_add(p0, s_up), &ux, &uy) && cy - uy > 0.01f) {
+        float h = (cy - uy) * s_tan_v / 0.05f;
+        float w = 2.0f * maxf(minf(cx, UI_W - cx), 8.0f);
+        aspect = clampf(w / h, 0.5f, 8.0f);
+    }
+    s_tan_h = s_tan_v * aspect * 1.04f;
+    s_fog_end = minf(g_wp.fog_end, s_zfar * 0.94f);
+    s_fog_start = minf(g_wp.fog_start, s_fog_end * 0.55f);
+}
+
+bool wr_visible(V3 c, float r) {
+    V3 v = v3_sub(c, s_eye);
+    float z = v3_dot(v, s_fwd);
+    if (z < -r || z > s_zfar + r) return false;
+    float x = fabsf(v3_dot(v, s_right)), y = fabsf(v3_dot(v, s_up));
+    if (x > z * s_tan_h + r * sqrtf(1 + s_tan_h * s_tan_h)) return false;
+    if (y > z * s_tan_v + r * sqrtf(1 + s_tan_v * s_tan_v)) return false;
+    return true;
+}
+
+float wr_dist(V3 p) { return v3_dist(p, s_eye); }
+V3 wr_eye(void) { return s_eye; }
+
+void wr_fog_apply(GXColor c, float start, float end) { gfx_fog(c, start, end); }
+void wr_fog_restore(void) { gfx_fog(g_wp.fog, s_fog_start, s_fog_end); }
+
+void wr_load_model(Mtx model) {
+    Mtx view, mv, inv, nrm;
+    gfx_view_mtx(view);
+    guMtxConcat(view, model, mv);
+    GX_LoadPosMtxImm(mv, GX_PNMTX0);
+    guMtxInverse(mv, inv);
+    guMtxTranspose(inv, nrm);
+    GX_LoadNrmMtxImm(nrm, GX_PNMTX0);
+    GX_SetCurrentMtx(GX_PNMTX0);
+}
+
+void wr_bind(const Mesh* m, const f32* pos, const u8* clr) {
+    GX_ClearVtxDesc();
+    GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);
+    GX_SetVtxDesc(GX_VA_NRM, GX_INDEX16);
+    GX_SetVtxDesc(GX_VA_CLR0, GX_INDEX16);
+    if (m->has_uv) GX_SetVtxDesc(GX_VA_TEX0, GX_INDEX16);
+    GX_SetArray(GX_VA_POS, (void*)pos, 12);
+    GX_SetArray(GX_VA_NRM, m->nrm, 12);
+    GX_SetArray(GX_VA_CLR0, (void*)clr, 4);
+    if (m->has_uv) GX_SetArray(GX_VA_TEX0, m->uv, 8);
+}
+
+static void tev_vc_konst(GXColor k) {
+    GX_SetNumChans(1);
+    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetNumTexGens(0);
+    GX_SetNumTevStages(1);
+    GX_SetTevKColor(GX_KCOLOR0, k);
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_RASC, GX_CC_KONST, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_RASA, GX_CA_KONST, GX_CA_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
+
+static u32 s_wtris, s_wtris_last, s_wdraws, s_wdraws_last, s_wframe;
+
+static void roll(void) {
+    if (gfx_frame_count() == s_wframe) return;
+    // a frame with no custom draws leaves the previous totals stale; that is fine for logging
+    s_wtris_last = s_wtris; s_wdraws_last = s_wdraws;
+    s_wtris = s_wdraws = 0;
+    s_wframe = gfx_frame_count();
+}
+
+void wr_count_tris(u32 n) {
+    roll();
+    s_wtris += n;
+    s_wdraws++;
+}
+
+u32 wr_tris_last(void) { return gfx_frame_count() != s_wframe ? s_wtris : s_wtris_last; }
+u32 wr_draws_last(void) { return gfx_frame_count() != s_wframe ? s_wdraws : s_wdraws_last; }
+
+void wr_draw_unlit_arrays(const Mesh* m, Mtx model, const f32* pos, const u8* clr, GXColor tint) {
+    if (!m || !m->dl_size) return;
+    wr_load_model(model);
+    wr_bind(m, pos, clr);
+    tev_vc_konst(tint);
+    GX_CallDispList(m->dl, m->dl_size);
+    wr_count_tris(m->ntris);
+}
+
+void wr_additive_begin(void) {
+    gfx_blend(BLEND_ADD);
+    gfx_depth(true, false);
+    gfx_fog(BLACK, s_fog_start, s_fog_end);
+}
+
+void wr_additive_end(void) {
+    gfx_blend(BLEND_OFF);
+    gfx_depth(true, true);
+    wr_fog_restore();
+}
+
+static void setup_direct(const Texture* t) {
+    Mtx id;
+    guMtxIdentity(id);
+    GX_LoadPosMtxImm(id, GX_PNMTX1);
+    GX_SetCurrentMtx(GX_PNMTX1);
+    GX_ClearVtxDesc();
+    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GX_SetNumChans(1);
+    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetNumTexGens(1);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    tex_bind(t, GX_TEXMAP0);
+    GX_SetNumTevStages(1);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
+
+void wr_ground_glow(V3 p, float r, GXColor c) {
+    Mtx view;
+    gfx_view_mtx(view);
+    setup_direct(&g_tex_dot);
+    V3 q[4] = {{p.x - r, p.y, p.z - r}, {p.x + r, p.y, p.z - r}, {p.x + r, p.y, p.z + r}, {p.x - r, p.y, p.z + r}};
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    for (int k = 0; k < 4; k++) {
+        guVector v;
+        guVecMultiply(view, &q[k], &v);
+        GX_Position3f32(v.x, v.y, v.z);
+        GX_Color4u8(c.r, c.g, c.b, c.a);
+        GX_TexCoord2f32((k == 1 || k == 2) ? 1 : 0, k >= 2 ? 1 : 0);
+    }
+    GX_End();
+}
+
+// i8 texture with a box-filtered mip chain, tiled 8x4 per level
+void wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels) {
+    u32 total = 0;
+    for (int l = 0; l < levels; l++) {
+        int lw = maxf(w >> l, 1), lh = maxf(h >> l, 1);
+        total += ((lw + 7) & ~7) * ((lh + 3) & ~3);
+    }
+    t->w = w; t->h = h; t->fmt = GX_TF_I8; t->size = total;
+    t->data = memalign(32, (total + 31) & ~31u);
+    memset(t->data, 0, total);
+    u8* lvl = malloc(w * h);
+    u8* nxt = malloc(w * h);
+    memcpy(lvl, inten, w * h);
+    u8* dst = t->data;
+    int lw = w, lh = h;
+    for (int l = 0; l < levels; l++) {
+        int pw = (lw + 7) & ~7, ph = (lh + 3) & ~3;
+        for (int by = 0; by < ph; by += 4)
+            for (int bx = 0; bx < pw; bx += 8)
+                for (int y = 0; y < 4; y++)
+                    for (int x = 0; x < 8; x++) {
+                        int sx = (bx + x) % lw, sy = (by + y) % lh;
+                        *dst++ = lvl[sy * lw + sx];
+                    }
+        int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
+        for (int y = 0; y < nh; y++)
+            for (int x = 0; x < nw; x++) {
+                int x0 = (x * 2) % lw, x1 = (x * 2 + 1) % lw, y0 = (y * 2) % lh, y1 = (y * 2 + 1) % lh;
+                nxt[y * nw + x] = (lvl[y0 * lw + x0] + lvl[y0 * lw + x1] + lvl[y1 * lw + x0] + lvl[y1 * lw + x1] + 2) / 4;
+            }
+        u8* tmp = lvl; lvl = nxt; nxt = tmp;
+        lw = nw; lh = nh;
+    }
+    free(lvl);
+    free(nxt);
+    DCFlushRange(t->data, total);
+    GX_InitTexObj(&t->obj, t->data, w, h, GX_TF_I8, GX_REPEAT, GX_REPEAT, levels > 1 ? GX_TRUE : GX_FALSE);
+    if (levels > 1) GX_InitTexObjLOD(&t->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, levels - 1, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
+}
+
+static u32 s_stats[WS_COUNT];
+void wr_stat(int cat, const Mesh* m) { if (m) s_stats[cat] += m->ntris; }
+void wr_stats_reset(void) { memset(s_stats, 0, sizeof s_stats); }
+const u32* wr_stats(void) { return s_stats; }

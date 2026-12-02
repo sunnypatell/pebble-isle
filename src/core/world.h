@@ -48,4 +48,20 @@ void world_draw_buoy(Mtx xf, float bob);
 // simple camera helper: smoothly orbiting showcase camera around a target
 void world_orbit_camera(Camera* c, V3 target, float dist, float height, float angle);
 
+// ---- extras ----
+// guaranteed clear radius around world_spot (pier end: the deck is 14 along x by 12 along z,
+// centered on the spot, so a radius of 5 is always on planks)
+float world_spot_radius(int which);
+// natural facing of a clearing as an mtx_trs yaw (local +z points this way): beach toward the
+// surf, plaza toward the beach, pier end out along the pier (+x), hilltop over the west cliffs
+float world_spot_yaw(int which);
+
+// layout notes: a 46-unit mountain with a waterfall gorge holds the middle; the bay is a
+// lagoon between two headlands (lighthouse on the north-east one, the pier off the south-east
+// one); the town, hotel and marina sit on the west lowlands; the hilltop is a lookout above
+// the west sea cliffs. world_island_height includes the plaza paving, lighthouse terrace and
+// pier decks, so characters stand on whatever is drawn there.
+// props are built at natural scale next to a 1-unit peb: palm ~6.5 tall, rock ~1.1 wide,
+// bush ~1.2, flower ~0.45, crate 0.8, buoy ~1.3 above the waterline, cloud ~5 wide.
+
 #endif
