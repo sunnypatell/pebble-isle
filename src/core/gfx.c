@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "gfx.h"
+#include "mem.h"
 #include "test.h"
 
 #include <malloc.h>
@@ -41,6 +42,7 @@ bool gfx_widescreen(void) { return s_wide; }
 u32 gfx_frame_count(void) { return s_frames; }
 u32 gfx_tris_last_frame(void) { return s_tris_last; }
 u32 gfx_draws_last_frame(void) { return s_draws_last; }
+void gfx_count(u32 tris, u32 draws) { s_tris += tris; s_draws += draws; }
 void gfx_clear_color(GXColor c) { s_clear = c; }
 const Camera* gfx_current_camera(void) { return &s_cam; }
 void gfx_view_mtx(Mtx out) { guMtxCopy(s_view, out); }
@@ -84,11 +86,7 @@ V3 mtx_apply_dir(Mtx m, V3 d) {
 
 // ---------------------------------------------------------------- textures
 
-static void* alloc32(u32 size) {
-    void* p = memalign(32, (size + 31) & ~31u);
-    if (p) memset(p, 0, size);
-    return p;
-}
+static void* alloc32(u32 size) { return pi_alloc(size, 32, "gpu buffer"); }
 
 static u32 tex_bytes(int w, int h, u8 fmt) {
     switch (fmt) {
@@ -273,8 +271,7 @@ void gfx_init(void) {
     VIDEO_WaitVSync();
     if (g_rmode->viTVMode & VI_NON_INTERLACE) VIDEO_WaitVSync();
 
-    void* fifo = memalign(32, FIFO_SIZE);
-    memset(fifo, 0, FIFO_SIZE);
+    void* fifo = pi_alloc(FIFO_SIZE, 32, "gx fifo");
     GX_Init(fifo, FIFO_SIZE);
     GX_SetCopyClear(s_clear, GX_MAX_Z24);
     GX_SetViewport(0, 0, g_rmode->fbWidth, g_rmode->efbHeight, 0, 1);
@@ -356,6 +353,13 @@ void gfx_viewport(float x, float y, float w, float h) {
 
 void gfx_viewport_full(void) { gfx_viewport(0, 0, UI_W, UI_H); }
 
+void gfx_viewport_get(float* x, float* y, float* w, float* h) {
+    if (x) *x = s_vp[0];
+    if (y) *y = s_vp[1];
+    if (w) *w = s_vp[2];
+    if (h) *h = s_vp[3];
+}
+
 void gfx_camera(const Camera* cam) {
     s_cam = *cam;
     if (s_cam.fovy <= 0) s_cam.fovy = 50;
@@ -417,8 +421,8 @@ static bool s_muv;
 
 void mb_begin(int flags) {
     if (!s_mv) {
-        s_mv = malloc(sizeof(MbVert) * MB_MAX_V);
-        s_mi = malloc(sizeof(u16) * 3 * MB_MAX_T);
+        s_mv = pi_alloc(sizeof(MbVert) * MB_MAX_V, 8, "mesh builder verts");
+        s_mi = pi_alloc(sizeof(u16) * 3 * MB_MAX_T, 8, "mesh builder indices");
     }
     s_nv = s_nt = 0; s_mflags = flags; s_muv = false;
 }
@@ -701,7 +705,7 @@ void mb_heightfield(float x0, float z0, float x1, float z1, int nx, int nz, Heig
 static void expand_flat(void) {
     // every triangle gets its own verts and a face normal; works in place from the end
     static MbVert* tmp;
-    if (!tmp) tmp = malloc(sizeof(MbVert) * MB_MAX_V);
+    if (!tmp) tmp = pi_alloc(sizeof(MbVert) * MB_MAX_V, 8, "flat expand");
     int nt = s_nt;
     if (nt * 3 > MB_MAX_V) nt = MB_MAX_V / 3;
     for (int t = 0; t < nt; t++) {
@@ -719,8 +723,8 @@ static void expand_flat(void) {
 static void hull_normals(V3* out) {
     int cap = 1;
     while (cap < s_nv * 2) cap <<= 1;
-    int* table = malloc(sizeof(int) * cap);
-    int* rep = malloc(sizeof(int) * s_nv);
+    int* table = pi_alloc(sizeof(int) * cap, 8, "hull table");
+    int* rep = pi_alloc(sizeof(int) * s_nv, 8, "hull reps");
     for (int i = 0; i < cap; i++) table[i] = -1;
     for (int i = 0; i < s_nv; i++) {
         V3 p = s_mv[i].p;
@@ -744,7 +748,7 @@ static void hull_normals(V3* out) {
 
 Mesh* mb_end(float outline) {
     if (s_mflags & MB_FLAT) expand_flat();
-    Mesh* m = calloc(1, sizeof(Mesh));
+    Mesh* m = pi_alloc(sizeof(Mesh), 8, "mesh");
     if (s_nv == 0 || s_nt == 0) return m;
     m->nverts = s_nv; m->ntris = s_nt;
     for (int i = 0; i < s_nv && !s_muv; i++) if (s_mv[i].u != 0 || s_mv[i].v != 0) s_muv = true;
@@ -776,7 +780,7 @@ Mesh* mb_end(float outline) {
     if (m->uv) DCFlushRange(m->uv, s_nv * 8);
 
     if (outline > 0) {
-        V3* hn = malloc(sizeof(V3) * s_nv);
+        V3* hn = pi_alloc(sizeof(V3) * s_nv, 8, "hull normals");
         hull_normals(hn);
         m->hull = alloc32(s_nv * 12);
         for (int i = 0; i < s_nv; i++) {

@@ -26,6 +26,7 @@ typedef struct {
 
 void gfx_viewport(float x, float y, float w, float h);   // ui units, for split screen
 void gfx_viewport_full(void);
+void gfx_viewport_get(float* x, float* y, float* w, float* h);   // current viewport, ui units
 void gfx_camera(const Camera* cam);  // aspect comes from the current viewport
 const Camera* gfx_current_camera(void);
 void gfx_view_mtx(Mtx out);
@@ -130,5 +131,7 @@ extern Texture g_tex_white, g_tex_dot, g_tex_ramp;
 u32 gfx_frame_count(void);
 u32 gfx_tris_last_frame(void);
 u32 gfx_draws_last_frame(void);       // mesh draws + direct quads
+// code that issues its own gx draws reports them here so the frame budget sees the true cost
+void gfx_count(u32 tris, u32 draws);
 
 #endif
