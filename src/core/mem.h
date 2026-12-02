@@ -11,7 +11,9 @@
 void* pi_alloc(size_t size, size_t align, const char* what);   // zero-filled
 void  pi_free(void* p);
 
-// bytes currently allocated on the heap (for leak checks)
+// exact bytes currently allocated by anything in the binary (pi_alloc, malloc, libogc), and the
+// high-water mark since boot. leak checks and the memory budget read these
 size_t pi_heap_used(void);
+size_t pi_heap_peak(void);
 
 #endif

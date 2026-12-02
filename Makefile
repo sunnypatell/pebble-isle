@@ -29,7 +29,8 @@ ifeq ($(WERROR),1)
 CFLAGS   += -Werror
 endif
 LD       := $(CC)
-LDFLAGS  := -g $(MACHDEP) -Wl,-Map,$(OUT)/$(TARGET).map
+# the allocator entry points are wrapped for exact heap accounting (src/core/mem.c)
+LDFLAGS  := -g $(MACHDEP) -Wl,-Map,$(OUT)/$(TARGET).map -Wl,--wrap=_malloc_r,--wrap=_free_r,--wrap=_realloc_r
 LIBPATHS := -L$(LIBOGC_LIB)
 LIBS     := -lfat -lwiiuse -lbte -lasnd -logc -lm
 

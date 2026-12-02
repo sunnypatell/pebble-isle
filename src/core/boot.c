@@ -7,6 +7,7 @@
 #include "draw2d.h"
 #include "fx.h"
 #include "input.h"
+#include "mem.h"
 #include "pebs.h"
 #include "save.h"
 #include "test.h"
@@ -29,9 +30,11 @@ static float s_done_t = -1;
 
 static void run_stage(int i) {
     u64 t0 = gettime();
+    size_t h0 = pi_heap_used();
     test_exempt_frame();
     STAGES[i].fn();
-    test_log("boot: %s loaded in %.1f ms", STAGES[i].name, ticks_to_microsecs(gettime() - t0) / 1000.0f);
+    test_log("boot: %s loaded in %.1f ms, %u KB", STAGES[i].name, ticks_to_microsecs(gettime() - t0) / 1000.0f,
+             (unsigned)((pi_heap_used() - h0) / 1024));
 }
 
 static void enter(void) {

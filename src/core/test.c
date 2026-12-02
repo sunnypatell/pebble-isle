@@ -3,6 +3,7 @@
 #include "test.h"
 #include "common.h"
 #include "gfx.h"
+#include "mem.h"
 
 #include <fat.h>
 #include <malloc.h>
@@ -76,8 +77,8 @@ void test_init(void) {
     s_max_frames = test_get_int("max_frames", 60 * 60 * 6);
     s_shot_every = test_get_int("shot_every", 0);
     g_rng.s = (u32)test_get_int("seed", 1234);
-    s_cap = memalign(32, 640 * 576 * 4);
-    s_rgb = malloc(640 * 576 * 3);
+    s_cap = pi_alloc(640 * 576 * 4, 32, "test capture");
+    s_rgb = pi_alloc(640 * 576 * 3, 8, "test capture rgb");
     test_log("pebble isle autotest");
     test_log("aspect=%s efb=%dx%d", gfx_widescreen() ? "16:9" : "4:3", g_rmode->fbWidth, g_rmode->efbHeight);
     for (int i = 0; i < s_nkv; i++) test_log("script %s=%s", s_key[i], s_val[i]);
@@ -199,6 +200,8 @@ void test_capture_efb(void) {
 #define BUDGET_DRAWS 1200
 #define BUDGET_CPU_AVG_MS 6.0
 #define BUDGET_CPU_MAX_MS 12.0
+// a retail wii leaves a program about 19 mb of mem1 and 52 mb of mem2; the game may use just over half
+#define BUDGET_HEAP_KB (40 * 1024)
 
 void test_frame_end(void) {
     if (!s_active) return;
@@ -228,10 +231,10 @@ void test_finish(bool pass, const char* reason) {
 
 void test_finish_now(bool pass, const char* reason) {
     if (!s_active) return;
-    struct mallinfo mi = mallinfo();
-    test_log("frames=%u cpu_avg=%.2fms cpu_max=%.2fms slow_frames(>15ms)=%d heap_used=%dKB arena=%dKB",
-             (unsigned)s_frames, s_frames ? s_cpu_sum / s_frames : 0.0, s_cpu_max, s_slow_frames,
-             mi.uordblks / 1024, mi.arena / 1024);
+    test_log("frames=%u cpu_avg=%.2fms cpu_max=%.2fms slow_frames(>15ms)=%d",
+             (unsigned)s_frames, s_frames ? s_cpu_sum / s_frames : 0.0, s_cpu_max, s_slow_frames);
+    unsigned heap_kb = (unsigned)(pi_heap_used() / 1024), peak_kb = (unsigned)(pi_heap_peak() / 1024);
+    test_log("memory: heap %u KB now, %u KB peak (limit %d KB)", heap_kb, peak_kb, BUDGET_HEAP_KB);
     int budget_frames = (int)s_frames - s_exempt_frames;
     double cpu_avg = budget_frames > 0 ? s_cpu_sum / budget_frames : 0.0;
     test_log("loading frames excluded from cpu budget: %d", s_exempt_frames);
@@ -243,6 +246,7 @@ void test_finish_now(bool pass, const char* reason) {
         test_expect(s_over_draws == 0, "BUDGET: %d frames over %d draw calls (max %u)", s_over_draws, BUDGET_DRAWS, (unsigned)s_draws_max);
         test_expect(cpu_avg <= BUDGET_CPU_AVG_MS, "BUDGET: cpu avg %.2fms over %.1fms", cpu_avg, BUDGET_CPU_AVG_MS);
         test_expect(s_cpu_max <= BUDGET_CPU_MAX_MS, "BUDGET: cpu max %.2fms over %.1fms", s_cpu_max, BUDGET_CPU_MAX_MS);
+        test_expect(peak_kb <= BUDGET_HEAP_KB, "BUDGET: heap peak %u KB over %d KB", peak_kb, BUDGET_HEAP_KB);
     }
     if (s_fails) pass = false;
     test_log("digest=%08x over %u bytes", (unsigned)s_digest, (unsigned)s_digest_bytes);
