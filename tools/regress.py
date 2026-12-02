@@ -21,27 +21,35 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 GAMES = ["paint", "bumper", "toss", "glide", "spot"]
 
+# (name, autotest script, timeout seconds, extra dtest flags)
 SCENARIOS = [
-    ("gallery", ["mode=gallery"], 90),
-    ("mtxstress", ["mode=mtxstress", "budget=off"], 150),
-    ("world", ["mode=world"], 300),
-    ("pebs", ["mode=pebs"], 300),
-    ("studio", ["mode=studio"], 300),
-    *[(f"{g}_4p", ["mode=game", f"game={g}", "players=4", "humans=1", "skill=1", "seed=3"], 420) for g in GAMES],
-    *[(f"{g}_hard", ["mode=game", f"game={g}", "players=4", "humans=0", "skill=2", "seed=11"], 420) for g in GAMES],
-    ("flow", ["mode=flow"], 900),
+    ("gallery", ["mode=gallery"], 90, []),
+    ("gallery_4x3", ["mode=gallery"], 90, ["--aspect", "4:3"]),
+    ("splash", ["mode=splash"], 90, []),
+    ("mtxstress", ["mode=mtxstress", "budget=off"], 150, []),
+    ("world", ["mode=world"], 300, []),
+    ("pebs", ["mode=pebs"], 300, []),
+    ("studio", ["mode=studio"], 300, []),
+    *[(f"{g}_4p", ["mode=game", f"game={g}", "players=4", "humans=1", "skill=1", "seed=3"], 420, []) for g in GAMES],
+    *[(f"{g}_hard", ["mode=game", f"game={g}", "players=4", "humans=0", "skill=2", "seed=11"], 420, []) for g in GAMES],
+    # same seed twice must give identical digests: catches uninitialised memory and timing dependence
+    *[(f"{g}_det", ["mode=game", f"game={g}", "players=4", "humans=1", "seed=21"], 420, ["--repeat", "2"]) for g in GAMES],
+    # init, play, shutdown twice: the heap must return to the same level
+    *[(f"{g}_leak", ["mode=game", f"game={g}", "players=4", "leakcheck=1"], 600, []) for g in GAMES],
+    ("flow", ["mode=flow"], 900, []),
+    ("flow_4x3", ["mode=flow"], 900, ["--aspect", "4:3"]),
 ]
 
 
-def run(name, script, timeout):
+def run(name, script, timeout, flags):
     t0 = time.time()
     cmd = [sys.executable, str(ROOT / "tools/dtest.py"), str(ROOT / "build/pebble-isle.dol"), *script,
-           "--name", f"reg_{name}", "--timeout", str(timeout)]
+           "--name", f"reg_{name}", "--timeout", str(timeout), *flags]
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     out = r.stdout + r.stderr
     status = "PASS" if r.returncode == 0 else ("TIMEOUT" if "(TIMEOUT)" in out else "FAIL")
     budget = re.search(r"] budget: (.*)", out)
-    issues = [l.strip() for l in out.splitlines() if "EXPECT FAILED" in l or "CPU FAULT" in l][:4]
+    issues = [l.strip() for l in out.splitlines() if "EXPECT FAILED" in l or "CPU FAULT" in l or "DIGESTS DIFFER" in l][:4]
     return name, status, time.time() - t0, budget.group(1) if budget else "", issues
 
 

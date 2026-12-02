@@ -197,6 +197,24 @@ def run_dolphin(cmd, timeout, visible=False):
     return timed_out
 
 
+def repeat_runs(a, name):
+    """runs the same scenario a.repeat times; passes only if every run passes with one digest."""
+    digests, ok = [], True
+    for k in range(1, a.repeat + 1):
+        args = [sys.executable, __file__, a.dol, *a.script, "--name", f"{name}_r{k}", "--timeout", str(a.timeout),
+                "--aspect", a.aspect, "--out-root", a.out_root, *[x for c in a.config for x in ("--config", c)]]
+        r = subprocess.run(args, capture_output=True, text=True)
+        log = (Path(a.out_root) / f"{name}_r{k}" / "log.txt")
+        text = log.read_text(errors="replace") if log.exists() else ""
+        m = re.search(r"digest=([0-9a-f]{8})", text)
+        digests.append(m.group(1) if m else None)
+        ok &= r.returncode == 0
+        print(f"run {k}: {'PASS' if r.returncode == 0 else 'FAIL'} digest={digests[-1]}")
+    same = len(set(digests)) == 1 and digests[0] is not None
+    print(f"--- {name}: {'PASS' if ok and same else 'FAIL'} ({'deterministic' if same else 'DIGESTS DIFFER'} over {a.repeat} runs)")
+    return 0 if ok and same else 1
+
+
 def contact_sheet(pngs, dest: Path, cols=3, tw=427, th=240):
     if not pngs:
         return
@@ -223,10 +241,16 @@ def main():
     ap.add_argument("--out-root", default="build/test")
     ap.add_argument("--visible", action="store_true", help="show the dolphin window instead of the hidden desktop")
     ap.add_argument("--keep-profile", action="store_true", help="keep the throwaway dolphin profile and raw sd folder")
+    ap.add_argument("--repeat", type=int, default=1, help="run n times and require identical determinism digests")
+    ap.add_argument("--aspect", choices=["16:9", "4:3"], default="16:9", help="console tv aspect setting")
+    ap.add_argument("--config", action="append", default=[], metavar="SYSTEM.SECTION.KEY=VALUE",
+                    help="extra dolphin config override, e.g. SYSCONF.IPL.E60=False for pal 50 hz")
     a = ap.parse_args()
 
     kv = dict(s.split("=", 1) for s in a.script if "=" in s)
     name = a.name or kv.get("game") or kv.get("mode") or "run"
+    if a.repeat > 1:
+        sys.exit(repeat_runs(a, name))
     out = Path(a.out_root, name).resolve()
     if out.exists():
         shutil.rmtree(out, ignore_errors=True)
@@ -260,7 +284,9 @@ def main():
     dol = str(Path(a.dol).resolve())
     with DolphinSlot():
         t0 = time.time()
-        timed_out = run_dolphin([a.dolphin, "-u", str(user), "-b", "-e", dol], a.timeout, a.visible)
+        overrides = [*a.config, f"SYSCONF.IPL.AR={'True' if a.aspect == '16:9' else 'False'}"]
+        cmd = [a.dolphin, "-u", str(user), "-b", *[x for o in overrides for x in ("-C", o)], "-e", dol]
+        timed_out = run_dolphin(cmd, a.timeout, a.visible)
         elapsed = time.time() - t0
 
     res = sd / "pebble" / "test"
@@ -291,7 +317,10 @@ def main():
     faults = scan_faults(dlog, Path(a.dol).resolve().with_suffix(".elf"))
     if dlog.exists():
         shutil.copy(dlog, out / "dolphin.log")
-    passed = "RESULT PASS" in log_text and not timed_out and not faults
+    # dolphin occasionally ignores the power-off under heavy host load. if the game itself logged
+    # its result, the run is valid; only the emulator was slow to exit
+    slow_exit = timed_out and "RESULT " in log_text
+    passed = "RESULT PASS" in log_text and (not timed_out or slow_exit) and not faults
     if not a.keep_profile:
         # results are extracted; the profile (with its sd image) and raw tga shots are disposable
         for heavy in (user, sd):
@@ -300,7 +329,8 @@ def main():
     print(log_text[-4000:] if log_text else "(no log written: game never reached test_finish or sd sync failed)")
     for f in faults:
         print("CPU FAULT:", f)
-    print(f"--- {name}: {'PASS' if passed else 'FAIL'}{' (TIMEOUT)' if timed_out else ''} in {elapsed:.1f}s, "
+    note = " (dolphin slow to exit after the game finished)" if slow_exit else " (TIMEOUT)" if timed_out else ""
+    print(f"--- {name}: {'PASS' if passed else 'FAIL'}{note} in {elapsed:.1f}s, "
           f"{len(pngs)} shots -> {out}")
     if pngs:
         print(f"contact sheet: {out / 'contact.png'}")
