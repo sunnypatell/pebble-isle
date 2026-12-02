@@ -19,7 +19,8 @@
 typedef struct { const char* name; void (*fn)(void); } Stage;
 
 static const Stage STAGES[] = {
-    {"effects", fx_init}, {"characters", pebs_init}, {"island", world_init}, {"save", save_load},
+    {"effects", fx_init}, {"characters", pebs_init}, {"island", world_init},
+    {"ground detail", world_clutter_init}, {"island life", world_life_init}, {"save", save_load},
 };
 #define NSTAGES ARRAY_LEN(STAGES)
 

@@ -20,6 +20,15 @@ static const char k_copyright[] =
     "https://github.com/sunnypatell/pebble-isle";
 
 extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase, scene_mtxstress, scene_texlab;
+// test scenes that exist only once their module is in the build
+extern const Scene scene_clutter_lab __attribute__((weak));
+extern const Scene scene_life_lab __attribute__((weak));
+extern const Scene scene_render_lab __attribute__((weak));
+
+static const Scene* lab(const Scene* s, const char* name) {
+    if (!s) test_finish_now(false, name);
+    return s;
+}
 
 int main(void) {
     gfx_init();
@@ -54,6 +63,12 @@ int main(void) {
         first = &scene_world_showcase;
     } else if (!strcmp(mode, "studio")) {
         first = &scene_studio;
+    } else if (!strcmp(mode, "clutter")) {
+        first = lab(&scene_clutter_lab, "mode=clutter is not in this build");
+    } else if (!strcmp(mode, "life")) {
+        first = lab(&scene_life_lab, "mode=life is not in this build");
+    } else if (!strcmp(mode, "render")) {
+        first = lab(&scene_render_lab, "mode=render is not in this build");
     }
     boot_start(first);
     return 0;

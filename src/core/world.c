@@ -148,6 +148,8 @@ void world_draw_island(void) {
     wr_fog_restore();
     wt_draw();
     wp_draw();
+    world_draw_clutter();
+    world_draw_life();
 }
 
 void world_draw_sea(float level) {

@@ -6,3 +6,12 @@ static int s_detail;
 
 void world_set_detail(int level) { s_detail = clampi(level, 0, 2); }
 int  world_detail(void) { return s_detail; }
+
+// placeholders for the ground-detail and island-life modules: weak, so the real files replace them
+__attribute__((weak)) void world_clutter_init(void) {}
+__attribute__((weak)) void world_draw_clutter(void) {}
+__attribute__((weak)) void world_life_init(void) {}
+__attribute__((weak)) void world_life_update(void) {}
+__attribute__((weak)) void world_draw_life(void) {}
+__attribute__((weak)) void world_life_focus(V3 center, float radius) { (void)center; (void)radius; }
+__attribute__((weak)) void world_life_react(int kind) { (void)kind; }

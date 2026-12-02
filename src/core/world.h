@@ -62,6 +62,20 @@ float world_spot_yaw(int which);
 void world_set_detail(int level);
 int  world_detail(void);
 
+// ---- ground detail and island life (each lives in its own file; no-ops until it lands) ----
+// small things on the ground: stones, shells, driftwood, grass, flowers. drawn by world_draw_island
+void world_clutter_init(void);
+void world_draw_clutter(void);
+// people, boats and animals going about their day. drawn by world_draw_island
+void world_life_init(void);
+void world_life_update(void);                    // every frame, by the app loop
+void world_draw_life(void);
+// a game is being played here: keep the circle clear and let onlookers gather at its edge.
+// radius <= 0 clears the focus (do that in the game's shutdown)
+void world_life_focus(V3 center, float radius);
+enum { LIFE_CHEER, LIFE_GASP, LIFE_APPLAUSE };
+void world_life_react(int kind);                 // the onlookers react together
+
 // layout notes: a 46-unit mountain with a waterfall gorge holds the middle; the bay is a
 // lagoon between two headlands (lighthouse on the north-east one, the pier off the south-east
 // one); the town, hotel and marina sit on the west lowlands; the hilltop is a lookout above

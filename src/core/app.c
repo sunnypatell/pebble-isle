@@ -63,7 +63,7 @@ void app_start(const Scene* first) {
         input_update();
         audio_update();
         // world and effects animate only once the boot splash has loaded them
-        if (s_ready) world_update();
+        if (s_ready) { world_update(); world_life_update(); }
 
         if (s_fade_dir == 1) {
             s_fade += DT / 0.22f;
