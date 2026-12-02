@@ -66,30 +66,112 @@ void wb_rock(Mtx xf, int variant, u32 seed, GXColor base) {
             if (d.y < -0.45f) d.y = -0.45f - (d.y + 0.45f) * 0.15f;
             p[j][i] = mtx_apply(xf, d);
         }
-    bool mossy = variant == 1 || variant == 3;
+    float moss = (variant == 1 || variant == 3) ? 0.5f : 0.28f;
     for (int j = 0; j < SV; j++)
         for (int i = 0; i < SU; i++) {
             int i1 = (i + 1) % SU;
             V3 a = p[j][i], b = p[j + 1][i], c = p[j + 1][i1], d = p[j][i1];
             GXColor col = wb_vary(base, wt_hash(i * 7 + j, (int)seed), 0.06f);
             V3 n = v3_norm(v3_cross(v3_sub(b, a), v3_sub(c, a)));
-            if (mossy && n.y > 0.6f) col = color_lerp(col, rgb(120, 146, 92), 0.4f);
+            // weathered: lichen on the tops, damp darker undersides
+            if (n.y > 0.5f) col = color_lerp(col, rgb(112, 140, 86), moss * smoothstep(0.5f, 0.9f, n.y));
+            if (n.y < -0.1f) col = color_scale(col, 0.82f);
             if (j != 0) wb_flat_tri(a, b, c, col);
             if (j != SV - 1) wb_flat_tri(a, c, d, col);
         }
 }
 
+// ---------------------------------------------------------------- baked lighting for static props
+
+// static prop meshes keep their unlit colors and, per vertex, the terrain grid vertex whose
+// baked sun visibility they inherit (the prop's base), then get relit for each time of day
+typedef struct { Mesh* m; u32* base; u16* ref; u8* sh; u8* ao; } Baked;
+#define MAX_BAKED 160
+static Baked s_baked[MAX_BAKED];
+static int s_nbaked;
+static u16* s_vref;
+
+static void vref_mark(u16 from, u16 to, float x, float z) {
+    u16 r = (u16)wt_grid_ref(x, z);
+    for (u32 v = from; v < to; v++) s_vref[v] = r;
+}
+
+static Mesh* bake_end(void) {
+    Mesh* m = mb_end(0);
+    if (m->nverts && s_nbaked < MAX_BAKED) {
+        Baked* b = &s_baked[s_nbaked++];
+        b->m = m;
+        b->base = malloc(m->nverts * 4);
+        b->ref = malloc(m->nverts * 2);
+        for (int v = 0; v < m->nverts; v++) {
+            const u8* c = &m->clr[v * 4];
+            b->base[v] = ((u32)c[0] << 24) | ((u32)c[1] << 16) | ((u32)c[2] << 8) | c[3];
+            b->ref[v] = s_vref[v] != 0xffff ? s_vref[v] : (u16)wt_grid_ref(m->pos[v * 3], m->pos[v * 3 + 2]);
+        }
+    }
+    memset(s_vref, 0xff, 65536 * 2);
+    return m;
+}
+
+static void bake_mesh(Baked* b) {
+    Mesh* m = b->m;
+    // first bake (shadows exist by then): cache per-vertex sun visibility for every time and
+    // the contact darkening, so later rebakes are just a dot product and a lerp
+    if (!b->sh) {
+        b->sh = malloc(m->nverts * TIME_COUNT);
+        b->ao = malloc(m->nverts);
+        TimeOfDay cur = world_time();
+        for (int t = 0; t < TIME_COUNT; t++) {
+            world_time_set_raw(t);
+            for (int v = 0; v < m->nverts; v++) b->sh[v * TIME_COUNT + t] = (u8)(wt_shadow_ref(b->ref[v]) * 255);
+        }
+        world_time_set_raw(cur);
+        for (int v = 0; v < m->nverts; v++) {
+            int ref = b->ref[v];
+            float ground = wt_grid(ref % (WT_N + 1), ref / (WT_N + 1));
+            b->ao[v] = (u8)((0.8f + 0.2f * smoothstep(0.0f, 1.4f, m->pos[v * 3 + 1] - ground)) * 255);
+        }
+    }
+    int tm = world_time();
+    V3 L = v3_scale(v3_norm(g_wp.sun_dir), -1);
+    float tr = g_wp.terr_shadow.r / 255.0f, tg = g_wp.terr_shadow.g / 255.0f, tb = g_wp.terr_shadow.b / 255.0f;
+    float lr = g_wp.terr_lit.r / 255.0f, lg = g_wp.terr_lit.g / 255.0f, lb = g_wp.terr_lit.b / 255.0f;
+    float sk = g_wp.shadow_k;
+    for (int v = 0; v < m->nverts; v++) {
+        const f32* n = &m->nrm[v * 3];
+        float ndl = n[0] * L.x + n[1] * L.y + n[2] * L.z;
+        float k = smoothstep(-0.3f, 0.6f, ndl) * (1 - sk * (1 - b->sh[v * TIME_COUNT + tm] * (1.0f / 255)));
+        float ao = b->ao[v] * (1.0f / 255);
+        float hi = 0.96f + 0.06f * k;
+        u32 c = b->base[v];
+        u8* p = &m->clr[v * 4];
+        p[0] = (u8)clampf(((c >> 24) & 255) * lerpf(tr, lr, k) * ao * hi, 0, 255);
+        p[1] = (u8)clampf(((c >> 16) & 255) * lerpf(tg, lg, k) * ao * hi, 0, 255);
+        p[2] = (u8)clampf(((c >> 8) & 255) * lerpf(tb, lb, k) * ao * hi, 0, 255);
+    }
+    DCFlushRange(m->clr, m->nverts * 4);
+}
+
+// tint for instanced foliage: how an upward-facing leaf is lit, dimmed by the shadow at its base
+static GXColor foliage_tint(int ref) {
+    V3 L = v3_scale(v3_norm(g_wp.sun_dir), -1);
+    float k = smoothstep(-0.3f, 0.6f, L.y * 0.7f + 0.3f);
+    if (ref >= 0) k *= 1 - g_wp.shadow_k * (1 - wt_shadow_ref(ref));
+    return color_lerp(g_wp.terr_shadow, g_wp.terr_lit, k);
+}
+
 // ---------------------------------------------------------------- registries
 
-#define MAX_LAMPS 48
+#define MAX_LAMPS 80
 static V3 s_lamps[MAX_LAMPS];
 static float s_lamp_ground[MAX_LAMPS];
+static bool s_lamp_small[MAX_LAMPS];
 static int s_nlamps;
 typedef struct { V3 c, size; float yaw; } Box;
 #define MAX_EMIT 96
 static Box s_glass_q[MAX_EMIT], s_core_q[MAX_EMIT];
 static int s_nglass, s_ncore;
-typedef struct { V3 top; float yaw, s, ph; int v; } Crown;
+typedef struct { V3 top; float yaw, s, ph; int v; int ref; } Crown;
 #define MAX_CROWNS 64
 static Crown s_crowns[MAX_CROWNS];
 static int s_ncrowns;
@@ -99,12 +181,15 @@ static Flag s_flags[MAX_FLAGS];
 static int s_nflags;
 
 void wp_add_lamp(V3 p, float ground) {
-    if (s_nlamps < MAX_LAMPS) { s_lamps[s_nlamps] = p; s_lamp_ground[s_nlamps++] = ground; }
+    if (s_nlamps < MAX_LAMPS) { s_lamps[s_nlamps] = p; s_lamp_small[s_nlamps] = false; s_lamp_ground[s_nlamps++] = ground; }
+}
+void wp_add_lamp_small(V3 p, float ground) {
+    if (s_nlamps < MAX_LAMPS) { s_lamps[s_nlamps] = p; s_lamp_small[s_nlamps] = true; s_lamp_ground[s_nlamps++] = ground; }
 }
 void wp_add_glass(V3 c, V3 size, float yaw) { if (s_nglass < MAX_EMIT) s_glass_q[s_nglass++] = (Box){c, size, yaw}; }
 void wp_add_core(V3 c, V3 size, float yaw) { if (s_ncore < MAX_EMIT) s_core_q[s_ncore++] = (Box){c, size, yaw}; }
-static void add_crown(V3 top, float yaw, float s, int v, float ph) {
-    if (s_ncrowns < MAX_CROWNS) s_crowns[s_ncrowns++] = (Crown){top, yaw, s, ph, v};
+static void add_crown(V3 top, float yaw, float s, int v, float ph, float bx, float bz) {
+    if (s_ncrowns < MAX_CROWNS) s_crowns[s_ncrowns++] = (Crown){top, yaw, s, ph, v, wt_grid_ref(bx, bz)};
 }
 static void add_flag(V3 top, float yaw, float w, float h, GXColor c) {
     if (s_nflags < MAX_FLAGS) { s_flags[s_nflags] = (Flag){top, yaw, w, h, s_nflags * 1.7f, c}; s_nflags++; }
@@ -130,35 +215,99 @@ static V3 palm_trunk(Mtx xf, float height, float bend, bool lod) {
     return prev;
 }
 
-// fronds arch out and droop; serrated edges suggest leaflets
+static Texture s_tex_frond, s_tex_leaf;
+
+// frond texture: an opaque midrib (u = 0.5) with angled leaflets either side, tip at v = 1
+static void build_foliage_textures(void) {
+    enum { FW = 32, FH = 128 };
+    static u8 px[FW * FH * 4];
+    for (int y = 0; y < FH; y++)
+        for (int x = 0; x < FW; x++) {
+            float u = (x + 0.5f) / FW, v = (y + 0.5f) / FH, d = fabsf(u - 0.5f) * 2;
+            float reach = (0.18f + 0.82f * powf(sinf(PI_F * minf(v * 1.05f, 1.0f)), 0.6f)) * (v < 0.04f ? 0 : 1);
+            float stripe = v * 30.0f - d * 3.2f;
+            stripe -= floorf(stripe);
+            bool leaf = d < reach && stripe < 0.62f && d > 0.05f;
+            bool rib = d < 0.09f;
+            u8* q = px + (y * FW + x) * 4;
+            float in = rib ? 0.85f : 0.62f + 0.38f * (1 - d) + 0.08f * sinf(v * 40);
+            q[0] = q[1] = q[2] = (u8)(saturate(in) * 255);
+            q[3] = (rib || leaf) ? 255 : 0;
+        }
+    wr_tex_mip_ia8(&s_tex_frond, FW, FH, px, 5);
+    // leaf cluster: overlapping oval leaves in a round clump; the top-left corner is solid
+    enum { S = 64 };
+    static u8 lp[S * S * 4];
+    memset(lp, 0, sizeof lp);
+    for (int i = 0; i < 70; i++) {
+        u32 h = wt_hash(i, 8181);
+        float a = TAU_F * h01(h), r = 25.0f * sqrtf(h01(h >> 5));
+        float cx = 32 + sinf(a) * r, cy = 32 + cosf(a) * r * 0.9f;
+        float rot = TAU_F * h01(h >> 11), len = 6.0f + 3.5f * h01(h >> 17), wid = 2.6f + 1.2f * h01(h >> 21);
+        float shade = 0.62f + 0.38f * h01(h >> 25) - 0.12f * (cy / 64.0f);
+        for (int y = (int)(cy - len - 1); y <= (int)(cy + len + 1); y++)
+            for (int x = (int)(cx - len - 1); x <= (int)(cx + len + 1); x++) {
+                if (x < 0 || y < 0 || x >= S || y >= S) continue;
+                float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+                float lx = dx * cosf(rot) + dy * sinf(rot), ly = -dx * sinf(rot) + dy * cosf(rot);
+                if ((lx * lx) / (len * len) + (ly * ly) / (wid * wid) > 1) continue;
+                u8* q = lp + (y * S + x) * 4;
+                q[0] = q[1] = q[2] = (u8)(saturate(shade + 0.1f * (1 - fabsf(ly) / wid)) * 255);
+                q[3] = 255;
+            }
+    }
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 4; x++) {
+            u8* q = lp + (y * S + x) * 4;
+            q[0] = q[1] = q[2] = 230;
+            q[3] = 255;
+        }
+    wr_tex_mip_ia8(&s_tex_leaf, S, S, lp, 6);
+}
+
+// fronds arch out and droop as textured cards with a folded midrib; coconuts sit on the
+// solid midrib texels so the whole crown is one cutout draw
 static void palm_crown(int fronds, int st, float len_k, u32 seed, bool nuts) {
     for (int f = 0; f < fronds; f++) {
         u32 h = wt_hash(f, (int)seed);
         float yaw = TAU_F * (f + 0.3f * h01(h)) / fronds;
-        float lift = 0.35f + 0.5f * h01(h >> 5), len = (2.6f + 0.9f * h01(h >> 9)) * len_k;
+        float lift = 0.35f + 0.5f * h01(h >> 5), len = (2.9f + 1.0f * h01(h >> 9)) * len_k;
         V3 dir = v3(sinf(yaw), 0, cosf(yaw)), side = v3(cosf(yaw), 0, -sinf(yaw));
-        V3 mid[8], l[8], r[8];
+        GXColor c0 = wb_vary(FROND_A, h >> 3, 0.08f), c1 = wb_vary(FROND_B, h >> 7, 0.08f);
+        u16 base = mb_count();
         for (int k = 0; k <= st; k++) {
             float s = (float)k / st;
-            float w = (0.5f * sinf(PI_F * powf(s, 0.7f)) + 0.03f) * (st > 3 && (k & 1) ? 1.18f : 0.86f);
-            float y = lift * s - (1.3f + lift) * s * s;
+            float w = 0.75f * sinf(PI_F * powf(s, 0.6f)) + 0.08f;
+            float y = lift * s - (1.35f + lift) * s * s;
             V3 c = v3_add(v3_scale(dir, len * s), v3(0, y, 0));
-            mid[k] = c;
-            l[k] = v3_add(v3_add(c, v3_scale(side, w)), v3(0, -0.42f * w, 0));
-            r[k] = v3_add(v3_add(c, v3_scale(side, -w)), v3(0, -0.42f * w, 0));
+            V3 n = v3_norm(v3_add(v3(0, 1, 0), v3_scale(dir, -0.4f)));
+            GXColor col = color_lerp(c0, c1, s);
+            mb_vert_uv(v3_add(v3_add(c, v3_scale(side, w)), v3(0, -0.35f * w, 0)), n, color_scale(col, 0.9f), 0.0f, s);
+            mb_vert_uv(c, n, col, 0.5f, s);
+            mb_vert_uv(v3_add(v3_sub(c, v3_scale(side, w)), v3(0, -0.35f * w, 0)), n, color_scale(col, 0.9f), 1.0f, s);
         }
         for (int k = 0; k < st; k++) {
-            GXColor c = color_lerp(FROND_A, FROND_B, (k + 0.5f) / st);
-            wb_flat_quad(mid[k], l[k], l[k + 1], mid[k + 1], c);
-            wb_flat_quad(r[k], mid[k], mid[k + 1], r[k + 1], color_scale(c, 0.9f));
+            u16 a = base + k * 3;
+            mb_quad(a, a + 3, a + 4, a + 1);
+            mb_quad(a + 1, a + 4, a + 5, a + 2);
         }
     }
     if (!nuts) return;
-    Mtx m;
     for (int c = 0; c < 3; c++) {
         float a = c * 2.1f + 0.4f;
+        Mtx m;
         mtx_trs(m, v3(sinf(a) * 0.2f, -0.24f, cosf(a) * 0.2f), 0, v3(0.15f, 0.17f, 0.15f));
-        mb_sphere(m, 5, 3, c == 1 ? rgb(118, 128, 62) : rgb(110, 86, 58));
+        GXColor col = c == 1 ? rgb(118, 128, 62) : rgb(110, 86, 58);
+        // a small solid ball on the opaque midrib texels
+        for (int j = 0; j < 3; j++)
+            for (int i = 0; i < 5; i++) {
+                float t0 = PI_F * j / 3, t1 = PI_F * (j + 1) / 3, p0 = TAU_F * i / 5, p1 = TAU_F * (i + 1) / 5;
+                V3 q[4] = {v3(sinf(t0) * sinf(p0), cosf(t0), sinf(t0) * cosf(p0)), v3(sinf(t1) * sinf(p0), cosf(t1), sinf(t1) * cosf(p0)),
+                           v3(sinf(t1) * sinf(p1), cosf(t1), sinf(t1) * cosf(p1)), v3(sinf(t0) * sinf(p1), cosf(t0), sinf(t0) * cosf(p1))};
+                u16 vi[4];
+                for (int e = 0; e < 4; e++) vi[e] = mb_vert_uv(mtx_apply(m, q[e]), q[e], col, 0.5f, 0.3f);
+                mb_quad(vi[0], vi[1], vi[2], vi[3]);
+            }
     }
 }
 
@@ -382,7 +531,7 @@ static void build_standalone(void) {
     mtx_identity(id);
     mb_begin(0); s_palm_top = palm_trunk(id, PALM_H, PALM_BEND, false); s_palm_trunk = mb_end(0);
     for (int v = 0; v < 2; v++) { mb_begin(0); palm_crown(9 + v, 5, 1.0f, 11 + v * 7, true); s_palm_crown[v] = mb_end(0); }
-    mb_begin(0); palm_crown(7, 2, 1.0f, 11, false); s_palm_crown_far = mb_end(0);
+    mb_begin(0); palm_crown(6, 2, 1.0f, 11, false); s_palm_crown_far = mb_end(0);
     static const GXColor ROCKC[4] = {{164, 156, 146, 255}, {150, 144, 136, 255}, {174, 160, 142, 255}, {142, 140, 140, 255}};
     for (int v = 0; v < 4; v++) {
         Mtx m;
@@ -402,7 +551,9 @@ void world_draw_palm(Mtx xf, float sway) {
     mtx_trs_euler(l, s_palm_top, v3(sway, 0, sway * 0.6f - 0.06f), v3(1, 1, 1));
     mtx_mul(m, xf, l);
     gfx_cull(GX_CULL_NONE);
-    gfx_draw(s_palm_crown[0], m, WHITE);
+    gfx_alpha_cutout(true);
+    gfx_draw_tex(s_palm_crown[0], m, &s_tex_frond, foliage_tint(-1), false);
+    gfx_alpha_cutout(false);
     gfx_cull(GX_CULL_BACK);
 }
 
@@ -425,12 +576,13 @@ void world_draw_buoy(Mtx xf, float bob) {
 
 #define REG 6
 #define REG_SIZE (-2.0f * WT_X0 / REG)
-typedef struct { Mesh* big; Mesh* far; Mesh* small; Mesh* grass; } Region;
+typedef struct { Mesh* big; Mesh* far; Mesh* xfar; Mesh* small; Mesh* grass; Mesh* canopy; f32* cbase; float* cw; float* cph; u32 seen; } Region;
 static Texture s_tex_grass_card;
 static Region s_reg[REG * REG];
 
 typedef enum { P_PALM, P_ROCK, P_BUSH, P_FLOWERS, P_TUFT, P_LAMP, P_BENCH, P_PALAPA, P_LOUNGER, P_CRATE, P_BARREL,
-               P_VIEWER, P_WINDSOCK, P_STACK, P_FLAGPOLE, P_PINE, P_TREE, P_CAFE } PropKind;
+               P_VIEWER, P_WINDSOCK, P_STACK, P_FLAGPOLE, P_PINE, P_TREE, P_CAFE, P_UMBRELLA, P_TOWEL, P_LIFEGUARD,
+               P_BED, P_BOLLARD } PropKind;
 typedef struct { u8 kind, small; float x, y, z, yaw, s; u32 seed; float p0; } Prop;
 #define MAX_PROPS 1400
 static Prop* s_props;
@@ -439,7 +591,12 @@ static Rng s_prng = {0x15ad};
 
 static Mesh *s_town_far, *s_lighthouse_far, *s_pier_far, *s_hotel, *s_hotel_far, *s_court, *s_roads, *s_marina, *s_marina_far;
 static Mesh *s_town, *s_lighthouse, *s_pier, *s_glass, *s_lampcore, *s_lh_lamp, *s_beam, *s_sailboat, *s_rowboat;
-static Mesh *s_flag_mesh, *s_arch, *s_motorboat;
+static Mesh *s_flag_mesh, *s_arch, *s_motorboat, *s_buoyline, *s_prints, *s_bridge;
+#define MAX_BLD 12
+static Mesh *s_bld[MAX_BLD], *s_bld_far[MAX_BLD], *s_bld_roof[MAX_BLD];
+static int s_nbld;
+#define BLD_NEAR 24.0f
+static Texture s_tex_tiles;
 static V3 s_lh_lamp_pos;
 
 static void add_prop(PropKind k, float x, float z, float yaw, float s, u32 seed, float p0) {
@@ -452,40 +609,79 @@ static void add_prop(PropKind k, float x, float z, float yaw, float s, u32 seed,
     if (k == P_ROCK) s_nrocks++;
 }
 
-// conifer: three stacked cones on a short trunk; the far stand-in is a single cone
+// conifer: a straight trunk under four layered skirts whose rims are jagged and drooping
 static void pine_geo(V3 p, float yaw, float s, u32 seed, bool lod) {
-    GXColor g = wb_vary(rgb(46, 84, 52), seed, 0.1f), g2 = color_scale(g, 1.12f);
-    Mtx m;
+    GXColor g = wb_vary(rgb(46, 84, 52), seed, 0.12f);
     if (lod) {
-        mtx_trs(m, v3_add(p, v3(0, 0.6f * s, 0)), yaw, v3(1.4f * s, 4.2f * s, 1.4f * s));
-        mb_cone(m, 5, false, g);
+        Mtx m;
+        mtx_trs(m, v3_add(p, v3(0, 0.6f * s, 0)), yaw, v3(1.5f * s, 4.4f * s, 1.5f * s));
+        mb_cone(m, 6, false, g);
         return;
     }
-    wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0, 1.4f * s, 0)), 0.17f * s, 0.11f * s, 5, rgb(104, 80, 60), rgb(104, 80, 60), false);
-    static const float T[3][3] = {{0.9f, 1.55f, 2.2f}, {2.05f, 1.15f, 1.9f}, {3.1f, 0.78f, 1.6f}};
-    for (int k = 0; k < 3; k++) {
-        mtx_trs(m, v3_add(p, v3(0, T[k][0] * s, 0)), yaw + k * 0.5f, v3(T[k][1] * s, T[k][2] * s, T[k][1] * s));
-        mb_cone(m, 8, true, k & 1 ? g2 : g);
+    wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0, 1.6f * s, 0)), 0.18f * s, 0.11f * s, 6, rgb(98, 76, 58), rgb(110, 86, 64), false);
+    int tiers = 4;
+    for (int k = 0; k < tiers; k++) {
+        float y0 = (0.85f + k * 1.0f) * s, r = (1.75f - 0.36f * k) * s, hgt = (1.55f - 0.12f * k) * s;
+        V3 apex = v3_add(p, v3(0, y0 + hgt, 0));
+        const int N = 12;
+        V3 rim[N];
+        for (int i = 0; i < N; i++) {
+            float a = yaw + k * 0.4f + TAU_F * i / N, rr = (i & 1) ? r * 0.72f : r;
+            rim[i] = v3_add(p, v3(sinf(a) * rr, y0 - ((i & 1) ? 0 : 0.22f * s), cosf(a) * rr));
+        }
+        GXColor tc = wb_vary(color_scale(g, 0.92f + 0.05f * k), wt_hash(k, (int)seed), 0.05f);
+        for (int i = 0; i < N; i++) {
+            wb_flat_tri(apex, rim[i], rim[(i + 1) % N], (i & 1) ? color_scale(tc, 0.94f) : tc);
+            wb_flat_tri(v3_add(p, v3(0, y0 + 0.15f * s, 0)), rim[(i + 1) % N], rim[i], color_scale(tc, 0.7f));
+        }
     }
 }
 
-// broadleaf: a trunk with two or three leafy masses
-static void tree_geo(V3 p, float yaw, float s, u32 seed, bool lod) {
-    GXColor g = wb_vary(rgb(80, 120, 56), seed, 0.1f);
-    Mtx m;
+// broadleaf: a tapered trunk with two limbs; its canopy is built separately as leaf cards
+static void tree_trunk(V3 p, float yaw, float s, bool lod) {
+    GXColor bark = rgb(104, 84, 64), bark2 = rgb(122, 100, 76);
+    wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0.1f * s, 2.2f * s, 0)), 0.24f * s, 0.13f * s, lod ? 5 : 7, bark, bark2, false);
     if (lod) {
-        mtx_trs(m, v3_add(p, v3(0, 2.7f * s, 0)), yaw, v3(1.7f * s, 1.4f * s, 1.7f * s));
-        mb_sphere(m, 5, 3, g);
+        Mtx m;
+        mtx_trs(m, v3_add(p, v3(0, 2.9f * s, 0)), yaw, v3(1.8f * s, 1.45f * s, 1.8f * s));
+        mb_sphere(m, 4, 3, rgb(78, 116, 56));
         return;
     }
-    wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0.1f, 2.3f * s, 0)), 0.2f * s, 0.13f * s, 6, rgb(110, 88, 66), rgb(118, 96, 72), false);
-    int n = 2 + (seed & 1);
-    for (int k = 0; k < n; k++) {
-        u32 h = wt_hash(k, (int)seed);
-        float a = yaw + TAU_F * k / n, d = k ? 0.6f * s : 0;
-        mtx_trs(m, v3_add(p, v3(sinf(a) * d, (2.6f + 0.5f * h01(h)) * s, cosf(a) * d)), a, v3(1.25f * s, 1.05f * s, 1.25f * s));
-        mb_sphere(m, 7, 5, k ? color_scale(g, 1.1f) : g);
+    for (int b = 0; b < 2; b++) {
+        float a = yaw + b * PI_F + 0.6f;
+        wb_pole(v3_add(p, v3(0.05f * s, 1.7f * s, 0)), v3_add(p, v3(sinf(a) * 0.9f * s, 2.7f * s, cosf(a) * 0.9f * s)), 0.09f * s, 0.05f * s, 5, bark, bark2, false);
     }
+}
+
+// a canopy of crossed leaf cards gathered into clumps around a rounded crown
+static void tree_canopy(V3 p, float yaw, float s, u32 seed, float* sway_w, float* sway_ph, int* nv) {
+    GXColor g = wb_vary(rgb(84, 124, 58), seed, 0.12f);
+    static const float CL[7][3] = {{0, 1.15f, 0}, {1.05f, 0.35f, 0.1f}, {-1.0f, 0.4f, -0.2f}, {0.2f, 0.4f, 1.05f},
+                                   {-0.15f, 0.3f, -1.05f}, {0.6f, 0.85f, -0.6f}, {-0.55f, 0.8f, 0.55f}};
+    V3 crown = v3_add(p, v3(0, 2.75f * s, 0));
+    float ph = h01(seed) * TAU_F;
+    for (int c = 0; c < 7; c++) {
+        float cy = cosf(yaw), sy = sinf(yaw);
+        V3 off = v3((CL[c][0] * cy + CL[c][2] * sy) * s, CL[c][1] * s, (-CL[c][0] * sy + CL[c][2] * cy) * s);
+        V3 cc = v3_add(crown, off);
+        V3 n = v3_norm(v3_add(off, v3(0, 0.4f * s, 0)));
+        float sz = (c == 0 ? 1.15f : 0.95f) * s;
+        GXColor col = color_scale(g, 0.82f + 0.22f * saturate(CL[c][1]));
+        for (int q = 0; q < 3; q++) {
+            float a = yaw + c * 0.9f + q * PI_F / 3, tilt = (q == 2 ? 0.9f : 0.25f);
+            V3 ax = v3(sinf(a) * sz, 0, cosf(a) * sz), ay = v3(-sinf(a) * sz * sinf(tilt) * 0.3f, sz * cosf(tilt * 0.6f), cosf(a) * sz * sinf(tilt) * 0.3f);
+            if (q == 2) ay = v3(cosf(a) * sz, 0.25f * sz, -sinf(a) * sz);
+            u16 v0 = mb_vert_uv(v3_sub(v3_sub(cc, ax), ay), n, col, 0.08f, 0.98f);
+            u16 v1 = mb_vert_uv(v3_sub(v3_add(cc, ax), ay), n, col, 0.98f, 0.98f);
+            u16 v2 = mb_vert_uv(v3_add(v3_add(cc, ax), ay), n, color_scale(col, 1.08f), 0.98f, 0.08f);
+            u16 v3_ = mb_vert_uv(v3_add(v3_sub(cc, ax), ay), n, color_scale(col, 1.08f), 0.08f, 0.08f);
+            mb_quad(v0, v1, v2, v3_);
+            for (u16 v = v0; v <= v3_; v++) {
+                if (*nv < 65535) { sway_w[v] = saturate((CL[c][1] + 0.4f) / 1.6f) * 0.16f * s; sway_ph[v] = ph; }
+            }
+        }
+    }
+    *nv = mb_count();
 }
 
 static void cafe_table(V3 p, float yaw, u32 seed) {
@@ -512,6 +708,95 @@ static void cafe_table(V3 p, float yaw, u32 seed) {
     }
 }
 
+static void umbrella_geo(V3 p, float yaw, u32 seed) {
+    static const GXColor UC[4] = {{58, 96, 140, 255}, {196, 86, 70, 255}, {236, 186, 70, 255}, {64, 140, 120, 255}};
+    GXColor c = UC[seed & 3], w = rgb(244, 242, 236);
+    V3 top = v3_add(p, v3(0.15f, 2.3f, 0.1f));
+    wb_pole(v3_add(p, v3(0, -0.3f, 0)), top, 0.04f, 0.035f, 5, w, w, false);
+    for (int i = 0; i < 8; i++) {
+        float a0 = yaw + TAU_F * i / 8, a1 = yaw + TAU_F * (i + 1) / 8;
+        V3 r0 = v3_add(top, v3(sinf(a0) * 1.25f, -0.5f, cosf(a0) * 1.25f)), r1 = v3_add(top, v3(sinf(a1) * 1.25f, -0.5f, cosf(a1) * 1.25f));
+        V3 apex = v3_add(top, v3(0, 0.06f, 0));
+        GXColor col = (i & 1) ? w : c;
+        wb_flat_tri(apex, r0, r1, col);
+        wb_flat_tri(apex, r1, r0, color_scale(col, 0.78f));
+    }
+}
+
+static void towel_geo(V3 p, float yaw, u32 seed) {
+    static const GXColor TC[4] = {{214, 92, 80, 255}, {76, 130, 186, 255}, {232, 190, 84, 255}, {84, 160, 136, 255}};
+    for (int i = 0; i < 5; i++) {
+        float o = (i - 2) * 0.32f;
+        wb_box(v3_add(p, v3(sinf(yaw) * o, 0.02f, cosf(yaw) * o)), v3(0.85f, 0.03f, 0.32f), yaw + PI_F * 0.5f, (i & 1) ? rgb(244, 242, 236) : TC[seed & 3]);
+    }
+}
+
+// a white lifeguard chair on stilts with a striped sunshade, looking out over the water
+static void lifeguard_geo(V3 p, float yaw) {
+    Mtx xf;
+    mtx_trs(xf, p, yaw, v3(1, 1, 1));
+    GXColor wood = rgb(240, 238, 232), red = rgb(206, 72, 60);
+    for (int sx = -1; sx <= 1; sx += 2)
+        for (int sz = -1; sz <= 1; sz += 2) {
+            V3 a = mtx_apply(xf, v3(sx * 0.75f, -0.3f, sz * 0.75f)), b = mtx_apply(xf, v3(sx * 0.5f, 2.2f, sz * 0.5f));
+            wb_beam(a, b, 0.12f, 0.12f, wood);
+        }
+    wb_box_xf(xf, v3(0, 2.25f, 0), v3(1.4f, 0.12f, 1.4f), 0, wood);
+    wb_box_xf(xf, v3(0, 2.75f, -0.55f), v3(1.3f, 0.9f, 0.1f), 0, wood);
+    for (int s = -1; s <= 1; s += 2) wb_box_xf(xf, v3(s * 0.65f, 2.6f, 0), v3(0.08f, 0.6f, 1.3f), 0, wood);
+    // ladder
+    for (int k = 0; k < 6; k++) wb_box_xf(xf, v3(0, 0.3f + k * 0.36f, 1.05f + k * 0.06f), v3(0.7f, 0.06f, 0.1f), 0, wood);
+    for (int s = -1; s <= 1; s += 2) wb_beam(mtx_apply(xf, v3(s * 0.35f, -0.2f, 1.1f)), mtx_apply(xf, v3(s * 0.35f, 2.25f, 0.7f)), 0.07f, 0.07f, wood);
+    // sunshade
+    V3 top = mtx_apply(xf, v3(0, 4.1f, -0.1f));
+    wb_pole(mtx_apply(xf, v3(0, 2.3f, -0.5f)), top, 0.04f, 0.04f, 5, wood, wood, false);
+    for (int i = 0; i < 8; i++) {
+        float a0 = TAU_F * i / 8, a1 = TAU_F * (i + 1) / 8;
+        V3 r0 = v3_add(top, v3(sinf(a0) * 1.2f, -0.45f, cosf(a0) * 1.2f)), r1 = v3_add(top, v3(sinf(a1) * 1.2f, -0.45f, cosf(a1) * 1.2f));
+        GXColor col = (i & 1) ? wood : red;
+        wb_flat_tri(v3_add(top, v3(0, 0.05f, 0)), r0, r1, col);
+        wb_flat_tri(v3_add(top, v3(0, 0.05f, 0)), r1, r0, color_scale(col, 0.78f));
+    }
+    // red rescue float hanging on the side
+    Mtx m;
+    mtx_trs_euler(m, mtx_apply(xf, v3(0.72f, 1.6f, 0.2f)), v3(0, yaw + PI_F * 0.5f, PI_F * 0.5f), v3(0.6f, 0.6f, 0.6f));
+    mb_torus(m, 0.34f, 0.08f, 12, 5, red);
+}
+
+// raised stone bed packed with flowers
+static void flower_bed(V3 p, float yaw, u32 seed) {
+    Mtx xf;
+    mtx_trs(xf, p, yaw, v3(1, 1, 1));
+    GXColor stone = rgb(196, 188, 174);
+    wb_box_xf(xf, v3(0, 0.18f, 0.75f), v3(2.6f, 0.36f, 0.14f), 0, stone);
+    wb_box_xf(xf, v3(0, 0.18f, -0.75f), v3(2.6f, 0.36f, 0.14f), 0, stone);
+    wb_box_xf(xf, v3(1.23f, 0.18f, 0), v3(0.14f, 0.36f, 1.4f), 0, stone);
+    wb_box_xf(xf, v3(-1.23f, 0.18f, 0), v3(0.14f, 0.36f, 1.4f), 0, stone);
+    wb_box_xf(xf, v3(0, 0.26f, 0), v3(2.35f, 0.1f, 1.38f), 0, rgb(96, 76, 58));
+    static const GXColor PET[5] = {{220, 70, 96, 255}, {244, 240, 230, 255}, {240, 196, 70, 255}, {160, 110, 210, 255}, {236, 130, 80, 255}};
+    for (int i = 0; i < 18; i++) {
+        u32 h = wt_hash(i, (int)seed);
+        V3 q = mtx_apply(xf, v3((h01(h) - 0.5f) * 2.1f, 0.3f, (h01(h >> 8) - 0.5f) * 1.2f));
+        flower_small(q, 0.9f + 0.4f * h01(h >> 4), PET[(i + seed) % 5], h);
+    }
+    for (int i = 0; i < 4; i++) {
+        Mtx l, m;
+        mtx_trs(l, v3(-0.9f + i * 0.6f, 0.45f, 0), 0, v3(0.26f, 0.2f, 0.26f));
+        mtx_mul(m, xf, l);
+        mb_sphere(m, 5, 3, rgb(72, 120, 62));
+    }
+}
+
+static void bollard_geo(V3 p) {
+    wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0, 0.75f, 0)), 0.09f, 0.08f, 6, IRON, IRON, false);
+    Mtx m;
+    mtx_trs(m, v3_add(p, v3(0, 0.75f, 0)), 0, v3(0.13f, 0.08f, 0.13f));
+    mb_cylinder(m, 6, true, IRON);
+    if (s_emit_lod) return;
+    wp_add_core(v3_add(p, v3(0, 0.68f, 0)), v3(0.13f, 0.12f, 0.13f), 0);
+    wp_add_lamp_small(v3_add(p, v3(0, 0.7f, 0)), p.y);
+}
+
 static void barrel_geo(V3 p, float yaw) {
     Mtx xf, l, m;
     mtx_trs(xf, p, yaw, v3(0.36f, 0.86f, 0.36f));
@@ -534,13 +819,13 @@ static void emit_prop(const Prop* p, bool lod) {
         case P_PALM: {
             mtx_trs(xf, v3_add(pos, v3(0, -0.2f, 0)), p->yaw, v3(p->s, p->s, p->s));
             V3 top = palm_trunk(xf, 5.2f + 2.4f * p->p0, 0.08f + 0.14f * h01(p->seed), lod);
-            if (!lod) add_crown(top, p->yaw + p->p0 * 5, p->s, p->seed & 1, p->p0 * 9);
+            if (!lod) add_crown(top, p->yaw + p->p0 * 5, p->s, p->seed & 1, p->p0 * 9, p->x, p->z);
             break;
         }
         case P_ROCK: case P_STACK:
             s_rock_lod = lod;
-            mtx_trs(xf, v3_add(pos, v3(0, p->s * (p->kind == P_STACK ? 0.2f : 0.05f), 0)), p->yaw,
-                    v3(p->s * (1 + 0.3f * p->p0), p->s * (p->kind == P_STACK ? 1.8f : 0.95f), p->s));
+            mtx_trs(xf, v3_add(pos, v3(0, p->s * (p->kind == P_STACK ? 0.2f : -0.22f), 0)), p->yaw,
+                    v3(p->s * (1 + 0.35f * p->p0), p->s * (p->kind == P_STACK ? 1.8f : 1.0f + 0.25f * h01(p->seed >> 9)), p->s * (0.8f + 0.4f * h01(p->seed >> 5))));
             wb_rock(xf, p->seed & 3, p->seed, p->p0 > 0.6f ? rgb(158, 150, 142) : rgb(172, 162, 146));
             s_rock_lod = false;
             break;
@@ -575,8 +860,14 @@ static void emit_prop(const Prop* p, bool lod) {
         case P_VIEWER: viewer_geo(pos, p->yaw); break;
         case P_WINDSOCK: windsock_geo(pos); break;
         case P_PINE: pine_geo(pos, p->yaw, p->s, p->seed, lod); break;
+        case P_TREE: tree_trunk(pos, p->yaw, p->s, lod); break;
         case P_CAFE: cafe_table(pos, p->yaw, p->seed); break;
-        case P_TREE: tree_geo(pos, p->yaw, p->s, p->seed, lod); break;
+        case P_UMBRELLA: umbrella_geo(pos, p->yaw, p->seed); break;
+        case P_TOWEL: towel_geo(pos, p->yaw, p->seed); break;
+        case P_LIFEGUARD: lifeguard_geo(pos, p->yaw); break;
+        case P_BED: flower_bed(pos, p->yaw, p->seed); break;
+        case P_BOLLARD: bollard_geo(pos); break;
+
         case P_FLAGPOLE: {
             GXColor w = rgb(236, 234, 228);
             wb_pole(v3_add(pos, v3(0, -0.2f, 0)), v3_add(pos, v3(0, p->p0 + 0.2f, 0)), 0.07f, 0.05f, 6, w, w, true);
@@ -605,6 +896,8 @@ static bool off_buildings(float x, float z) {
     if (v3_dist_xz(v3(x, 0, z), g_spot[SPOT_HILLTOP]) < 8.9f) return false;
     if (v3_dist_xz(v3(x, 0, z), v3(-62, 0, 8)) < 10.5f || v3_dist_xz(v3(x, 0, z), v3(-46, 0, 30)) < 9.5f) return false;
     if (v3_dist_xz(v3(x, 0, z), v3(-28, 0, 40)) < 12.0f) return false;
+    if (v3_dist_xz(v3(x, 0, z), v3(-16, 0, 22)) < 4.0f || v3_dist_xz(v3(x, 0, z), v3(-17.5f, 0, 34)) < 4.5f) return false;
+    if (v3_dist_xz(v3(x, 0, z), v3(-38 + sinf(3.2f) * 21.6f, 0, 6 + cosf(3.2f) * 21.6f)) < 4.5f) return false;
     return v3_dist_xz(v3(x, 0, z), g_spot[SPOT_LIGHTHOUSE]) > 9.5f;
 }
 
@@ -642,6 +935,19 @@ static void place_landmark_props(void) {
         float a = 1.73f + i * 0.13f;
         add_prop(P_CAFE, c.x + sinf(a) * 18.0f, c.z + cosf(a) * 18.0f, a, 1, i, 0);
     }
+    // flower beds on the plaza rim
+    static const float BEDS[] = {-0.5f, -1.33f, -2.45f};
+    for (int i = 0; i < 3; i++) add_prop(P_BED, c.x + sinf(BEDS[i]) * 17.4f, c.z + cosf(BEDS[i]) * 17.4f, BEDS[i] + PI_F * 0.5f, 1, i * 7 + 1, 0);
+    // bollard lamps along the trails, alternating sides
+    {
+        static const float TR[][2] = {{4, 11}, {5, 3}, {9.5f, -10}, {16, -20}, {28, -29}, {40, -35}, {14, 31}, {26, 35.5f}, {40, 38.5f},
+                                      {-45, -7.5f}, {-49, -15}};
+        for (int i = 0; i < ARRAY_LEN(TR); i++) {
+            float x = TR[i][0] + ((i & 1) ? 1.9f : -1.9f), z = TR[i][1] + ((i & 1) ? 0.8f : -0.8f);
+            if (world_island_height(x, z) < 0.6f || wt_in_clearing(x, z, 0) || wt_road_dist(x, z) < 2.4f) continue;
+            add_prop(P_BOLLARD, x, z, 0, 1, i, 0);
+        }
+    }
     // hilltop lookout: lamps, bench and viewer facing the west cliffs, fence on the edge, windsock
     V3 h = g_spot[SPOT_HILLTOP];
     for (int i = 0; i < 3; i++) {
@@ -671,6 +977,20 @@ static void place_landmark_props(void) {
     add_prop(P_LAMP, g_pier_start.x + 0.6f, g_pier_start.z + PIER_W * 0.5f + 0.5f, 0, 1, 0, 0);
     add_prop(P_FLAGPOLE, e.x + 6.45f, e.z, 0, 1, 0, 5.2f);
     add_flag(v3(e.x + 6.52f, PIER_Y + 5.2f, e.z), 0, 1.3f, 0.85f, rgb(58, 96, 140));
+    // beach: a lifeguard chair, striped umbrellas with towels, palapas with loungers
+    add_prop(P_LIFEGUARD, -9.0f, 33.5f, PI_F * 0.35f, 1, 0, 0);
+    {
+        V3 bb = g_spot[SPOT_BEACH];
+        int nu = 0;
+        for (int i = 0; i < 300 && nu < 5; i++) {
+            float a = rng_range(&s_prng, -PI_F, PI_F), d = rng_range(&s_prng, 13.6f, 16.5f);
+            float x = bb.x + sinf(a) * d, z = bb.z + cosf(a) * d, hh = world_island_height(x, z);
+            if (hh < 0.45f || hh > 1.3f || wt_in_clearing(x, z, 1.2f) || !spaced(x, z, 3.5f, (1u << P_UMBRELLA) | (1u << P_PALAPA) | (1u << P_LIFEGUARD))) continue;
+            add_prop(P_UMBRELLA, x, z, rng_range(&s_prng, 0, TAU_F), 1, nu, 0);
+            add_prop(P_TOWEL, x + 0.9f, z + 0.5f, rng_range(&s_prng, -0.4f, 0.4f), 1, nu + 1, 0);
+            nu++;
+        }
+    }
     // beach: palapas with loungers along the sand around the clearing
     V3 b = g_spot[SPOT_BEACH];
     int placed = 0;
@@ -707,7 +1027,7 @@ static void place_scatter(void) {
         if (!ok_ground(x, z, 1.3f, 20, 0.55f, 1.6f) || !off_buildings(x, z)) continue;
         if (!spaced(x, z, 2.6f, (1u << P_BUSH) | (1u << P_PALM) | (1u << P_ROCK))) continue;
         if (rng_f(r) < 0.8f) add_prop(P_BUSH, x, z, rng_range(r, 0, TAU_F), rng_range(r, 0.85f, 1.5f), rng_u32(r), 0);
-        else add_prop(P_ROCK, x, z, rng_range(r, 0, TAU_F), rng_range(r, 0.5f, 1.0f), rng_u32(r), rng_f(r));
+        else if (rng_f(r) < 0.5f) add_prop(P_ROCK, x, z, rng_range(r, 0, TAU_F), rng_range(r, 0.5f, 1.0f), rng_u32(r), rng_f(r));
     }
     // boulders on cliffs and along the waterline
     for (int i = 0; i < 4000 && s_nrocks < 120; i++) {
@@ -742,6 +1062,14 @@ static void place_scatter(void) {
         if (!spaced(x, z, 6.0f, (1u << P_PINE) | (1u << P_TREE) | (1u << P_PALM))) continue;
         add_prop(P_TREE, x, z, rng_range(r, 0, TAU_F), rng_range(r, 0.9f, 1.3f), rng_u32(r), 0);
         ntrees++;
+    }
+    // small stones half buried along the edges of the beaches
+    for (int i = 0, n = 0; i < 4000 && n < 40; i++) {
+        float x = rng_range(r, -80, 80), z = rng_range(r, -80, 80), h = world_island_height(x, z);
+        if (h < 0.15f || h > 1.0f || wt_in_clearing(x, z, 2.0f) || !off_buildings(x, z)) continue;
+        if (!spaced(x, z, 2.2f, (1u << P_ROCK) | (1u << P_PALAPA) | (1u << P_UMBRELLA) | (1u << P_LOUNGER))) continue;
+        add_prop(P_ROCK, x, z, rng_range(r, 0, TAU_F), rng_range(r, 0.25f, 0.55f), rng_u32(r), rng_f(r));
+        n++;
     }
     // sea stacks off the north and west cliffs
     static const float STACKS[][3] = {{-14, -66, 3.2f}, {-6, -70, 2.2f}, {-82, -32, 2.8f}, {-81, -16, 1.8f}, {52, -56, 2.6f}, {-48, -62, 2.0f}};
@@ -839,24 +1167,54 @@ static void build_regions(void) {
         for (int ri = 0; ri < REG; ri++) {
             Region* rg = &s_reg[rj * REG + ri];
             float x0 = WT_X0 + ri * REG_SIZE, z0 = WT_X0 + rj * REG_SIZE;
-            // layer 0 = near big props, 1 = small ground cover, 2 = far stand-in for layer 0
-            for (int layer = 0; layer < 3; layer++) {
+            // layer 0 = near big props, 1 = small ground cover, 2 = far stand-in for layer 0,
+            // 3 = very far: only the silhouettes that read from across the island
+            for (int layer = 0; layer < 4; layer++) {
                 mb_begin(0);
                 V3 h = g_spot[SPOT_HILLTOP];
                 if (layer == 0 && h.x >= x0 && h.x < x0 + REG_SIZE && h.z >= z0 && h.z < z0 + REG_SIZE) fence_arc(h, 9.6f, -2.5f, -0.75f, 1.7f);
                 for (int i = 0; i < s_nprops; i++) {
                     Prop* p = &s_props[i];
                     if (p->small != (layer == 1)) continue;
+                    if (layer == 3 && p->kind != P_PALM && p->kind != P_PINE && p->kind != P_TREE && p->kind != P_STACK &&
+                        !(p->kind == P_ROCK && p->s > 1.6f)) continue;
                     float px = clampf(p->x, WT_X0, -WT_X0 - 0.01f), pz = clampf(p->z, WT_X0, -WT_X0 - 0.01f);
                     if (px < x0 || px >= x0 + REG_SIZE || pz < z0 || pz >= z0 + REG_SIZE) continue;
                     if (mb_count() > 60000) break;
-                    emit_prop(p, layer == 2);
+                    u16 v0 = mb_count();
+                    emit_prop(p, layer >= 2);
+                    vref_mark(v0, mb_count(), p->x, p->z);
                 }
                 s_emit_lod = false;
-                Mesh* m = mb_end(0);
+                Mesh* m = bake_end();
                 if (layer == 1) { rg->small = m; small_tris += m->ntris; }
                 else if (layer == 0) { rg->big = m; big_tris += m->ntris; }
-                else rg->far = m;
+                else if (layer == 2) rg->far = m;
+                else rg->xfar = m;
+            }
+            // broadleaf canopies: cutout leaf cards, swayed per vertex while near the camera
+            static float sw[65536], sp[65536];
+            mb_begin(0);
+            int nv = 0;
+            for (int i = 0; i < s_nprops; i++) {
+                Prop* p = &s_props[i];
+                if (p->kind != P_TREE) continue;
+                float px = clampf(p->x, WT_X0, -WT_X0 - 0.01f), pz = clampf(p->z, WT_X0, -WT_X0 - 0.01f);
+                if (px < x0 || px >= x0 + REG_SIZE || pz < z0 || pz >= z0 + REG_SIZE) continue;
+                if (mb_count() > 60000) break;
+                u16 v0 = mb_count();
+                tree_canopy(v3(p->x, p->y, p->z), p->yaw, p->s, p->seed, sw, sp, &nv);
+                vref_mark(v0, mb_count(), p->x, p->z);
+            }
+            rg->canopy = bake_end();
+            if (rg->canopy->nverts) {
+                int n = rg->canopy->nverts;
+                rg->cbase = malloc(n * 12);
+                rg->cw = malloc(n * 4);
+                rg->cph = malloc(n * 4);
+                memcpy(rg->cbase, rg->canopy->pos, n * 12);
+                memcpy(rg->cw, sw, n * 4);
+                memcpy(rg->cph, sp, n * 4);
             }
         }
     test_log("world: props %d placed, big %u tris (far stand-ins %u), small %u tris, %d palms, %d lamps", s_nprops, (unsigned)big_tris,
@@ -878,19 +1236,27 @@ static void build_emissive(void) {
 }
 
 static void build_landmarks(void) {
-    mb_begin(0); wb_build_town(); s_town = mb_end(0);
-    mb_begin(0); wb_build_hotel(); s_hotel = mb_end(0);
-    mb_begin(0); wb_build_court(); s_court = mb_end(0);
-    mb_begin(0); wb_build_roads(); s_roads = mb_end(0);
-    mb_begin(0); wb_build_marina(); s_marina = mb_end(0);
-    mb_begin(0); wb_build_lighthouse(&s_lh_lamp_pos); s_lighthouse = mb_end(0);
+    // every building is its own mesh with a far stand-in, so only nearby ones pay for detail
+    s_nbld = wb_town_count();
+    if (s_nbld > MAX_BLD) s_nbld = MAX_BLD;
+    for (int i = 0; i < s_nbld; i++) {
+        mb_begin(0); wb_build_town_one(i); s_bld[i] = bake_end();
+        mb_begin(0); wb_build_roofs(); s_bld_roof[i] = bake_end();
+    }
+    s_town = s_bld[0];
+    mb_begin(0); wb_build_hotel(); s_hotel = bake_end();
+    mb_begin(0); wb_build_court(); s_court = bake_end();
+    mb_begin(0); wb_build_roads(); s_roads = bake_end();
+    mb_begin(0); wb_build_marina(); s_marina = bake_end();
+    mb_begin(0); wb_build_lighthouse(&s_lh_lamp_pos); s_lighthouse = bake_end();
     g_wb_lod = true;
     V3 dummy;
-    mb_begin(0); wb_build_town(); s_town_far = mb_end(0);
-    mb_begin(0); wb_build_hotel(); s_hotel_far = mb_end(0);
-    mb_begin(0); wb_build_marina(); s_marina_far = mb_end(0);
-    mb_begin(0); wb_build_lighthouse(&dummy); s_lighthouse_far = mb_end(0);
-    mb_begin(0); wb_build_pier(); s_pier_far = mb_end(0);
+    for (int i = 0; i < s_nbld; i++) { mb_begin(0); wb_build_town_one(i); s_bld_far[i] = bake_end(); }
+    s_town_far = s_bld_far[0];
+    mb_begin(0); wb_build_hotel(); s_hotel_far = bake_end();
+    mb_begin(0); wb_build_marina(); s_marina_far = bake_end();
+    mb_begin(0); wb_build_lighthouse(&dummy); s_lighthouse_far = bake_end();
+    mb_begin(0); wb_build_pier(); s_pier_far = bake_end();
     g_wb_lod = false;
     mb_begin(0);
     Mtx m;
@@ -910,7 +1276,8 @@ static void build_landmarks(void) {
         for (int i = 0; i < seg; i++) mb_tri(apex + i * 2, apex + i * 2 + 1, apex + i * 2 + 3);
     }
     s_beam = mb_end(0);
-    mb_begin(0); wb_build_pier(); wb_build_bridge(); s_pier = mb_end(0);
+    mb_begin(0); wb_build_pier(); s_pier = bake_end();
+    mb_begin(0); wb_build_bridge(); s_bridge = bake_end();
     mb_begin(0); wb_build_sailboat(); s_sailboat = mb_end(0);
     mb_begin(0); wb_build_rowboat(); s_rowboat = mb_end(0);
     mb_begin(0); wb_build_motorboat(); s_motorboat = mb_end(0);
@@ -940,7 +1307,134 @@ static void build_landmarks(void) {
             if (n.y > 0.5f * v3_len(n)) col = color_lerp(col, rgb(118, 140, 88), 0.35f);
             wb_flat_quad(ring[k][i], ring[k + 1][i], ring[k + 1][i1], ring[k][i1], col);
         }
-    s_arch = mb_end(0);
+    s_arch = bake_end();
+}
+
+// roof tile texture: rounded barrel courses with a dark lap line under each row
+static void build_tile_tex(void) {
+    enum { S = 64 };
+    u8* px = malloc(S * S);
+    for (int y = 0; y < S; y++)
+        for (int x = 0; x < S; x++) {
+            int row = y / 16;
+            float u = x / (float)S * 8 + (row & 1) * 0.5f, v = (y % 16) / 16.0f;
+            float barrel = cosf(TAU_F * (u - floorf(u) - 0.5f)) * 0.5f + 0.5f;
+            float lap = smoothstep(0.75f, 1.0f, v);
+            float n = ((wt_hash(x / 3, y / 3 + 55) & 255) / 255.0f - 0.5f) * 0.12f;
+            px[y * S + x] = (u8)clampf(128 + (barrel - 0.5f) * 70 - lap * 60 + 18 * (1 - v) + n * 128, 0, 255);
+        }
+    wr_tex_mip_i8(&s_tex_tiles, S, S, px, 7);
+    free(px);
+}
+
+// a line of floats marking the swimming area off the beach, kept outside the bay's clear water
+static void build_buoyline(void) {
+    V3 b = g_spot[SPOT_BEACH], bay = g_spot[SPOT_BAY];
+    V3 dir = v3_norm(v3_sub(bay, b));
+    float base = atan2f(dir.x, dir.z);
+    mb_begin(0);
+    V3 prev = v3(0, 0, 0);
+    bool have = false;
+    for (int i = 0; i <= 22; i++) {
+        float a = base + (i / 22.0f - 0.5f) * 1.5f;
+        V3 p = v3(b.x + sinf(a) * 17.5f, 0.1f, b.z + cosf(a) * 17.5f);
+        if (world_island_height(p.x, p.z) > -0.4f || v3_dist_xz(p, bay) < 25.5f) { have = false; continue; }
+        Mtx m;
+        mtx_trs(m, p, 0, v3(0.16f, 0.13f, 0.16f));
+        mb_sphere(m, 6, 4, (i % 3 == 0) ? rgb(232, 196, 70) : (i & 1) ? rgb(214, 74, 64) : rgb(242, 240, 234));
+        if (have) wb_beam(v3_add(prev, v3(0, 0.02f, 0)), v3_add(p, v3(0, 0.02f, 0)), 0.03f, 0.03f, rgb(240, 236, 226));
+        prev = p;
+        have = true;
+    }
+    s_buoyline = mb_end(0);
+}
+
+// footprints wandering from the lifeguard chair down to the water
+static void build_prints(void) {
+    mb_begin(0);
+    V3 a = v3(-7.5f, 0, 34.0f), b = v3(10.5f, 0, 40.0f);
+    for (int i = 0; i < 46; i++) {
+        float t = i / 45.0f;
+        V3 p = v3_lerp(a, b, t);
+        p.z += sinf(t * 7.0f) * 1.2f;
+        V3 d = v3_norm(v3_sub(v3_lerp(a, b, t + 0.02f), v3_lerp(a, b, t)));
+        V3 sd = v3(-d.z, 0, d.x);
+        p = v3_add(p, v3_scale(sd, (i & 1) ? 0.13f : -0.13f));
+        float h = world_island_height(p.x, p.z);
+        if (h < 0.15f || h > 1.4f) continue;
+        p.y = h + 0.03f;
+        V3 L = v3_scale(d, 0.16f), W = v3_scale(sd, 0.09f);
+        GXColor c = rgba(100, 82, 64, 110);
+        u16 v0 = mb_vert_uv(v3_sub(v3_sub(p, L), W), v3(0, 1, 0), c, 0.01f, 0.01f);
+        u16 v1 = mb_vert_uv(v3_add(v3_sub(p, L), W), v3(0, 1, 0), c, 0.99f, 0.01f);
+        u16 v2 = mb_vert_uv(v3_add(v3_add(p, L), W), v3(0, 1, 0), c, 0.99f, 0.99f);
+        u16 v3_ = mb_vert_uv(v3_sub(v3_add(p, L), W), v3(0, 1, 0), c, 0.01f, 0.99f);
+        mb_quad(v0, v3_, v2, v1);
+    }
+    s_prints = mb_end(0);
+}
+
+// a runabout circling offshore with a fading wake behind it
+static V3 boat_pos(float t) {
+    float a = t * 0.11f;
+    return v3(96 + sinf(a) * 20, 0.05f, 12 + cosf(a) * 26);
+}
+
+V3 wp_wake_boat(void) { return boat_pos(g_wt); }
+
+static void draw_wake_boat(void) {
+    V3 p = boat_pos(g_wt), q = boat_pos(g_wt + 0.1f);
+    if (!wr_visible(p, 30) || wr_dist(p) > 220) return;
+    V3 d = v3_norm(v3_sub(q, p));
+    Mtx m;
+    mtx_trs_euler(m, v3(p.x, 0.1f + ws_wave(p.x, p.z), p.z), v3(-0.06f, atan2f(d.x, d.z), sinf(g_wt * 2.1f) * 0.04f), v3(1, 1, 1));
+    gfx_draw(s_motorboat, m, WHITE);
+}
+
+// the wake is a translucent overlay on the water, so it draws after the sea surface
+void wp_draw_wake(void) {
+    V3 p = boat_pos(g_wt);
+    if (!wr_visible(p, 30) || wr_dist(p) > 220) return;
+    Mtx view;
+    gfx_view_mtx(view);
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_cull(GX_CULL_NONE);
+    const int N = 22;
+    gfx_billboard(p, 0, 0, 0, rgba(0, 0, 0, 0), &g_tex_dot);
+    GX_Begin(GX_QUADS, GX_VTXFMT1, N * 4 * 3);
+    GXColor fc = g_wp.sea_foam;
+    for (int strip = -1; strip <= 1; strip++)
+        for (int k = 0; k < N; k++) {
+            float t0 = g_wt - k * 0.35f - 0.25f, t1 = g_wt - (k + 1) * 0.35f - 0.25f;
+            V3 a = boat_pos(t0), b = boat_pos(t1);
+            V3 da = v3_norm(v3_sub(boat_pos(t0 + 0.1f), a)), db = v3_norm(v3_sub(boat_pos(t1 + 0.1f), b));
+            V3 sa = v3(-da.z, 0, da.x), sb = v3(-db.z, 0, db.x);
+            // edges spread out behind the hull; the centre churn stays narrow and fades sooner
+            float oa = strip ? strip * (0.35f + k * 0.24f) : 0, ob = strip ? strip * (0.35f + (k + 1) * 0.24f) : 0;
+            float wa = strip ? 0.28f + k * 0.03f : 0.35f + k * 0.07f, wb = strip ? 0.28f + (k + 1) * 0.03f : 0.35f + (k + 1) * 0.07f;
+            float fa = 1 - (float)k / N, fb = 1 - (float)(k + 1) / N;
+            float amp = strip ? 190 : 130;
+            if (!strip) { fa *= fa; fb *= fb; }
+            u8 aa = (u8)(amp * fa), ab = (u8)(amp * fb);
+            V3 pts[4] = {v3_add(a, v3_scale(sa, oa - wa)), v3_add(a, v3_scale(sa, oa + wa)), v3_add(b, v3_scale(sb, ob + wb)), v3_add(b, v3_scale(sb, ob - wb))};
+            float us[4] = {0, 1, 1, 0};
+            u8 al[4] = {aa, aa, ab, ab};
+            for (int e = 0; e < 4; e++) {
+                guVector v;
+                // ride the swell so crests never swallow the foam
+                V3 w = v3(pts[e].x, ws_wave(pts[e].x, pts[e].z) + 0.12f, pts[e].z);
+                guVecMultiply(view, &w, &v);
+                GX_Position3f32(v.x, v.y, v.z);
+                GX_Color4u8(fc.r, fc.g, fc.b, al[e]);
+                GX_TexCoord2f32(us[e], 0.5f);
+            }
+        }
+    GX_End();
+    wr_count_tris(N * 6);
+    gfx_cull(GX_CULL_BACK);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
 }
 
 static void build_flags(void) {
@@ -959,6 +1453,9 @@ static void build_flags(void) {
 }
 
 void wp_build(void) {
+    s_vref = malloc(65536 * 2);
+    memset(s_vref, 0xff, 65536 * 2);
+    build_foliage_textures();
     build_standalone();
     s_props = malloc(sizeof(Prop) * MAX_PROPS);
     build_landmarks();
@@ -968,13 +1465,37 @@ void wp_build(void) {
     build_grass_cards();
     build_emissive();
     build_flags();
-    test_log("world: town %u tris, lighthouse %u, pier %u, %d flags", (unsigned)s_town->ntris, (unsigned)s_lighthouse->ntris,
+    build_tile_tex();
+    build_buoyline();
+    build_prints();
+    u32 town_tris = 0;
+    for (int i = 0; i < s_nbld; i++) town_tris += s_bld[i]->ntris + s_bld_roof[i]->ntris;
+    test_log("world: town %u tris in %d buildings, lighthouse %u, pier %u, %d flags", (unsigned)town_tris, s_nbld, (unsigned)s_lighthouse->ntris,
              (unsigned)s_pier->ntris, s_nflags);
 }
 
-void wp_bake(void) {}
+void wp_bake(void) {
+    for (int i = 0; i < s_nbaked; i++) bake_mesh(&s_baked[i]);
+}
+
+static void sway_canopies(void) {
+    u32 now = gfx_frame_count();
+    for (int r = 0; r < REG * REG; r++) {
+        Region* rg = &s_reg[r];
+        Mesh* m = rg->canopy;
+        if (!m || !m->nverts || now - rg->seen > 2) continue;
+        float t = g_wt;
+        for (int v = 0; v < m->nverts; v++) {
+            float w = rg->cw[v], ph = rg->cph[v];
+            m->pos[v * 3] = rg->cbase[v * 3] + sinf(t * 1.25f + ph) * w;
+            m->pos[v * 3 + 2] = rg->cbase[v * 3 + 2] + cosf(t * 1.05f + ph * 1.3f) * w * 0.7f;
+        }
+        DCFlushRange(m->pos, m->nverts * 12);
+    }
+}
 
 void wp_update(void) {
+    sway_canopies();
     Mesh* m = s_flag_mesh;
     if (!m || !m->nverts) return;
     for (int f = 0; f < s_nflags; f++) {
@@ -1004,7 +1525,7 @@ void wp_update(void) {
 // ---------------------------------------------------------------- draw
 
 static void draw_static(Mesh* m, Mtx id) {
-    if (m && m->ntris && wr_visible(m->center, m->radius)) { gfx_draw(m, id, WHITE); wr_stat(WS_LANDMARKS, m); }
+    if (m && m->ntris && wr_visible(m->center, m->radius)) { gfx_draw_unlit(m, id, WHITE); wr_stat(WS_LANDMARKS, m); }
 }
 
 #define TOWN_NEAR 45.0f
@@ -1012,7 +1533,7 @@ static void draw_static(Mesh* m, Mtx id) {
 static void draw_lod(Mesh* near, Mesh* far, float d, Mtx id) {
     if (!near || !near->ntris || !wr_visible(near->center, near->radius)) return;
     Mesh* m = wr_dist(near->center) - near->radius > d ? far : near;
-    gfx_draw(m, id, WHITE);
+    gfx_draw_unlit(m, id, WHITE);
     wr_stat(WS_LANDMARKS, m);
 }
 
@@ -1023,24 +1544,81 @@ void wp_draw(void) {
         Region* rg = &s_reg[i];
         Mesh* b = rg->big;
         if (b->ntris && wr_visible(b->center, b->radius)) {
-            bool far = wr_dist(b->center) - b->radius > 30;
-            gfx_draw(far ? rg->far : b, id, WHITE);
-            wr_stat(far ? WS_PROPS_FAR : WS_PROPS, far ? rg->far : b);
+            float rd = wr_dist(b->center) - b->radius;
+            bool far = rd > 22;
+            Mesh* pm = !far ? b : rd > 90 ? rg->xfar : rg->far;
+            gfx_draw_unlit(pm, id, WHITE);
+            wr_stat(far ? WS_PROPS_FAR : WS_PROPS, pm);
+            Mesh* c = rg->canopy;
+            if (!far && c && c->ntris && wr_visible(c->center, c->radius + 1)) {
+                rg->seen = gfx_frame_count();
+                gfx_alpha_cutout(true);
+                gfx_cull(GX_CULL_NONE);
+                gfx_draw_tex(c, id, &s_tex_leaf, WHITE, false);
+                gfx_cull(GX_CULL_BACK);
+                gfx_alpha_cutout(false);
+                wr_stat(WS_CROWNS, c);
+            }
         }
         Mesh* m = rg->small;
         if (m->ntris && wr_visible(m->center, m->radius) && wr_dist(m->center) - m->radius < 50) {
             gfx_cull(GX_CULL_NONE);
-            gfx_draw(m, id, WHITE);
+            gfx_draw_unlit(m, id, WHITE);
             gfx_cull(GX_CULL_BACK);
             wr_stat(WS_SMALL, m);
         }
     }
-    draw_lod(s_town, s_town_far, TOWN_NEAR, id);
-    draw_lod(s_hotel, s_hotel_far, 50, id);
+    for (int i = 0; i < s_nbld; i++) {
+        Mesh* nm = s_bld[i];
+        if (!nm || !nm->ntris || !wr_visible(nm->center, nm->radius)) continue;
+        if (wr_dist(nm->center) - nm->radius > BLD_NEAR) {
+            gfx_draw_unlit(s_bld_far[i], id, WHITE);
+            wr_stat(WS_LANDMARKS, s_bld_far[i]);
+            continue;
+        }
+        gfx_draw_unlit(nm, id, WHITE);
+        wr_stat(WS_LANDMARKS, nm);
+        Mesh* r = s_bld_roof[i];
+        if (!r || !r->ntris) continue;
+        // baked vertex color x tile texture (mid grey = neutral)
+        wr_load_model(id);
+        wr_bind(r, r->pos, r->clr);
+        GX_SetNumChans(1);
+        GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+        GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+        GX_SetNumTexGens(1);
+        GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+        tex_bind(&s_tex_tiles, GX_TEXMAP0);
+        GX_SetNumTevStages(1);
+        GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+        GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_RASC, GX_CC_TEXC, GX_CC_ZERO);
+        GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+        GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+        GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GX_CallDispList(r->dl, r->dl_size);
+        wr_count_tris(r->ntris);
+        wr_stat(WS_LANDMARKS, r);
+    }
+    if (s_prints->ntris && wr_visible(s_prints->center, s_prints->radius) && wr_dist(s_prints->center) < 45) {
+        gfx_blend(BLEND_ALPHA);
+        gfx_depth(true, false);
+        gfx_draw_tex(s_prints, id, &g_tex_dot, WHITE, false);
+        gfx_depth(true, true);
+        gfx_blend(BLEND_OFF);
+    }
+    if (s_buoyline->ntris && wr_visible(s_buoyline->center, s_buoyline->radius + 1)) {
+        Mtx bm;
+        mtx_trs(bm, v3(0, sinf(g_wt * 1.4f) * 0.05f, 0), 0, v3(1, 1, 1));
+        gfx_draw(s_buoyline, bm, WHITE);
+    }
+    draw_wake_boat();
+    draw_lod(s_hotel, s_hotel_far, 32, id);
     draw_lod(s_marina, s_marina_far, 40, id);
-    if (wr_visible(s_court->center, s_court->radius) && wr_dist(s_court->center) < 140) draw_static(s_court, id);
+    if (wr_visible(s_court->center, s_court->radius) && wr_dist(s_court->center) < 90) draw_static(s_court, id);
     if (wr_visible(s_roads->center, s_roads->radius) && wr_dist(s_roads->center) - s_roads->radius < 60) draw_static(s_roads, id);
-    draw_lod(s_lighthouse, s_lighthouse_far, 70, id);
+    draw_lod(s_lighthouse, s_lighthouse_far, 45, id);
+    if (s_bridge->ntris && wr_visible(s_bridge->center, s_bridge->radius) && wr_dist(s_bridge->center) < 80) draw_static(s_bridge, id);
     draw_lod(s_pier, s_pier_far, 45, id);
     draw_static(s_arch, id);
     // grass cards: crisp alpha-tested blades, only close to the camera
@@ -1086,21 +1664,25 @@ void wp_draw(void) {
     }
     // palm crowns sway individually, with a cheaper crown in the distance
     gfx_cull(GX_CULL_NONE);
+    gfx_alpha_cutout(true);
     for (int i = 0; i < s_ncrowns; i++) {
         Crown* c = &s_crowns[i];
-        if (!wr_visible(c->top, 3.6f * c->s)) continue;
+        if (!wr_visible(c->top, 3.8f * c->s)) continue;
         float sw = sinf(g_wt * 1.1f + c->ph) * 0.04f + sinf(g_wt * 2.3f + c->ph * 1.7f) * 0.012f;
         Mtx m;
         mtx_trs_euler(m, c->top, v3(sw, c->yaw, sw * 0.7f - 0.05f), v3(c->s, c->s, c->s));
-        Mesh* cm = wr_dist(c->top) < 32 ? s_palm_crown[c->v] : s_palm_crown_far;
-        gfx_draw(cm, m, WHITE);
+        Mesh* cm = wr_dist(c->top) < 24 ? s_palm_crown[c->v] : s_palm_crown_far;
+        gfx_draw_tex(cm, m, &s_tex_frond, foliage_tint(c->ref), false);
         wr_stat(WS_CROWNS, cm);
     }
+    gfx_alpha_cutout(false);
     gfx_cull(GX_CULL_BACK);
     // emissive glass and lantern glass
     // window glass belongs to the near town; the far town carries its own dark panes
-    bool town_near = wr_visible(s_town->center, s_town->radius) && wr_dist(s_town->center) - s_town->radius <= TOWN_NEAR;
-    bool hotel_near = wr_visible(s_hotel->center, s_hotel->radius) && wr_dist(s_hotel->center) - s_hotel->radius <= 50;
+    bool town_near = false;
+    for (int i = 0; i < s_nbld && !town_near; i++)
+        town_near = wr_visible(s_bld[i]->center, s_bld[i]->radius) && wr_dist(s_bld[i]->center) - s_bld[i]->radius <= BLD_NEAR;
+    bool hotel_near = wr_visible(s_hotel->center, s_hotel->radius) && wr_dist(s_hotel->center) - s_hotel->radius <= 32;
     if (town_near || hotel_near) {
         gfx_draw_unlit(s_glass, id, g_wp.window_col);
         wr_stat(WS_EMISSIVE, s_glass);
@@ -1120,6 +1702,12 @@ void wp_draw_night(void) {
         V3 p = s_lamps[i];
         if (!wr_visible(p, 6)) continue;
         GXColor c = g_wp.lamp_col;
+        if (s_lamp_small[i]) {
+            if (wr_dist(p) > 50) continue;
+            gfx_billboard(p, 0.9f, 0.9f, 0, with_alpha(c, 0.55f * k), NULL);
+            wr_ground_glow(v3(p.x, s_lamp_ground[i] + 0.05f, p.z), 1.7f, with_alpha(c, 0.28f * k));
+            continue;
+        }
         gfx_billboard(p, 2.0f, 2.0f, 0, with_alpha(c, 0.5f * k), NULL);
         gfx_billboard(p, 0.6f, 0.6f, 0, with_alpha(rgb(255, 240, 214), 0.75f * k), NULL);
         wr_ground_glow(v3(p.x, s_lamp_ground[i] + 0.05f, p.z), 3.4f, with_alpha(c, 0.3f * k));

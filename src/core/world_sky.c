@@ -17,23 +17,37 @@ static float* s_star_ph;
 static Texture s_tex_disc, s_tex_halo, s_tex_moon, s_tex_cirrus;
 static Mesh* s_cirrus;
 
-#define CLOUD_VARIANTS 4
-static Mesh* s_cloud[CLOUD_VARIANTS];
+// clouds are clusters of soft sprites: noise-shaped puffs lit from above, plus a bank on the horizon
+#define CLOUD_TEX 3
+static Texture s_tex_cloud[CLOUD_TEX], s_tex_bank;
+static Mesh* s_bank;
 typedef struct { V3 p; float s; int v; } Cloud;
-#define NCLOUDS 10
+#define NCLOUDS 12
 static Cloud s_clouds[NCLOUDS];
 
 // gulls
 static Mesh *s_gull_body, *s_gull_wing[2];
 typedef struct { V3 c; float r, h, w, ph; } Gull;
 static const Gull GULLS[] = {
-    {{-8, 0, -30}, 11, 27, 0.28f, 0.0f},
-    {{-8, 0, -30}, 15, 31, 0.22f, 2.1f},
-    {{4, 0, 34}, 13, 15, -0.31f, 1.0f},
-    {{40, 0, 40}, 9, 11, 0.36f, 3.3f},
-    {{30, 0, -26}, 14, 20, -0.25f, 4.4f},
-    {{-46, 0, -12}, 10, 19, 0.3f, 5.2f},
+    {{-12, 0, -26}, 22, 52, 0.2f, 0.0f},
+    {{-12, 0, -26}, 28, 57, -0.16f, 2.1f},
+    {{4, 0, 34}, 13, 12, -0.31f, 1.0f},
+    {{60, 0, 40}, 10, 11, 0.36f, 3.3f},
+    {{40, 0, 2}, 16, 15, -0.25f, 4.4f},
+    {{-52, 0, -30}, 10, 30, 0.3f, 5.2f},
+    {{-28, 0, 44}, 8, 10, 0.34f, 1.7f},
 };
+
+// periodic value noise for the cloud and cirrus textures
+static float cnoise(float x, float y, int p) {
+    int ix = (int)floorf(x), iy = (int)floorf(y);
+    float fx = x - ix, fy = y - iy;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+#define CH(a, b) ((wt_hash((((a) % p) + p) % p, (((b) % p) + p) % p + 333) & 1023) / 1023.0f)
+    return lerpf(lerpf(CH(ix, iy), CH(ix + 1, iy), fx), lerpf(CH(ix, iy + 1), CH(ix + 1, iy + 1), fx), fy);
+#undef CH
+}
 
 // ---------------------------------------------------------------- textures
 
@@ -116,32 +130,105 @@ static void build_stars(void) {
 }
 
 // a cloud is a cluster of chunky low-poly puffs sitting on a flat-ish base
-static void build_clouds(void) {
-    static const float PUFFS[CLOUD_VARIANTS][6][4] = {
-        {{0, 0.25f, 0, 1.0f}, {-1.2f, 0.05f, 0.1f, 0.75f}, {1.15f, 0.0f, -0.1f, 0.8f}, {0.4f, 0.55f, 0.25f, 0.7f}, {-0.5f, 0.45f, -0.3f, 0.6f}, {2.0f, -0.15f, 0.2f, 0.5f}},
-        {{0, 0.2f, 0, 0.9f}, {-1.0f, 0.0f, 0.2f, 0.7f}, {1.0f, 0.05f, 0.0f, 0.65f}, {-0.2f, 0.5f, -0.2f, 0.6f}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-        {{0, 0.15f, 0, 0.8f}, {-1.3f, 0.0f, 0.0f, 0.6f}, {1.2f, 0.0f, 0.15f, 0.65f}, {2.2f, -0.1f, -0.1f, 0.45f}, {-2.2f, -0.12f, 0.1f, 0.4f}, {0.3f, 0.45f, 0.1f, 0.55f}},
-        {{0, 0.3f, 0, 1.1f}, {-1.1f, 0.05f, 0.4f, 0.8f}, {1.2f, 0.1f, 0.3f, 0.85f}, {0.2f, 0.0f, -0.8f, 0.75f}, {0.3f, 0.75f, 0.0f, 0.65f}, {-1.9f, -0.1f, -0.2f, 0.5f}},
-    };
-    for (int v = 0; v < CLOUD_VARIANTS; v++) {
-        mb_begin(0);
-        for (int i = 0; i < 6; i++) {
-            const float* p = PUFFS[v][i];
-            if (p[3] <= 0) continue;
-            Mtx m;
-            // squashed puffs sit on a common base so the cloud reads as a flat-bottomed cumulus
-            mtx_trs(m, v3(p[0], p[1] * 0.8f + p[3] * 0.1f, p[2]), i * 0.7f, v3(p[3] * 1.15f, p[3] * 0.72f, p[3] * 1.05f));
-            mb_sphere(m, 8, 5, WHITE);
-        }
-        s_cloud[v] = mb_end(0);
+
+// density field from a handful of puffs, eroded by noise; light comes from how much cloud sits
+// above each texel, so tops glow and bellies go grey
+static void make_cloud_tex(Texture* t, int variant) {
+    enum { S = 128 };
+    static float dens[S * S];
+    static u8 px[S * S * 4];
+    float bx[9], by[9], br[9];
+    int nb = 0;
+    u32 h = wt_hash(variant, 777);
+    int base = 4 + (h & 1);
+    for (int i = 0; i < base; i++) {
+        float t2 = (i + 0.5f) / base;
+        bx[nb] = 0.16f + 0.68f * t2;
+        by[nb] = 0.6f + ((wt_hash(i, variant) & 255) / 255.0f - 0.5f) * 0.06f;
+        br[nb] = 0.13f + 0.08f * sinf(PI_F * t2) + ((wt_hash(i + 9, variant) & 255) / 255.0f) * 0.04f;
+        nb++;
     }
+    for (int i = 0; i < 3 + variant % 2; i++) {
+        bx[nb] = 0.32f + 0.36f * ((wt_hash(i + 30, variant) & 255) / 255.0f);
+        by[nb] = 0.38f + 0.1f * ((wt_hash(i + 40, variant) & 255) / 255.0f);
+        br[nb] = 0.13f + 0.07f * ((wt_hash(i + 50, variant) & 255) / 255.0f);
+        nb++;
+    }
+    for (int y = 0; y < S; y++)
+        for (int x = 0; x < S; x++) {
+            float u = (x + 0.5f) / S, v = (y + 0.5f) / S, d = 0;
+            for (int b = 0; b < nb; b++) {
+                float dx = (u - bx[b]) / br[b], dy = (v - by[b]) / (br[b] * 0.9f);
+                float q = 1 - sqrtf(dx * dx + dy * dy);
+                if (q > 0) d += q * q * (3 - 2 * q);
+            }
+            float n = cnoise(u * 6 + variant * 3, v * 6, 64) * 0.6f + cnoise(u * 14, v * 14 + variant, 64) * 0.4f;
+            d = d * 1.15f + (n - 0.5f) * 0.45f - 0.12f;
+            d *= smoothstep(0.8f, 0.66f, v);
+            d *= smoothstep(0.0f, 0.1f, u) * smoothstep(1.0f, 0.9f, u) * smoothstep(0.0f, 0.12f, v);
+            dens[y * S + x] = saturate(d);
+        }
+    for (int y = 0; y < S; y++)
+        for (int x = 0; x < S; x++) {
+            float occ = 0;
+            for (int k = 1; k <= 8; k++) {
+                int yy = y - k * 3;
+                if (yy >= 0) occ += dens[yy * S + x];
+            }
+            float d = dens[y * S + x];
+            float light = 1 - 0.62f * saturate(occ / 3.5f);
+            light = lerpf(light, 1, smoothstep(0.25f, 0.0f, d) * 0.5f);
+            u8* q = px + (y * S + x) * 4;
+            q[0] = q[1] = q[2] = (u8)(saturate(light) * 255);
+            q[3] = (u8)(smoothstep(0.03f, 0.32f, d) * 255);
+        }
+    tex_create(t, S, S, px, GX_TF_IA8, false, true);
+}
+
+// a tileable strip of cumulus resting on the horizon, flat bellies fading into the haze
+static void make_bank_tex(void) {
+    enum { W = 128, H = 32 };
+    static u8 px[W * H * 4];
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            float u = (float)x / W, v = (y + 0.5f) / H;
+            float top = 0.35f + 0.38f * (cnoise(u * 8, 3.5f, 8) * 0.7f + cnoise(u * 24, 7.5f, 24) * 0.3f);
+            float d = smoothstep(top, top + 0.16f, v);
+            d *= 0.75f + 0.25f * cnoise(u * 32, v * 4, 32);
+            float a = d * smoothstep(1.0f, 0.55f, v);
+            float light = 1 - 0.55f * smoothstep(top, top + 0.45f, v);
+            u8* q = px + (y * W + x) * 4;
+            q[0] = q[1] = q[2] = (u8)(saturate(light) * 255);
+            q[3] = (u8)(saturate(a) * 230);
+        }
+    tex_create(&s_tex_bank, W, H, px, GX_TF_IA8, true, true);
+    // ring just above the horizon, centered on the camera like the dome
+    const int SEG = 40;
+    mb_begin(0);
+    for (int i = 0; i <= SEG; i++) {
+        float a = TAU_F * i / SEG;
+        float e0 = -1.0f * PI_F / 180.0f, e1 = 7.5f * PI_F / 180.0f;
+        V3 d0 = v3(cosf(e0) * sinf(a), sinf(e0), cosf(e0) * cosf(a)), d1 = v3(cosf(e1) * sinf(a), sinf(e1), cosf(e1) * cosf(a));
+        mb_vert_uv(d1, v3_scale(d1, -1), WHITE, 5.0f * i / SEG, 0.0f);
+        mb_vert_uv(d0, v3_scale(d0, -1), WHITE, 5.0f * i / SEG, 1.0f);
+    }
+    for (int i = 0; i < SEG; i++) {
+        u16 a = i * 2;
+        mb_quad(a, a + 1, a + 3, a + 2);
+    }
+    s_bank = mb_end(0);
+}
+
+static void build_clouds(void) {
+    for (int v = 0; v < CLOUD_TEX; v++) make_cloud_tex(&s_tex_cloud[v], v);
+    make_bank_tex();
     Rng r = {0xc10d5};
     for (int i = 0; i < NCLOUDS; i++) {
         float a = TAU_F * i / NCLOUDS + rng_range(&r, -0.2f, 0.2f);
-        float d = (i & 1) ? rng_range(&r, 170, 300) : rng_range(&r, 70, 160);
-        s_clouds[i].p = v3(sinf(a) * d, rng_range(&r, 48, 82) + d * 0.08f, cosf(a) * d);
-        s_clouds[i].s = rng_range(&r, 9, 15) * (0.8f + d / 400.0f);
-        s_clouds[i].v = i % CLOUD_VARIANTS;
+        float d = (i & 1) ? rng_range(&r, 170, 300) : rng_range(&r, 80, 160);
+        s_clouds[i].p = v3(sinf(a) * d, rng_range(&r, 62, 90) + d * 0.06f, cosf(a) * d);
+        s_clouds[i].s = rng_range(&r, 9, 14) * (0.8f + d / 400.0f);
+        s_clouds[i].v = i;
     }
 }
 
@@ -166,15 +253,6 @@ static void build_gulls(void) {
 }
 
 // wispy high cloud: stretched noise as alpha on a wide, edge-faded sheet
-static float cnoise(float x, float y, int p) {
-    int ix = (int)floorf(x), iy = (int)floorf(y);
-    float fx = x - ix, fy = y - iy;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
-#define CH(a, b) ((wt_hash((((a) % p) + p) % p, (((b) % p) + p) % p + 333) & 1023) / 1023.0f)
-    return lerpf(lerpf(CH(ix, iy), CH(ix + 1, iy), fx), lerpf(CH(ix, iy + 1), CH(ix + 1, iy + 1), fx), fy);
-#undef CH
-}
 
 static void build_cirrus(void) {
     enum { S = 128 };
@@ -290,21 +368,6 @@ void wk_bake(void) {
         p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = 255;
     }
     DCFlushRange(m->clr, m->nverts * 4);
-    V3 L = v3_scale(g_wp.sun_dir, -1);
-    for (int v = 0; v < CLOUD_VARIANTS; v++) {
-        Mesh* c = s_cloud[v];
-        for (int i = 0; i < c->nverts; i++) {
-            V3 n = v3(c->nrm[i * 3], c->nrm[i * 3 + 1], c->nrm[i * 3 + 2]);
-            float ndl = v3_dot(n, L);
-            float k = smoothstep(-0.35f, 0.55f, ndl);
-            GXColor col = color_lerp(g_wp.cloud_shadow, g_wp.cloud_lit, k);
-            float under = smoothstep(-0.1f, -0.8f, n.y);
-            col = color_lerp(col, color_lerp(g_wp.cloud_shadow, g_wp.sky_horizon, 0.25f), under * 0.6f);
-            u8* p = &c->clr[i * 4];
-            p[0] = col.r; p[1] = col.g; p[2] = col.b; p[3] = 255;
-        }
-        DCFlushRange(c->clr, c->nverts * 4);
-    }
 }
 
 // ---------------------------------------------------------------- update / draw
@@ -325,7 +388,93 @@ void wk_update(void) {
     }
 }
 
-void wk_cloud_draw(Mtx xf, int variant) { gfx_draw_unlit(s_cloud[((variant % CLOUD_VARIANTS) + CLOUD_VARIANTS) % CLOUD_VARIANTS], xf, WHITE); }
+// two-tone sprite shading: lerp(shade, lit, texture light), alpha = texture density * vertex alpha
+static void cloud_tev(const Texture* t, GXColor lit, GXColor shade) {
+    Mtx id;
+    guMtxIdentity(id);
+    GX_LoadPosMtxImm(id, GX_PNMTX1);
+    GX_SetCurrentMtx(GX_PNMTX1);
+    GX_ClearVtxDesc();
+    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GX_SetNumChans(1);
+    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetNumTexGens(1);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    tex_bind(t, GX_TEXMAP0);
+    GX_SetNumTevStages(1);
+    GX_SetTevColor(GX_TEVREG1, shade);
+    GX_SetTevKColor(GX_KCOLOR0, lit);
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_C1, GX_CC_KONST, GX_CC_TEXC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_TEXA, GX_CA_RASA, GX_CA_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
+
+// one cloud: four or five overlapping puffs facing the camera
+static void cloud_sprites(V3 p, float s, int v, GXColor lit, GXColor shade, float alpha) {
+    Mtx view;
+    gfx_view_mtx(view);
+    float hz = smoothstep(150, 520, v3_dist(p, wr_eye())) * 0.55f;
+    lit = color_lerp(lit, g_wp.sky_horizon, hz);
+    shade = color_lerp(shade, g_wp.sky_horizon, hz);
+    int n = 4 + (v & 1);
+    for (int k = 0; k < n; k++) {
+        u32 h = wt_hash(k, v * 13 + 5);
+        float ox = ((float)k / (n - 1) - 0.5f) * 2.4f * s + ((h & 255) / 255.0f - 0.5f) * 0.6f * s;
+        float oy = ((h >> 8 & 255) / 255.0f) * 0.45f * s - (k == 0 || k == n - 1 ? 0.25f * s : 0);
+        float oz = (((h >> 16) & 255) / 255.0f - 0.5f) * 0.8f * s;
+        float w = s * (2.6f + 1.3f * sinf(PI_F * (k + 0.5f) / n)) * (0.85f + 0.3f * ((h >> 24) & 255) / 255.0f);
+        V3 c = v3(p.x + ox, p.y + oy, p.z + oz);
+        guVector q;
+        guVecMultiply(view, &c, &q);
+        float hw = w * 0.5f, hh = w * 0.36f;
+        bool flip = (h >> 3) & 1;
+        cloud_tev(&s_tex_cloud[(v + k) % CLOUD_TEX], lit, shade);
+        u8 a = (u8)(clampf(alpha, 0, 1) * 255);
+        GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+        GX_Position3f32(q.x - hw, q.y + hh, q.z); GX_Color4u8(255, 255, 255, a); GX_TexCoord2f32(flip ? 1 : 0, 0);
+        GX_Position3f32(q.x + hw, q.y + hh, q.z); GX_Color4u8(255, 255, 255, a); GX_TexCoord2f32(flip ? 0 : 1, 0);
+        GX_Position3f32(q.x + hw, q.y - hh, q.z); GX_Color4u8(255, 255, 255, a); GX_TexCoord2f32(flip ? 0 : 1, 1);
+        GX_Position3f32(q.x - hw, q.y - hh, q.z); GX_Color4u8(255, 255, 255, a); GX_TexCoord2f32(flip ? 1 : 0, 1);
+        GX_End();
+        wr_count_tris(2);
+    }
+}
+
+void wk_cloud_draw(Mtx xf, int variant) {
+    V3 p = v3(xf[0][3], xf[1][3], xf[2][3]);
+    float s = sqrtf(xf[0][0] * xf[0][0] + xf[1][0] * xf[1][0] + xf[2][0] * xf[2][0]);
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    cloud_sprites(p, s, variant, g_wp.cloud_lit, g_wp.cloud_shadow, 1.0f);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
+static void draw_bank(V3 eye, float R) {
+    Mtx m;
+    mtx_trs(m, eye, 0.7f, v3(R, R, R));
+    wr_load_model(m);
+    wr_bind(s_bank, s_bank->pos, s_bank->clr);
+    GXColor lit = color_lerp(g_wp.cloud_lit, g_wp.sky_horizon, 0.22f), shade = color_lerp(g_wp.cloud_shadow, g_wp.sky_horizon, 0.38f);
+    cloud_tev(&s_tex_bank, lit, shade);
+    // cloud_tev set direct mode; the bank is an indexed mesh with the model matrix above
+    wr_load_model(m);
+    wr_bind(s_bank, s_bank->pos, s_bank->clr);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    gfx_blend(BLEND_ALPHA);
+    gfx_cull(GX_CULL_NONE);
+    GX_CallDispList(s_bank->dl, s_bank->dl_size);
+    gfx_cull(GX_CULL_BACK);
+    gfx_blend(BLEND_OFF);
+    wr_count_tris(s_bank->ntris);
+}
 
 static void sky_billboard(V3 eye, V3 dir, float R, float size, GXColor c, const Texture* t) {
     gfx_billboard(v3_add(eye, v3_scale(dir, R)), size, size, 0, c, t);
@@ -338,7 +487,7 @@ static void draw_gulls(void) {
         V3 p = v3(g->c.x + cosf(a) * g->r, g->h + sinf(g_wt * 0.4f + g->ph) * 1.6f, g->c.z + sinf(a) * g->r);
         if (!wr_visible(p, 2.0f)) continue;
         float dist = wr_dist(p);
-        if (dist > 110) continue;
+        if (dist > 70) continue;
         // tangent of the circle; yaw so local +z follows it
         float dir = g->w > 0 ? 1.0f : -1.0f;
         V3 t = v3(-sinf(a) * dir, 0, cosf(a) * dir);
@@ -394,25 +543,39 @@ void wk_draw(void) {
         sky_billboard(eye, sun, R * 0.89f, g_wp.sun_size * k, g_wp.sun_disc, &s_tex_disc);
     }
     gfx_blend(BLEND_OFF);
+    draw_bank(eye, R * 0.95f);
     draw_cirrus(eye, R * 0.9f);
 
-    // clouds: real positions so the island sorts against them; pulled inside zfar when needed
-    gfx_depth(true, true);
-    wr_fog_apply(g_wp.sky_horizon, cam->zfar * 0.45f, cam->zfar * 1.6f);
+    // clouds: sorted far to near; alpha-tested depth so the island still sorts against them
+    int order[NCLOUDS];
+    float dist[NCLOUDS];
     for (int i = 0; i < NCLOUDS; i++) {
-        Cloud* c = &s_clouds[i];
+        order[i] = i;
+        dist[i] = v3_dist(s_clouds[i].p, eye);
+    }
+    for (int i = 1; i < NCLOUDS; i++)
+        for (int j = i; j > 0 && dist[order[j]] > dist[order[j - 1]]; j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, true);
+    gfx_alpha_cutout(true);
+    GX_SetAlphaCompare(GX_GREATER, 70, GX_AOP_AND, GX_ALWAYS, 0);
+    for (int k = 0; k < NCLOUDS; k++) {
+        Cloud* c = &s_clouds[order[k]];
         V3 p = c->p;
-        float s = c->s, d = v3_dist(p, eye), lim = cam->zfar * 0.85f;
+        float s = c->s, d = dist[order[k]], lim = cam->zfar * 0.85f;
         if (d > lim) {
             float f = lim / d;
             p = v3_add(eye, v3_scale(v3_sub(p, eye), f));
             s *= f;
         }
-        if (!wr_visible(p, s * 3.2f)) continue;
-        mtx_trs(m, p, 0, v3(s, s, s));
-        wk_cloud_draw(m, c->v);
-        wr_stat(WS_CLOUDS, s_cloud[c->v]);
+        if (!wr_visible(p, s * 4.0f)) continue;
+        cloud_sprites(p, s, c->v, g_wp.cloud_lit, g_wp.cloud_shadow, 1.0f);
+        Mesh fake = {0};
+        fake.ntris = 10;
+        wr_stat(WS_CLOUDS, &fake);
     }
+    gfx_alpha_cutout(false);
+    gfx_blend(BLEND_OFF);
     wr_fog_restore();
     draw_gulls();
 }

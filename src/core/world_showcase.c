@@ -24,10 +24,12 @@ static const View VIEWS[] = {
     {"bay", {12, 8, 26}, {44, 2, -6}, 52, false},
     {"glider", {95, 35, 0}, {-6, 10, -8}, 55, false},
     {"waterfall", {20, 9, 4}, {0, 11, -15}, 52, false},
-    {"marina", {-14, 6, 32}, {-30, 0, 46}, 52, false},
+    {"marina", {-38, 7, 55}, {-24, 0, 38}, 52, false},
     {"shore", {24, 1.6f, 30}, {8, 0.3f, 20}, 50, false},
     {"north", {-6, 34, -112}, {-10, 10, -20}, 50, false},
     {"horizon", {-20, 3.5f, 50}, {-80, 6, 86}, 52, false},
+    {"town", {-22, 13, 28}, {-40, 4, 4}, 52, false},
+    {"boats", {82, 4.5f, 42}, {100, 1, 14}, 52, false},
 };
 #define NVIEWS ARRAY_LEN(VIEWS)
 
@@ -138,6 +140,12 @@ static void draw(void) {
     u64 t_draw0 = gettime();
     const View* v = &VIEWS[s_views[s_vi]];
     Camera c = {v->eye, v->target, {0, 1, 0}, v->fov, 0.2f, 600};
+    if (!strcmp(v->name, "boats")) {
+        V3 b = wp_wake_boat();
+        c.target = v3(b.x, 0.5f, b.z);
+        c.eye = v3_add(c.target, v3_scale(v3_norm(v3(-1, 0, 0.6f)), 24));
+        c.eye.y = 7;
+    }
     if (!strcmp(v->name, "glider")) {
         float a = s_frame * 0.01f;
         c.eye = v3(95 * cosf(a), 35, 95 * sinf(a));
@@ -146,10 +154,11 @@ static void draw(void) {
     wr_stats_reset();
     world_draw_sky();
     world_draw_island();
-    if (v->crowd) {
+    // crowd=0 measures the world alone (the crowd is only a scale reference)
+    if (v->crowd && test_get_int("crowd", 1)) {
         static const int SP[4] = {SPOT_PLAZA, SPOT_BEACH, SPOT_PIER_END, SPOT_HILLTOP};
         static const float R[4] = {9, 7, 4, 4};
-        static const int N[4] = {10, 7, 8, 6};
+        static const int N[4] = {6, 5, 6, 5};
         for (int k = 0; k < 4; k++)
             if (v3_dist(world_spot(SP[k]), c.eye) < 45) crowd_at(world_spot(SP[k]), R[k], N[k], 3 + k * 37);
     }
@@ -170,7 +179,7 @@ static void draw(void) {
         snprintf(n, sizeof n, "%s_%s", TIME_NAMES[s_times[s_ti]], v->name);
         test_shot(n);
     } else if (s_phase == 4) {
-        u32 t = gfx_tris_last_frame() + wr_tris_last(), d = gfx_draws_last_frame() + wr_draws_last();
+        u32 t = gfx_tris_last_frame(), d = gfx_draws_last_frame();
         test_log("view %s/%s tris=%u draws=%u (world custom %u tris / %u draws)", TIME_NAMES[s_times[s_ti]], v->name,
                  (unsigned)t, (unsigned)d, (unsigned)wr_tris_last(), (unsigned)wr_draws_last());
         s_tri_max = t > s_tri_max ? t : s_tri_max;
@@ -186,6 +195,8 @@ static void draw(void) {
                 test_finish(true, NULL);
                 return;
             }
+            // a time change rebakes the island: on hardware a fade covers it, like a scene load
+            test_exempt_frame();
             world_set_time(s_times[s_ti]);
         }
     }

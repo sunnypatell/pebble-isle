@@ -23,7 +23,7 @@ static const WorldPalette PALETTES[TIME_COUNT] = {
         .fog = C(222, 212, 214), .fog_start = 110, .fog_end = 520,
         .terr_lit = C(255, 240, 224), .terr_shadow = C(150, 154, 196),
         .sea_shallow = CA(48, 192, 200, 70), .sea_deep = CA(22, 82, 156, 255), .sea_spec = C(255, 226, 192), .sea_foam = CA(250, 246, 240, 225),
-        .cloud_lit = C(255, 238, 226), .cloud_shadow = C(184, 186, 216),
+        .cloud_lit = C(255, 244, 234), .cloud_shadow = C(170, 176, 204),
         .sun_disc = C(255, 246, 226), .sun_halo = CA(255, 200, 150, 110), .sun_size = 24, .halo_size = 160,
         .shadow_k = 0.6f, .stars = 0, .moon = 0, .lamps = 0, .lamp_col = C(255, 196, 120), .window_col = C(74, 90, 108),
     },
@@ -34,7 +34,7 @@ static const WorldPalette PALETTES[TIME_COUNT] = {
         .fog = C(186, 212, 236), .fog_start = 140, .fog_end = 560,
         .terr_lit = C(255, 252, 244), .terr_shadow = C(150, 160, 194),
         .sea_shallow = CA(36, 200, 208, 62), .sea_deep = CA(10, 76, 156, 255), .sea_spec = C(255, 252, 238), .sea_foam = CA(252, 252, 250, 235),
-        .cloud_lit = C(255, 255, 255), .cloud_shadow = C(190, 202, 224),
+        .cloud_lit = C(255, 255, 255), .cloud_shadow = C(176, 190, 214),
         .sun_disc = C(255, 252, 240), .sun_halo = CA(255, 248, 226, 80), .sun_size = 20, .halo_size = 120,
         .shadow_k = 0.62f, .stars = 0, .moon = 0, .lamps = 0, .lamp_col = C(255, 200, 130), .window_col = C(66, 84, 104),
     },
@@ -45,7 +45,7 @@ static const WorldPalette PALETTES[TIME_COUNT] = {
         .fog = C(228, 196, 166), .fog_start = 110, .fog_end = 520,
         .terr_lit = C(255, 226, 176), .terr_shadow = C(150, 136, 172),
         .sea_shallow = CA(52, 178, 186, 70), .sea_deep = CA(24, 70, 136, 255), .sea_spec = C(255, 212, 146), .sea_foam = CA(255, 240, 222, 225),
-        .cloud_lit = C(255, 222, 180), .cloud_shadow = C(176, 152, 182),
+        .cloud_lit = C(255, 236, 206), .cloud_shadow = C(150, 148, 172),
         .sun_disc = C(255, 236, 196), .sun_halo = CA(255, 180, 100, 130), .sun_size = 28, .halo_size = 200,
         .shadow_k = 0.7f, .stars = 0, .moon = 0, .lamps = 0, .lamp_col = C(255, 190, 112), .window_col = C(150, 128, 104),
     },
@@ -56,7 +56,7 @@ static const WorldPalette PALETTES[TIME_COUNT] = {
         .fog = C(186, 128, 130), .fog_start = 100, .fog_end = 480,
         .terr_lit = C(255, 192, 150), .terr_shadow = C(124, 102, 150),
         .sea_shallow = CA(60, 130, 156, 80), .sea_deep = CA(26, 44, 98, 255), .sea_spec = C(255, 176, 108), .sea_foam = CA(255, 220, 206, 215),
-        .cloud_lit = C(255, 168, 136), .cloud_shadow = C(118, 94, 142),
+        .cloud_lit = C(255, 192, 158), .cloud_shadow = C(112, 100, 140),
         .sun_disc = C(255, 214, 150), .sun_halo = CA(255, 140, 70, 160), .sun_size = 32, .halo_size = 240,
         .shadow_k = 0.55f, .stars = 0.12f, .moon = 0, .lamps = 0.7f, .lamp_col = C(255, 176, 96), .window_col = C(250, 184, 106),
     },
@@ -122,13 +122,15 @@ void world_set_time(TimeOfDay t) {
     ws_bake();
     u64 t2 = gettime();
     wk_bake();
-    wp_bake();
     u64 t3 = gettime();
-    test_log("world_set_time(%d): terrain %.2fms sea %.2fms sky %.2fms", (int)t, ticks_to_microsecs(t1 - t0) / 1000.0f,
-             ticks_to_microsecs(t2 - t1) / 1000.0f, ticks_to_microsecs(t3 - t2) / 1000.0f);
+    wp_bake();
+    u64 t4 = gettime();
+    test_log("world_set_time(%d): terrain %.2fms sea %.2fms sky %.2fms props %.2fms", (int)t, ticks_to_microsecs(t1 - t0) / 1000.0f,
+             ticks_to_microsecs(t2 - t1) / 1000.0f, ticks_to_microsecs(t3 - t2) / 1000.0f, ticks_to_microsecs(t4 - t3) / 1000.0f);
 }
 
 TimeOfDay world_time(void) { return s_time; }
+void world_time_set_raw(int t) { s_time = (TimeOfDay)clampi(t, 0, TIME_COUNT - 1); }
 const WorldPalette* world_palette(int t) { return &PALETTES[clampi(t, 0, TIME_COUNT - 1)]; }
 GXColor world_sky_top(void) { return g_wp.sky_top; }
 GXColor world_sky_horizon(void) { return g_wp.sky_horizon; }
@@ -152,6 +154,7 @@ void world_draw_sea(float level) {
     wr_begin_view();
     wr_fog_restore();
     ws_draw(level);
+    wp_draw_wake();
     wp_draw_night();
     wr_fog_restore();
 }

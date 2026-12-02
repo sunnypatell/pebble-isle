@@ -4,6 +4,7 @@
 #include "world_internal.h"
 
 #include <malloc.h>
+#include <stdlib.h>
 
 static V3 s_eye, s_fwd, s_right, s_up;
 static float s_tan_v, s_tan_h, s_zfar;
@@ -18,15 +19,9 @@ void wr_begin_view(void) {
     s_up = v3_cross(s_right, s_fwd);
     s_tan_v = tanf(c->fovy * PI_F / 360.0f);
     s_zfar = c->zfar;
-    // gx has no viewport getter: recover the viewport height from a projection and assume the
-    // viewport touches a screen edge, which over- (never under-) estimates the aspect
-    float aspect = 3.6f, cx, cy, ux, uy;
-    V3 p0 = v3_add(s_eye, v3_scale(s_fwd, 10));
-    if (gfx_project(p0, &cx, &cy) && gfx_project(v3_add(p0, s_up), &ux, &uy) && cy - uy > 0.01f) {
-        float h = (cy - uy) * s_tan_v / 0.05f;
-        float w = 2.0f * maxf(minf(cx, UI_W - cx), 8.0f);
-        aspect = clampf(w / h, 0.5f, 8.0f);
-    }
+    float vx, vy, vw, vh;
+    gfx_viewport_get(&vx, &vy, &vw, &vh);
+    float aspect = clampf(vw / maxf(vh, 1.0f), 0.3f, 8.0f);
     s_tan_h = s_tan_v * aspect * 1.04f;
     s_fog_end = minf(g_wp.fog_end, s_zfar * 0.94f);
     s_fog_start = minf(g_wp.fog_start, s_fog_end * 0.55f);
@@ -101,6 +96,7 @@ void wr_count_tris(u32 n) {
     roll();
     s_wtris += n;
     s_wdraws++;
+    gfx_count(n, 1);
 }
 
 u32 wr_tris_last(void) { return gfx_frame_count() != s_wframe ? s_wtris : s_wtris_last; }
@@ -165,6 +161,76 @@ void wr_ground_glow(V3 p, float r, GXColor c) {
         GX_TexCoord2f32((k == 1 || k == 2) ? 1 : 0, k >= 2 ? 1 : 0);
     }
     GX_End();
+}
+
+// flat textured quad on the ground (or water), e.g. ripples; uses the current blend
+void wr_ground_tex(V3 p, float r, GXColor c, const Texture* t) {
+    Mtx view;
+    gfx_view_mtx(view);
+    setup_direct(t);
+    V3 q[4] = {{p.x - r, p.y, p.z - r}, {p.x + r, p.y, p.z - r}, {p.x + r, p.y, p.z + r}, {p.x - r, p.y, p.z + r}};
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    for (int k = 0; k < 4; k++) {
+        guVector v;
+        guVecMultiply(view, &q[k], &v);
+        GX_Position3f32(v.x, v.y, v.z);
+        GX_Color4u8(c.r, c.g, c.b, c.a);
+        GX_TexCoord2f32((k == 1 || k == 2) ? 1 : 0, k >= 2 ? 1 : 0);
+    }
+    GX_End();
+    wr_count_tris(2);
+}
+
+// ia8 texture (rgba input: r = intensity, a = alpha) with an alpha-weighted mip chain so
+// cutout foliage keeps its color at a distance; tiled 4x4 per level
+void wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels) {
+    u32 total = 0;
+    for (int l = 0; l < levels; l++) {
+        int lw = maxf(w >> l, 1), lh = maxf(h >> l, 1);
+        total += ((lw + 3) & ~3) * ((lh + 3) & ~3) * 2;
+    }
+    t->w = w; t->h = h; t->fmt = GX_TF_IA8; t->size = total;
+    t->data = memalign(32, (total + 31) & ~31u);
+    memset(t->data, 0, total);
+    u8* I = malloc(w * h);
+    u8* A = malloc(w * h);
+    u8* nI = malloc(w * h);
+    u8* nA = malloc(w * h);
+    for (int i = 0; i < w * h; i++) { I[i] = rgba[i * 4]; A[i] = rgba[i * 4 + 3]; }
+    u8* dst = t->data;
+    int lw = w, lh = h;
+    for (int l = 0; l < levels; l++) {
+        int pw = (lw + 3) & ~3, ph = (lh + 3) & ~3;
+        for (int by = 0; by < ph; by += 4)
+            for (int bx = 0; bx < pw; bx += 4)
+                for (int y = 0; y < 4; y++)
+                    for (int x = 0; x < 4; x++) {
+                        int sx = (bx + x) % lw, sy = (by + y) % lh;
+                        *dst++ = A[sy * lw + sx];
+                        *dst++ = I[sy * lw + sx];
+                    }
+        int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
+        for (int y = 0; y < nh; y++)
+            for (int x = 0; x < nw; x++) {
+                int xs[2] = {(x * 2) % lw, (x * 2 + 1) % lw}, ys[2] = {(y * 2) % lh, (y * 2 + 1) % lh};
+                int sa = 0, si = 0, sw = 0;
+                for (int q = 0; q < 4; q++) {
+                    int k = ys[q >> 1] * lw + xs[q & 1];
+                    sa += A[k];
+                    si += I[k] * (A[k] + 1);
+                    sw += A[k] + 1;
+                }
+                nA[y * nw + x] = (u8)(sa / 4);
+                nI[y * nw + x] = (u8)(si / sw);
+            }
+        u8* t1 = I; I = nI; nI = t1;
+        u8* t2 = A; A = nA; nA = t2;
+        lw = nw; lh = nh;
+    }
+    free(I); free(A); free(nI); free(nA);
+    DCFlushRange(t->data, total);
+    GX_InitTexObj(&t->obj, t->data, w, h, GX_TF_IA8, GX_CLAMP, GX_CLAMP, levels > 1 ? GX_TRUE : GX_FALSE);
+    if (levels > 1) GX_InitTexObjLOD(&t->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, levels - 1, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
 }
 
 // i8 texture with a box-filtered mip chain, tiled 8x4 per level

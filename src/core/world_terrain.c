@@ -310,6 +310,9 @@ static Mat vert_material(float x, float y, float z, V3 n) {
     GXColor sand;
     if (y < -0.2f) sand = color_lerp(SAND_WET, SAND_DEEP, smoothstep(-0.2f, -3.0f, y));
     else sand = color_lerp(color_lerp(SAND_WET, SAND, smoothstep(-0.1f, 0.35f, y)), SAND_DRY, smoothstep(0.5f, sand_line, y) * 0.7f);
+    // the high-water mark: a soft band of damp darker sand with broken edges
+    float tide = smoothstep(0.22f, 0.36f, y) * smoothstep(0.62f, 0.46f, y) * (0.6f + 0.4f * wt_noise(x * 0.35f, z * 0.35f));
+    sand = color_scale(sand, 1.0f - 0.1f * saturate(tide));
     m.col = color_lerp(grass, sand, sd);
     m.sand = sd;
     // trails are packed earth, roads sit under their own paved ribbon
@@ -779,6 +782,21 @@ void wt_build(void) {
 
 const Texture* wt_detail_tex(void) { return &s_detail; }
 
+int wt_grid_ref(float x, float z) {
+    int gi = clampi((int)((x - WT_X0) / WT_CELL + 0.5f), 0, WT_N), gj = clampi((int)((z - WT_X0) / WT_CELL + 0.5f), 0, WT_N);
+    return gj * GV + gi;
+}
+
+float wt_shadow_ref(int ref) {
+    int gi = ref % GV, gj = ref / GV;
+    int ci = gi / CHUNK_CELLS, cj = gj / CHUNK_CELLS;
+    if (ci >= CHUNKS) ci = CHUNKS - 1;
+    if (cj >= CHUNKS) cj = CHUNKS - 1;
+    const u8* sh = s_tc[cj * CHUNKS + ci].shadow[world_time()];
+    if (!sh) return 1;
+    return sh[(gj - cj * CHUNK_CELLS) * CV + gi - ci * CHUNK_CELLS] / 255.0f;
+}
+
 void wt_bake(void) {
     for (int i = 0; i < CHUNKS * CHUNKS; i++) relight_chunk(&s_tc[i]);
     relight_mesh(&s_pave_plaza);
@@ -891,7 +909,7 @@ void wt_draw(void) {
         TChunk* c = &s_tc[i];
         if (!c->nt[0] || !wr_visible(c->center, c->radius)) continue;
         float d = wr_dist(c->center) - c->radius;
-        int l = d > 90 && c->nt[2] ? 2 : d > 38 && c->nt[1] ? 1 : 0;
+        int l = d > 60 && c->nt[2] ? 2 : d > 28 && c->nt[1] ? 1 : 0;
         GX_SetArray(GX_VA_POS, c->pos, 12);
         GX_SetArray(GX_VA_CLR0, c->clr, 4);
         GX_SetArray(GX_VA_CLR1, c->mat, 4);

@@ -47,6 +47,7 @@ typedef struct {
 
 extern WorldPalette g_wp;
 const WorldPalette* world_palette(int t);
+void  world_time_set_raw(int t);        // switch the palette index only (bake helpers)
 float world_debug_update_ms(void);      // average world_update cost, for the showcase log
 extern float g_wt;                      // world animation clock (s)
 
@@ -74,7 +75,9 @@ void  wr_additive_end(void);
 void  wr_fog_restore(void);             // re-applies the world fog for the current camera
 void  wr_fog_apply(GXColor c, float start, float end);
 void  wr_ground_glow(V3 p, float r, GXColor c);   // flat additive pool on the ground
+void  wr_ground_tex(V3 p, float r, GXColor c, const Texture* t);
 void  wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels);
+void  wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels);
 
 // ---- terrain (world_terrain.c) ----
 float wt_shape(float x, float z);       // analytic height before grid sampling
@@ -99,6 +102,9 @@ float wt_river_level(float t);          // water surface height along the river 
 float wt_river_half(float t);
 bool  wt_in_clearing(float x, float z, float margin);
 const Texture* wt_detail_tex(void);
+// baked sun visibility (0 shadowed .. 1 lit) for the current time at a terrain grid vertex
+float wt_shadow_ref(int ref);
+int   wt_grid_ref(float x, float z);
 
 // ---- sea (world_sea.c) ----
 void  ws_build(void);
@@ -120,11 +126,14 @@ void  wp_bake(void);
 void  wp_update(void);
 void  wp_draw(void);
 void  wp_draw_night(void);              // additive glows; called after the sea
+void  wp_draw_wake(void);               // boat wake overlay; called after the sea
 void  wp_add_lamp(V3 p, float ground);  // night glow + light pool
+void  wp_add_lamp_small(V3 p, float ground);
 void  wp_add_glass(V3 c, V3 size, float yaw);   // window glass, lit at night
 void  wp_add_core(V3 c, V3 size, float yaw);    // lantern glass
 int   wp_props_in_circle(float x, float z, float r);
 int   wp_occluders(float* out, int max);  // 7 floats per row, see wt_bake_shadows
+V3    wp_wake_boat(void);                 // where the circling runabout is now
 
 // ---- builder helpers (world_props.c, world_build.c) ----
 void  wb_frustum(Mtx xf, float r0, float r1, int seg, GXColor c0, GXColor c1, bool cap);
@@ -140,6 +149,9 @@ void  wb_pole(V3 a, V3 b, float r0, float r1, int seg, GXColor c0, GXColor c1, b
 // ---- landmarks (world_build.c), appended to the current builder ----
 extern bool g_wb_lod;                   // build the cheap far stand-in instead
 void  wb_build_town(void);
+int   wb_town_count(void);
+void  wb_build_town_one(int i);
+void  wb_build_roofs(void);             // textured tile roofs recorded by the near town build
 int   wb_town_occluders(float* out, int max);
 void  wb_build_lighthouse(V3* lamp_pos);
 void  wb_build_pier(void);

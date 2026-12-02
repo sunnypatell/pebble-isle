@@ -47,7 +47,8 @@ static inline float fsin(float x) {
 static Texture s_foam_tex;
 
 static Texture s_glint, s_fresnel;
-static Mesh *s_river, *s_fall;
+static Mesh *s_river, *s_fall, *s_fall_back;
+static Texture s_tex_ripple;
 static Texture s_streak;
 static V3 s_fall_base, s_fall_top;
 
@@ -338,26 +339,46 @@ static void build_river(void) {
     s_fall_top = top;
     s_fall_base = base;
     V3 side = v3(-back.z, 0, back.x);
-    const int M = 12;
-    mb_begin(0);
-    for (int k = 0; k <= M; k++) {
-        float s = (float)k / M;
-        V3 p = v3_lerp(top, base, s);
-        // the water leaves the lip forward and falls in a gentle curve
-        p = v3_add(p, v3_scale(back, -sinf(PI_F * s) * 0.9f - 0.4f));
-        float hw = lerpf(1.3f, 2.1f, s);
-        u8 core = (u8)lerpf(225, 190, s);
-        // three columns: soft edges around a denser core
-        mb_vert_uv(v3_sub(p, v3_scale(side, hw)), v3_scale(back, -1), rgba(255, 255, 255, 40), 0, s * (top.y - base.y) / 3.0f);
-        mb_vert_uv(p, v3_scale(back, -1), rgba(255, 255, 255, core), 0.5f, s * (top.y - base.y) / 3.0f);
-        mb_vert_uv(v3_add(p, v3_scale(side, hw)), v3_scale(back, -1), rgba(255, 255, 255, 40), 1, s * (top.y - base.y) / 3.0f);
+    for (int layer = 0; layer < 2; layer++) {
+        const int M = 14, C = 5;
+        static const float COLA[5] = {0.12f, 0.66f, 0.92f, 0.66f, 0.12f}, COLX[5] = {-1, -0.5f, 0, 0.5f, 1};
+        float push = layer ? 0.55f : 0.0f, wk = layer ? 0.8f : 1.0f;
+        mb_begin(0);
+        for (int k = 0; k <= M; k++) {
+            float s = (float)k / M;
+            V3 p = v3_lerp(top, base, s);
+            // the water leaves the lip forward and falls in a gentle curve; the sheet bulges
+            // outward in the middle so it reads as falling volume rather than a strip
+            p = v3_add(p, v3_scale(back, -sinf(PI_F * s) * 0.9f - 0.4f + push));
+            float hw = lerpf(1.3f, 2.2f, s) * wk;
+            for (int c = 0; c < C; c++) {
+                float bulge = (1 - COLX[c] * COLX[c]) * 0.35f;
+                V3 q = v3_add(v3_add(p, v3_scale(side, COLX[c] * hw)), v3_scale(back, -bulge));
+                u8 a = (u8)(255 * COLA[c] * lerpf(0.95f, 0.8f, s) * (layer ? 0.7f : 1.0f));
+                // rgb 0: the flow shader keeps the hour's tint (white vertex color would force whitewater)
+                mb_vert_uv(q, v3_scale(back, -1), rgba(0, 0, 0, a), (float)c / (C - 1), s * (top.y - base.y) / 3.0f);
+            }
+        }
+        for (int k = 0; k < M; k++)
+            for (int c = 0; c < C - 1; c++) {
+                u16 a = k * C + c;
+                mb_quad(a, a + C, a + C + 1, a + 1);
+            }
+        if (layer) s_fall_back = mb_end(0);
+        else s_fall = mb_end(0);
     }
-    for (int k = 0; k < M; k++) {
-        u16 a = k * 3;
-        mb_quad(a, a + 3, a + 4, a + 1);
-        mb_quad(a + 1, a + 4, a + 5, a + 2);
+    {
+        static u8 px[64 * 64 * 4];
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++) {
+                float dx = (x + 0.5f) / 32.0f - 1, dy = (y + 0.5f) / 32.0f - 1, r = sqrtf(dx * dx + dy * dy);
+                float a = smoothstep(0.7f, 0.86f, r) * (1 - smoothstep(0.88f, 0.99f, r));
+                u8* q = px + (y * 64 + x) * 4;
+                q[0] = q[1] = q[2] = 255;
+                q[3] = (u8)(a * 255);
+            }
+        tex_create(&s_tex_ripple, 64, 64, px, GX_TF_IA8, false, true);
     }
-    s_fall = mb_end(0);
     test_log("world: river %u tris, waterfall %.1f high", (unsigned)s_river->ntris, top.y - base.y);
 }
 
@@ -608,7 +629,7 @@ static void draw_foam(Mtx model, float level) {
         Mesh* f = s_foam_ch[c];
         if (!f || !f->ntris) continue;
         V3 ctr = v3_add(f->center, v3(0, level, 0));
-        if (!wr_visible(ctr, f->radius) || wr_dist(ctr) - f->radius > 75) continue;
+        if (!wr_visible(ctr, f->radius) || wr_dist(ctr) - f->radius > 55) continue;
         // neighbours too: segments straddling a cell border use points from both
         int cx = c % FCH, cz = c / FCH;
         for (int dz = -1; dz <= 1; dz++)
@@ -801,17 +822,33 @@ static void draw_river(void) {
     GXColor tint = color_lerp(color_lerp(g_wp.sea_shallow, g_wp.sea_deep, 0.5f), g_wp.sky_horizon, 0.2f);
     draw_flow(s_river, tint, 0.55f, 2.0f, color_scale(g_wp.sea_spec, 0.3f), &s_glint, 0.6f);
     if (wr_visible(v3_lerp(s_fall_top, s_fall_base, 0.5f), (s_fall_top.y - s_fall_base.y) * 0.6f + 2)) {
-        GXColor ft = color_lerp(rgb(214, 232, 240), g_wp.sky_horizon, 0.2f);
-        ft = color_lerp(ft, g_wp.terr_lit, 0.3f);
-        draw_flow(s_fall, color_scale(ft, 0.78f), 1.6f, 9.0f, rgb(110, 110, 110), &s_streak, 1.6f);
-        // mist rising off the plunge pool
+        // falling water takes the light of the hour: bright by day, moonlit at night
+        GXColor lit = g_wp.terr_lit, ft = color_lerp(rgb(214, 232, 240), g_wp.sky_horizon, 0.2f);
+        ft = rgb((u8)(ft.r * lit.r / 255), (u8)(ft.g * lit.g / 255), (u8)(ft.b * lit.b / 255));
+        draw_flow(s_fall_back, color_scale(ft, 0.6f), 1.1f, 7.0f, rgb(70, 70, 70), &s_streak, 1.2f);
+        draw_flow(s_fall, color_scale(ft, 0.8f), 1.7f, 9.0f, rgb(115, 115, 115), &s_streak, 1.6f);
         gfx_depth(true, false);
-        for (int i = 0; i < 7; i++) {
-            float ph = fmodf(g_wt * 0.35f + i * 0.143f, 1.0f);
+        GXColor mist = color_lerp(WHITE, g_wp.sky_horizon, 0.3f);
+        mist = rgb((u8)(mist.r * lit.r / 255), (u8)(mist.g * lit.g / 255), (u8)(mist.b * lit.b / 255));
+        // white water boiling over the lip
+        for (int i = 0; i < 4; i++) {
+            float ph = g_wt * 2.2f + i * 1.7f;
+            V3 p = v3_add(s_fall_top, v3((i - 1.5f) * 0.6f, 0.1f + 0.12f * sinf(ph), 0));
+            gfx_billboard(p, 1.3f + 0.2f * sinf(ph * 1.3f), 0.9f, ph * 0.2f, with_alpha(mist, 0.55f), NULL);
+        }
+        // ripples spreading across the plunge pool
+        for (int i = 0; i < 4; i++) {
+            float ph = fmodf(g_wt * 0.45f + i * 0.25f, 1.0f);
+            V3 c = v3(s_fall_base.x, s_fall_base.y + 0.05f, s_fall_base.z);
+            wr_ground_tex(c, 0.8f + ph * 3.4f, with_alpha(mist, 0.5f * (1 - ph)), &s_tex_ripple);
+        }
+        // a mist plume climbing the cliff face
+        for (int i = 0; i < 11; i++) {
+            float ph = fmodf(g_wt * 0.28f + i * 0.0909f, 1.0f);
             float a = i * 2.39f;
-            V3 p = v3_add(s_fall_base, v3(sinf(a) * 1.4f * ph, 0.4f + ph * 2.6f, cosf(a) * 1.4f * ph));
-            float sz = 2.0f + ph * 3.5f;
-            gfx_billboard(p, sz, sz, a, with_alpha(color_lerp(WHITE, g_wp.sky_horizon, 0.3f), 0.45f * sinf(PI_F * ph)), NULL);
+            V3 p = v3_add(s_fall_base, v3(sinf(a) * 1.8f * ph, 0.3f + ph * 5.5f, cosf(a) * 1.8f * ph));
+            float sz = 2.2f + ph * 5.0f;
+            gfx_billboard(p, sz, sz, a, with_alpha(mist, 0.42f * sinf(PI_F * ph)), NULL);
         }
         gfx_depth(true, true);
     }
