@@ -1,10 +1,15 @@
 # pebble isle: design & engineering bible
 
-an original wii party game. five pointer-driven minigames at an island resort, played by
-templated characters called **pebs**. the north star is wii sports, wii sports resort and
-wii fit: clean, sporty and grown-up, a game adults are happy to put on at a party. polish,
-readability and game feel matter more than feature count. everything is original: no
-nintendo characters, art, music or names.
+an original wii party game. eleven minigames at an island resort, played by templated
+characters called **pebs**. the bar is a pack-in title: something that could ship in the box
+with the console and be judged next to wii sports resort, wii play and wii fit, and come out
+ahead. clean, sporty and grown-up, a game adults are happy to put on at a party. every detail
+counts, from the island skyline down to the pebbles in the sand and the click of a button.
+everything is original: no nintendo characters, art, music, names or data.
+
+it is a wii game first: 60 fps on the real console is the hard constraint. it must also be
+beautiful on a pc in dolphin at high internal resolution, so nothing may rely on 480p to hide
+it: smooth silhouettes, mip-mapped textures with real detail, crisp type, clean edges.
 
 ## the look (v2: grown-up, not childish)
 
@@ -30,6 +35,19 @@ nintendo characters, art, music or names.
 - **tone:** confident and friendly copy ("Ready?", not "Yay!!!"). confetti and fanfare only
   for wins, medals and the party champion.
 - **readability first:** someone watching from the couch should understand what is happening.
+- **title-safe area:** tvs crop the edge of the picture. no text, score, button or icon may sit
+  outside x in [`UI_SAFE_X`, `UI_W - UI_SAFE_X`] and y in [`UI_SAFE_Y`, `UI_H - UI_SAFE_Y`]
+  (32 and 24 ui px). backgrounds and scenery still fill the whole frame.
+- **grounded:** nothing floats. every character and prop has a contact shadow, and things that
+  touch (feet on sand, hulls in water, posts in grass) show it.
+
+## sound is everywhere
+
+silence is only allowed on a black loading frame. every screen has music or an ambience bed
+(`audio_ambience`), every button, hover, slider, panel and transition has its own cue, feet
+make surface-correct steps (`sfx_footstep`), and every game action, hit, miss, pickup, near
+miss and crowd reaction is audible. one sound per action, never two stacked. pausing ducks
+the mix instead of cutting it.
 
 ## game feel checklist (every game)
 
@@ -60,8 +78,10 @@ fewer, larger meshes. libogc's paired-single gu* math is disabled engine-wide (s
 
 must be fully playable with **dolphin's default keyboard/mouse mapping** and a real wii remote:
 pointer = mouse, A = left click, B = right click, shake = middle click, 1/2 = keys 1/2,
-+/- = E/Q, home = enter, d-pad = arrows. design around **pointer + A (+ B)**. shake or tilt
-may add flourish but never be required for basic play. menus also work with the d-pad.
++/- = E/Q, home = enter, d-pad = arrows. design around **pointer + A (+ B)**. swing, tilt and
+shake are welcome as a second, physical way to do the same thing on a real remote (a throw you
+can also charge with A, a raft you can also steer with the pointer), never the only way. menus
+also work with the d-pad. a remote that drops mid-match hands its slot to a cpu until it is back.
 
 ## structure
 
@@ -89,13 +109,18 @@ may add flourish but never be required for basic play. menus also work with the 
 | `game.h` | `GameDef` (the minigame contract), `MatchSetup`, `MatchResult` |
 | `app.h` | scenes with fade transitions; fixed 60 hz step |
 | `save.h` | roster of saved pebs, records, volumes on sd:/pebble/save.dat |
-| `test.h` | autotest: script keys, `test_shot`, `test_log`, `test_expect`, `test_finish` |
+| `test.h` | autotest: script keys, `test_shot`, `test_log`, `test_expect`, `test_finish`, determinism digests, `test_exempt_frame` |
+| `labels.h` | world-anchored tags that stack instead of overlapping |
+| `progress.h` | medals, stars and studio unlocks |
+| `mem.h` | `pi_alloc` / `pi_free` (checked, zero-filled, aligned) and exact heap counters |
 
 conventions: right-handed, y up; ui space is `UI_W x 480` (854 on 16:9); meshes are built
 once at init (never per frame); dynamic meshes write `m->pos`/`m->nrm`, then `DCFlushRange`
-plus `GX_InvVtxCache()`. budget on real wii: under ~40k triangles per frame, no per-frame
-malloc, game logic under ~6 ms (the test log prints an emulated cpu estimate).
-draw order: camera, sky, opaque (island/arena/characters), sea, particles, then `d2_begin()` and 2d.
+plus `GX_InvVtxCache()`. allocate with `pi_alloc`, release with `pi_free` / `mesh_free` /
+`tex_free`, and never allocate per frame. `mtx_trs_local` sizes a part along its own axes
+(use it for new work); `mtx_trs_euler` scales along the parent's axes and is kept for
+existing art. draw order: camera, sky, opaque (island/arena/characters), sea, particles, then
+`d2_begin()` and 2d. split screen sets `world_set_detail` for its view count.
 
 ## build & test (all from a worktree root)
 
@@ -112,9 +137,26 @@ look at the screenshots (they are the ground truth), not just the PASS line. doc
 runs with `--rm`; never leave containers behind.
 
 autotest keys: `mode=game|flow|gallery|pebs|world|studio`, `game=<id>`, `players`, `humans`,
-`skill`, `seed`, `max_frames`, `shot_every`. in autotest every human slot must be driven by
-the game's **test bot** (synthetic pointer/buttons via `sim_*` on that slot's pad), so the
-real input path is exercised end to end.
+`skill`, `seed`, `max_frames`, `shot_every`, `leakcheck=1`. in autotest every human slot must
+be driven by the game's **test bot** (synthetic pointer/buttons via `sim_*` on that slot's
+pad), so the real input path is exercised end to end.
+
+### merge gates (every game, on its final binary with main merged in)
+
+- 1, 2, 3 and 4 players; all-cpu and all-human (bots); skills 0, 1 and 2; the solo ladder
+- `--repeat 2` gives identical digests (`test_digest*` over positions, scores and rng)
+- `leakcheck=1` returns the heap to the same size (at most 256 bytes of drift)
+- `fuzz=1`: random pointer jumps, button mashing and pad drops with per-frame invariant checks
+  (no nan/inf, everything inside the arena, counts consistent, timers monotonic)
+- `--aspect 4:3`, a mid-match pause and a mid-match disconnect
+- the frame budget (60k triangles, 1,200 draws, 6 / 12 ms cpu, 40 mb heap) in every frame
+- zero text outside the title-safe area, no overlapping labels, no silent stretch
+- fun metrics from at least 12 seeded matches: lead changes, final margins, win spread across
+  cpu personalities, and a human-skill bot against easy / normal / hard for medal calibration
+- contact sheets the integrator can review: the screenshots are the ground truth
+
+commit work in progress often on your own branch (never `git stash`: stashes are shared
+across worktrees), merge main before reporting, and run at most two dolphin instances at once.
 
 ## the games
 
@@ -125,3 +167,9 @@ real input path is exercised end to end.
 | `toss` | Tiki Toss | `SPOT_PIER_END` (golden hour) | everyone aims at the same carnival booth; lob coconuts at moving tikis |
 | `glide` | Sky Hoops | whole island | glider race through rings around the island, split screen for humans |
 | `spot` | Spot On! | all over the island | crowd-spotting rounds with varied rules; race rivals to point out the right peb |
+| `skiff` | Harbor Havoc | the harbour, sunset | steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls; 20 solo missions |
+| `bocce` | Beach Bocce | `SPOT_BEACH` | turn-based precision: throw closest to the jack, knock rivals away, read the sand |
+| `puck` | Pier Puck | the pier deck | pointer-driven mallets on a slick deck table; 1v1 and 2v2, first to seven |
+| `reel` | Reel Deal | off the pier, morning | cast, read the bite, play the fish against the line; biggest haul wins |
+| `rapids` | River Run | the gorge river | steer a raft down white water on one shared screen; rocks, eddies and speed gates |
+| `beat` | Bonfire Beat | the beach at night | drum circle rhythm game around the fire, four players at once |

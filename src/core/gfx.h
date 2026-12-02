@@ -9,6 +9,10 @@
 // 16:9 wii and 640 on 4:3; the efb is always 640 wide (anamorphic on 16:9)
 #define UI_H 480.0f
 extern float UI_W;
+// title-safe margins: tvs crop the picture edge, so text, scores, buttons and icons stay inside
+// x in [UI_SAFE_X, UI_W - UI_SAFE_X] and y in [UI_SAFE_Y, UI_H - UI_SAFE_Y]
+#define UI_SAFE_X 32.0f
+#define UI_SAFE_Y 24.0f
 extern GXRModeObj* g_rmode;
 bool gfx_widescreen(void);
 
