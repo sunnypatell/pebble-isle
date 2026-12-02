@@ -117,10 +117,48 @@ void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture*
 // depth. turn it back off after drawing them
 void gfx_alpha_cutout(bool on);
 
-// soft round shadow on the ground (y = pos.y)
+// glossy highlight for the meshes drawn next, with any gfx_draw* call: 0 = matte (the default at
+// the start of every frame), about 0.25 skin and hair, 0.5 lacquered wood and paint, 0.9 wet or
+// polished. the highlight follows the sun and takes its colour. set it back to 0 when done
+void gfx_gloss(float amount);
+
+// soft round shadow on the ground (y = pos.y): crowds, small props, anything far away
 void gfx_shadow_blob(V3 pos, float radius, float alpha);
+
+// real shadows for the things the eye is on (players, hero props). each frame, BEFORE the scene's
+// first gfx_camera:
+//     int s = gfx_shadow_begin(center, radius);   // a sphere that contains the caster
+//     ...draw the caster exactly as usual (peb_draw, gfx_draw*)...   it renders as a silhouette
+//     gfx_shadow_end();
+// then, inside the scene, after the ground and before transparent things:
+//     gfx_shadow_cast(s, ground_y, 0.45f);        // in every viewport that should show it
+// up to GFX_SHADOW_SLOTS casters a frame; begin returns -1 when they are used up (fall back to a
+// blob). the shadow is the caster's true outline thrown along the sun ray onto the plane
+// y = ground_y, so it stretches at golden hour and moves away from a jumping character
+#define GFX_SHADOW_SLOTS 8
+int  gfx_shadow_begin(V3 center, float radius);
+void gfx_shadow_end(void);
+void gfx_shadow_cast(int slot, float ground_y, float strength);
+// loads the position and normal matrices for a model (and the gloss lookup when gloss is on).
+// code that sets up one material and then issues many of its own draws calls this per part
+void gfx_load_model(Mtx model);
+// true while a silhouette is being drawn: code that issues its own gx draws should draw flat
+// white with no texture, or skip parts that cast nothing (faces, decals, glows)
+bool gfx_in_shadow_pass(void);
+
 // camera-facing quad; NULL tex = soft round dot
 void gfx_billboard(V3 pos, float w, float h, float angle, GXColor c, const Texture* tex);
+// many quads sharing one texture in one draw. promise the count, then add exactly that many
+void gfx_quads_begin(const Texture* tex, int count);
+void gfx_quad(V3 pos, float w, float h, float angle, GXColor c);        // faces the camera
+void gfx_quad_ground(V3 pos, float rx, float rz, GXColor c);            // flat on y = pos.y
+void gfx_quads_end(void);
+
+// glow: bright parts of the 3d scene bleed light (sun on water, sand, white walls, fire, lamps).
+// 0 = off. applied once per frame to everything drawn before the first d2_begin, so huds and
+// menus stay crisp. the world sets it per time of day; a game may override it for its scene
+void gfx_bloom(float amount);
+void gfx_post(void);   // engine hook: d2_begin and gfx_frame_end call it
 
 // 3d inside a ui rectangle (portraits, previews). clears depth there, sets the
 // viewport; set a camera, draw, then call gfx_inset_end to go back to 2d

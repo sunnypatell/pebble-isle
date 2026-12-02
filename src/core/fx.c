@@ -108,64 +108,74 @@ void fx_update(void) {
     }
 }
 
+// which texture a particle kind draws with; one batch (one draw call) per texture
+enum { TEX_DOT, TEX_STAR, TEX_WHITE, TEX_RING, TEX_KINDS };
+
+static int tex_of(int kind) {
+    switch (kind) {
+        case FX_SPARK:
+        case FX_STAR: return TEX_STAR;
+        case FX_CONFETTI: return TEX_WHITE;
+        case FX_RING: return TEX_RING;
+        default: return TEX_DOT;
+    }
+}
+
+static void emit(const Particle* p, int i) {
+    float t = p->age / p->life;
+    GXColor c = p->c;
+    float s = p->size, fade = 1 - smoothstep(0.6f, 1.0f, t);
+    switch (p->kind) {
+        case FX_PUFF:
+            s *= 0.6f + 0.9f * ease_out_cubic(t);
+            c.a = (u8)(c.a * 0.8f * (1 - t));
+            gfx_quad(p->pos, s, s, p->angle, c);
+            break;
+        case FX_SPARK:
+            s *= 1 - t * 0.7f;
+            c.a = (u8)(c.a * fade);
+            gfx_quad(p->pos, s, s, p->angle, c);
+            break;
+        case FX_STAR:
+            s *= t < 0.2f ? ease_out_back(t / 0.2f) : 1 - 0.3f * t;
+            c.a = (u8)(c.a * fade);
+            gfx_quad(p->pos, s, s, p->angle, c);
+            break;
+        case FX_CONFETTI: {
+            float flip = cosf(p->age * 11 + i);
+            c = color_scale(c, 0.75f + 0.25f * flip);
+            c.a = (u8)(255 * fade);
+            gfx_quad(p->pos, s * 0.6f, s * fabsf(flip) + 0.01f, p->angle, c);
+            break;
+        }
+        case FX_DROP:
+        case FX_SPLASH:
+            c.a = (u8)(c.a * fade);
+            gfx_quad(p->pos, s, s * (1 + 0.04f * v3_len(p->vel)), 0, c);
+            break;
+        case FX_RING: {
+            float r = s * (0.3f + ease_out_cubic(t));
+            c.a = (u8)(c.a * (1 - t));
+            gfx_quad_ground(v3(p->pos.x, p->pos.y + 0.04f, p->pos.z), r, r, c);
+            break;
+        }
+    }
+}
+
 void fx_draw(void) {
+    int count[TEX_KINDS] = {0};
+    for (int i = 0; i < MAX_FX; i++)
+        if (s_p[i].alive) count[tex_of(s_p[i].kind)]++;
+    if (!(count[0] | count[1] | count[2] | count[3])) return;
+    const Texture* tex[TEX_KINDS] = {NULL, &g_tex_star, &g_tex_white, &s_tex_ring};
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
-    Mtx view;
-    gfx_view_mtx(view);
-    for (int i = 0; i < MAX_FX; i++) {
-        Particle* p = &s_p[i];
-        if (!p->alive) continue;
-        float t = p->age / p->life;
-        GXColor c = p->c;
-        float s = p->size, fade = 1 - smoothstep(0.6f, 1.0f, t);
-        switch (p->kind) {
-            case FX_PUFF:
-                s *= 0.6f + 0.9f * ease_out_cubic(t);
-                c.a = (u8)(c.a * 0.8f * (1 - t));
-                gfx_billboard(p->pos, s, s, p->angle, c, NULL);
-                break;
-            case FX_SPARK:
-                s *= 1 - t * 0.7f;
-                c.a = (u8)(c.a * fade);
-                gfx_billboard(p->pos, s, s, p->angle, c, &g_tex_star);
-                break;
-            case FX_STAR:
-                s *= t < 0.2f ? ease_out_back(t / 0.2f) : 1 - 0.3f * t;
-                c.a = (u8)(c.a * fade);
-                gfx_billboard(p->pos, s, s, p->angle, c, &g_tex_star);
-                break;
-            case FX_CONFETTI: {
-                float flip = cosf(p->age * 11 + i);
-                c = color_scale(c, 0.75f + 0.25f * flip);
-                c.a = (u8)(255 * fade);
-                gfx_billboard(p->pos, s * 0.6f, s * fabsf(flip) + 0.01f, p->angle, c, &g_tex_white);
-                break;
-            }
-            case FX_DROP:
-            case FX_SPLASH:
-                c.a = (u8)(c.a * fade);
-                gfx_billboard(p->pos, s, s * (1 + 0.04f * v3_len(p->vel)), 0, c, NULL);
-                break;
-            case FX_RING: {
-                // flat on the ground: billboard can't do that, so draw a ground quad
-                float r = s * (0.3f + ease_out_cubic(t));
-                c.a = (u8)(c.a * (1 - t));
-                V3 q[4] = {{p->pos.x - r, p->pos.y + 0.04f, p->pos.z - r}, {p->pos.x + r, p->pos.y + 0.04f, p->pos.z - r},
-                           {p->pos.x + r, p->pos.y + 0.04f, p->pos.z + r}, {p->pos.x - r, p->pos.y + 0.04f, p->pos.z + r}};
-                gfx_billboard(p->pos, 0, 0, 0, c, &s_tex_ring);   // binds texture + direct format
-                GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
-                for (int k = 0; k < 4; k++) {
-                    guVector v;
-                    guVecMultiply(view, &q[k], &v);
-                    GX_Position3f32(v.x, v.y, v.z);
-                    GX_Color4u8(c.r, c.g, c.b, c.a);
-                    GX_TexCoord2f32((k == 1 || k == 2) ? 1 : 0, k >= 2 ? 1 : 0);
-                }
-                GX_End();
-                break;
-            }
-        }
+    for (int k = 0; k < TEX_KINDS; k++) {
+        if (!count[k]) continue;
+        gfx_quads_begin(tex[k], count[k]);
+        for (int i = 0; i < MAX_FX; i++)
+            if (s_p[i].alive && tex_of(s_p[i].kind) == k) emit(&s_p[i], i);
+        gfx_quads_end();
     }
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);

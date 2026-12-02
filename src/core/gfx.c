@@ -38,6 +38,15 @@ static bool s_fog_on;
 static GXColor s_fog_col;
 static float s_fog_start, s_fog_end;
 
+static float s_gloss;              // highlight strength for the following draws, 0 = off
+static Texture s_tex_gloss;
+static bool s_shadow_pass;         // drawing a caster's silhouette from the sun's side
+static float s_bloom;              // glow strength for the frame, 0 = off
+static bool s_post_done;
+
+static void shadow_frame_reset(void);
+static void post_init(void);
+
 bool gfx_widescreen(void) { return s_wide; }
 u32 gfx_frame_count(void) { return s_frames; }
 u32 gfx_tris_last_frame(void) { return s_tris_last; }
@@ -227,6 +236,17 @@ static void build_builtin_textures(void) {
     tex_create(&g_tex_dot, 64, 64, dot, GX_TF_IA8, false, true);
     // soft, natural default: a gentle terminator and only a slightly cool shadow
     build_ramp(rgb(168, 176, 204), rgb(255, 252, 246), 0.32f);
+    // highlight lobe for glossy materials: a tight core inside a soft halo, black at the rim
+    static u8 lobe[64 * 64 * 4];
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            float dx = (x + 0.5f) / 32.0f - 1, dy = (y + 0.5f) / 32.0f - 1;
+            float r2 = dx * dx + dy * dy;
+            float core = expf(-r2 / 0.030f), halo = 0.38f * expf(-r2 / 0.22f);
+            float rim = 1.0f - smoothstep(0.72f, 0.97f, sqrtf(r2));
+            lobe[(y * 64 + x) * 4 + 3] = (u8)(saturate(core * 0.8f + halo) * rim * 255);
+        }
+    tex_create(&s_tex_gloss, 64, 64, lobe, GX_TF_I8, false, true);
 }
 
 // ---------------------------------------------------------------- state
@@ -267,6 +287,14 @@ static void apply_light(void) {
     GX_InitLightSpot(&lo, 0.0f, GX_SP_OFF);
     GX_InitLightDistAttn(&lo, 0.0f, 1.0f, GX_DA_OFF);
     GX_LoadLightObj(&lo, GX_LIGHT0);
+
+    // glossy highlight: a sphere-map lookup by view-space normal, shifted so the lobe sits where
+    // the normal points halfway between the eye and the sun
+    V3 l = v3_norm(mtx_apply_dir(s_view, d));
+    V3 h = v3(-l.x, -l.y, 1.0f - l.z);
+    h = v3_len(h) > 0.05f ? v3_norm(h) : v3(0, 1, 0);
+    Mtx post = {{0.5f, 0, 0, 0.5f - 0.5f * h.x}, {0, -0.5f, 0, 0.5f + 0.5f * h.y}, {0, 0, 0, 1}};
+    GX_LoadTexMtxImm(post, GX_DTTMTX1, GX_MTX3x4);
 }
 
 void gfx_sun(V3 dir, GXColor color, GXColor ambient) {
@@ -335,6 +363,7 @@ void gfx_init(void) {
     GX_SetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_RED);
 
     build_builtin_textures();
+    post_init();
     gfx_viewport_full();
     Camera c = {{0, 2, 6}, {0, 0, 0}, {0, 1, 0}, 50, 0.1f, 300};
     gfx_camera(&c);
@@ -345,6 +374,9 @@ void gfx_frame_begin(void) {
     GX_InvalidateTexAll();
     s_tris = 0;
     s_draws = 0;
+    s_gloss = 0;
+    s_post_done = false;
+    shadow_frame_reset();
     gfx_viewport_full();
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
@@ -353,6 +385,7 @@ void gfx_frame_begin(void) {
 }
 
 void gfx_frame_end(void) {
+    gfx_post();   // scenes that never switched to 2d still get their glow
     GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
     GX_SetColorUpdate(GX_TRUE);
     GX_SetScissor(0, 0, g_rmode->fbWidth, g_rmode->efbHeight);
@@ -867,7 +900,7 @@ void mesh_free(Mesh* m) {
 
 // ---------------------------------------------------------------- drawing
 
-static void load_model(Mtx model) {
+void gfx_load_model(Mtx model) {
     Mtx mv, inv, nrm;
     guMtxConcat(s_view, model, mv);
     GX_LoadPosMtxImm(mv, GX_PNMTX0);
@@ -875,6 +908,8 @@ static void load_model(Mtx model) {
     guMtxTranspose(inv, nrm);
     GX_LoadNrmMtxImm(nrm, GX_PNMTX0);
     GX_SetCurrentMtx(GX_PNMTX0);
+    // the gloss lookup needs the view-space normal as a texture coordinate
+    if (s_gloss > 0) GX_LoadTexMtxImm(nrm, GX_TEXMTX2, GX_MTX3x4);
 }
 
 static void bind_mesh(const Mesh* m, bool hull) {
@@ -925,6 +960,30 @@ static void chan_lambert(void) {
     GX_SetChanAmbColor(GX_COLOR0A0, s_amb);
 }
 
+// adds the highlight on top of whatever the first `stages` tev stages produced
+static void gloss_stage(u8 stages, u8 coord) {
+    u8 st = GX_TEVSTAGE0 + stages, tc = GX_TEXCOORD0 + coord;
+    GX_SetTexCoordGen2(tc, GX_TG_MTX3x4, GX_TG_NRM, GX_TEXMTX2, GX_TRUE, GX_DTTMTX1);
+    tex_bind(&s_tex_gloss, GX_TEXMAP7);
+    // the lobe takes the sun's colour, so highlights warm up at golden hour and dim at night
+    GXColor k = color_scale(s_sun_col, s_gloss);
+    GX_SetTevKColor(GX_KCOLOR1, k);
+    GX_SetTevKColorSel(st, GX_TEV_KCSEL_K1);
+    GX_SetTevOrder(st, tc, GX_TEXMAP7, GX_COLORNULL);
+    GX_SetTevSwapMode(st, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(st, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_CPREV);
+    GX_SetTevAlphaIn(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
+
+// every material ends here: `stages` and `coords` are what it set up itself
+static void finish_material(u8 stages, u8 coords) {
+    if (s_gloss > 0) { gloss_stage(stages, coords); stages++; coords++; }
+    GX_SetNumTexGens(coords);
+    GX_SetNumTevStages(stages);
+}
+
 static void setup_toon(GXColor tint) {
     GX_SetNumChans(2);
     chan_unlit(GX_COLOR0A0);
@@ -932,12 +991,16 @@ static void setup_toon(GXColor tint) {
     GX_SetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanMatColor(GX_COLOR1A1, WHITE);
     GX_SetChanAmbColor(GX_COLOR1A1, s_amb);
-    GX_SetNumTexGens(1);
-    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_SRTG, GX_TG_COLOR1, GX_IDENTITY);
+    // colour-driven coords have to come after matrix-driven ones, so gloss takes slot 0 when on
+    bool gl = s_gloss > 0;
+    u8 ramp = gl ? GX_TEXCOORD1 : GX_TEXCOORD0;
+    GX_SetTexCoordGen(ramp, GX_TG_SRTG, GX_TG_COLOR1, GX_IDENTITY);
     tex_bind(&g_tex_ramp, GX_TEXMAP0);
-    GX_SetNumTevStages(2);
-    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    tev_modulate_stage(GX_TEVSTAGE0, ramp, GX_TEXMAP0, GX_COLOR0A0);
     tev_konst_stage(GX_TEVSTAGE1, tint);
+    if (gl) gloss_stage(2, 0);
+    GX_SetNumTexGens(gl ? 2 : 1);
+    GX_SetNumTevStages(gl ? 3 : 2);
 }
 
 static void draw_dl(const Mesh* m) {
@@ -946,9 +1009,24 @@ static void draw_dl(const Mesh* m) {
     s_draws++;
 }
 
+// shadow pass: whatever the caller meant to draw becomes a flat white silhouette
+static void draw_silhouette(const Mesh* m, Mtx model) {
+    gfx_load_model(model);
+    bind_mesh(m, false);
+    GX_SetNumChans(1);
+    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanMatColor(GX_COLOR0A0, WHITE);
+    GX_SetNumTexGens(0);
+    GX_SetNumTevStages(1);
+    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    draw_dl(m);
+}
+
 void gfx_draw(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
-    load_model(model);
+    if (s_shadow_pass) { draw_silhouette(m, model); return; }
+    gfx_load_model(model);
     bind_mesh(m, false);
     setup_toon(tint);
     draw_dl(m);
@@ -957,7 +1035,7 @@ void gfx_draw(const Mesh* m, Mtx model, GXColor tint) {
 void gfx_draw_outlined(const Mesh* m, Mtx model, GXColor tint, GXColor outline) {
     if (!m || !m->dl_size) return;
     gfx_draw(m, model, tint);
-    if (!m->hull) return;
+    if (!m->hull || s_shadow_pass) return;
     bind_mesh(m, true);
     GX_SetNumChans(1);
     chan_unlit(GX_COLOR0A0);
@@ -978,27 +1056,27 @@ void gfx_draw_outlined(const Mesh* m, Mtx model, GXColor tint, GXColor outline) 
 
 void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
-    load_model(model);
+    if (s_shadow_pass) { draw_silhouette(m, model); return; }
+    gfx_load_model(model);
     bind_mesh(m, false);
     GX_SetNumChans(1);
     chan_lambert();
-    GX_SetNumTexGens(0);
-    GX_SetNumTevStages(2);
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
     tev_konst_stage(GX_TEVSTAGE1, tint);
+    finish_material(2, 0);
     draw_dl(m);
 }
 
 void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
-    load_model(model);
+    if (s_shadow_pass) { draw_silhouette(m, model); return; }
+    gfx_load_model(model);
     bind_mesh(m, false);
     GX_SetNumChans(1);
     chan_unlit(GX_COLOR0A0);
-    GX_SetNumTexGens(0);
-    GX_SetNumTevStages(2);
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
     tev_konst_stage(GX_TEVSTAGE1, tint);
+    finish_material(2, 0);
     draw_dl(m);
 }
 
@@ -1007,7 +1085,8 @@ void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint) {
 void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture* detail, float detail_scale,
                    GXColor tint, bool lit) {
     if (!m || !m->dl_size || !m->has_uv) return;
-    load_model(model);
+    if (s_shadow_pass) { draw_silhouette(m, model); return; }
+    gfx_load_model(model);
     bind_mesh(m, false);
     GX_SetNumChans(1);
     if (lit) chan_lambert();
@@ -1015,12 +1094,10 @@ void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture*
     Mtx sc;
     guMtxScale(sc, detail_scale, detail_scale, 1.0f);
     GX_LoadTexMtxImm(sc, GX_TEXMTX0, GX_MTX2x4);
-    GX_SetNumTexGens(2);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
     GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0);
     tex_bind(base, GX_TEXMAP0);
     tex_bind(detail, GX_TEXMAP1);
-    GX_SetNumTevStages(3);
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP1, GX_COLORNULL);
     GX_SetTevSwapMode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
@@ -1029,6 +1106,7 @@ void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture*
     GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     tev_konst_stage(GX_TEVSTAGE2, tint);
+    finish_material(3, 2);
     draw_dl(m);
 }
 
@@ -1040,17 +1118,17 @@ void gfx_alpha_cutout(bool on) {
 
 void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool lit) {
     if (!m || !m->dl_size || !m->has_uv) return;
-    load_model(model);
+    if (s_shadow_pass) { draw_silhouette(m, model); return; }
+    gfx_load_model(model);
     bind_mesh(m, false);
     GX_SetNumChans(1);
     if (lit) chan_lambert();
     else chan_unlit(GX_COLOR0A0);
-    GX_SetNumTexGens(1);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
     tex_bind(t, GX_TEXMAP0);
-    GX_SetNumTevStages(2);
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     tev_konst_stage(GX_TEVSTAGE1, tint);
+    finish_material(2, 1);
     draw_dl(m);
 }
 
@@ -1081,7 +1159,7 @@ static void vtx(V3 p, GXColor c, float u, float v) {
 }
 
 void gfx_shadow_blob(V3 pos, float radius, float alpha) {
-    if (alpha <= 0.01f) return;
+    if (alpha <= 0.01f || s_shadow_pass) return;
     setup_direct_tex(&g_tex_dot);
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
@@ -1101,6 +1179,7 @@ void gfx_shadow_blob(V3 pos, float radius, float alpha) {
 }
 
 void gfx_billboard(V3 pos, float w, float h, float angle, GXColor c, const Texture* tex) {
+    if (s_shadow_pass) return;
     setup_direct_tex(tex ? tex : &g_tex_dot);
     guVector v;
     guVecMultiply(s_view, &pos, &v);
@@ -1113,6 +1192,325 @@ void gfx_billboard(V3 pos, float w, float h, float angle, GXColor c, const Textu
         vtx(p, c, corner[i][0] > 0 ? 1 : 0, corner[i][1] > 0 ? 0 : 1);
     }
     GX_End();
+}
+
+// many quads sharing one texture in a single draw: particles, decals, crowds of sprites
+static int s_quads_left;
+
+void gfx_quads_begin(const Texture* tex, int count) {
+    s_quads_left = 0;
+    if (count <= 0 || s_shadow_pass) return;
+    if (count > 16383) count = 16383;
+    setup_direct_tex(tex ? tex : &g_tex_dot);
+    GX_Begin(GX_QUADS, GX_VTXFMT1, count * 4);
+    s_quads_left = count;
+    s_tris += count * 2;
+}
+
+void gfx_quad(V3 pos, float w, float h, float angle, GXColor c) {
+    if (s_quads_left <= 0) return;
+    s_quads_left--;
+    guVector v;
+    guVecMultiply(s_view, &pos, &v);
+    float cs = cosf(angle), sn = sinf(angle), hw = w * 0.5f, hh = h * 0.5f;
+    static const float corner[4][2] = {{-1, 1}, {1, 1}, {1, -1}, {-1, -1}};
+    for (int i = 0; i < 4; i++) {
+        float x = corner[i][0] * hw, y = corner[i][1] * hh;
+        vtx(v3(v.x + x * cs - y * sn, v.y + x * sn + y * cs, v.z), c, corner[i][0] > 0 ? 1 : 0, corner[i][1] > 0 ? 0 : 1);
+    }
+}
+
+void gfx_quad_ground(V3 pos, float rx, float rz, GXColor c) {
+    if (s_quads_left <= 0) return;
+    s_quads_left--;
+    V3 q[4] = {{pos.x - rx, pos.y, pos.z - rz}, {pos.x + rx, pos.y, pos.z - rz},
+               {pos.x + rx, pos.y, pos.z + rz}, {pos.x - rx, pos.y, pos.z + rz}};
+    for (int i = 0; i < 4; i++) {
+        guVector v;
+        guVecMultiply(s_view, &q[i], &v);
+        vtx(v, c, (i == 1 || i == 2) ? 1 : 0, (i >= 2) ? 1 : 0);
+    }
+}
+
+void gfx_quads_end(void) {
+    // gx needs exactly the promised vertex count; pad with degenerate quads if the caller came up short
+    for (; s_quads_left > 0; s_quads_left--)
+        for (int i = 0; i < 4; i++) vtx(v3(0, 0, 0), rgba(0, 0, 0, 0), 0, 0);
+    GX_End();
+}
+
+// ---------------------------------------------------------------- render targets
+
+// a texture the gpu writes by copying part of the frame buffer
+static void target_create(Texture* t, int w, int h, u8 fmt, bool bilinear) {
+    t->w = w; t->h = h; t->fmt = fmt;
+    t->size = GX_GetTexBufferSize(w, h, fmt, GX_FALSE, 0);
+    t->data = alloc32(t->size);
+    DCFlushRange(t->data, t->size);
+    GX_InitTexObj(&t->obj, t->data, w, h, fmt, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    if (!bilinear) GX_InitTexObjFilterMode(&t->obj, GX_NEAR, GX_NEAR);
+}
+
+// copies the top-left sw x sh pixels of the frame buffer into t (at half size when halve is set)
+static void target_grab(Texture* t, int sw, int sh, bool halve, bool clear) {
+    // the copy's clear honours the write masks, and the deflicker filter would blur the result
+    GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+    GX_SetColorUpdate(GX_TRUE);
+    GX_SetCopyFilter(GX_FALSE, g_rmode->sample_pattern, GX_FALSE, g_rmode->vfilter);
+    GX_SetTexCopySrc(0, 0, sw, sh);
+    GX_SetTexCopyDst(halve ? sw / 2 : sw, halve ? sh / 2 : sh, t->fmt, halve ? GX_TRUE : GX_FALSE);
+    GX_SetCopyClear(s_clear, GX_MAX_Z24);
+    GX_CopyTex(t->data, clear ? GX_TRUE : GX_FALSE);
+    GX_PixModeSync();
+    GX_InvalidateTexAll();
+    GX_SetCopyFilter(g_rmode->aa, g_rmode->sample_pattern, GX_TRUE, g_rmode->vfilter);
+}
+
+// pixel-space 2d over the whole frame buffer, for full-screen passes
+static void pixel_space_begin(void) {
+    int W = g_rmode->fbWidth, H = g_rmode->efbHeight;
+    Mtx44 o;
+    Mtx id;
+    guOrtho(o, 0, H, 0, W, 0, 1);
+    GX_LoadProjectionMtx(o, GX_ORTHOGRAPHIC);
+    guMtxIdentity(id);
+    GX_LoadPosMtxImm(id, GX_PNMTX1);
+    GX_SetCurrentMtx(GX_PNMTX1);
+    GX_SetViewport(0, 0, W, H, 0, 1);
+    GX_SetScissor(0, 0, W, H);
+    GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+    GX_SetCullMode(GX_CULL_NONE);
+    GX_SetFog(GX_FOG_NONE, 0, 1, 0.1f, 1, BLACK);
+    GX_SetZCompLoc(GX_TRUE);
+    GX_SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+    gfx_blend(BLEND_OFF);
+    GX_ClearVtxDesc();
+    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GX_SetNumChans(1);
+    chan_unlit(GX_COLOR0A0);
+}
+
+static void pixel_quad(float x, float y, float w, float h, GXColor c) {
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    vtx(v3(x, y, -0.5f), c, 0, 0);
+    vtx(v3(x + w, y, -0.5f), c, 1, 0);
+    vtx(v3(x + w, y + h, -0.5f), c, 1, 1);
+    vtx(v3(x, y + h, -0.5f), c, 0, 1);
+    GX_End();
+    s_draws++;
+}
+
+// one plain textured stage: texture times vertex colour
+static void pixel_tex(const Texture* t) {
+    GX_SetNumTexGens(1);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    tex_bind(t, GX_TEXMAP0);
+    GX_SetNumTevStages(1);
+    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+}
+
+// ---------------------------------------------------------------- real shadows
+
+// each caster is drawn as a silhouette from the sun's side into a corner of the frame buffer,
+// copied to a small texture, and that texture is projected onto the ground along the sun ray
+#define SHADOW_PX 64
+typedef struct { V3 c, right, up, dir; float r; } ShadowSlot;
+static Texture s_shadow_tex[GFX_SHADOW_SLOTS];
+static ShadowSlot s_shadow[GFX_SHADOW_SLOTS];
+static int s_shadow_count, s_shadow_cur = -1;
+static Camera s_shadow_saved_cam;
+static float s_shadow_saved_vp[4];
+
+static void shadow_frame_reset(void) { s_shadow_count = 0; s_shadow_cur = -1; s_shadow_pass = false; }
+
+bool gfx_in_shadow_pass(void) { return s_shadow_pass; }
+
+// a low sun would throw shadows across the whole arena; cap their length at about the caster's height
+static V3 shadow_dir(void) {
+    V3 d = v3_norm(s_sun_dir);
+    float flat = sqrtf(d.x * d.x + d.z * d.z);
+    if (d.y > -0.85f * flat) d.y = -0.85f * flat;
+    if (flat < 1e-4f && d.y > -1e-4f) d = v3(0, -1, 0);
+    return v3_norm(d);
+}
+
+int gfx_shadow_begin(V3 center, float radius) {
+    if (s_shadow_pass || s_shadow_count >= GFX_SHADOW_SLOTS || radius <= 0) return -1;
+    int slot = s_shadow_count++;
+    ShadowSlot* sh = &s_shadow[slot];
+    s_shadow_cur = slot;
+    s_shadow_saved_cam = s_cam;
+    memcpy(s_shadow_saved_vp, s_vp, sizeof s_vp);
+
+    sh->dir = shadow_dir();
+    sh->c = center;
+    sh->r = radius * 1.12f;   // margin so the silhouette never touches the texture edge
+    V3 up0 = fabsf(sh->dir.y) > 0.95f ? v3(0, 0, 1) : v3(0, 1, 0);
+    V3 eye = v3_sub(center, v3_scale(sh->dir, sh->r * 4));
+    guLookAt(s_view, &eye, &up0, &center);
+    sh->right = v3(s_view[0][0], s_view[0][1], s_view[0][2]);
+    sh->up = v3(s_view[1][0], s_view[1][1], s_view[1][2]);
+    Mtx44 o;
+    guOrtho(o, sh->r, -sh->r, -sh->r, sh->r, 0.05f, sh->r * 8);
+    GX_LoadProjectionMtx(o, GX_ORTHOGRAPHIC);
+    GX_SetViewport(0, 0, SHADOW_PX, SHADOW_PX, 0, 1);
+    GX_SetScissor(0, 0, SHADOW_PX, SHADOW_PX);
+    GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+    GX_SetFog(GX_FOG_NONE, 0, 1, 0.1f, 1, BLACK);
+    gfx_blend(BLEND_OFF);
+    gfx_cull(GX_CULL_NONE);
+    gfx_alpha_cutout(false);
+
+    // black backdrop, drawn in view space right in front of the light camera
+    setup_direct_tex(&g_tex_white);
+    float z = -sh->r * 2, r = sh->r;
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    vtx(v3(-r, -r, z), BLACK, 0, 0);
+    vtx(v3(r, -r, z), BLACK, 1, 0);
+    vtx(v3(r, r, z), BLACK, 1, 1);
+    vtx(v3(-r, r, z), BLACK, 0, 1);
+    GX_End();
+    s_shadow_pass = true;
+    return slot;
+}
+
+void gfx_shadow_end(void) {
+    if (!s_shadow_pass) return;
+    s_shadow_pass = false;
+    target_grab(&s_shadow_tex[s_shadow_cur], SHADOW_PX, SHADOW_PX, false, true);
+    s_shadow_cur = -1;
+    gfx_viewport(s_shadow_saved_vp[0], s_shadow_saved_vp[1], s_shadow_saved_vp[2], s_shadow_saved_vp[3]);
+    gfx_camera(&s_shadow_saved_cam);
+}
+
+void gfx_shadow_cast(int slot, float ground_y, float strength) {
+    if (slot < 0 || slot >= s_shadow_count || strength <= 0.01f || s_shadow_pass) return;
+    const ShadowSlot* sh = &s_shadow[slot];
+    if (sh->dir.y > -1e-3f) return;
+    setup_direct_tex(&s_shadow_tex[slot]);
+    // colour is the shadow tint alone; the silhouette only supplies coverage
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_cull(GX_CULL_NONE);
+    GXColor c = rgba(18, 22, 52, (u8)(saturate(strength) * 255));
+    static const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    float y = ground_y + 0.03f;
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    for (int i = 0; i < 4; i++) {
+        float a = (2 * uv[i][0] - 1) * sh->r, b = (1 - 2 * uv[i][1]) * sh->r;
+        V3 p = v3_add(sh->c, v3_add(v3_scale(sh->right, a), v3_scale(sh->up, b)));
+        float t = (y - p.y) / sh->dir.y;
+        V3 g = v3_add(p, v3_scale(sh->dir, t));
+        guVector v;
+        guVecMultiply(s_view, &g, &v);
+        vtx(v, c, uv[i][0], uv[i][1]);
+    }
+    GX_End();
+    s_tris += 2;
+    gfx_cull(GX_CULL_BACK);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
+// ---------------------------------------------------------------- glow
+
+// bright parts of the finished 3d scene bleed light into their surroundings. the scene is copied
+// at half size, thresholded and blurred in a corner of the frame buffer (saved and put back
+// afterwards), then laid over the frame with a screen blend
+static Texture s_bl_half, s_bl_save, s_bl_a, s_bl_b;
+
+static void post_init(void) {
+    int W = g_rmode->fbWidth, H = 528;   // tallest frame buffer any video mode uses
+    target_create(&s_bl_half, W / 2, H / 2, GX_TF_RGB565, true);
+    target_create(&s_bl_save, W / 4, H / 4, GX_TF_RGBA8, false);
+    target_create(&s_bl_a, W / 8, H / 8, GX_TF_RGB565, true);
+    target_create(&s_bl_b, W / 8, H / 8, GX_TF_RGB565, true);
+    for (int i = 0; i < GFX_SHADOW_SLOTS; i++) target_create(&s_shadow_tex[i], SHADOW_PX, SHADOW_PX, GX_TF_I8, true);
+}
+
+void gfx_gloss(float amount) { s_gloss = saturate(amount); }
+void gfx_bloom(float amount) { s_bloom = saturate(amount); }
+
+// four diagonal taps, each already a bilinear average of four texels
+static void blur_into_corner(const Texture* src, float spread, float w, float h) {
+    static const float sx[4] = {-1, 1, -1, 1}, sy[4] = {-1, -1, 1, 1};
+    tex_bind(src, GX_TEXMAP0);
+    GX_SetNumTexGens(4);
+    GX_SetNumTevStages(4);
+    for (int i = 0; i < 4; i++) {
+        Mtx m;
+        guMtxIdentity(m);
+        m[0][3] = sx[i] * spread / src->w;
+        m[1][3] = sy[i] * spread / src->h;
+        GX_LoadTexMtxImm(m, GX_TEXMTX0 + i * 3, GX_MTX2x4);
+        GX_SetTexCoordGen(GX_TEXCOORD0 + i, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0 + i * 3);
+        u8 st = GX_TEVSTAGE0 + i;
+        GX_SetTevOrder(st, GX_TEXCOORD0 + i, GX_TEXMAP0, GX_COLORNULL);
+        GX_SetTevSwapMode(st, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        GX_SetTevKColorSel(st, GX_TEV_KCSEL_1_4);
+        GX_SetTevKAlphaSel(st, GX_TEV_KASEL_1);
+        GX_SetTevColorIn(st, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, i ? GX_CC_CPREV : GX_CC_ZERO);
+        GX_SetTevAlphaIn(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+        GX_SetTevColorOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GX_SetTevAlphaOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    }
+    pixel_quad(0, 0, w, h, WHITE);
+}
+
+void gfx_post(void) {
+    if (s_post_done) return;
+    s_post_done = true;
+    if (s_bloom <= 0.01f || s_tris == 0 || s_shadow_pass) return;
+    int W = g_rmode->fbWidth, H = g_rmode->efbHeight;
+    int qw = W / 4, qh = H / 4, ew = W / 8, eh = H / 8;
+    // the targets were sized for the tallest mode; tell gx the size this mode really copies
+    GX_InitTexObj(&s_bl_half.obj, s_bl_half.data, W / 2, H / 2, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_InitTexObj(&s_bl_save.obj, s_bl_save.data, qw, qh, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_InitTexObjFilterMode(&s_bl_save.obj, GX_NEAR, GX_NEAR);
+    GX_InitTexObj(&s_bl_a.obj, s_bl_a.data, ew, eh, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_InitTexObj(&s_bl_b.obj, s_bl_b.data, ew, eh, GX_TF_RGB565, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    s_bl_a.w = s_bl_b.w = ew; s_bl_a.h = s_bl_b.h = eh;
+
+    target_grab(&s_bl_half, W, H, true, false);
+    target_grab(&s_bl_save, qw, qh, false, false);
+    pixel_space_begin();
+
+    // bright pass at quarter size: (scene - threshold) * 2
+    pixel_tex(&s_bl_half);
+    GX_SetTevKColor(GX_KCOLOR2, rgb(170, 170, 170));
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K2);
+    GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_1);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_KONST, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+    pixel_quad(0, 0, qw, qh, WHITE);
+    target_grab(&s_bl_a, qw, qh, true, false);
+    pixel_space_begin();
+
+    // two blur passes at an eighth of the frame, widening the kernel
+    blur_into_corner(&s_bl_a, 1.5f, ew, eh);
+    target_grab(&s_bl_b, ew, eh, false, false);
+    pixel_space_begin();
+    blur_into_corner(&s_bl_b, 2.5f, ew, eh);
+    target_grab(&s_bl_a, ew, eh, false, false);
+    pixel_space_begin();
+
+    // put the borrowed corner back exactly, then lay the glow over the whole frame
+    pixel_tex(&s_bl_save);
+    pixel_quad(0, 0, qw, qh, WHITE);
+    pixel_tex(&s_bl_a);
+    GX_SetBlendMode(GX_BM_BLEND, GX_BL_INVDSTCLR, GX_BL_ONE, GX_LO_CLEAR);
+    u8 k = (u8)(s_bloom * 255);
+    pixel_quad(0, 0, W, H, rgba(k, k, k, 255));
+
+    gfx_blend(BLEND_OFF);
+    gfx_alpha_cutout(false);
+    gfx_viewport_full();
+    gfx_depth(true, true);
+    gfx_cull(GX_CULL_BACK);
 }
 
 // ---------------------------------------------------------------- insets

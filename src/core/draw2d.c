@@ -35,6 +35,7 @@ static void setup_2d_tev(int text_mode) {
 }
 
 void d2_begin(void) {
+    gfx_post();   // the first switch to 2d marks the end of the 3d scene
     Mtx44 ortho;
     Mtx id;
     guOrtho(ortho, 0, UI_H, 0, UI_W, 0, 1);
