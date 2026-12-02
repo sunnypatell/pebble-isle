@@ -6,9 +6,9 @@
 typedef struct { short tex_w, tex_h, levels, em, cap_height, line_height, outline; } FontInfo;
 typedef struct { short x, y, w, h, ox, oy; float adv; } FontGlyph;   // ox/oy from pen at baseline
 extern const FontInfo g_font_ui_info;
-extern const FontGlyph g_font_ui_glyphs[95];
+extern const FontGlyph g_font_ui_glyphs[99];
 extern const unsigned char g_font_ui_tex[1376256];
 extern const FontInfo g_font_display_info;
-extern const FontGlyph g_font_display_glyphs[95];
+extern const FontGlyph g_font_display_glyphs[99];
 extern const unsigned char g_font_display_tex[1376256];
 #endif

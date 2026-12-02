@@ -28,7 +28,7 @@ static void draw(void) {
     text_draw_shadowed("Pebble Isle", 220, 70, 56, ALIGN_CENTER, rgb(255, 214, 64), rgb(220, 80, 40));
     text_draw("The quick brown fox jumps", 50, 120, 26, ALIGN_LEFT, rgb(50, 60, 90), NO_OUTLINE);
     text_draw("over the lazy dog 0123456789", 50, 150, 20, ALIGN_LEFT, rgb(50, 60, 90), NO_OUTLINE);
-    text_draw("Small text stays crisp: 16px", 50, 176, 16, ALIGN_LEFT, rgb(90, 100, 130), NO_OUTLINE);
+    text_draw("Small text stays crisp: 16px  © 2026 Sunny Patel · 24° × 2", 50, 176, 16, ALIGN_LEFT, rgb(90, 100, 130), NO_OUTLINE);
     for (int g = 0; g < 11; g++) d2_button_glyph(g, 60 + (g % 6) * 56, 220 + (g / 6) * 52, 34);
     d2_ring(350, 270, 30, 10, 0, TAU_F * fmodf(t * 0.3f, 1.0f), rgb(64, 156, 255));
     d2_star(350, 270, 14, t, rgb(255, 196, 41));

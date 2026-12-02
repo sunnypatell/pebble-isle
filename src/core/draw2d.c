@@ -317,13 +317,25 @@ static void font_ready(Font* f) {
 
 float text_cap_height(float size) { return s_cur->info->cap_height * size / s_cur->info->em; }
 
+// reads one character (ascii, latin-1 byte, or 2-byte utf-8 latin-1) and returns its glyph index
+static int next_glyph(const char** sp) {
+    const unsigned char* s = (const unsigned char*)*sp;
+    int c = *s++;
+    if ((c == 0xC2 || c == 0xC3) && (*s & 0xC0) == 0x80) c = ((c & 0x1F) << 6) | (*s++ & 0x3F);
+    *sp = (const char*)s;
+    if (c >= 32 && c <= 126) return c - 32;
+    switch (c) {
+        case 0xA9: return 95;   // copyright
+        case 0xB7: return 96;   // middle dot
+        case 0xB0: return 97;   // degree
+        case 0xD7: return 98;   // times
+    }
+    return '?' - 32;
+}
+
 static float line_width(const char* s, float size) {
     float w = 0, k = size / s_cur->info->em;
-    for (; *s && *s != '\n'; s++) {
-        int c = (unsigned char)*s;
-        if (c < 32 || c > 126) c = '?';
-        w += s_cur->glyphs[c - 32].adv * k;
-    }
+    while (*s && *s != '\n') w += s_cur->glyphs[next_glyph(&s)].adv * k;
     return w;
 }
 
@@ -345,10 +357,8 @@ static void text_pass(const char* s, float x, float y, float size, int align, GX
     const float iw = 1.0f / fi->tex_w, ih = 1.0f / fi->tex_h;
     while (*s) {
         float pen = x - line_width(s, size) * (align * 0.5f);
-        for (; *s && *s != '\n'; s++) {
-            int c = (unsigned char)*s;
-            if (c < 32 || c > 126) c = '?';
-            const FontGlyph* g = &s_cur->glyphs[c - 32];
+        while (*s && *s != '\n') {
+            const FontGlyph* g = &s_cur->glyphs[next_glyph(&s)];
             if (g->w) {
                 float x0 = pen + g->ox * k, y0 = base + g->oy * k;
                 GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
