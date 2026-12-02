@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "draw2d.h"
+#include "test.h"
 #include "gen/font_data.h"
 
 #include <stdarg.h>
@@ -383,6 +384,13 @@ static void text_pass(const char* s, float x, float y, float size, int align, GX
 
 void text_draw(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline) {
     if (!s || !*s) return;
+    if (test_active() && fill.a > 48) {
+        // a tv crops the edge of the picture: readable text has to stay inside the title-safe area
+        float w = text_width(s, size), x0 = align == ALIGN_CENTER ? x - w * 0.5f : align == ALIGN_RIGHT ? x - w : x;
+        float h = text_cap_height(size) * 0.5f;
+        if (x0 < UI_SAFE_X - 1 || x0 + w > UI_W - UI_SAFE_X + 1 || y - h < UI_SAFE_Y - 1 || y + h > UI_H - UI_SAFE_Y + 1)
+            test_unsafe_text(s, x0, y, w);
+    }
     font_ready(s_cur);
     GX_LoadTexObj(&s_cur->obj, GX_TEXMAP0);
     s_bound = NULL;

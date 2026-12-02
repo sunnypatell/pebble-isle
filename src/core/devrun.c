@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "devrun.h"
 #include "app.h"
+#include "crowd.h"
 #include "draw2d.h"
 #include "fx.h"
 #include "input.h"
@@ -18,6 +19,7 @@ static bool s_done, s_paused, s_live;
 static float s_done_t;
 // leakcheck=1: play, shut down, play again, shut down; the heap must come back to the same level
 static int s_cycle;
+static int s_pause_at, s_pause_for, s_match_frames;
 static size_t s_heap_after_first;
 
 void devrun_default_setup(MatchSetup* s, int count, int humans) {
@@ -28,7 +30,9 @@ void devrun_default_setup(MatchSetup* s, int count, int humans) {
     for (int i = 0; i < s->count; i++) {
         s->human[i] = i < humans;
         s->pad[i] = i;
-        peb_random(&s->peb[i], 11 + i * 13);
+        // cpu slots come from the built-in cast, like the real menus, so names match what games show
+        if (i < humans || peb_sample_count() == 0) peb_random(&s->peb[i], 11 + i * 13);
+        else s->peb[i] = *peb_sample((3 + i * 7) % peb_sample_count());
     }
 }
 
@@ -41,6 +45,9 @@ static void enter(void) {
     s_game->init(&s_setup);
     s_live = true;
     s_cycle = 0;
+    s_match_frames = 0;
+    s_pause_at = test_get_int("pause_at", 0);
+    s_pause_for = test_get_int("pause_for", 90);
     music_play(s_game->music);
 }
 
@@ -81,6 +88,12 @@ static void update(void) {
         return;
     }
     if (input_any_down(BTN_PLUS) >= 0) s_paused = !s_paused;
+    // scripted pause: pause_at=<frame> pause_for=<frames> freezes the match the way + does
+    if (test_active() && s_pause_at > 0) {
+        s_match_frames++;
+        if (s_match_frames == s_pause_at) { s_paused = true; test_log("devrun: scripted pause"); test_shot("paused"); }
+        if (s_match_frames == s_pause_at + s_pause_for) { s_paused = false; test_log("devrun: scripted resume"); }
+    }
     if (s_paused) return;
     if (s_game->update()) {
         s_done = true;

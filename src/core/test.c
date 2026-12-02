@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "test.h"
 #include "common.h"
+#include "app.h"
+#include "audio.h"
 #include "gfx.h"
 #include "mem.h"
 
@@ -42,6 +44,12 @@ static int s_exempt_frames;
 static double s_tris_sum;
 static int s_over_tris, s_over_draws;
 static char s_finish_reason[160];
+static u32 s_unsafe_hash[48];
+static int s_unsafe_n, s_unsafe_frames;
+static bool s_unsafe_this_frame;
+static int s_quiet, s_quiet_max;
+static u32 s_quiet_at;
+static char s_quiet_scene[24];
 
 static void trim(char* s) {
     char* e = s + strlen(s);
@@ -97,6 +105,16 @@ int test_get_int(const char* key, int def) {
     return v ? atoi(v) : def;
 }
 
+static bool s_log_dirty, s_in_frame;
+static int s_spike_logs;
+
+static void log_sync(void) {
+    if (!s_log || !s_log_dirty) return;
+    s_log_dirty = false;
+    fflush(s_log);
+    fsync(fileno(s_log));
+}
+
 void test_log(const char* fmt, ...) {
     if (!s_log) return;
     char buf[512];
@@ -105,8 +123,9 @@ void test_log(const char* fmt, ...) {
     vsnprintf(buf, sizeof buf, fmt, ap);
     va_end(ap);
     fprintf(s_log, "[%6u] %s\n", (unsigned)s_frames, buf);
-    fflush(s_log);
-    fsync(fileno(s_log));
+    // reaching the card costs milliseconds, so inside a frame it happens once, at the end
+    s_log_dirty = true;
+    if (!s_in_frame) log_sync();
 }
 
 void test_expect(bool cond, const char* fmt, ...) {
@@ -126,8 +145,22 @@ void test_shot(const char* name) {
 }
 
 void test_finish_now(bool pass, const char* reason);
-void test_frame_begin(void) { s_t0 = gettime(); s_exempt = false; }
+void test_frame_begin(void) { s_t0 = gettime(); s_exempt = false; s_in_frame = true; }
 void test_exempt_frame(void) { s_exempt = true; }
+
+void test_unsafe_text(const char* text, float x, float y, float w) {
+    if (!s_active) return;
+    s_unsafe_this_frame = true;
+    u32 h = 2166136261u;
+    for (const char* p = text; *p; p++) h = (h ^ (u8)*p) * 16777619u;
+    h ^= (u32)(int)y * 2654435761u;
+    for (int i = 0; i < s_unsafe_n; i++)
+        if (s_unsafe_hash[i] == h) return;
+    if (s_unsafe_n >= ARRAY_LEN(s_unsafe_hash)) return;
+    s_unsafe_hash[s_unsafe_n++] = h;
+    const Scene* sc = app_scene();
+    test_log("SAFE AREA: \"%.40s\" spans x %.0f..%.0f at y %.0f in scene %s", text, x, x + w, y, sc ? sc->name : "?");
+}
 
 void test_digest(const void* data, unsigned bytes) {
     if (!s_active) return;
@@ -163,6 +196,13 @@ void test_capture_efb(void) {
         s_exempt_frames++;
     } else {
         s_cpu_sum += ms;
+        // name the frames that set a new worst case, so a budget failure points at its cause
+        if (ms > s_cpu_max && ms > 8.0f && s_spike_logs < 16) {
+            s_spike_logs++;
+            const Scene* sc = app_scene();
+            test_log("slow frame: %.2f ms in scene %s (%u triangles, %u draws so far)", ms, sc ? sc->name : "?",
+                     (unsigned)gfx_tris_last_frame(), (unsigned)gfx_draws_last_frame());
+        }
         if (ms > s_cpu_max) s_cpu_max = ms;
         if (ms > 15.0f) s_slow_frames++;
     }
@@ -205,12 +245,25 @@ void test_capture_efb(void) {
 
 void test_frame_end(void) {
     if (!s_active) return;
+    s_in_frame = false;
+    log_sync();
     u32 tris = gfx_tris_last_frame(), draws = gfx_draws_last_frame();
     s_tris_sum += tris;
     if (tris > s_tris_max) s_tris_max = tris;
     if (draws > s_draws_max) s_draws_max = draws;
     if (tris > BUDGET_TRIS) s_over_tris++;
     if (draws > BUDGET_DRAWS) s_over_draws++;
+    if (s_unsafe_this_frame) s_unsafe_frames++;
+    s_unsafe_this_frame = false;
+    // silence: only a loading frame may be quiet. the first two seconds cover audio start-up
+    bool quiet = audio_level() < 0.002f && !s_exempt && s_frames > 120;
+    s_quiet = quiet ? s_quiet + 1 : 0;
+    if (s_quiet > s_quiet_max) {
+        s_quiet_max = s_quiet;
+        s_quiet_at = s_frames;
+        const Scene* sc = app_scene();
+        snprintf(s_quiet_scene, sizeof s_quiet_scene, "%s", sc ? sc->name : "?");
+    }
     if (s_finish_req) test_finish_now(s_finish_pass, s_finish_reason[0] ? s_finish_reason : NULL);
     s_frames++;
     if (s_shot_every > 0 && s_frames % s_shot_every == 0) {
@@ -237,21 +290,35 @@ void test_finish_now(bool pass, const char* reason) {
     test_log("memory: heap %u KB now, %u KB peak (limit %d KB)", heap_kb, peak_kb, BUDGET_HEAP_KB);
     int budget_frames = (int)s_frames - s_exempt_frames;
     double cpu_avg = budget_frames > 0 ? s_cpu_sum / budget_frames : 0.0;
+    // a 50 hz frame lasts longer and sometimes carries two simulation steps
+    double hz_scale = 60.0 / gfx_refresh_hz();
+    double lim_avg = BUDGET_CPU_AVG_MS * hz_scale, lim_max = BUDGET_CPU_MAX_MS * hz_scale;
+    float hz = (float)gfx_refresh_hz();
+    test_log("display %d hz; text outside the title-safe area: %d distinct, on %d frames", gfx_refresh_hz(), s_unsafe_n, s_unsafe_frames);
+    test_log("sound: longest quiet stretch %.1f s, ending at frame %u in scene %s", s_quiet_max / hz, (unsigned)s_quiet_at,
+             s_quiet_max ? s_quiet_scene : "-");
     test_log("loading frames excluded from cpu budget: %d", s_exempt_frames);
     test_log("budget: tris avg=%.0f max=%u (limit %d), draws max=%u (limit %d), cpu avg=%.2fms (limit %.1f) max=%.2fms (limit %.1f)",
              s_frames ? s_tris_sum / s_frames : 0.0, (unsigned)s_tris_max, BUDGET_TRIS, (unsigned)s_draws_max, BUDGET_DRAWS,
-             cpu_avg, BUDGET_CPU_AVG_MS, s_cpu_max, BUDGET_CPU_MAX_MS);
+             cpu_avg, lim_avg, s_cpu_max, lim_max);
     if (strcmp(test_get("budget", "on"), "off")) {
         test_expect(s_over_tris == 0, "BUDGET: %d frames over %d triangles (max %u)", s_over_tris, BUDGET_TRIS, (unsigned)s_tris_max);
         test_expect(s_over_draws == 0, "BUDGET: %d frames over %d draw calls (max %u)", s_over_draws, BUDGET_DRAWS, (unsigned)s_draws_max);
-        test_expect(cpu_avg <= BUDGET_CPU_AVG_MS, "BUDGET: cpu avg %.2fms over %.1fms", cpu_avg, BUDGET_CPU_AVG_MS);
-        test_expect(s_cpu_max <= BUDGET_CPU_MAX_MS, "BUDGET: cpu max %.2fms over %.1fms", s_cpu_max, BUDGET_CPU_MAX_MS);
+        test_expect(cpu_avg <= lim_avg, "BUDGET: cpu avg %.2fms over %.1fms", cpu_avg, lim_avg);
+        test_expect(s_cpu_max <= lim_max, "BUDGET: cpu max %.2fms over %.1fms", s_cpu_max, lim_max);
+        // matches and the menu flow must never fall silent; other test scenes only report it
+        const char* mode = test_get("mode", "");
+        bool strict = !strcmp(test_get("silence", ""), "fail") || !strcmp(mode, "game") || !strcmp(mode, "flow");
+        if (strict && strcmp(test_get("silence", ""), "allow"))
+            test_expect(s_quiet_max <= (int)(1.5f * hz), "SILENCE: %.1f s with no sound, ending at frame %u in scene %s",
+                        s_quiet_max / hz, (unsigned)s_quiet_at, s_quiet_scene);
         test_expect(peak_kb <= BUDGET_HEAP_KB, "BUDGET: heap peak %u KB over %d KB", peak_kb, BUDGET_HEAP_KB);
     }
     if (s_fails) pass = false;
     test_log("digest=%08x over %u bytes", (unsigned)s_digest, (unsigned)s_digest_bytes);
     test_log("expect_failures=%d", s_fails);
     test_log("RESULT %s%s%s", pass ? "PASS" : "FAIL", reason ? ": " : "", reason ? reason : "");
+    log_sync();
     fclose(s_log);
     s_log = NULL;
     fatUnmount("sd:");
@@ -264,10 +331,14 @@ void test_finish_now(bool pass, const char* reason) {
     for (;;) {}
 }
 
+bool storage_available(void) { return s_sd; }
+
+static void storage_path(char* out, int size, const char* name) { snprintf(out, size, "sd:/pebble/%.60s", name); }
+
 int storage_read(const char* name, void* buf, int max) {
     if (!s_sd) return 0;
-    char path[192];
-    snprintf(path, sizeof path, "sd:/pebble/%s", name);
+    char path[96];
+    storage_path(path, sizeof path, name);
     FILE* f = fopen(path, "rb");
     if (!f) return 0;
     int n = fread(buf, 1, max, f);
@@ -275,16 +346,40 @@ int storage_read(const char* name, void* buf, int max) {
     return n;
 }
 
-bool storage_write(const char* name, const void* buf, int len) {
-    if (!s_sd) return false;
-    char path[160], tmp[168];
-    snprintf(path, sizeof path, "sd:/pebble/%s", name);
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    FILE* f = fopen(tmp, "wb");
+static bool write_file(const char* path, const void* buf, int len) {
+    FILE* f = fopen(path, "wb");
     if (!f) return false;
     bool ok = fwrite(buf, 1, len, f) == (size_t)len;
-    fclose(f);
-    if (!ok) return false;
+    ok = fflush(f) == 0 && ok;
+    fsync(fileno(f));
+    // a full card can report its error only when the file is closed
+    return fclose(f) == 0 && ok;
+}
+
+bool storage_write(const char* name, const void* buf, int len) {
+    if (!s_sd) return false;
+    char path[96];
+    storage_path(path, sizeof path, name);
+    return write_file(path, buf, len);
+}
+
+void storage_remove(const char* name) {
+    if (!s_sd) return;
+    char path[96];
+    storage_path(path, sizeof path, name);
     remove(path);
+}
+
+// the new data is written beside the old file and only swapped in once it is complete, and the
+// old file is kept as the backup. whenever power is lost, either the file or the backup is whole
+bool storage_write_safe(const char* name, const char* backup, const void* buf, int len) {
+    if (!s_sd) return false;
+    char path[96], bak[96], tmp[104];
+    storage_path(path, sizeof path, name);
+    storage_path(bak, sizeof bak, backup);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    if (!write_file(tmp, buf, len)) { remove(tmp); return false; }
+    remove(bak);
+    rename(path, bak);   // fails harmlessly when there is no previous file
     return rename(tmp, path) == 0;
 }

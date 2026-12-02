@@ -35,12 +35,17 @@ void test_digest_u32(unsigned v);
 void test_exempt_frame(void);
 
 // engine hooks
+void test_unsafe_text(const char* text, float x, float y, float w);   // draw2d: text outside the title-safe area
 void test_frame_begin(void);
 void test_capture_efb(void);          // called by gfx_frame_end before the display copy
 void test_frame_end(void);
 
-// persistent storage on sd (saves, settings). returns bytes read / success
+// persistent storage on sd (saves, settings), under sd:/pebble/. returns bytes read / success
+bool storage_available(void);
 int  storage_read(const char* name, void* buf, int max);
 bool storage_write(const char* name, const void* buf, int len);
+void storage_remove(const char* name);
+// replaces `name` only once the new data is fully on the card; the previous file becomes `backup`
+bool storage_write_safe(const char* name, const char* backup, const void* buf, int len);
 
 #endif
