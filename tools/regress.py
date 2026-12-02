@@ -40,7 +40,7 @@ def run(name, script, timeout):
     r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
     out = r.stdout + r.stderr
     status = "PASS" if r.returncode == 0 else ("TIMEOUT" if "(TIMEOUT)" in out else "FAIL")
-    budget = re.search(r"budget: (.*)", out)
+    budget = re.search(r"] budget: (.*)", out)
     issues = [l.strip() for l in out.splitlines() if "EXPECT FAILED" in l or "CPU FAULT" in l][:4]
     return name, status, time.time() - t0, budget.group(1) if budget else "", issues
 
