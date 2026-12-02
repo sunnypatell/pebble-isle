@@ -161,12 +161,16 @@ flowchart TB
 
 - [x] GX engine: toon-ramp lighting, inverted-hull outlines, procedural meshes, anti-aliased 2D, two typefaces
 - [x] Headless Dolphin test pipeline with screenshots, CPU-fault mapping and real-hardware budgets
+- [x] Determinism, leak, 4:3 and power-off robustness checks for every game
+- [x] The island: mountain, waterfall, town, marina and five times of day
+- [x] Menus, player select, party mode, results, medals, about screen and boot splash
 - [x] Medals and unlocks, saves, Homebrew Channel packaging
 - [ ] Pebs, Peb Studio and Mii import
-- [ ] The island and times of day
-- [ ] Synthesized soundtrack and sound effects
-- [ ] Menus, party mode and results
+- [x] Synthesized soundtrack and sound effects
 - [ ] Paint Panic, Bumper Bay, Tiki Toss, Sky Hoops, Spot On!
+- [ ] Gameplay clips in this readme, recorded from the game itself by the test harness
+- [ ] Disc images for USB Loader GX and WiiFlow (NTSC-U, PAL, NTSC-J) and a Wii Menu channel
+- [ ] Release checksums and build provenance attestations
 - [ ] First release
 
 ## Contributing
