@@ -5,6 +5,7 @@
 #include "draw2d.h"
 #include "fx.h"
 #include "input.h"
+#include "mem.h"
 #include "test.h"
 
 #include <stdio.h>
@@ -13,8 +14,11 @@ static const GameDef* s_game;
 static MatchSetup s_setup;
 static MatchResult s_res;
 static int s_place[MAX_PLAYERS];
-static bool s_done, s_paused;
+static bool s_done, s_paused, s_live;
 static float s_done_t;
+// leakcheck=1: play, shut down, play again, shut down; the heap must come back to the same level
+static int s_cycle;
+static size_t s_heap_after_first;
 
 void devrun_default_setup(MatchSetup* s, int count, int humans) {
     memset(s, 0, sizeof *s);
@@ -35,14 +39,40 @@ static void enter(void) {
     test_log("devrun: %s with %d players (%d human)", s_game->id, s_setup.count,
              s_setup.human[0] + s_setup.human[1] + s_setup.human[2] + s_setup.human[3]);
     s_game->init(&s_setup);
+    s_live = true;
+    s_cycle = 0;
     music_play(s_game->music);
+}
+
+static void shutdown_game(void) {
+    if (!s_live) return;
+    s_game->shutdown();
+    s_live = false;
+    fx_clear();
 }
 
 static void update(void) {
     if (s_done) {
         s_done_t += DT;
         if (test_active() && s_done_t > 0.6f) {
-            test_shot("results");
+            if (s_cycle == 0) test_shot("results");
+            if (test_get_int("leakcheck", 0) && s_cycle == 0) {
+                shutdown_game();
+                s_heap_after_first = pi_heap_used();
+                s_game->init(&s_setup);
+                s_live = true;
+                s_cycle = 1;
+                s_done = false;
+                test_log("leakcheck: heap after first shutdown %u bytes; replaying", (unsigned)s_heap_after_first);
+                return;
+            }
+            if (s_cycle == 1) {
+                shutdown_game();
+                size_t h2 = pi_heap_used();
+                long grew = (long)h2 - (long)s_heap_after_first;
+                test_log("leakcheck: heap after second shutdown %u bytes (%+ld)", (unsigned)h2, grew);
+                test_expect(grew <= 256, "memory leak: %ld bytes not freed by %s shutdown", grew, s_game->id);
+            }
             test_finish(true, NULL);
         }
         if (test_active()) return;
@@ -56,6 +86,8 @@ static void update(void) {
         s_done_t = 0;
         s_game->results(&s_res);
         match_places(&s_res, s_setup.count, s_place);
+        test_digest(s_res.score, sizeof s_res.score);
+        test_digest(s_res.label, sizeof s_res.label);
         for (int i = 0; i < s_setup.count; i++)
             test_log("result slot %d (%s, %s): place %d score %d label '%s'", i, s_setup.peb[i].name,
                      s_setup.human[i] ? "human" : "cpu", s_place[i], s_res.score[i], s_res.label[i]);
@@ -88,7 +120,7 @@ static void draw(void) {
     }
 }
 
-static void leave(void) { s_game->shutdown(); }
+static void leave(void) { shutdown_game(); }
 
 static const Scene scene_devrun = {"devrun", enter, update, draw, leave};
 

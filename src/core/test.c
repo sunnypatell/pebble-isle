@@ -12,6 +12,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <ogc/lwp_watchdog.h>
+#include <ogc/machine/processor.h>
+#include <ogc/stm.h>
 
 #define MAX_KV 48
 #define MAX_PENDING 8
@@ -33,6 +35,8 @@ static int s_max_frames, s_shot_every;
 static bool s_finish_req, s_finish_pass;
 static u32 s_tris_max, s_draws_max;
 static bool s_exempt;
+static u32 s_digest = 2166136261u;   // fnv-1a offset basis
+static u32 s_digest_bytes;
 static int s_exempt_frames;
 static double s_tris_sum;
 static int s_over_tris, s_over_draws;
@@ -123,6 +127,17 @@ void test_shot(const char* name) {
 void test_finish_now(bool pass, const char* reason);
 void test_frame_begin(void) { s_t0 = gettime(); s_exempt = false; }
 void test_exempt_frame(void) { s_exempt = true; }
+
+void test_digest(const void* data, unsigned bytes) {
+    if (!s_active) return;
+    const u8* p = data;
+    for (unsigned i = 0; i < bytes; i++) s_digest = (s_digest ^ p[i]) * 16777619u;
+    s_digest_bytes += bytes;
+}
+
+// quantised so harmless float noise in the last bit can't mask or fake a mismatch
+void test_digest_f32(float v) { s32 q = (s32)(v * 1024.0f); test_digest(&q, sizeof q); }
+void test_digest_u32(unsigned v) { test_digest(&v, sizeof v); }
 
 static void write_tga(const char* name, int w, int h) {
     char path[192];
@@ -230,13 +245,19 @@ void test_finish_now(bool pass, const char* reason) {
         test_expect(s_cpu_max <= BUDGET_CPU_MAX_MS, "BUDGET: cpu max %.2fms over %.1fms", s_cpu_max, BUDGET_CPU_MAX_MS);
     }
     if (s_fails) pass = false;
+    test_log("digest=%08x over %u bytes", (unsigned)s_digest, (unsigned)s_digest_bytes);
     test_log("expect_failures=%d", s_fails);
     test_log("RESULT %s%s%s", pass ? "PASS" : "FAIL", reason ? ": " : "", reason ? reason : "");
     fclose(s_log);
     s_log = NULL;
     fatUnmount("sd:");
-    SYS_ResetSystem(SYS_POWEROFF, 0, 0);
-    for (;;) VIDEO_WaitVSync();
+    // ask the power controller directly and halt. SYS_ResetSystem tears subsystems down first,
+    // and their callbacks firing late in that window crashed or hung runs after a clean finish
+    STM_ShutdownToStandby();
+    u32 level;
+    _CPU_ISR_Disable(level);
+    (void)level;
+    for (;;) {}
 }
 
 int storage_read(const char* name, void* buf, int max) {

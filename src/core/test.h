@@ -23,6 +23,13 @@ void test_expect(bool cond, const char* fmt, ...) __attribute__((format(printf, 
 void test_finish(bool pass, const char* reason);  // at the end of this frame: summary, power off
 void test_finish_now(bool pass, const char* reason);  // immediately (outside the frame loop)
 
+// determinism: fold game state (positions, scores, rng) into a running digest that is logged at
+// finish. tools/dtest.py --repeat 2 plays a scenario twice and requires identical digests, which
+// catches uninitialised memory and anything that depends on timing instead of the fixed step
+void test_digest(const void* data, unsigned bytes);
+void test_digest_f32(float v);
+void test_digest_u32(unsigned v);
+
 // loading frames (scene enter, boot stages) are excluded from the cpu budget: on hardware a
 // fade covers them, while every gameplay frame stays budgeted
 void test_exempt_frame(void);
