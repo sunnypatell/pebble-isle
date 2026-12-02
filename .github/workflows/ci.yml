@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    container:
+      # same digest as tools/build.sh, so ci and local builds use the identical toolchain
+      image: devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build pebble-isle.dol
+        run: make -j"$(nproc)"
+      - name: report size
+        run: ls -l build/pebble-isle.dol build/pebble-isle.elf
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pebble-isle
+          path: |
+            build/pebble-isle.dol
+            build/pebble-isle.elf
+          if-no-files-found: error
+          retention-days: 14
+
+  standalone:
+    name: standalone ${{ matrix.game }}
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868
+    strategy:
+      fail-fast: false
+      matrix:
+        game: [paint, bumper, toss, glide, spot]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: build single-game binary
+        run: make -j"$(nproc)" GAME="${{ matrix.game }}" OUT="build/${{ matrix.game }}"
+
+  licence:
+    name: licence headers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: check spdx and copyright headers
+        run: python tools/check_headers.py
