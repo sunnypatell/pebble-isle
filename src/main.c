@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "core/app.h"
 #include "core/audio.h"
+#include "core/boot.h"
 #include "core/devrun.h"
 #include "core/fx.h"
 #include "core/gfx.h"
@@ -25,10 +26,6 @@ int main(void) {
     test_init();
     input_init();
     audio_init();
-    fx_init();
-    pebs_init();
-    world_init();
-    save_load();
     test_log("%s", k_copyright);
     if (test_active()) input_synthetic(true);
 
@@ -58,6 +55,6 @@ int main(void) {
     } else if (!strcmp(mode, "studio")) {
         first = &scene_studio;
     }
-    app_start(first);
+    boot_start(first);
     return 0;
 }

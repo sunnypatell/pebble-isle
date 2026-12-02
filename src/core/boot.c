@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// boot splash: an animated author card and wordmark while the engine loads in stages
+#include "boot.h"
+#include "app.h"
+#include "audio.h"
+#include "draw2d.h"
+#include "fx.h"
+#include "input.h"
+#include "pebs.h"
+#include "save.h"
+#include "test.h"
+#include "version.h"
+#include "world.h"
+
+#include <ogc/lwp_watchdog.h>
+
+typedef struct { const char* name; void (*fn)(void); } Stage;
+
+static const Stage STAGES[] = {
+    {"effects", fx_init}, {"characters", pebs_init}, {"island", world_init}, {"save", save_load},
+};
+#define NSTAGES ARRAY_LEN(STAGES)
+
+static const Scene* s_next;
+static int s_stage;
+static bool s_fast, s_skip;
+static float s_done_t = -1;
+
+static void run_stage(int i) {
+    u64 t0 = gettime();
+    test_exempt_frame();
+    STAGES[i].fn();
+    test_log("boot: %s loaded in %.1f ms", STAGES[i].name, ticks_to_microsecs(gettime() - t0) / 1000.0f);
+}
+
+static void enter(void) {
+    s_stage = 0;
+    s_skip = false;
+    s_done_t = -1;
+    // automated runs skip the animation unless the splash itself is under test
+    s_fast = test_active() && strcmp(test_get("mode", ""), "splash");
+}
+
+static void update(void) {
+    float t = app_scene_time();
+    if (s_fast) {
+        for (; s_stage < (int)NSTAGES; s_stage++) run_stage(s_stage);
+        app_mark_ready();
+        app_goto_instant(s_next);
+        return;
+    }
+    // heavy loading waits for the static hold after the name reveal, so a stall can't stutter motion
+    if (s_stage < (int)NSTAGES && t > 1.45f) {
+        run_stage(s_stage++);
+        if (s_stage == (int)NSTAGES) { app_mark_ready(); s_done_t = t; }
+    }
+    if (t > 1.0f && fabsf(t - 1.0f) < DT * 0.5f) sfx_play(SFX_SPARKLE, 0.35f, 1.0f, 0);
+    bool loaded = s_stage == (int)NSTAGES;
+    if (loaded && t > 1.2f && input_any_down(BTN_A | BTN_PLUS) >= 0) s_skip = true;
+    if (test_active()) {
+        static const float shots[] = {0.45f, 1.0f, 1.6f, 2.6f, 3.3f};
+        static const char* names[] = {"splash_line", "splash_author", "splash_glint", "splash_wordmark", "splash_out"};
+        for (int i = 0; i < ARRAY_LEN(shots); i++)
+            if (fabsf(t - shots[i]) < DT * 0.5f) test_shot(names[i]);
+    }
+    if (loaded && (t > 3.6f || s_skip)) {
+        if (test_active() && !strcmp(test_get("mode", ""), "splash")) { test_finish(true, NULL); return; }
+        app_goto(s_next);
+    }
+}
+
+static void text_spaced(const char* s, float cx, float y, float size, float track, GXColor c) {
+    // letter-spaced caps for the small labels
+    float w = 0;
+    char ch[2] = {0, 0};
+    for (const char* p = s; *p; p++) { ch[0] = *p; w += text_width(ch, size) + track; }
+    float x = cx - (w - track) * 0.5f;
+    for (const char* p = s; *p; p++) {
+        ch[0] = *p;
+        text_draw(ch, x, y, size, ALIGN_LEFT, c, NO_OUTLINE);
+        x += text_width(ch, size) + track;
+    }
+}
+
+static void draw(void) {
+    float t = app_scene_time();
+    float W = UI_W, H = UI_H, cx = W * 0.5f, cy = H * 0.5f;
+    gfx_clear_color(rgb(7, 11, 22));
+    d2_begin();
+    d2_rect_grad(0, 0, W, H, rgb(10, 18, 38), rgb(5, 8, 18));
+    // slow drifting light, kept very low so it reads as depth rather than decoration
+    for (int i = 0; i < 3; i++) {
+        float px = cx + sinf(t * 0.21f + i * 2.1f) * W * 0.32f, py = cy + cosf(t * 0.17f + i * 1.3f) * H * 0.22f;
+        d2_circle_grad(px, py, 230 + i * 40, rgba(41, 120, 236, 26), rgba(41, 120, 236, 0));
+    }
+
+    // phase a: author card
+    float a_out = 1 - smoothstep(2.05f, 2.35f, t);
+    float line = ease_in_out(saturate((t - 0.15f) / 0.55f));
+    if (a_out > 0) {
+        float lw = 360 * line;
+        d2_rect(cx - lw * 0.5f, cy - 1, lw, 2, with_alpha(rgb(41, 182, 236), a_out));
+        float by = ease_out_cubic(saturate((t - 0.55f) / 0.5f));
+        text_font(FONT_UI);
+        text_spaced("A GAME BY", cx, cy - 30 + (1 - by) * 10, 17, 7, with_alpha(WHITE, 0.72f * by * a_out));
+        // name revealed with a left-to-right wipe, then a glint passes over it
+        float wipe = ease_out_cubic(saturate((t - 0.75f) / 0.6f));
+        text_font(FONT_DISPLAY);
+        float nw = text_width(PI_AUTHOR, 66), nx = cx - nw * 0.5f, ny = cy + 40;
+        float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
+        GX_SetScissor((int)((nx - 10) * sx), 0, (int)((nw + 20) * wipe * sx), g_rmode->efbHeight);
+        text_draw(PI_AUTHOR, cx, ny, 66, ALIGN_CENTER, with_alpha(rgb(236, 242, 252), a_out), NO_OUTLINE);
+        float g = saturate((t - 1.35f) / 0.7f);
+        if (g > 0 && g < 1) {
+            float gx = nx - 40 + (nw + 80) * ease_in_out(g);
+            GX_SetScissor((int)(gx * sx), (int)((ny - 40) * sy), (int)(26 * sx), (int)(80 * sy));
+            text_draw(PI_AUTHOR, cx, ny, 66, ALIGN_CENTER, with_alpha(WHITE, a_out), NO_OUTLINE);
+        }
+        GX_SetScissor(0, 0, g_rmode->fbWidth, g_rmode->efbHeight);
+    }
+
+    // phase b: wordmark
+    float b_in = ease_out_cubic(saturate((t - 2.3f) / 0.6f));
+    float b_out = 1 - smoothstep(3.25f, 3.6f, t);
+    float b = b_in * (s_skip ? 0 : 1) * b_out;
+    if (b > 0) {
+        text_font(FONT_DISPLAY);
+        float ww = text_width(PI_TITLE, 104);
+        float bar = ease_out_cubic(saturate((t - 2.45f) / 0.5f));
+        d2_skew_rect(cx - ww * 0.5f - 8, cy + 42, (ww * 0.62f) * bar, 7, -6, with_alpha(rgb(41, 182, 236), b));
+        text_draw_shadowed(PI_TITLE, cx, cy - 8 + (1 - b_in) * 14, 104, ALIGN_CENTER, with_alpha(WHITE, b), NO_OUTLINE);
+        text_font(FONT_UI);
+        text_spaced("PARTY GAMES", cx + ww * 0.5f - 70, cy + 46, 15, 5, with_alpha(WHITE, 0.7f * b));
+    }
+    text_font(FONT_UI);
+
+    // loading arc and footer
+    bool loading = s_stage < (int)NSTAGES;
+    float la = loading ? saturate((t - 0.6f) / 0.4f) : 1 - saturate((t - s_done_t) / 0.4f);
+    if (la > 0) d2_ring(W - 44, H - 40, 9, 2.5f, t * 7, t * 7 + 4.2f, with_alpha(WHITE, 0.55f * la));
+    text_draw(PI_COPYRIGHT, cx, H - 26, 13, ALIGN_CENTER, with_alpha(WHITE, 0.38f * saturate(t / 0.8f) * b_out), NO_OUTLINE);
+}
+
+static const Scene scene_boot = {"boot", enter, update, draw, NULL};
+
+void boot_start(const Scene* next) {
+    s_next = next;
+    app_start(&scene_boot);
+}
