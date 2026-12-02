@@ -35,7 +35,6 @@ int main(void) {
     gfx_init();
     test_init();
     input_init();
-    audio_init();
     test_log("%s", k_copyright);
     if (test_active()) input_synthetic(true);
 

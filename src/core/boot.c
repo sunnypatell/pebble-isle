@@ -31,8 +31,21 @@ static const Stage STAGES[] = {
 
 static const Scene* s_next;
 static int s_stage;
-static bool s_fast, s_skip;
+static bool s_fast, s_skip, s_sound_ready;
 static float s_done_t = -1;
+static u64 s_sound_t0;
+static size_t s_sound_h0;
+
+// sound comes up in slices from the very first frame, so the splash has its own cues and
+// nothing ever stalls on it
+static void sound_step(void) {
+    if (s_sound_ready) return;
+    if (!s_sound_t0) { s_sound_t0 = gettime(); s_sound_h0 = pi_heap_used(); }
+    if (!audio_init_step()) return;
+    s_sound_ready = true;
+    test_log("boot: sound loaded over %.1f ms, %u KB", ticks_to_microsecs(gettime() - s_sound_t0) / 1000.0f,
+             (unsigned)((pi_heap_used() - s_sound_h0) / 1024));
+}
 
 static void run_stage(int i) {
     u64 t0 = gettime();
@@ -54,18 +67,21 @@ static void enter(void) {
 static void update(void) {
     float t = app_scene_time();
     if (s_fast) {
+        test_exempt_frame();
+        while (!s_sound_ready) sound_step();
         for (; s_stage < (int)NSTAGES; s_stage++) run_stage(s_stage);
         app_mark_ready();
         app_goto_instant(s_next);
         return;
     }
+    sound_step();
     // heavy loading waits for the static hold after the name reveal, so a stall can't stutter motion
     if (s_stage < (int)NSTAGES && t > 1.45f) {
         run_stage(s_stage++);
         if (s_stage == (int)NSTAGES) { app_mark_ready(); s_done_t = t; }
     }
     if (t > 1.0f && fabsf(t - 1.0f) < DT * 0.5f) sfx_play(SFX_SPARKLE, 0.35f, 1.0f, 0);
-    bool loaded = s_stage == (int)NSTAGES;
+    bool loaded = s_stage == (int)NSTAGES && s_sound_ready;
     if (loaded && t > 1.2f && input_any_down(BTN_A | BTN_PLUS) >= 0) s_skip = true;
     if (test_active()) {
         static const float shots[] = {0.45f, 1.0f, 1.6f, 2.6f, 3.3f};
