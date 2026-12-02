@@ -10,10 +10,10 @@
 #include <stdlib.h>
 
 // every allocation in the binary (ours, libogc's, newlib's) funnels through newlib's reentrant
-// allocator. the linker wraps those three entry points (see LDFLAGS) so the counters below are
-// exact. mallinfo can't be used for this: once the heap spills from mem1 into mem2 it reports the
+// allocator. the linker wraps its entry points (see LDFLAGS) so the counters below are exact. mallinfo can't be used for this: once the heap spills from mem1 into mem2 it reports the
 // address gap between the two arenas as allocated
 void* __real__malloc_r(struct _reent* r, size_t n);
+void* __real__memalign_r(struct _reent* r, size_t align, size_t n);
 void  __real__free_r(struct _reent* r, void* p);
 extern void __malloc_lock(struct _reent* r);
 extern void __malloc_unlock(struct _reent* r);
@@ -25,6 +25,20 @@ void* __wrap__malloc_r(struct _reent* r, size_t n) {
     __malloc_lock(r);
     s_depth++;
     void* p = __real__malloc_r(r, n);
+    s_depth--;
+    if (p && s_depth == 0) {
+        s_live += malloc_usable_size(p);
+        if (s_live > s_peak) s_peak = s_live;
+    }
+    __malloc_unlock(r);
+    return p;
+}
+
+// memalign over-allocates and hands the trimmings back through free; only the final block counts
+void* __wrap__memalign_r(struct _reent* r, size_t align, size_t n) {
+    __malloc_lock(r);
+    s_depth++;
+    void* p = __real__memalign_r(r, align, n);
     s_depth--;
     if (p && s_depth == 0) {
         s_live += malloc_usable_size(p);
