@@ -45,8 +45,9 @@ static bool overlaps(float x, float y, float w, const Label* o) {
 }
 
 void labels_draw(void) {
+    if (s_n == 0) return;
     // place high priority first, then labels nearer the bottom of the screen (closer to camera)
-    int order[MAX_LABELS];
+    int order[MAX_LABELS] = {0};
     for (int i = 0; i < s_n; i++) order[i] = i;
     for (int i = 1; i < s_n; i++)
         for (int j = i; j > 0; j--) {
