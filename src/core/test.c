@@ -32,6 +32,8 @@ static u32 s_frames;
 static int s_max_frames, s_shot_every;
 static bool s_finish_req, s_finish_pass;
 static u32 s_tris_max, s_draws_max;
+static bool s_exempt;
+static int s_exempt_frames;
 static double s_tris_sum;
 static int s_over_tris, s_over_draws;
 static char s_finish_reason[160];
@@ -119,7 +121,8 @@ void test_shot(const char* name) {
 }
 
 void test_finish_now(bool pass, const char* reason);
-void test_frame_begin(void) { s_t0 = gettime(); }
+void test_frame_begin(void) { s_t0 = gettime(); s_exempt = false; }
+void test_exempt_frame(void) { s_exempt = true; }
 
 static void write_tga(const char* name, int w, int h) {
     char path[192];
@@ -140,9 +143,13 @@ static void write_tga(const char* name, int w, int h) {
 void test_capture_efb(void) {
     if (!s_active) return;
     float ms = ticks_to_microsecs(gettime() - s_t0) / 1000.0f;
-    s_cpu_sum += ms;
-    if (ms > s_cpu_max) s_cpu_max = ms;
-    if (ms > 15.0f) s_slow_frames++;
+    if (s_exempt) {
+        s_exempt_frames++;
+    } else {
+        s_cpu_sum += ms;
+        if (ms > s_cpu_max) s_cpu_max = ms;
+        if (ms > 15.0f) s_slow_frames++;
+    }
     if (!s_npending) return;
 
     int w = g_rmode->fbWidth, h = g_rmode->efbHeight;
@@ -210,7 +217,9 @@ void test_finish_now(bool pass, const char* reason) {
     test_log("frames=%u cpu_avg=%.2fms cpu_max=%.2fms slow_frames(>15ms)=%d heap_used=%dKB arena=%dKB",
              (unsigned)s_frames, s_frames ? s_cpu_sum / s_frames : 0.0, s_cpu_max, s_slow_frames,
              mi.uordblks / 1024, mi.arena / 1024);
-    double cpu_avg = s_frames ? s_cpu_sum / s_frames : 0.0;
+    int budget_frames = (int)s_frames - s_exempt_frames;
+    double cpu_avg = budget_frames > 0 ? s_cpu_sum / budget_frames : 0.0;
+    test_log("loading frames excluded from cpu budget: %d", s_exempt_frames);
     test_log("budget: tris avg=%.0f max=%u (limit %d), draws max=%u (limit %d), cpu avg=%.2fms (limit %.1f) max=%.2fms (limit %.1f)",
              s_frames ? s_tris_sum / s_frames : 0.0, (unsigned)s_tris_max, BUDGET_TRIS, (unsigned)s_draws_max, BUDGET_DRAWS,
              cpu_avg, BUDGET_CPU_AVG_MS, s_cpu_max, BUDGET_CPU_MAX_MS);

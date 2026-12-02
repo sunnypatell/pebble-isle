@@ -16,6 +16,9 @@ static float s_fade;          // 0 = clear, 1 = black
 static int s_fade_dir;        // 1 fading out, -1 fading in
 static u32 s_frames, s_scene_frames;
 static volatile bool s_power, s_reset;
+static bool s_ready;
+
+void app_mark_ready(void) { s_ready = true; }
 
 static void on_power(void) { s_power = true; }
 static void on_reset(u32 irq, void* ctx) { s_reset = true; }
@@ -30,6 +33,7 @@ static void enter(const Scene* s) {
     if (s_cur && s_cur->leave) s_cur->leave();
     s_cur = s;
     s_scene_frames = 0;
+    test_exempt_frame();
     if (test_active()) test_log("scene -> %s", s->name);
     if (s->enter) s->enter();
 }
@@ -58,7 +62,8 @@ void app_start(const Scene* first) {
         test_frame_begin();
         input_update();
         audio_update();
-        world_update();
+        // world and effects animate only once the boot splash has loaded them
+        if (s_ready) world_update();
 
         if (s_fade_dir == 1) {
             s_fade += DT / 0.22f;
@@ -68,7 +73,7 @@ void app_start(const Scene* first) {
             if (s_fade <= 0) { s_fade = 0; s_fade_dir = 0; }
         }
         if (s_cur->update && s_fade_dir != 1) s_cur->update();
-        fx_update();
+        if (s_ready) fx_update();
 
         gfx_frame_begin();
         if (s_cur->draw) s_cur->draw();

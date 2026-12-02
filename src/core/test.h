@@ -23,6 +23,10 @@ void test_expect(bool cond, const char* fmt, ...) __attribute__((format(printf, 
 void test_finish(bool pass, const char* reason);  // at the end of this frame: summary, power off
 void test_finish_now(bool pass, const char* reason);  // immediately (outside the frame loop)
 
+// loading frames (scene enter, boot stages) are excluded from the cpu budget: on hardware a
+// fade covers them, while every gameplay frame stays budgeted
+void test_exempt_frame(void);
+
 // engine hooks
 void test_frame_begin(void);
 void test_capture_efb(void);          // called by gfx_frame_end before the display copy
