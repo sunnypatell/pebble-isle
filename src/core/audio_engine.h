@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+#ifndef PI_AUDIO_ENGINE_H
+#define PI_AUDIO_ENGINE_H
+
+// platform-neutral synth engine behind audio.h. plain c99 + libm, no libogc,
+// so the exact same code runs on the wii and in tools/audio/render.c.
+//
+// threading model: the aud_* producer calls below are made by ONE thread (the
+// game's main thread). they only push into a lock-free spsc ring and never
+// block. aud_render() is called by ONE consumer thread (the audio thread) and
+// drains the ring at the start of every call.
+
+#include <stdint.h>
+#include "audio.h"
+
+#define AUD_RATE        48000
+#define AUD_BLOCK       64           // control-rate block in frames
+#define AUD_MAX_MVOICES 64           // music voices (both players share the pool)
+#define AUD_SFX_AUDIBLE 16           // sfx voices allowed to sound at once
+#define AUD_MAX_SVOICES 20           // + spare slots so evicted voices can fade instead of cutting
+
+// ---- pcm samples (mono s16, pre-rendered at init) ----
+typedef struct {
+    const int16_t* data;   // len frames + 1 guard frame for interpolation
+    uint32_t len;          // playable frames
+    uint32_t loop_start;   // loop region [loop_start, len) when loop is set
+    uint8_t  loop;
+    float    rate;         // source sample rate in hz
+    float    root;         // fundamental in hz, 0 for unpitched
+} AudSample;
+
+// ---- patches (instrument presets) ----
+enum {
+    P_EPIANO, P_VIBES, P_MARIMBA, P_STEELPAN, P_BELL, P_NYLON, P_GUITAR, P_EGUITAR,
+    P_FINGERBASS, P_SLAPBASS, P_SYNTHBASS, P_TUBA, P_BRASS, P_FLUTE, P_LEAD, P_PAD,
+    P_STRINGS, P_ORGAN, P_TIMPANI, P_DRUMS,
+    P_COUNT
+};
+
+#define AUD_MAX_ZONES 6
+typedef struct {
+    uint8_t nzones;
+    const AudSample* zone[AUD_MAX_ZONES];   // ascending
+    uint8_t zone_lo[AUD_MAX_ZONES];         // lowest midi note served by each zone
+    float atk, dec, sus, rel;  // seconds, seconds (time constant), level, seconds (time constant)
+    float ring;                // overall exponential decay time constant at ring_ref hz (0 = sustain)
+    float ring_ref, ring_kt;   // ring scales by (ring_ref / f) ^ ring_kt
+    float gain;                // loudness calibration
+    uint8_t unison;            // 1 or 2 voices per note
+    float detune;              // unison spread in cents
+    float vib_depth, vib_rate, vib_delay;   // cents, hz, seconds
+    float vel_curve;           // gain = (vel/127) ^ vel_curve
+    uint8_t hold;              // percussive: note-off is ignored, the voice rings out
+    uint8_t maxpoly;           // per-part cap, the oldest voice is faded when exceeded
+    float trem_depth, trem_rate;   // amplitude tremolo (vibes motor) or auto-pan (rhodes)
+    uint8_t trem_pan;
+} AudPatch;
+
+// drum kit: grid codes map to these
+enum {
+    DR_KICK, DR_SNARE, DR_SIDESTICK, DR_CLAP, DR_HATC, DR_HATO, DR_HATP, DR_RIDE, DR_RIDEBELL,
+    DR_CRASH, DR_SHAKER, DR_SHAKER2, DR_CONGA_HI, DR_CONGA_LO, DR_CONGA_SLAP, DR_BONGO_HI,
+    DR_BONGO_LO, DR_TOM_HI, DR_TOM_LO, DR_TAMB, DR_COWBELL, DR_CLAVE, DR_SNAP, DR_TRIANGLE,
+    DR_BRUSH, DR_COUNT
+};
+typedef struct {
+    const AudSample* s;
+    float gain, pan, pitch;
+    int8_t choke;              // voices in the same choke group cut each other (-1 none)
+    uint8_t half;              // dark drum: mixes on the 24 khz path
+} AudDrum;
+
+extern AudPatch g_aud_patch[P_COUNT];
+extern AudDrum  g_aud_drum[DR_COUNT];
+
+// ---- songs ----
+#define AUD_PPQ       96
+#define AUD_MAX_PARTS 12
+
+typedef struct {
+    uint16_t t;        // tick (swing and humanize already applied); songs stay under 170 bars
+    uint16_t dur;      // ticks
+    uint8_t  part;
+    uint8_t  note;     // midi note, or drum id for the drum part
+    uint8_t  vel;
+    uint8_t  flags;
+} AudEvent;
+
+typedef struct {
+    uint8_t patch;
+    float   vol, pan, rev, dly;
+    uint8_t mono;      // legato glide between overlapping notes
+    float   glide;     // seconds
+} AudPart;
+
+typedef struct {
+    const char* name;
+    AudEvent* ev;
+    uint32_t nev, loop_ev;
+    uint32_t loop_t0, loop_t1;    // loop region in ticks; intro is [0, loop_t0)
+    float bpm, gain, delay_beats, rev_size;
+    int nparts;
+    AudPart part[AUD_MAX_PARTS];
+} AudSong;
+
+// ---- sfx table ----
+#define AUD_SFX_VARS 3
+typedef struct {
+    AudSample s;                    // variant 0
+    AudSample var[AUD_SFX_VARS];    // round-robin variants (var[0] == s)
+    uint8_t nvar, last_var;
+    float vary;        // random pitch spread per play (+-fraction)
+    float gain;        // playback gain at vol 1
+    float rev;         // reverb send
+    float duck;        // music duck depth 0..1 while it plays
+    uint8_t max_inst;  // concurrent instances kept per id
+} AudSfx;
+
+// ---- platform hooks: memory comes from the platform layer (audio.c on the wii,
+// tools/audio/render.c natively). only aud_init allocates; nothing allocates while mixing.
+void* aud_platform_alloc(uint32_t bytes);   // 32-byte aligned, zero-filled not required
+void aud_platform_free(void* p);
+
+// ---- internal cross-file api (engine only) ----
+void* aud_alloc(uint32_t bytes);
+uint32_t aud_alloc_total(void);
+void aud_synth_init(float* scratch, int scratch_len);   // instruments + drums
+void aud_sfx_init(float* scratch, int scratch_len);
+const AudSfx* aud_sfx_get(int id);
+void aud_songs_init(void);
+const AudSong* aud_song_get(int id);
+AudSample aud_make_sample(const float* src, int n, float rate, float root, int loop_start, int do_loop, float* peak_out);
+
+// ---- public engine api (wrapped by audio.c / tools/audio/render.c) ----
+void aud_init(void);                                 // heavy: pre-renders everything
+void aud_render(int16_t* out, int frames);           // consumer thread only
+int  aud_sfx_play(int id, float vol, float pitch, float pan);
+void aud_sfx_stop(int handle);
+int  aud_sfx_loop(int id, float vol, float pitch);
+void aud_sfx_loop_set(int handle, float vol, float pitch, float pan);
+void aud_music_play(int id);
+void aud_music_stop(float fade_seconds);
+void aud_music_set_tempo(float scale);
+int  aud_music_current(void);
+void aud_set_volume(float music, float sfx);
+void aud_frame(void);                                // once per game frame, producer thread
+
+typedef struct {
+    uint32_t mem_total, mem_samples, mem_sfx, mem_songs, mem_fx;
+    uint32_t frames_rendered;
+    uint32_t cmd_dropped;
+    int music_voices, sfx_voices, peak_music_voices, peak_sfx_voices;
+    float limiter_min_gain;    // lowest limiter gain since last reset
+    uint32_t nan_blocks;       // blocks where a non-finite value reached the master (healed)
+} AudStats;
+const AudStats* aud_stats(void);
+void aud_stats_reset_peaks(void);
+
+// tool-only helpers
+int aud_song_info(int id, double* intro_sec, double* loop_sec);
+void aud_debug_solo_part(int part);                  // -1 = all parts
+void aud_debug_reset(void);
+int aud_debug_live_voices(int* sfx_id, int* loop, int* stage);
+void aud_sfx_reset_round_robin(void);
+extern void (*g_aud_prof)(const char* stage);   // tools: called after each init stage
+void aud_debug_play_note(int patch, int note, int vel, float dur_sec);
+
+#endif

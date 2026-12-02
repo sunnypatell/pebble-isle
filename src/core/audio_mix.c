@@ -1,0 +1,985 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// runtime engine: command ring, sequencer playback, voice mixing, fx and master.
+// voices mix in fixed point (s16 samples, q14 gains, int32 buses) because int->float
+// conversions are expensive on the 750; fx and the master run in float at the end.
+#include "audio_engine.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BLK AUD_BLOCK
+#define BUS_ONE 131072.0f             // bus scale: 1.0 == 2^17
+#define G_ONE   4194304.0f            // voice gains are q22
+
+// ---------------------------------------------------------------- command ring (spsc)
+
+enum { C_SFX_PLAY, C_SFX_STOP, C_SFX_LOOP, C_SFX_SET, C_MUS_PLAY, C_MUS_STOP, C_MUS_TEMPO, C_VOLUME };
+typedef struct { uint8_t op, id; int16_t pad; int32_t h; float a, b, c; } Cmd;
+#define CMDQ 512
+static Cmd s_q[CMDQ];
+static volatile uint32_t s_qw, s_qr;
+
+// ---------------------------------------------------------------- state
+
+enum { ST_FREE, ST_ATK, ST_DEC, ST_REL, ST_KILL };
+enum { OWN_P0, OWN_P1, OWN_SFX, OWN_DBG };
+
+typedef struct {
+    const int16_t* d;
+    uint32_t end, llen;
+    uint8_t loop, stage, owner, part, note, hold, first, sfx;
+    int8_t choke;
+    uint8_t dual;              // unison: a second read head, detuned, summed in the same voice
+    uint8_t half;              // rendered at 24 khz into the h_* buses
+    uint32_t fade_at;          // one-shot of a loop sample: start the fade-out here (fixed point)
+    uint32_t pos, step, pos2, step2;   // 18.14 fixed point
+    float det2;
+    float ratio, ratio_target, glide_k;
+    float vib_depth, vib_rate, vib_ph, vib_delay, age_s;
+    float env, atk_inc, dec_k, sus, rel_k;
+    float ring_env, ring_k;
+    float amp;                 // velocity * patch/drum/sfx gain
+    float pl, pr, rev, dly;
+    float pan, trem_depth, trem_rate, trem_ph;
+    uint8_t trem_pan;
+    int32_t gl, gr, grv, gdl;  // q22, value at the start of the next block
+    int delay;
+    double off_tick;
+    uint32_t serial;
+    int32_t handle;
+    float uvol;                // sfx user volume (loops update it)
+} Voice;
+
+typedef struct {
+    const AudSong* song;
+    int id, active;
+    double tick, base;
+    uint32_t ev;
+    float gain, gain_target, gain_step;
+    float tps;                 // ticks per sample at tempo 1
+    double next_off;           // earliest pending note-off tick
+} Player;
+
+static Voice s_mv[AUD_MAX_MVOICES];
+static Voice s_sv[AUD_MAX_SVOICES];
+static Player s_pl[2];
+static int s_inited;
+static uint32_t s_serial;
+static float s_tempo = 1.0f, s_tempo_target = 1.0f;
+static float s_mvol = 1.0f, s_svol = 1.0f, s_mvol_t = 1.0f, s_svol_t = 1.0f;
+static float s_duck = 1.0f;
+static int s_solo = -1;
+static AudStats s_stats;
+static uint32_t s_rng = 0x2545f491u;
+
+// producer-side state (main thread only)
+static int32_t s_next_handle = 1;
+static int s_cur_music = MUS_NONE;
+static volatile uint32_t s_render_count;
+static uint32_t s_burst_mark[SFX_COUNT];
+static uint8_t s_burst_n[SFX_COUNT];
+
+// buses for one block. pitched music voices mix at 24 khz (h_*) and are upsampled with a
+// half-band fir; drums and sfx keep the full 48 khz (b_*) for their air.
+#define HBLK (BLK / 2)
+static int32_t b_l[BLK], b_r[BLK], b_rv[BLK], b_dl[BLK];
+static int32_t h_l[HBLK], h_r[HBLK], h_rv[HBLK], h_dl[HBLK];
+static float up_l[HBLK + 12], up_r[HBLK + 12];
+
+// ---------------------------------------------------------------- fx state (24 khz)
+
+#define FX_N (BLK / 2)
+#define RV_MAX 3000
+#define DL_MAX 12288
+static float rv_line[4][RV_MAX];
+static int rv_len[4], rv_pos[4];
+static float rv_g[4], rv_lp[4];
+static float rv_pre[640]; static int rv_pre_pos;
+static float rv_ap1[160], rv_ap2[400]; static int rv_ap1p, rv_ap2p;
+static float rv_hp_z;
+static float dl_l[DL_MAX], dl_r[DL_MAX];
+static int dl_w;
+static float dl_time = 10800.0f, dl_time_t = 10800.0f, dl_lp_l, dl_lp_r, dl_hp;
+static float lim_buf_l[BLK], lim_buf_r[BLK], lim_peak_prev, lim_g = 1.0f;
+static float dc_xl, dc_yl, dc_xr, dc_yr;
+
+static inline uint32_t xr(void) {
+    uint32_t x = s_rng;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    s_rng = x;
+    return x;
+}
+static inline float xr01(void) { return (float)(xr() >> 8) * (1.0f / 16777216.0f); }
+
+extern float g_dsp_sin[4097];
+static inline float fsin(float ph) {   // phase in cycles, ph >= 0
+    ph -= (float)(int)ph;
+    return g_dsp_sin[(int)(ph * 4096.0f)];
+}
+
+static inline float clampf_(float x, float a, float b) { return x < a ? a : (x > b ? b : x); }
+
+// -ffast-math implies -ffinite-math-only, which lets the compiler fold x == x to true, so
+// nan/inf are rejected by looking at the exponent bits instead
+static inline int is_finite_bits(float x) {
+    union { float f; uint32_t u; } v;
+    v.f = x;
+    return (v.u & 0x7f800000u) != 0x7f800000u;
+}
+
+static void pan_gains(float pan, float* l, float* r) {
+    pan = clampf_(pan, -1.0f, 1.0f);
+    float a = (pan + 1.0f) * 0.125f;    // equal power: a quarter turn across the field
+    *l = fsin(a + 0.25f);               // cos
+    *r = fsin(a);                       // sin
+}
+
+// ---------------------------------------------------------------- voices
+
+#define FRAC  14
+#define FMASK ((1u << FRAC) - 1u)
+
+static inline uint32_t ratio_to_step(float r) {
+    if (r < 0) r = 0;
+    if (r > 60.0f) r = 60.0f;
+    return (uint32_t)(r * (float)(1u << FRAC));
+}
+
+static Voice* alloc_voice(Voice* pool, int n, int owner_filter) {
+    for (int i = 0; i < n; i++) if (pool[i].stage == ST_FREE) return &pool[i];
+    // steal the quietest voice, preferring releasing ones
+    Voice* best = NULL;
+    float bestv = 1e9f;
+    for (int i = 0; i < n; i++) {
+        Voice* v = &pool[i];
+        if (owner_filter >= 0 && v->owner == OWN_SFX && v->loop) continue;
+        // a voice already fading out is the cheapest to cut short
+        float lvl = v->env * v->ring_env * v->amp * (v->stage == ST_KILL ? 0.05f : v->stage == ST_REL ? 0.25f : 1.0f);
+        if (lvl < bestv) { bestv = lvl; best = v; }
+    }
+    return best;
+}
+
+static void voice_start(Voice* v, const AudSample* s, float ratio, float amp, float pan, float rev, float dly,
+                        const AudPatch* pt, int owner, int part, int note, int delay) {
+    memset(v, 0, sizeof *v);
+    v->d = s->data;
+    v->end = s->len;
+    v->loop = s->loop;
+    v->llen = s->len - s->loop_start;
+    v->ratio = v->ratio_target = ratio;
+    v->step = ratio_to_step(ratio);
+    v->amp = amp;
+    v->pan = pan;
+    pan_gains(pan, &v->pl, &v->pr);
+    v->rev = rev; v->dly = dly;
+    v->owner = (uint8_t)owner; v->part = (uint8_t)part; v->note = (uint8_t)note;
+    v->delay = delay;
+    v->first = 1;
+    v->off_tick = -1;
+    v->choke = -1;
+    v->serial = ++s_serial;
+    v->ring_env = 1.0f; v->ring_k = 1.0f;
+    v->glide_k = 0;
+    const float bs = (float)BLK / (float)AUD_RATE;
+    if (pt) {
+        v->hold = pt->hold;
+        if (pt->atk > 0) { v->stage = ST_ATK; v->env = 0; v->atk_inc = bs / pt->atk; }
+        else { v->stage = ST_DEC; v->env = 1.0f; }
+        v->sus = pt->sus;
+        v->dec_k = pt->dec > 0 ? expf(-bs / pt->dec) : 0;
+        if (pt->dec <= 0) v->sus = 1.0f;
+        v->rel_k = expf(-bs / (pt->rel > 0.002f ? pt->rel : 0.002f));
+        v->vib_depth = pt->vib_depth; v->vib_rate = pt->vib_rate; v->vib_delay = pt->vib_delay;
+        v->vib_ph = xr01();
+        v->trem_depth = pt->trem_depth; v->trem_rate = pt->trem_rate; v->trem_pan = pt->trem_pan;
+        v->trem_ph = xr01();
+    } else {
+        v->stage = ST_DEC; v->env = 1.0f; v->sus = 1.0f; v->dec_k = 0;
+        v->rel_k = expf(-bs / 0.03f);
+    }
+}
+
+static void voice_kill(Voice* v) {
+    if (v->stage == ST_FREE) return;
+    v->stage = ST_KILL;
+    v->rel_k = expf(-(float)BLK / (0.006f * AUD_RATE));
+}
+
+// fixed-point inner loops (s16 x q14 -> int32 bus). gains ramp linearly across the block.
+#define WRAP(P, IP)                                                                   \
+    if (IP >= end) {                                                                  \
+        if (!loop) { done = 1; break; }                                               \
+        do { P -= llen << FRAC; IP -= llen; } while (IP >= end);                      \
+    }
+#define VOICE_LOOP(SENDS)                                                             \
+    for (int i = n0; i < nb; i++) {                                                   \
+        uint32_t ip = pos >> FRAC;                                                    \
+        WRAP(pos, ip)                                                                 \
+        int32_t a = d[ip];                                                            \
+        int32_t s = a + (((d[ip + 1] - a) * (int32_t)(pos & FMASK)) >> FRAC);         \
+        BL[i] += (s * (gl >> 8)) >> 12;                                               \
+        BR[i] += (s * (gr >> 8)) >> 12;                                               \
+        SENDS                                                                         \
+        gl += dgl; gr += dgr;                                                         \
+        pos += step;                                                                  \
+    }
+// unison: two detuned read heads share one envelope, pan and bus write
+#define DUAL_LOOP(SENDS)                                                              \
+    for (int i = n0; i < nb; i++) {                                                   \
+        uint32_t ip = pos >> FRAC, ip2 = pos2 >> FRAC;                                \
+        WRAP(pos, ip)                                                                 \
+        WRAP(pos2, ip2)                                                               \
+        int32_t a = d[ip], a2 = d[ip2];                                               \
+        int32_t s = a + (((d[ip + 1] - a) * (int32_t)(pos & FMASK)) >> FRAC)          \
+                  + a2 + (((d[ip2 + 1] - a2) * (int32_t)(pos2 & FMASK)) >> FRAC);     \
+        BL[i] += (s * (gl >> 8)) >> 12;                                               \
+        BR[i] += (s * (gr >> 8)) >> 12;                                               \
+        SENDS                                                                         \
+        gl += dgl; gr += dgr;                                                         \
+        pos += step; pos2 += step2;                                                   \
+    }
+
+static int voice_render(Voice* v, float gain_mul) {
+    const float bs = (float)BLK / (float)AUD_RATE;
+    // envelope to the end of this block
+    switch (v->stage) {
+        case ST_ATK: v->env += v->atk_inc; if (v->env >= 1.0f) { v->env = 1.0f; v->stage = ST_DEC; } break;
+        case ST_DEC: v->env = v->sus + (v->env - v->sus) * v->dec_k; break;
+        case ST_REL: case ST_KILL: v->env *= v->rel_k; break;
+        default: return 0;
+    }
+    v->ring_env *= v->ring_k;
+    v->age_s += bs;
+    if (v->fade_at && v->pos >= v->fade_at && v->stage < ST_REL) {
+        v->stage = ST_KILL;
+        v->rel_k = expf(-bs / 0.03f);
+    }
+    float a = v->env * v->ring_env * v->amp * gain_mul;
+    int dying = (v->stage >= ST_REL && v->env < 2e-4f) || v->ring_env * v->env < 1.5e-3f;
+    // music tails below ~-72 dbfs are inaudible under the mix; stop paying for them
+    if (v->owner != OWN_SFX && a < 2.5e-4f && (v->stage >= ST_REL || v->ring_env < 0.6f)) dying = 1;
+    if (dying) a = 0;
+    if (a > (v->dual ? 0.99f : 1.99f)) a = v->dual ? 0.99f : 1.99f;
+    // pitch: glide + vibrato
+    if (v->glide_k > 0) v->ratio = v->ratio_target + (v->ratio - v->ratio_target) * v->glide_k;
+    float r = v->ratio;
+    if (v->vib_depth > 0 && v->age_s > v->vib_delay) {
+        v->vib_ph += v->vib_rate * bs;
+        if (v->vib_ph >= 1.0f) v->vib_ph -= 1.0f;
+        float fade = clampf_((v->age_s - v->vib_delay) * 4.0f, 0, 1);
+        r *= 1.0f + v->vib_depth * 0.000578f * fade * fsin(v->vib_ph);
+    }
+    if (v->half) r *= 2.0f;
+    v->step = ratio_to_step(r);
+    if (v->dual) v->step2 = ratio_to_step(r * v->det2);
+    if (v->trem_depth > 0) {
+        v->trem_ph += v->trem_rate * bs;
+        if (v->trem_ph >= 1.0f) v->trem_ph -= 1.0f;
+        float lfo = fsin(v->trem_ph);
+        if (v->trem_pan) pan_gains(v->pan + v->trem_depth * lfo, &v->pl, &v->pr);
+        else a *= 1.0f - v->trem_depth * (0.5f + 0.5f * lfo);
+    }
+
+    int32_t tgl = (int32_t)(a * v->pl * G_ONE), tgr = (int32_t)(a * v->pr * G_ONE);
+    int32_t trv = (int32_t)(a * v->rev * G_ONE), tdl = (int32_t)(a * v->dly * G_ONE);
+    int nb = v->half ? HBLK : BLK;
+    int32_t *BL = v->half ? h_l : b_l, *BR = v->half ? h_r : b_r;
+    int32_t *BRV = v->half ? h_rv : b_rv, *BDL = v->half ? h_dl : b_dl;
+    int n0 = v->half ? v->delay >> 1 : v->delay;
+    v->delay = 0;
+    int cnt = nb - n0;
+    if (v->first) {
+        v->first = 0;
+        if (v->stage != ST_ATK) { v->gl = tgl; v->gr = tgr; v->grv = trv; v->gdl = tdl; }
+    }
+    int32_t gl = v->gl, gr = v->gr, grv = v->grv, gdl = v->gdl;
+    int32_t dgl, dgr, drv, ddl;
+    if (n0 == 0) {   // full block: the ramp divide is a shift (no divw on the 750)
+        int sh = v->half ? 5 : 6;
+        dgl = (tgl - gl) >> sh; dgr = (tgr - gr) >> sh; drv = (trv - grv) >> sh; ddl = (tdl - gdl) >> sh;
+    } else {
+        dgl = (tgl - gl) / cnt; dgr = (tgr - gr) / cnt; drv = (trv - grv) / cnt; ddl = (tdl - gdl) / cnt;
+    }
+    const int16_t* d = v->d;
+    uint32_t pos = v->pos, step = v->step, pos2 = v->pos2, step2 = v->step2;
+    uint32_t end = v->end, llen = v->llen;
+    int loop = v->loop, done = 0;
+    if (v->dual) {
+        if (gdl | tdl) {
+            DUAL_LOOP(BRV[i] += (s * (grv >> 8)) >> 12; BDL[i] += (s * (gdl >> 8)) >> 12; grv += drv; gdl += ddl;)
+        } else if (grv | trv) {
+            DUAL_LOOP(BRV[i] += (s * (grv >> 8)) >> 12; grv += drv;)
+        } else {
+            DUAL_LOOP((void)0;)
+        }
+    } else if (gdl | tdl) {
+        VOICE_LOOP(BRV[i] += (s * (grv >> 8)) >> 12; BDL[i] += (s * (gdl >> 8)) >> 12; grv += drv; gdl += ddl;)
+    } else if (grv | trv) {
+        VOICE_LOOP(BRV[i] += (s * (grv >> 8)) >> 12; grv += drv;)
+    } else {
+        VOICE_LOOP((void)0;)
+    }
+    v->pos = pos;
+    v->pos2 = pos2;
+    v->gl = tgl; v->gr = tgr; v->grv = trv; v->gdl = tdl;
+    if (done || dying) { v->stage = ST_FREE; return 0; }
+    return 1;
+}
+
+// ---------------------------------------------------------------- music
+
+static float midi_hz(int n) { return 440.0f * powf(2.0f, (float)(n - 69) / 12.0f); }
+
+static const AudSample* pick_zone(const AudPatch* p, int note) {
+    int z = 0;
+    for (int i = 0; i < p->nzones; i++) if (note >= p->zone_lo[i]) z = i;
+    return p->zone[z];
+}
+
+static void music_note(int owner, const AudSong* sg, const AudEvent* e, int offset, double abs_t) {
+    const AudPart* part = &sg->part[e->part];
+    const AudPatch* pt = &g_aud_patch[part->patch];
+    if (s_solo >= 0 && e->part != s_solo) return;
+    float velg = powf((float)e->vel / 127.0f, pt->vel_curve);
+    // per-part polyphony cap: fade the oldest voice of this part
+    int count = 0;
+    Voice* oldest = NULL;
+    for (int i = 0; i < AUD_MAX_MVOICES; i++) {
+        Voice* v = &s_mv[i];
+        if (v->stage == ST_FREE || v->stage == ST_KILL || v->owner != owner || v->part != e->part) continue;
+        count++;
+        if (!oldest || v->serial < oldest->serial) oldest = v;
+    }
+    if (part->patch == P_DRUMS) {
+        const AudDrum* dr = &g_aud_drum[e->note];
+        if (!dr->s) return;
+        if (count >= pt->maxpoly && oldest) voice_kill(oldest);
+        if (dr->choke >= 0) {
+            for (int i = 0; i < AUD_MAX_MVOICES; i++) {
+                Voice* v = &s_mv[i];
+                if (v->stage != ST_FREE && v->owner == owner && v->part == e->part && v->choke == dr->choke) voice_kill(v);
+            }
+        }
+        Voice* v = alloc_voice(s_mv, AUD_MAX_MVOICES, -1);
+        if (!v) return;
+        float ratio = dr->pitch * dr->s->rate / (float)AUD_RATE;
+        voice_start(v, dr->s, ratio, velg * dr->gain * pt->gain, clampf_(part->pan + dr->pan, -1, 1),
+                    part->rev, part->dly, pt, owner, e->part, e->note, offset);
+        v->choke = dr->choke;
+        v->hold = 1;
+        v->half = dr->half;
+        return;
+    }
+    float hz = midi_hz(e->note);
+    const AudSample* s = pick_zone(pt, e->note);
+    float ratio = hz / s->root * s->rate / (float)AUD_RATE;
+    // mono legato: glide the sounding voice instead of retriggering
+    if (part->mono) {
+        for (int i = 0; i < AUD_MAX_MVOICES; i++) {
+            Voice* v = &s_mv[i];
+            if (v->stage != ST_FREE && v->stage < ST_REL && v->owner == owner && v->part == e->part) {
+                const AudSample* vs = pick_zone(pt, v->note);
+                float rr = hz / vs->root * vs->rate / (float)AUD_RATE;
+                v->ratio_target = rr;
+                v->glide_k = part->glide > 0 ? expf(-(float)BLK / (part->glide * AUD_RATE)) : 0;
+                if (part->glide <= 0) v->ratio = rr;
+                v->note = e->note;
+                v->off_tick = abs_t + e->dur;
+                if (owner < 2 && v->off_tick < s_pl[owner].next_off) s_pl[owner].next_off = v->off_tick;
+                v->amp = velg * pt->gain;
+                return;
+            }
+        }
+    }
+    // retriggered percussive notes cut the previous strike of the same pitch
+    for (int i = 0; i < AUD_MAX_MVOICES; i++) {
+        Voice* v = &s_mv[i];
+        if (v->stage != ST_FREE && v->stage != ST_KILL && v->owner == owner && v->part == e->part && v->note == e->note && pt->hold) voice_kill(v);
+    }
+    if (count >= pt->maxpoly && oldest) voice_kill(oldest);
+    float ring_k = 1.0f;
+    if (pt->ring > 0) {
+        float ring = pt->ring * powf(pt->ring_ref / hz, pt->ring_kt);
+        ring_k = expf(-(float)BLK / (ring * AUD_RATE));
+    }
+    Voice* v = alloc_voice(s_mv, AUD_MAX_MVOICES, -1);
+    if (!v) return;
+    int uni = pt->unison > 1 && s->loop;
+    // unison patches spread their chord tones across the field (per pitch class, stable)
+    float pan = part->pan + (uni ? (float)((e->note * 7) % 12) * (0.7f / 11.0f) - 0.35f : 0);
+    float det = uni ? powf(2.0f, pt->detune / 2400.0f) : 1.0f;
+    voice_start(v, s, ratio / det, velg * pt->gain * (uni ? 0.62f : 1.0f), pan, part->rev, part->dly, pt, owner, e->part, e->note, offset);
+    if (uni) {
+        // second head detuned up and started mid-loop so the pair never nulls
+        v->dual = 1;
+        v->det2 = det * det;
+        v->step2 = ratio_to_step(v->ratio * v->det2);
+        v->pos2 = (s->loop_start + (uint32_t)(xr01() * (float)v->llen)) << FRAC;
+    }
+    v->half = 1;
+    v->ring_k = ring_k;
+    v->off_tick = pt->hold ? -1 : abs_t + e->dur;
+    if (owner < 2 && v->off_tick >= 0 && v->off_tick < s_pl[owner].next_off) s_pl[owner].next_off = v->off_tick;
+}
+
+static void player_block(int pi) {
+    Player* p = &s_pl[pi];
+    if (!p->active) return;
+    const AudSong* sg = p->song;
+    double tps = (double)p->tps * s_tempo;
+    double t0 = p->tick, t1 = t0 + tps * BLK;
+    // note-offs (the scan only runs when the earliest pending note-off falls in this block)
+    if (p->next_off < t1) {
+        double nxt = 1e300;
+        for (int i = 0; i < AUD_MAX_MVOICES; i++) {
+            Voice* v = &s_mv[i];
+            if (v->owner != pi || v->stage == ST_FREE || v->stage >= ST_REL || v->off_tick < 0) continue;
+            if (v->off_tick < t1) v->stage = ST_REL;
+            else if (v->off_tick < nxt) nxt = v->off_tick;
+        }
+        p->next_off = nxt;
+    }
+    if (p->gain_target > 0 || p->gain > 0.001f) {
+        for (int guard = 0; guard < 4096; guard++) {
+            if (p->ev >= sg->nev) {
+                if (sg->loop_t1 <= sg->loop_t0) break;
+                p->base += (double)(sg->loop_t1 - sg->loop_t0);
+                p->ev = sg->loop_ev;
+                continue;
+            }
+            const AudEvent* e = &sg->ev[p->ev];
+            double at = p->base + (double)e->t;
+            if (at >= t1) break;
+            int off = at > t0 ? (int)((at - t0) / tps) : 0;
+            if (off >= BLK) off = BLK - 1;
+            music_note(pi, sg, e, off, at);
+            p->ev++;
+        }
+    }
+    p->tick = t1;
+    // fades
+    if (p->gain != p->gain_target) {
+        if (p->gain < p->gain_target) { p->gain += p->gain_step; if (p->gain > p->gain_target) p->gain = p->gain_target; }
+        else { p->gain -= p->gain_step; if (p->gain < p->gain_target) p->gain = p->gain_target; }
+    }
+    if (p->gain <= 0 && p->gain_target <= 0) {
+        p->active = 0;
+        for (int i = 0; i < AUD_MAX_MVOICES; i++) if (s_mv[i].owner == pi && s_mv[i].stage != ST_FREE) voice_kill(&s_mv[i]);
+    }
+}
+
+static void player_start(int pi, int id, float fade_in) {
+    Player* p = &s_pl[pi];
+    const AudSong* sg = aud_song_get(id);
+    for (int i = 0; i < AUD_MAX_MVOICES; i++) if (s_mv[i].owner == pi && s_mv[i].stage != ST_FREE) voice_kill(&s_mv[i]);
+    memset(p, 0, sizeof *p);
+    if (!sg) return;
+    p->song = sg;
+    p->id = id;
+    p->active = 1;
+    p->tps = sg->bpm * (float)AUD_PPQ / (60.0f * (float)AUD_RATE);
+    p->gain = fade_in > 0 ? 0 : 1.0f;
+    p->gain_target = 1.0f;
+    p->gain_step = fade_in > 0 ? (float)BLK / (fade_in * AUD_RATE) : 1.0f;
+    // tempo-synced echo for the new song, glided so old repeats don't jump
+    float sec = sg->delay_beats * 60.0f / sg->bpm;
+    dl_time_t = clampf_(sec * (AUD_RATE / 2), 64.0f, (float)(DL_MAX - 8));
+    for (int k = 0; k < 4; k++) rv_g[k] = powf(10.0f, -3.0f * (float)rv_len[k] / (1.55f * sg->rev_size * (AUD_RATE / 2)));
+}
+
+static void player_fade(int pi, float secs) {
+    Player* p = &s_pl[pi];
+    if (!p->active) return;
+    p->gain_target = 0;
+    p->gain_step = secs > 0.02f ? (float)BLK / (secs * AUD_RATE) * (p->gain > 0 ? p->gain : 1.0f) : 0.25f;
+}
+
+// ---------------------------------------------------------------- sfx
+
+static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle, int loop) {
+    const AudSfx* fx = aud_sfx_get(id);
+    if (!fx || !fx->s.data) return;
+    // keep at most max_inst copies of the same sound: fade the oldest
+    int n = 0;
+    Voice* oldest = NULL;
+    for (int i = 0; i < AUD_MAX_SVOICES; i++) {
+        Voice* v = &s_sv[i];
+        if (v->stage == ST_FREE || v->stage == ST_KILL || v->sfx != id || v->loop) continue;
+        n++;
+        if (!oldest || v->serial < oldest->serial) oldest = v;
+    }
+    if (!loop && n >= fx->max_inst && oldest) voice_kill(oldest);
+    // over the audible cap: fade the quietest one-shot out (6 ms) and use a spare slot, so a
+    // busy moment never hard-cuts a voice mid-waveform
+    int audible = 0;
+    Voice* quiet = NULL;
+    float qv = 1e9f;
+    for (int i = 0; i < AUD_MAX_SVOICES; i++) {
+        Voice* o = &s_sv[i];
+        if (o->stage == ST_FREE || o->stage == ST_KILL) continue;
+        audible++;
+        if (o->loop) continue;
+        float lvl = o->env * o->amp * o->uvol;
+        if (lvl < qv) { qv = lvl; quiet = o; }
+    }
+    if (audible >= AUD_SFX_AUDIBLE && quiet) voice_kill(quiet);
+    Voice* v = alloc_voice(s_sv, AUD_MAX_SVOICES, 0);
+    if (!v) return;
+    const AudSample* smp = &fx->s;
+    int var = 0;
+    if (fx->nvar > 1) {
+        // round robin without immediate repeats
+        var = (int)(xr() % (uint32_t)fx->nvar);
+        if (var == fx->last_var) var = (var + 1) % fx->nvar;
+        ((AudSfx*)fx)->last_var = (uint8_t)var;
+        smp = &fx->var[var];
+    }
+    float p = pitch, g = fx->gain;
+    if (fx->vary > 0 && !loop) {
+        p *= 1.0f + fx->vary * (xr01() * 2.0f - 1.0f);
+        g *= 1.0f + 0.12f * (xr01() * 2.0f - 1.0f);
+    }
+    voice_start(v, smp, p * smp->rate / (float)AUD_RATE, g, pan, fx->rev, 0, NULL, OWN_SFX, 0, 0, 0);
+    v->half = smp->rate <= 24000.0f;
+    if (!loop && v->loop) {
+        // sfx_play is fire-and-forget: a loop sample (wind) plays once and fades out at its end
+        v->loop = 0;
+        uint32_t tail = (uint32_t)(0.12f * smp->rate);
+        v->fade_at = (smp->len > tail ? smp->len - tail : 0) << FRAC;
+        if (!v->fade_at) v->fade_at = 1;
+    }
+    v->sfx = (uint8_t)id;
+    v->handle = handle;
+    v->uvol = vol;
+    v->ratio_target = v->ratio;
+    v->hold = 1;
+    if (loop) {
+        // loops fade in so a sudden start never clicks
+        v->stage = ST_ATK; v->env = 0; v->atk_inc = (float)BLK / (0.03f * AUD_RATE); v->sus = 1.0f;
+    }
+}
+
+static Voice* sfx_find(int32_t h) {
+    if (h <= 0) return NULL;
+    for (int i = 0; i < AUD_MAX_SVOICES; i++) if (s_sv[i].stage != ST_FREE && s_sv[i].handle == h) return &s_sv[i];
+    return NULL;
+}
+
+// ---------------------------------------------------------------- command processing
+
+static void process_commands(void) {
+    uint32_t w = s_qw;
+    __sync_synchronize();
+    while (s_qr != w) {
+        Cmd c = s_q[s_qr % CMDQ];
+        __sync_synchronize();
+        s_qr++;
+        switch (c.op) {
+            case C_SFX_PLAY: sfx_start(c.id, c.a, c.b, c.c, c.h, 0); break;
+            case C_SFX_LOOP: sfx_start(c.id, c.a, c.b, 0, c.h, 1); break;
+            case C_SFX_STOP: { Voice* v = sfx_find(c.h); if (v) { v->stage = ST_KILL; v->rel_k = expf(-(float)BLK / (0.02f * AUD_RATE)); } break; }
+            case C_SFX_SET: {
+                Voice* v = sfx_find(c.h);
+                if (v) {
+                    v->uvol = c.a;
+                    const AudSfx* fx = aud_sfx_get(v->sfx);
+                    v->ratio_target = c.b * fx->s.rate / (float)AUD_RATE;
+                    v->glide_k = expf(-(float)BLK / (0.03f * AUD_RATE));
+                    v->pan = c.c;
+                    pan_gains(c.c, &v->pl, &v->pr);
+                }
+                break;
+            }
+            case C_MUS_PLAY: {
+                int cur = -1;
+                for (int i = 0; i < 2; i++) if (s_pl[i].active && s_pl[i].gain_target > 0) cur = i;
+                if (cur >= 0 && s_pl[cur].id == c.id) break;
+                // reuse an idle slot, else the quieter fading one
+                int slot = -1;
+                for (int i = 0; i < 2 && slot < 0; i++) if (!s_pl[i].active) slot = i;
+                if (slot < 0) slot = cur >= 0 ? 1 - cur : (s_pl[0].gain < s_pl[1].gain ? 0 : 1);
+                if (cur >= 0) player_fade(cur, 0.8f);
+                player_start(slot, c.id, cur >= 0 ? 0.15f : 0);
+                // a new track starts at its written tempo (a match-end speed-up must not leak into results)
+                s_tempo = s_tempo_target = 1.0f;
+                break;
+            }
+            case C_MUS_STOP:
+                for (int i = 0; i < 2; i++) player_fade(i, c.a);
+                break;
+            case C_MUS_TEMPO: s_tempo_target = clampf_(c.a, 0.25f, 4.0f); break;
+            case C_VOLUME: s_mvol_t = clampf_(c.a, 0, 1); s_svol_t = clampf_(c.b, 0, 1); break;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- fx + master
+
+static void fx_block(float* outl, float* outr) {
+    const float sc = 1.0f / BUS_ONE;
+    // the echo time glides per block when a new song changes tempo (tape-style)
+    dl_time += (dl_time_t - dl_time) * 0.012f;
+    int doff = (int)dl_time;
+    for (int i = 0; i < FX_N; i++) {
+        float rin = (float)(((b_rv[2 * i] + b_rv[2 * i + 1]) >> 1) + h_rv[i]) * sc;
+        float din = (float)(((b_dl[2 * i] + b_dl[2 * i + 1]) >> 1) + h_dl[i]) * sc;
+        // reverb: highpassed input, predelay, two diffusers, 4-line fdn with damping
+        rv_hp_z += 0.035f * (rin - rv_hp_z);
+        rin -= rv_hp_z;
+        float pre = rv_pre[rv_pre_pos];
+        rv_pre[rv_pre_pos] = rin;
+        if (++rv_pre_pos >= 600) rv_pre_pos = 0;
+        float d1 = rv_ap1[rv_ap1p], v1 = pre + 0.62f * d1;
+        rv_ap1[rv_ap1p] = v1; if (++rv_ap1p >= 142) rv_ap1p = 0;
+        float x = d1 - 0.62f * v1;
+        float d2 = rv_ap2[rv_ap2p], v2 = x + 0.6f * d2;
+        rv_ap2[rv_ap2p] = v2; if (++rv_ap2p >= 377) rv_ap2p = 0;
+        x = d2 - 0.6f * v2;
+        float o[4];
+        for (int k = 0; k < 4; k++) {
+            float y = rv_line[k][rv_pos[k]];
+            rv_lp[k] += 0.42f * (y - rv_lp[k]);
+            o[k] = rv_lp[k];
+        }
+        float s1 = o[0] + o[1], s2 = o[0] - o[1], s3 = o[2] + o[3], s4 = o[2] - o[3];
+        float m0 = 0.5f * (s1 + s3), m1 = 0.5f * (s2 + s4), m2 = 0.5f * (s1 - s3), m3 = 0.5f * (s2 - s4);
+        rv_line[0][rv_pos[0]] = x + m0 * rv_g[0];
+        rv_line[1][rv_pos[1]] = -x + m1 * rv_g[1];
+        rv_line[2][rv_pos[2]] = x + m2 * rv_g[2];
+        rv_line[3][rv_pos[3]] = -x + m3 * rv_g[3];
+        for (int k = 0; k < 4; k++) if (++rv_pos[k] >= rv_len[k]) rv_pos[k] = 0;
+        float rl = o[0] + 0.6f * o[2], rr = o[1] + 0.6f * o[3];
+        // ping-pong echo with a darkening, thinning feedback path
+        int ri = dl_w - doff;
+        if (ri < 0) ri += DL_MAX;
+        float el = dl_l[ri], er = dl_r[ri];
+        dl_lp_l += 0.45f * (el - dl_lp_l);
+        dl_lp_r += 0.45f * (er - dl_lp_r);
+        dl_hp += 0.02f * (dl_lp_r - dl_hp);
+        dl_l[dl_w] = din + (dl_lp_r - dl_hp) * 0.42f;
+        dl_r[dl_w] = dl_lp_l;
+        if (++dl_w >= DL_MAX) dl_w = 0;
+        outl[i] = rl * 0.55f + el * 0.8f;
+        outr[i] = rr * 0.55f + er * 0.8f;
+    }
+}
+
+#define LIM_THR 0.891f
+
+static void master_block(int16_t* out) {
+    const float sc = 1.0f / BUS_ONE;
+    float l[BLK], r[BLK];
+    float* fl = up_l + 12;
+    float* fr = up_r + 12;
+    fx_block(fl, fr);
+    // 24 khz domain (pitched music + fx returns) -> 48 khz: even outputs are the samples,
+    // odd outputs the half-band interpolation (6 taps a side, 0.25 ms latency)
+    static const float hb[6] = {0.6196968f, -0.1660427f, 0.0629404f, -0.021035f, 0.0048436f, -0.0003432f};
+    for (int i = 0; i < HBLK; i++) {
+        // dc blocker (~6 hz) on the 24 khz path, where the sustained material lives
+        float xl = fl[i] + (float)h_l[i] * sc, xr = fr[i] + (float)h_r[i] * sc;
+        fl[i] = xl - dc_xl + 0.9984f * dc_yl; dc_xl = xl; dc_yl = fl[i];
+        fr[i] = xr - dc_xr + 0.9984f * dc_yr; dc_xr = xr; dc_yr = fr[i];
+    }
+    for (int m = 0; m < HBLK; m++) {
+        const float* pl = up_l + m + 6;
+        const float* pr = up_r + m + 6;
+        float ol = hb[0] * (pl[0] + pl[1]) + hb[1] * (pl[-1] + pl[2]) + hb[2] * (pl[-2] + pl[3])
+                 + hb[3] * (pl[-3] + pl[4]) + hb[4] * (pl[-4] + pl[5]) + hb[5] * (pl[-5] + pl[6]);
+        float or_ = hb[0] * (pr[0] + pr[1]) + hb[1] * (pr[-1] + pr[2]) + hb[2] * (pr[-2] + pr[3])
+                  + hb[3] * (pr[-3] + pr[4]) + hb[4] * (pr[-4] + pr[5]) + hb[5] * (pr[-5] + pr[6]);
+        l[2 * m] = pl[0]; r[2 * m] = pr[0];
+        l[2 * m + 1] = ol; r[2 * m + 1] = or_;
+    }
+    memmove(up_l, up_l + HBLK, sizeof(float) * 12);
+    memmove(up_r, up_r + HBLK, sizeof(float) * 12);
+    float peak = 0, sum = 0;
+    for (int i = 0; i < BLK; i++) {
+        float yl = (float)b_l[i] * sc + l[i];
+        float yr = (float)b_r[i] * sc + r[i];
+        l[i] = yl; r[i] = yr;
+        float a = fabsf(yl), b = fabsf(yr);
+        sum += a + b;
+        if (a > peak) peak = a;
+        if (b > peak) peak = b;
+    }
+    if (!is_finite_bits(sum) || sum > 1e6f) {
+        // never expected (inputs are sanitised); if it happens, mute the block and clear the
+        // recursive fx state so one bad value can't ring forever
+        s_stats.nan_blocks++;
+        memset(l, 0, sizeof l); memset(r, 0, sizeof r);
+        memset(rv_line, 0, sizeof rv_line); memset(rv_pre, 0, sizeof rv_pre);
+        memset(rv_ap1, 0, sizeof rv_ap1); memset(rv_ap2, 0, sizeof rv_ap2);
+        memset(rv_lp, 0, sizeof rv_lp); rv_hp_z = 0;
+        memset(dl_l, 0, sizeof dl_l); memset(dl_r, 0, sizeof dl_r);
+        dl_lp_l = dl_lp_r = dl_hp = 0;
+        memset(up_l, 0, sizeof up_l); memset(up_r, 0, sizeof up_r);
+        dc_xl = dc_yl = dc_xr = dc_yr = 0;
+        peak = 0;
+    }
+    // look-ahead limiter: the previous block is emitted now with a gain ramp that already
+    // satisfies both its own peak and the peak of the block we just computed
+    float need_prev = lim_peak_prev > LIM_THR ? LIM_THR / lim_peak_prev : 1.0f;
+    float need_next = peak > LIM_THR ? LIM_THR / peak : 1.0f;
+    float g_rel = lim_g + (1.0f - lim_g) * 0.0085f;
+    float g_end = g_rel;
+    if (need_prev < g_end) g_end = need_prev;
+    if (need_next < g_end) g_end = need_next;
+    float g = lim_g, dg = (g_end - lim_g) / (float)BLK;
+    if (g_end < s_stats.limiter_min_gain) s_stats.limiter_min_gain = g_end;
+    for (int i = 0; i < BLK; i++) {
+        // the look-ahead gain keeps |x| <= 0.891; the clamp below is only a safety net
+        float ol = lim_buf_l[i] * g, or_ = lim_buf_r[i] * g;
+        g += dg;
+        int il = (int)(ol * 32767.0f);
+        int ir = (int)(or_ * 32767.0f);
+        out[2 * i] = (int16_t)(il > 32767 ? 32767 : il < -32768 ? -32768 : il);
+        out[2 * i + 1] = (int16_t)(ir > 32767 ? 32767 : ir < -32768 ? -32768 : ir);
+        lim_buf_l[i] = l[i];
+        lim_buf_r[i] = r[i];
+    }
+    lim_g = g_end;
+    lim_peak_prev = peak;
+}
+
+static void render_block(int16_t* out) {
+    const float bs = (float)BLK / (float)AUD_RATE;
+    memset(b_l, 0, sizeof b_l); memset(b_r, 0, sizeof b_r);
+    memset(b_rv, 0, sizeof b_rv); memset(b_dl, 0, sizeof b_dl);
+    memset(h_l, 0, sizeof h_l); memset(h_r, 0, sizeof h_r);
+    memset(h_rv, 0, sizeof h_rv); memset(h_dl, 0, sizeof h_dl);
+    s_tempo += (s_tempo_target - s_tempo) * (1.0f - expf(-bs / 0.25f));
+    s_mvol += (s_mvol_t - s_mvol) * 0.2f;
+    s_svol += (s_svol_t - s_svol) * 0.2f;
+    player_block(0);
+    player_block(1);
+    // music ducks under big moments (fanfare, horn, crowd)
+    float duck = 0;
+    for (int i = 0; i < AUD_MAX_SVOICES; i++) {
+        const Voice* v = &s_sv[i];
+        if (v->stage == ST_FREE || v->stage >= ST_REL) continue;
+        const AudSfx* fx = aud_sfx_get(v->sfx);
+        float dd = fx->duck * clampf_(v->uvol, 0, 1);
+        if (dd > duck) duck = dd;
+    }
+    float dt = 1.0f - duck;
+    s_duck += (dt - s_duck) * (dt < s_duck ? 0.35f : 0.012f);
+    int nm = 0, ns = 0;
+    float pg[2][AUD_MAX_PARTS];
+    for (int p = 0; p < 2; p++) {
+        const AudSong* sg = s_pl[p].song;
+        for (int k = 0; k < AUD_MAX_PARTS; k++)
+            pg[p][k] = sg && k < sg->nparts ? sg->part[k].vol * sg->gain * s_pl[p].gain * s_mvol * s_duck : 0;
+    }
+    for (int i = 0; i < AUD_MAX_MVOICES; i++) {
+        Voice* v = &s_mv[i];
+        if (v->stage == ST_FREE) continue;
+        float g = 1.0f;
+        if (v->owner == OWN_DBG) {
+            if (v->off_tick >= 0 && v->stage < ST_REL) { v->off_tick -= BLK; if (v->off_tick < 0) v->stage = ST_REL; }
+        } else g = pg[v->owner & 1][v->part];
+        nm += voice_render(v, g);
+    }
+    for (int i = 0; i < AUD_MAX_SVOICES; i++) {
+        Voice* v = &s_sv[i];
+        if (v->stage == ST_FREE) continue;
+        ns += voice_render(v, v->uvol * s_svol);
+    }
+    s_stats.music_voices = nm;
+    s_stats.sfx_voices = ns;
+    if (nm > s_stats.peak_music_voices) s_stats.peak_music_voices = nm;
+    if (ns > s_stats.peak_sfx_voices) s_stats.peak_sfx_voices = ns;
+    master_block(out);
+}
+
+void aud_render(int16_t* out, int frames) {
+    if (!s_inited) { memset(out, 0, sizeof(int16_t) * 2 * (size_t)frames); return; }
+    process_commands();
+    int done = 0;
+    while (done + BLK <= frames) {
+        render_block(out + 2 * done);
+        done += BLK;
+    }
+    if (done < frames) memset(out + 2 * done, 0, sizeof(int16_t) * 2 * (size_t)(frames - done));
+    s_stats.frames_rendered += (uint32_t)frames;
+    s_render_count++;
+}
+
+// ---------------------------------------------------------------- init
+
+void aud_init(void) {
+    if (s_inited) return;
+    const int scratch_len = 144000;
+    float* scratch = (float*)aud_platform_alloc((uint32_t)(sizeof(float) * (size_t)scratch_len));
+    if (!scratch) return;
+    uint32_t m0 = aud_alloc_total();
+    aud_synth_init(scratch, scratch_len);
+    uint32_t m1 = aud_alloc_total();
+    aud_sfx_init(scratch, scratch_len);
+    uint32_t m2 = aud_alloc_total();
+    aud_songs_init();
+    if (g_aud_prof) g_aud_prof("songs");
+    uint32_t m3 = aud_alloc_total();
+    aud_platform_free(scratch);
+    s_stats.mem_samples = m1 - m0;
+    s_stats.mem_sfx = m2 - m1;
+    s_stats.mem_songs = m3 - m2;
+    s_stats.mem_fx = (uint32_t)(sizeof rv_line + sizeof rv_pre + sizeof rv_ap1 + sizeof rv_ap2 + sizeof dl_l + sizeof dl_r
+                              + sizeof s_mv + sizeof s_sv + sizeof s_q + sizeof b_l * 4);
+    s_stats.mem_total = m3 - m0 + s_stats.mem_fx;
+    s_stats.limiter_min_gain = 1.0f;
+    const int base[4] = {1153, 1399, 1597, 1867};
+    for (int k = 0; k < 4; k++) {
+        rv_len[k] = base[k];
+        rv_g[k] = powf(10.0f, -3.0f * (float)base[k] / (1.55f * (AUD_RATE / 2)));
+    }
+    s_inited = 1;
+}
+
+// ---------------------------------------------------------------- producer api
+
+static int push(const Cmd* c) {
+    uint32_t w = s_qw;
+    if (w - s_qr >= CMDQ) { s_stats.cmd_dropped++; return 0; }
+    s_q[w % CMDQ] = *c;
+    __sync_synchronize();
+    s_qw = w + 1;
+    return 1;
+}
+
+static int32_t new_handle(void) {
+    int32_t h = s_next_handle++;
+    if (s_next_handle >= 0x3fffffff) s_next_handle = 1;
+    return h;
+}
+
+static float finite_or(float x, float d) { return is_finite_bits(x) && x > -1e9f && x < 1e9f ? x : d; }
+
+int aud_sfx_play(int id, float vol, float pitch, float pan) {
+    if (!s_inited || id < 0 || id >= SFX_COUNT) return -1;
+    vol = finite_or(vol, 0);
+    if (vol <= 0.001f) return -1;
+    // the same sound fired many times inside one audio buffer collapses to a few copies
+    uint32_t mark = s_render_count;
+    if (s_burst_mark[id] != mark) { s_burst_mark[id] = mark; s_burst_n[id] = 0; }
+    if (s_burst_n[id] >= 3) return -1;
+    s_burst_n[id]++;
+    Cmd c = {C_SFX_PLAY, (uint8_t)id, 0, new_handle(), clampf_(vol, 0, 2), clampf_(finite_or(pitch, 1), 0.25f, 4.0f), clampf_(finite_or(pan, 0), -1, 1)};
+    return push(&c) ? c.h : -1;
+}
+
+void aud_sfx_stop(int handle) {
+    if (!s_inited || handle <= 0) return;
+    Cmd c = {C_SFX_STOP, 0, 0, handle, 0, 0, 0};
+    push(&c);
+}
+
+int aud_sfx_loop(int id, float vol, float pitch) {
+    if (!s_inited || id < 0 || id >= SFX_COUNT) return -1;
+    Cmd c = {C_SFX_LOOP, (uint8_t)id, 0, new_handle(), clampf_(finite_or(vol, 0), 0, 2), clampf_(finite_or(pitch, 1), 0.25f, 4.0f), 0};
+    return push(&c) ? c.h : -1;
+}
+
+void aud_sfx_loop_set(int handle, float vol, float pitch, float pan) {
+    if (!s_inited || handle <= 0) return;
+    Cmd c = {C_SFX_SET, 0, 0, handle, clampf_(finite_or(vol, 0), 0, 2), clampf_(finite_or(pitch, 1), 0.25f, 4.0f), clampf_(finite_or(pan, 0), -1, 1)};
+    push(&c);
+}
+
+void aud_music_play(int id) {
+    if (!s_inited) return;
+    if (id < 0 || id >= MUS_COUNT) { aud_music_stop(0.5f); return; }
+    if (id == s_cur_music) return;
+    Cmd c = {C_MUS_PLAY, (uint8_t)id, 0, 0, 0, 0, 0};
+    if (push(&c)) s_cur_music = id;
+}
+
+void aud_music_stop(float fade_seconds) {
+    if (!s_inited) return;
+    Cmd c = {C_MUS_STOP, 0, 0, 0, clampf_(finite_or(fade_seconds, 0), 0, 30), 0, 0};
+    if (push(&c)) s_cur_music = MUS_NONE;
+}
+
+void aud_music_set_tempo(float scale) {
+    if (!s_inited) return;
+    Cmd c = {C_MUS_TEMPO, 0, 0, 0, clampf_(finite_or(scale, 1), 0.25f, 4.0f), 0, 0};
+    push(&c);
+}
+
+int aud_music_current(void) { return s_cur_music; }
+
+void aud_set_volume(float music, float sfx) {
+    if (!s_inited) return;
+    Cmd c = {C_VOLUME, 0, 0, 0, clampf_(finite_or(music, 1), 0, 1), clampf_(finite_or(sfx, 1), 0, 1), 0};
+    push(&c);
+}
+
+void aud_frame(void) {}
+
+const AudStats* aud_stats(void) { return &s_stats; }
+void aud_stats_reset_peaks(void) { s_stats.peak_music_voices = s_stats.peak_sfx_voices = 0; s_stats.limiter_min_gain = 1.0f; }
+
+int aud_song_info(int id, double* intro_sec, double* loop_sec) {
+    const AudSong* sg = aud_song_get(id);
+    if (!sg) return 0;
+    double tpsec = (double)sg->bpm * AUD_PPQ / 60.0;
+    if (intro_sec) *intro_sec = sg->loop_t0 / tpsec;
+    if (loop_sec) *loop_sec = (sg->loop_t1 - sg->loop_t0) / tpsec;
+    return 1;
+}
+
+void aud_debug_solo_part(int part) { s_solo = part; }
+
+// tools only: count live voices, and describe the first live sfx voice (id, loop, stage)
+int aud_debug_live_voices(int* sfx_id, int* loop, int* stage) {
+    int n = 0;
+    for (int i = 0; i < AUD_MAX_MVOICES; i++) n += s_mv[i].stage != ST_FREE;
+    for (int i = 0; i < AUD_MAX_SVOICES; i++) {
+        if (s_sv[i].stage == ST_FREE) continue;
+        if (!n && sfx_id) { *sfx_id = s_sv[i].sfx; *loop = s_sv[i].loop; *stage = s_sv[i].stage; }
+        n++;
+    }
+    return n;
+}
+
+// tools only: silence everything and clear fx/limiter state between renders
+void aud_debug_reset(void) {
+    memset(s_mv, 0, sizeof s_mv);
+    memset(s_sv, 0, sizeof s_sv);
+    memset(s_pl, 0, sizeof s_pl);
+    memset(rv_line, 0, sizeof rv_line); memset(rv_pre, 0, sizeof rv_pre);
+    memset(rv_ap1, 0, sizeof rv_ap1); memset(rv_ap2, 0, sizeof rv_ap2);
+    memset(rv_lp, 0, sizeof rv_lp); rv_hp_z = 0;
+    memset(dl_l, 0, sizeof dl_l); memset(dl_r, 0, sizeof dl_r);
+    dl_lp_l = dl_lp_r = dl_hp = 0;
+    memset(lim_buf_l, 0, sizeof lim_buf_l); memset(lim_buf_r, 0, sizeof lim_buf_r);
+    memset(up_l, 0, sizeof up_l); memset(up_r, 0, sizeof up_r);
+    dc_xl = dc_yl = dc_xr = dc_yr = 0;
+    lim_peak_prev = 0; lim_g = 1.0f;
+    s_tempo = s_tempo_target = 1.0f;
+    s_duck = 1.0f;
+    s_cur_music = MUS_NONE;
+    // same random/round-robin state as a freshly booted console, so renders match the dol
+    s_rng = 0x2545f491u;
+    aud_sfx_reset_round_robin();
+    s_qr = s_qw;
+}
+
+void aud_debug_play_note(int patch, int note, int vel, float dur_sec) {
+    const AudPatch* pt = &g_aud_patch[patch];
+    static AudSong dummy;
+    static AudEvent ev;
+    dummy.nparts = 1;
+    dummy.part[0].patch = (uint8_t)patch; dummy.part[0].vol = 1; dummy.part[0].pan = 0;
+    ev.note = (uint8_t)note; ev.vel = (uint8_t)vel; ev.part = 0;
+    ev.dur = 1;
+    music_note(OWN_DBG, &dummy, &ev, 0, 0);
+    // debug voices count their note-off down in frames (see render_block)
+    for (int i = 0; i < AUD_MAX_MVOICES; i++) {
+        Voice* v = &s_mv[i];
+        if (v->owner == OWN_DBG && v->stage != ST_FREE && v->off_tick >= 0 && v->serial == s_serial) v->off_tick = dur_sec * AUD_RATE;
+        if (v->owner == OWN_DBG && v->stage != ST_FREE && v->off_tick >= 0 && v->serial == s_serial - 1 && pt->unison > 1) v->off_tick = dur_sec * AUD_RATE;
+    }
+}

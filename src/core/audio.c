@@ -1,16 +1,131 @@
-// placeholder until the synth lands; every call is a no-op
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// wii backend for audio.h. the platform-neutral engine (audio_engine.h) renders one
+// stereo 48 khz stream on a dedicated lwp thread; asnd plays it on voice 0.
+//
+// voice 0 loops a 4-tick ring forever (ASND_SetInfiniteVoice), so the dsp never runs out
+// of queued audio at a buffer edge. asnd's double-buffer handoff can drop a sample at
+// every tick-aligned switch when the second slot isn't filled in time; a looping voice
+// never takes that path. the global asnd tick callback (audio interrupt, every 1024
+// frames) only counts the tick and posts a semaphore: no floats, no allocation and no
+// asnd calls in interrupt context. the render thread keeps the ring two ticks ahead of
+// the dsp. the main thread never waits on audio: every api call is a push into the
+// engine's lock-free command ring, so uncapped test runs can't deadlock.
+#include <gccore.h>
+#include <asndlib.h>
+#include <ogc/lwp.h>
+#include <ogc/lwp_watchdog.h>
+#include <ogc/semaphore.h>
+#include <malloc.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include "audio.h"
+#include "mem.h"
+#include "audio_backend.h"
+#include "audio_engine.h"
 
-static MusicId s_cur = MUS_NONE;
+#define TICK_FRAMES 1024            // one asnd tick (21.3 ms)
+#define TICK_BYTES  (TICK_FRAMES * 4)
+#define RING_TICKS  4
+#define AUDIO_PRIO  100             // above the game loop so a heavy frame can't starve audio
 
-void audio_init(void) {}
-void audio_update(void) {}
-int  sfx_play(SfxId id, float vol, float pitch, float pan) { return -1; }
-void sfx_stop(int handle) {}
-int  sfx_loop(SfxId id, float vol, float pitch) { return -1; }
-void sfx_loop_set(int handle, float vol, float pitch, float pan) {}
-void music_play(MusicId id) { s_cur = id; }
-void music_stop(float fade_seconds) { s_cur = MUS_NONE; }
-void music_set_tempo(float scale) {}
-MusicId music_current(void) { return s_cur; }
-void audio_set_volume(float music, float sfx) {}
+static s16 s_ring[RING_TICKS * TICK_FRAMES * 2] ATTRIBUTE_ALIGN(32);
+static u8 s_stack[32 * 1024] ATTRIBUTE_ALIGN(32);
+static volatile u32 s_ticks;        // ticks the dsp has started on the ring (interrupt-owned)
+static u32 s_rendered;              // ring regions rendered so far (thread-owned)
+static volatile int s_running;
+static int s_inited;
+static sem_t s_sem = LWP_SEM_NULL;
+static lwp_t s_thread = LWP_THREAD_NULL;
+static AudioBackendStats s_st;
+static void (*volatile s_hook)(uint32_t n, uint64_t last);
+
+static void tick_cb(void) {
+    s_ticks++;
+    s_st.callbacks++;
+    LWP_SemPost(s_sem);
+}
+
+static void render_region(u32 n) {
+    s16* b = s_ring + (n % RING_TICKS) * TICK_FRAMES * 2;
+    if (s_hook) s_hook(s_st.buffers_rendered + 1, s_st.render_ticks_last);
+    u64 t0 = gettime();
+    aud_render(b, TICK_FRAMES);
+    u64 dt = gettime() - t0;
+    s_st.render_ticks_last = dt;
+    s_st.render_ticks_total += dt;
+    if (dt > s_st.render_ticks_max) s_st.render_ticks_max = dt;
+    DCFlushRange(b, TICK_BYTES);
+    s_st.buffers_rendered++;
+}
+
+static void* audio_thread(void* arg) {
+    (void)arg;
+    while (s_running) {
+        // during tick t the dsp mixes region t-1 and, on its last advance, already loads the
+        // first sample of region t (the ucode outputs a held sample, then fetches the next).
+        // so region t must exist before this tick and we render region t+1 now.
+        u32 t = s_ticks;
+        if (s_rendered <= t) {
+            s_st.underruns += t + 1 - s_rendered;
+            s_rendered = t + 1;
+        }
+        while (s_running && s_rendered <= t + 1) render_region(s_rendered++);
+        LWP_SemWait(s_sem);
+    }
+    return NULL;
+}
+
+static void audio_shutdown(void) {
+    if (!s_inited) return;
+    s_running = 0;
+    ASND_SetCallback(NULL);
+    LWP_SemPost(s_sem);
+    ASND_StopVoice(0);
+    ASND_Pause(1);
+    ASND_End();
+    s_inited = 0;
+}
+
+void audio_init(void) {
+    if (s_inited) return;
+    u64 t0 = gettime();
+    aud_init();
+    ASND_Init();     // starts paused: no ticks until ASND_Pause(0)
+    LWP_SemInit(&s_sem, 0, 64);
+    s_running = 1;
+    // regions 0 and 1 are silence; the thread renders region 2 during the first tick
+    memset(s_ring, 0, sizeof s_ring);
+    DCFlushRange(s_ring, sizeof s_ring);
+    s_ticks = 0;
+    s_rendered = 2;
+    ASND_SetInfiniteVoice(0, VOICE_STEREO_16BIT, 48000, 0, s_ring, sizeof s_ring, MAX_VOLUME, MAX_VOLUME);
+    ASND_SetCallback(tick_cb);
+    // bit 7 keeps lwpcompat from turning on global timeslicing just for us
+    s_st.thread_prio = AUDIO_PRIO;
+    LWP_CreateThread(&s_thread, audio_thread, NULL, s_stack, sizeof s_stack, 0x80 | AUDIO_PRIO);
+    ASND_Pause(0);
+    atexit(audio_shutdown);
+    s_inited = 1;
+    s_st.init_ticks = gettime() - t0;
+}
+
+// engine memory (only during audio_init: instrument/sfx banks, songs, a temporary scratch)
+void* aud_platform_alloc(uint32_t bytes) { return pi_alloc(bytes, 32, "audio"); }
+void aud_platform_free(void* p) { pi_free(p); }
+
+void audio_update(void) { aud_frame(); }
+
+int sfx_play(SfxId id, float vol, float pitch, float pan) { return aud_sfx_play((int)id, vol, pitch, pan); }
+void sfx_stop(int handle) { aud_sfx_stop(handle); }
+int sfx_loop(SfxId id, float vol, float pitch) { return aud_sfx_loop((int)id, vol, pitch); }
+void sfx_loop_set(int handle, float vol, float pitch, float pan) { aud_sfx_loop_set(handle, vol, pitch, pan); }
+void music_play(MusicId id) { aud_music_play((int)id); }
+void music_stop(float fade_seconds) { aud_music_stop(fade_seconds); }
+void music_set_tempo(float scale) { aud_music_set_tempo(scale); }
+MusicId music_current(void) { return (MusicId)aud_music_current(); }
+void audio_set_volume(float music, float sfx) { aud_set_volume(music, sfx); }
+
+void audio_backend_stats(AudioBackendStats* out) { *out = s_st; }
+void audio_backend_set_hook(void (*hook)(uint32_t n, uint64_t last)) { s_hook = hook; }

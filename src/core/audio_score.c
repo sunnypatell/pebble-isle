@@ -1,0 +1,552 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// the pebble isle score: city-pop / fusion / sports-anthem, all original.
+// the main motif (a pickup climbing 5-1-2-3, a leap to 5, then a tumbling 2-1-6) opens
+// TITLE, is re-harmonised as bossa for MENU, quoted in RESULTS and crowned in FINALE.
+#include "audio_score.h"
+#include <stddef.h>
+
+#define P(patch, vol, pan, rev, dly) {patch, vol, pan, rev, dly, 0, 0, 0, 0, 0}
+#define PL(patch, vol, pan, rev, dly) {patch, vol, pan, rev, dly, 0, 0, 0, 0, 1}
+#define PR(patch, vol, pan, rev, dly, lo, hi) {patch, vol, pan, rev, dly, 0, 0, lo, hi, 0}
+#define PM(patch, vol, pan, rev, dly, glide) {patch, vol, pan, rev, dly, 1, glide, 0, 0, 1}
+
+// the theme's first seven bars (bar 8 is written per section). transposed with kN.
+#define THEME7 "r c f g a4 >c< a | g4 f4 d4. c | r d g a b-4 >d< b- | a4 g4 e2 |" \
+               " r d f g a4 >c d< | >c4.< a f+4 a4 | b-4. a g4 e4 |"
+#define THEME_CHORDS "F^9 | Dm9 | Gm9 | C9sus4 C7 | Bb^9 | Am7 D7b9 | Gm9 C13 |"
+
+// shared grooves (16 steps per bar)
+#define GROOVE_POP  "k:x.....x.x....... s:....X..,.,..X.., h:x,o,x,o,x,o,x,o,"
+
+// ============================================================ TITLE (f major, 100 bpm)
+enum { T_EP, T_FL, T_GT, T_STR, T_BS, T_DR, T_BR, T_MAR, T_BEL, T_LD };
+
+static const SecDef k_title[] = {
+    {"intro", 4, "Bb^9 | Am7 | Gm9 | C9sus4 C7", {
+        [T_FL]  = "m:o5 l4 v82 q8 d1 | c1 | <b-2> d2 | f2 e2 |",
+        [T_EP]  = "p:v66",
+        [T_STR] = "p:v56",
+        [T_BEL] = "m:o6 l8 v58 r2 r f a >c< | r1 | r1 | r1 |",
+        [T_BS]  = "b:v74 @8 1------- 1------- 1------- 1---1-b-",
+        [T_DR]  = "d:@16 z:................|................|,.,.o.,.,.o.,.o.|o.o.o.o.o.oxoxox !q:........o..o.x.. !Q:..........o...x.",
+    }},
+    {"a1", 8, THEME_CHORDS " F^9 . Gm7 C7", {
+        [T_EP]  = "m:o5 l8 v94 q7 " THEME7 " f2. r4 |",
+        [T_GT]  = "s:v70 @8 d...d.du",
+        [T_STR] = "p:v50",
+        [T_BS]  = "b:@8 1..15-8b",
+        [T_DR]  = "d:@16 k:x.....x.x....... r:....x.......x... h:,.o.,.o.,.o.,.o. z:,,o,,,o,,,o,,,o, !Q:............o.o.",
+        [T_BEL] = "m:o6 l8 v52 r1 | r1 | r1 | r1 | r2 r d f a | r1 | r1 | r1 |",
+    }},
+    {"a2", 8, THEME_CHORDS " F^9 F7", {
+        [T_FL]  = "m:o5 l8 v100 q7 " THEME7 " f2 r e- d c |",
+        [T_EP]  = "p:v68 @8 X-.X----",
+        [T_GT]  = "s:v88 @8 d.du.udu",
+        [T_STR] = "p:v46",
+        [T_BS]  = "b:@16 1..1..8.5..1.5.b",
+        [T_DR]  = "d:@16 ^y:X " GROOVE_POP " q:..........o.o... Q:.......o.......o !H:..............x.",
+        [T_MAR] = "a:v58 @8 .3.2.4.3",
+        [T_BR]  = "p:v86 @8 ........|........|........|....X..x|........|........|........|....x.X-",
+    }},
+    {"b", 8, "Bb^9 | Am9 | Gm9 | F^9 | Eb^9 | Dm9 G13 | Gm9 C7 | Am7 . D7sus4 D7", {
+        [T_FL]  = "m:o5 l8 v100 q8 >d4. c< a4 f4 | g4. a e2 | f4. g a4 b-4 | >c2.< r4 |"
+                  " b-4. >c d2< | >c4.< a g4 b4 | b-2 a4 g4 | e2 g4 f+4 |",
+        [T_EP]  = "p:v62",
+        [T_STR] = "p:v70",
+        [T_GT]  = "s:v72 @8 d...d.u.",
+        [T_BS]  = "b:@8 1---5-3- 1---5-8-",
+        [T_DR]  = "d:@16 k:x.........x..... c:........X....... h:x.o.x.o.x.o.x.o. q:......o.......o. Q:..............o. !t:........x.x..... !T:............x.x.",
+        [T_BR]  = "p:v82 @8 ........|........|........|......xx|........|........|........|....X.x-",
+        [T_BEL] = "m:o6 l8 v48 d2. r4 | r1 | r1 | r1 | <b-2.> r4 | r1 | r1 | r1 |",
+    }},
+    {"a3", 8, "G^9 | Em9 | Am9 | D9sus4 D7 | C^9 | Bm7 E7b9 | Am9 D13 | G^9", {
+        [T_LD]  = "m:o5 l8 v104 q7 k2 " THEME7 " f2. r4 |",
+        [T_EP]  = "m:o4 l8 v84 q7 k2 " THEME7 " f2. r4 |",
+        [T_BR]  = "p:v92 @8 X.......|........|........|....X..x|X.......|........|........|X-------",
+        [T_GT]  = "s:v92 @8 D.du.udu",
+        [T_STR] = "p:v54",
+        [T_BS]  = "b:@16 1..1..8.5..1.5.b",
+        [T_DR]  = "d:@16 ^y:X " GROOVE_POP " j:..x...x...x...x. q:..........o.o... Q:.......o.......o !H:..............x.",
+        [T_MAR] = "a:v54 @8 0213 2413",
+        [T_BEL] = "m:o6 l8 v50 r2 r d g b | r1 | r1 | r1 | r1 | r1 | r1 | r1 |",
+    }},
+    {"turn", 2, "Gm9 | C9sus4 C7b9", {
+        [T_FL]  = "m:o5 l8 v94 q8 b-4 a4 g4 f g | a4 f4 e2 |",
+        [T_EP]  = "p:v70 @8 X...X...",
+        [T_BR]  = "p:v90 @8 ........|X..x..X-",
+        [T_GT]  = "s:v84 @8 d.du.udu",
+        [T_STR] = "p:v58",
+        [T_BS]  = "b:@8 1.2.3.5. 1...8.b.",
+        [T_DR]  = "d:@16 " GROOVE_POP " !t:x.x.x.x......... !T:........x.x.x.x. !k:x.......x.....x. !s:................ !h:................",
+    }},
+};
+
+static const SongDef s_title = {
+    "title", 100.0f, 0, 0.12f, 0.235f, 0.75f, 1.15f, 10, {
+        [T_EP]  = PL(P_EPIANO, 0.78f, 0.0f, 0.18f, 0.10f),
+        [T_FL]  = PM(P_FLUTE, 0.62f, -0.10f, 0.22f, 0.16f, 0.03f),
+        [T_GT]  = PR(P_GUITAR, 0.62f, 0.36f, 0.10f, 0.0f, 52, 74),
+        [T_STR] = PR(P_STRINGS, 0.30f, 0.0f, 0.40f, 0.0f, 55, 77),
+        [T_BS]  = PR(P_FINGERBASS, 0.92f, 0.0f, 0.02f, 0.0f, 29, 0),
+        [T_DR]  = P(P_DRUMS, 1.55f, 0.0f, 0.07f, 0.0f),
+        [T_BR]  = PR(P_BRASS, 0.52f, -0.18f, 0.16f, 0.0f, 58, 76),
+        [T_MAR] = PR(P_MARIMBA, 0.42f, -0.34f, 0.18f, 0.10f, 65, 84),
+        [T_BEL] = PL(P_BELL, 0.30f, 0.32f, 0.34f, 0.20f),
+        [T_LD]  = PM(P_LEAD, 0.52f, 0.06f, 0.20f, 0.16f, 0.04f),
+    },
+    k_title, 6, {0, 1, 2, 3, 4, 5, -1}, 1, 0x7171e,
+};
+
+// ============================================================ MENU (c major bossa, 92 bpm)
+enum { M_VIB, M_FL, M_NY, M_EP, M_BS, M_DR, M_STR, M_BEL };
+
+#define MENU_A_CHORDS "C^9 | Am9 | Dm9 | G9sus4 G7b9 | F^9 | Em7 A7b9 | Dm9 G13 | C^9 . Dm7 G7"
+#define MENU_DRUMS "d:@16 r:x..x..x...x..x.. k:x.....x.x.....x. z:,,o,,,o,,,o,,,o, p:....o.......o..."
+
+static const SecDef k_menu[] = {
+    {"intro", 2, "C^9 | G9sus4 G7b9", {
+        [M_NY]  = "s:v74 @16 C..c..c...c..c..",
+        [M_BS]  = "b:@8 1--51--5",
+        [M_DR]  = "d:@16 z:,,o,,,o,,,o,,,o, p:....o.......o...",
+        [M_BEL] = "m:o6 l8 v50 r2 e g >c d< | r1 |",
+    }},
+    {"a", 8, MENU_A_CHORDS, {
+        [M_VIB] = "m:o5 l8 v90 q7 k-5 " THEME7 " f2. r4 |",
+        [M_NY]  = "s:v72 @16 C..c..c...c..c..",
+        [M_EP]  = "p:v50",
+        [M_BS]  = "b:@8 1--51--5",
+        [M_DR]  = MENU_DRUMS,
+    }},
+    {"a2", 8, MENU_A_CHORDS, {
+        [M_FL]  = "m:o5 l8 v90 q7 k-5 " THEME7 " f2. r4 |",
+        [M_VIB] = "a:v56 @8 .2.3.1.4",
+        [M_NY]  = "s:v74 @16 C..c..c...c..c..",
+        [M_EP]  = "p:v46",
+        [M_BS]  = "b:@8 1--51--5",
+        [M_DR]  = MENU_DRUMS " !u:........x.x.x.x.",
+    }},
+    {"b", 8, "F^9 | Fm9 Bb13 | Em9 | A7b9 | Dm9 | G13 | Em7 A7b9 | Dm9 G7b9", {
+        [M_FL]  = "m:o5 l8 v92 q8 a2. g4 | a-2 a-4 g4 | g2. f+4 | e4. f e4 c+4 |"
+                  " d4. e f4 a4 | a2 b4 >d4< | g4 e4 g4 b-4 | a4 g4 f4 a-4 |",
+        [M_STR] = "p:v58",
+        [M_NY]  = "s:v70 @16 C..c..c...c..c..",
+        [M_EP]  = "p:v44",
+        [M_BS]  = "b:@8 1--51--5",
+        [M_DR]  = MENU_DRUMS " e:x...x...x...x...",
+        [M_BEL] = "m:o6 l8 v44 r1 | r1 | r1 | r1 | r1 | r2 r d g b | r1 | r1 |",
+    }},
+    {"a3", 8, MENU_A_CHORDS, {
+        [M_VIB] = "m:o5 l8 v92 q7 k-5 " THEME7 " f2. r4 |",
+        [M_EP]  = "m:o4 l8 v68 q7 k-5 " THEME7 " f2. r4 |",
+        [M_NY]  = "s:v74 @16 C..c..c...c..c..",
+        [M_STR] = "p:v40",
+        [M_BS]  = "b:@8 1--51--5",
+        [M_DR]  = MENU_DRUMS,
+        [M_BEL] = "m:o6 l8 v44 r2 r e g >c< | r1 | r1 | r1 | r1 | r1 | r1 | r1 |",
+    }},
+};
+
+static const SongDef s_menu = {
+    "menu", 92.0f, 0, 0.10f, 0.284f, 0.75f, 1.05f, 8, {
+        [M_VIB] = PL(P_VIBES, 0.72f, 0.12f, 0.22f, 0.12f),
+        [M_FL]  = PM(P_FLUTE, 0.55f, -0.12f, 0.24f, 0.14f, 0.03f),
+        [M_NY]  = PR(P_NYLON, 0.62f, -0.30f, 0.12f, 0.0f, 52, 72),
+        [M_EP]  = PR(P_EPIANO, 0.40f, 0.20f, 0.20f, 0.0f, 55, 76),
+        [M_BS]  = PR(P_FINGERBASS, 0.85f, 0.0f, 0.02f, 0.0f, 28, 0),
+        [M_DR]  = P(P_DRUMS, 1.15f, 0.0f, 0.08f, 0.0f),
+        [M_STR] = PR(P_STRINGS, 0.30f, 0.0f, 0.42f, 0.0f, 57, 79),
+        [M_BEL] = PL(P_BELL, 0.26f, 0.30f, 0.36f, 0.22f),
+    },
+    k_menu, 5, {0, 1, 2, 3, 4, -1}, 1, 0x3e4b,
+};
+
+// ============================================================ PAINT (e dorian fusion-funk, 128 bpm)
+enum { P_LD_, P_BR_, P_EG_, P_EP_, P_BS_, P_DR_, P_STR_, P_BEL_ };
+
+#define PAINT_RIFF "e8 g a r b r >d e8 r d< b8 a g | f+8 r e f+8 a8 r g f+ e8. r8 |" \
+                   " e8 g a r b r >d e8 r d< b8 a g | f+8 r e f+8 a8 r b >c+8< b a g8 |" \
+                   " g8 b8 >d8 e8 d8< b8 g4 | f+8 a8 b8 >d8 c+8< b8 a4 |" \
+                   " e8 g8 a8 b8 >c8 e8 d4< | d+8 f+8 a8 b8 >d4< r4 |"
+#define PAINT_DRUMS "k:x.....x...x..... s:....X..o.o..X..o h:xoxoxoxoxoxoxoxo"
+#define PAINT_GTR "s:v70 @16 d-x.x-u-d-x.x-u-"
+
+static const SecDef k_paint[] = {
+    {"intro", 4, "Em9 | A13 | Em9 | A13", {
+        [P_BS_]  = "b:@16 1..8..1.x.1.5.8b",
+        [P_EG_]  = PAINT_GTR,
+        [P_DR_]  = "d:@16 k:x.....x...x..... h:xoxoxoxoxoxoxoxo s:................|................|....X.......X...|....X...o.X.XXXX !H:..............x.",
+        [P_EP_]  = "p:v58 @16 ...x..x....x.x..",
+    }},
+    {"a", 8, "Em9 | A13 | Em9 | A13 | C^9 | Bm7 | Am9 | B7#9", {
+        [P_LD_]  = "m:o5 l16 v104 q6 " PAINT_RIFF,
+        [P_BR_]  = "m:o4 l16 v96 q6 " PAINT_RIFF,
+        [P_BS_]  = "b:@16 1..8..1.x.1.5.8b",
+        [P_EG_]  = PAINT_GTR,
+        [P_EP_]  = "p:v60 @16 ...x..x....x.x..",
+        [P_DR_]  = "d:@16 ^y:X " PAINT_DRUMS " !H:..............x.",
+    }},
+    {"b", 8, "C^9 | D/C | Bm7 | Em9 | Am9 | D13 | G^9 | B7#9", {
+        [P_LD_]  = "m:o5 l8 v98 q7 e4. d e4 g4 | f+4. e f+4 a4 | b4. a f+4 d4 | e2. r4 |"
+                   " >c4.< b a4 e4 | f+4. e d4 b4 | a4. b >d4< b4 | d+2 f+4 a4 |",
+        [P_BR_]  = "p:v84 @8 ...x...x|........|...x...x|....X.x.|...x...x|........|...x..X-|........",
+        [P_BS_]  = "b:@16 1..8..1.x.1.5.8b",
+        [P_EG_]  = PAINT_GTR,
+        [P_EP_]  = "p:v54 @16 ...x..x....x.x..",
+        [P_DR_]  = "d:@16 " PAINT_DRUMS " q:..........o.o... !t:............x.x. !T:..............xx",
+    }},
+    {"c", 8, "C^9 | D/C | Bm7 | Em9 | C^9 | D/C | B7sus4 | B7#9", {
+        [P_LD_]  = "m:o5 l8 v108 q7 g4 b >d e4 d4< | f+4 a >d e4 f+4< | >d4. c+< b4 a4 | b2. r4 |"
+                   " g4 b >d g4 f+4< | >e4. d e4 f+4< | e4. f+ a4 e4 | d+2 r2 |",
+        [P_BR_]  = "p:v90 @8 X---..x-",
+        [P_STR_] = "p:v68",
+        [P_BS_]  = "b:@16 1..1..8.5..1.5.b",
+        [P_EG_]  = "s:v78 @16 d-x.x-u-d-x.x-u-",
+        [P_EP_]  = "p:v54 @16 ...x..x....x.x..",
+        [P_DR_]  = "d:@16 ^y:X " PAINT_DRUMS " j:..x...x...x...x. !H:..............x.",
+        [P_BEL_] = "m:o6 l8 v50 r2 r g b >d< | r1 | r1 | r1 | r2 r g b >d< | r1 | r1 | r1 |",
+    }},
+    {"break", 4, "Em9 | Em9 | A13 | B7#9", {
+        [P_BS_]  = "m:o2 l16 v104 q7 [e8 >e8< e >e< d e8 b >d< e8 b a g |]2 a8 >a8< a >a< g a8 >c+ e< a8 >g< a e |"
+                   " b8 >b8< b >b< a b8 >d+ f+ a8 b r8< |",
+        [P_BR_]  = "p:v94 @8 ...X...X|...X...X|...X...X|X.X.X.X.",
+        [P_DR_]  = "d:@16 k:x.....x...x..... h:xoxoxoxoxoxoxoxo s:....X.......X... !s:....X...o.X.XXXX !k:x...x...x...x... !y:X...............",
+    }},
+};
+
+static const SongDef s_paint = {
+    "paint", 128.0f, 0, 0.08f, 0.260f, 0.75f, 0.95f, 8, {
+        [P_LD_]  = PM(P_LEAD, 0.66f, 0.10f, 0.14f, 0.12f, 0.025f),
+        [P_BR_]  = PL(P_BRASS, 0.56f, -0.16f, 0.12f, 0.0f),
+        [P_EG_]  = PR(P_EGUITAR, 0.70f, 0.42f, 0.06f, 0.0f, 60, 79),
+        [P_EP_]  = PR(P_EPIANO, 0.56f, -0.36f, 0.14f, 0.0f, 55, 76),
+        [P_BS_]  = PR(P_SLAPBASS, 0.86f, 0.0f, 0.02f, 0.0f, 28, 0),
+        [P_DR_]  = P(P_DRUMS, 1.45f, 0.0f, 0.06f, 0.0f),
+        [P_STR_] = PR(P_STRINGS, 0.30f, 0.0f, 0.36f, 0.0f, 59, 79),
+        [P_BEL_] = PL(P_BELL, 0.26f, 0.30f, 0.30f, 0.18f),
+    },
+    k_paint, 5, {0, 1, 2, 3, 4, -1}, 1, 0x9a1,
+};
+
+// ============================================================ BUMPER (bb second-line funk, 120 bpm)
+enum { U_TU, U_TP, U_TB, U_EP, U_DR, U_EG };
+
+#define BUMP_TUBA_A "o1 b-8. b- r8 o2 d8 f8 d8 f a- f8 | o2 b-8. a- r8 g8 f8 d8 e- d c8 |" \
+                    " o2 e-8. e- r8 g8 b-8 g8 b- o3 d- o2 b-8 | o2 e-8. e- r8 d-8 c8 o1 b-8 a8 o2 c8 |" \
+                    " o1 b-8. b- r8 o2 d8 f8 d8 f a- f8 | o1 g8. g r8 b8 o2 d8 f8 e8 d8 |" \
+                    " o2 c8. c r8 e8 o1 f8. f r8 a8 | o1 b-8. b- r8 o2 d8 f8. f r8 e-8 |"
+#define BUMP_A_CHORDS "Bb7 | Bb7 | Eb9 | Eb9 | Bb7 | G7#9 | C9 F13 | Bb7 F7"
+#define BUMP_DRUMS "k:x..x....x..x.... s:,.o.X.o.,.o.X.oo e:x...x...x...x... j:..x...x...x...x."
+
+static const SecDef k_bumper[] = {
+    {"intro", 2, "Bb7 | F7", {
+        [U_DR]  = "d:@16 s:,.o.X.o.,.o.X.oo k:x..x....x..x.... !s:o.o.o.o.x.x.X.X.",
+        [U_TU]  = "m:l16 v96 q6 r1 | o1 f8. f r8 a8 o2 c8. c r8 e-8 |",
+    }},
+    {"a", 8, BUMP_A_CHORDS, {
+        [U_TU]  = "m:l16 v100 q6 " BUMP_TUBA_A,
+        [U_TP]  = "m:o4 l8 v100 q7 r4 f g b- >d c< b- | a- f r g f d f4 | r4 g b- >d- c< b- g | b-4. a- g4 f4 |"
+                  " r4 f g b- >d f d< | f4 e- d b4 r4 | >c4< b- g a4 f4 | b-4 r d f e- c4 |",
+        [U_TB]  = "p:v78 @8 ..X...X-",
+        [U_EP]  = "p:v60 @8 .x.x.x.x",
+        [U_DR]  = "d:@16 ^y:X " BUMP_DRUMS,
+        [U_EG]  = "s:v52 @16 ..x...x...x...x.",
+    }},
+    {"b", 8, "Eb7 | Edim7 | Bb7/F | G7 | Cm7 | F7 | Bb7 | F7", {
+        [U_TP]  = "m:o4 l8 v104 q7 g4. b- >d-4 c4< | b-4. g e4 g4 | f4. b- >d4 f4< | >e4. d< b4 g4 |"
+                  " g4. b- >c4 e-4< | >d4. c< a4 f4 | b-4 >d4 f4 a-4< | >g4. f e-4 c4< |",
+        [U_TB]  = "p:v70",
+        [U_TU]  = "b:v96 @8 1..15.8b",
+        [U_EP]  = "p:v56 @8 .x.x.x.x",
+        [U_DR]  = "d:@16 " BUMP_DRUMS " !t:........x.x..... !T:............x.x.",
+        [U_EG]  = "s:v50 @16 ..x...x...x...x.",
+    }},
+    {"a2", 8, BUMP_A_CHORDS, {
+        [U_TU]  = "m:l16 v100 q6 " BUMP_TUBA_A,
+        [U_TP]  = "m:o5 l8 v104 q7 r4 f g b- >d c< b- | a- f r g f d f4 | r4 g b- >d- c< b- g | b-4. a- g4 f4 |"
+                  " r4 f g b- >d f d< | f4 e- d b4 r4 | >c4< b- g a4 f4 | b-4 r d f e- c4 |",
+        [U_TB]  = "m:o4 l8 v90 q7 r4 f g b- >d c< b- | a- f r g f d f4 | r4 g b- >d- c< b- g | b-4. a- g4 f4 |"
+                  " r4 f g b- >d f d< | f4 e- d b4 r4 | >c4< b- g a4 f4 | b-4 r d f e- c4 |",
+        [U_EP]  = "p:v60 @8 .x.x.x.x",
+        [U_DR]  = "d:@16 ^y:X " BUMP_DRUMS " Q:......o.......o.",
+        [U_EG]  = "s:v52 @16 ..x...x...x...x.",
+    }},
+    {"break", 4, "Bb7 | Bb7 | F7 | F7", {
+        [U_TU]  = "m:l16 v104 q6 o1 b-8. b- r8 o2 d8 f8 a- f d8 c8 | o1 b-8. b- r8 o2 d8 f8 a- b- a- f d c |"
+                  " o1 f8. f r8 a8 o2 c8 e- f e- c o1 a8 | o1 f8 a8 o2 c8 e-8 f8 e-8 c8 o1 a8 |",
+        [U_TP]  = "p:v96 @8 X.......|X.......|X.......|X.X.X.X.",
+        [U_TB]  = "p:v90 @8 X.......|X.......|X.......|X.X.X.X.",
+        [U_DR]  = "d:@16 k:x............... s:........o.o.o.o. !s:o.o.o.o.x.x.X.X. !k:x.......x.......",
+    }},
+};
+
+static const SongDef s_bumper = {
+    "bumper", 120.0f, 0, 0.42f, 0.305f, 0.75f, 0.95f, 6, {
+        [U_TU] = PL(P_TUBA, 0.95f, 0.0f, 0.04f, 0.0f),
+        [U_TP] = PL(P_BRASS, 0.68f, 0.14f, 0.14f, 0.06f),
+        [U_TB] = PR(P_BRASS, 0.48f, -0.24f, 0.14f, 0.0f, 53, 72),
+        [U_EP] = PR(P_EPIANO, 0.46f, 0.30f, 0.12f, 0.0f, 58, 77),
+        [U_DR] = P(P_DRUMS, 1.40f, 0.0f, 0.06f, 0.0f),
+        [U_EG] = PR(P_EGUITAR, 0.62f, -0.40f, 0.06f, 0.0f, 60, 79),
+    },
+    k_bumper, 4, {0, 1, 2, 3, 4, -1}, 1, 0xb0b,
+};
+
+// ============================================================ TOSS (g major jazz shuffle, 110 bpm)
+enum { S_VIB, S_ORG, S_BS, S_DR, S_BR, S_PAN };
+
+#define TOSS_A_CHORDS "G^7 Em7 | Am7 D7 | Bm7 E7b9 | Am7 D7 | G^7 G7 | C^7 Cm6 | Bm7 E7b9 | Am7 D7"
+#define TOSS_A_MEL "b4 a b >d4< b4 | >c4< b a f+4 a4 | d4 c+ d f4 e4 | e2 r4 d4 |" \
+                   " b4 a b >d4 f4< | >e4 d c e-4 c4< | b4 a f+ g+4 f4 | e2 r2 |"
+#define TOSS_DRUMS "e:x.xxx.xx p:..x...x. r:......x. k:,...,..."
+
+static const SecDef k_toss[] = {
+    {"intro", 2, "Am7 D7 | Am7 D7", {
+        [S_ORG] = "p:v74 @8 x..xx..x",
+        [S_BS]  = "b:@4 131b",
+        [S_DR]  = "d:@8 " TOSS_DRUMS " !s:....x.xX",
+    }},
+    {"a", 8, TOSS_A_CHORDS, {
+        [S_VIB] = "m:o4 l8 v94 q7 " TOSS_A_MEL,
+        [S_ORG] = "p:v72 @8 x..xx..x",
+        [S_BS]  = "b:@4 131b",
+        [S_DR]  = "d:@8 " TOSS_DRUMS " !s:....x.xX",
+    }},
+    {"a2", 8, TOSS_A_CHORDS, {
+        [S_VIB] = "m:o4 l8 v96 q7 " TOSS_A_MEL,
+        [S_BR]  = "p:v76 @8 ........|........|........|....X-x.|........|........|........|X..xX.x.",
+        [S_ORG] = "p:v70 @8 x..xx..x",
+        [S_BS]  = "b:@4 131b",
+        [S_DR]  = "d:@8 " TOSS_DRUMS " u:..x...x. !s:....x.xX !y:.......x",
+    }},
+    {"b", 8, "C^7 | Cm6 F9 | Bm7 | Bb7 | Am7 | D7b9 | G6 Em7 | Am7 D7", {
+        [S_PAN] = "m:o5 l8 v90 q7 g2. e4 | e-4. d c4 a4 | b2. f+4 | a-4. g f4 d4 |"
+                  " >c4.< b a4 e4 | f+4. e- d4 c4 | b4 a g e4 g4 | a2 f+4 r4 |",
+        [S_VIB] = "m:o4 l8 v84 q7 g2. e4 | e-4. d c4 a4 | b2. f+4 | a-4. g f4 d4 |"
+                  " >c4.< b a4 e4 | f+4. e- d4 c4 | b4 a g e4 g4 | a2 f+4 r4 |",
+        [S_BR]  = "p:v62",
+        [S_ORG] = "p:v66 @8 x..xx..x",
+        [S_BS]  = "b:@4 135b 131b 135b 135b 1358 135b 131b 131b",
+        [S_DR]  = "d:@8 " TOSS_DRUMS " u:..x...x. !s:....x.xX",
+    }},
+    {"a3", 8, TOSS_A_CHORDS, {
+        [S_VIB] = "m:o4 l8 v96 q7 " TOSS_A_MEL,
+        [S_PAN] = "m:o5 l8 v74 q7 " TOSS_A_MEL,
+        [S_BR]  = "p:v80 @8 X..x....|........|X..x....|....X-x.|X..x....|........|X..x....|X..xX.x.",
+        [S_ORG] = "p:v72 @8 x..xx..x",
+        [S_BS]  = "b:@4 131b",
+        [S_DR]  = "d:@8 ^y:X " TOSS_DRUMS " u:..x...x. !s:...xx.xX",
+    }},
+};
+
+static const SongDef s_toss = {
+    "toss", 110.0f, 1.0f, 0, 0.259f, 0.75f, 1.05f, 6, {
+        [S_VIB] = PL(P_VIBES, 0.76f, 0.14f, 0.18f, 0.10f),
+        [S_ORG] = PR(P_ORGAN, 0.50f, -0.28f, 0.12f, 0.0f, 55, 74),
+        [S_BS]  = PR(P_FINGERBASS, 0.90f, 0.0f, 0.02f, 0.0f, 31, 0),
+        [S_DR]  = P(P_DRUMS, 1.90f, 0.0f, 0.08f, 0.0f),
+        [S_BR]  = PR(P_BRASS, 0.40f, 0.30f, 0.18f, 0.0f, 57, 74),
+        [S_PAN] = PL(P_STEELPAN, 0.56f, -0.10f, 0.20f, 0.12f),
+    },
+    k_toss, 5, {0, 1, 2, 3, 4, -1}, 1, 0x7055,
+};
+
+// ============================================================ GLIDE (d major lydian fusion, 105 bpm)
+enum { G_LD, G_FL, G_NY, G_PAD, G_STR, G_BS, G_DR, G_BEL, G_EP };
+
+#define GLIDE_A_CHORDS "D^9 | E/D | Bm9 | G^9 | D^9 | E/D | G^9 | A9sus4 A13"
+#define GLIDE_A_MEL "a2. f+4 | g+2. b4 | >c+2 d4< b4 | a2. r4 | f+4. a >d2< | >e2 d4< b4 | >d4. c+< b4 a4 | b2 >c+2< |"
+#define GLIDE_ARP "a:v66 @16 0213 4213 0213 4231"
+#define GLIDE_DRUMS "k:x.....x...x..... r:....x.......x... h:o,o,o,o,o,o,o,o, z:,,o,,,o,,,o,,,o,"
+
+static const SecDef k_glide[] = {
+    {"intro", 4, "D^9 | E/D | D^9 | E/D", {
+        [G_NY]  = GLIDE_ARP,
+        [G_PAD] = "p:v66",
+        [G_BS]  = "b:v70 @8 1------- 1------- 1------- 1-----b-",
+        [G_BEL] = "m:o6 l8 v52 r2 a >c+ e f+< | r1 | r2 a b >e g+< | r1 |",
+        [G_DR]  = "d:@16 h:................|................|o,o,o,o,o,o,o,o,|o,o,o,o,o,o,o,o, !q:........o..o.x..",
+    }},
+    {"a", 8, GLIDE_A_CHORDS, {
+        [G_LD]  = "m:o5 l8 v96 q8 " GLIDE_A_MEL,
+        [G_NY]  = GLIDE_ARP,
+        [G_PAD] = "p:v58",
+        [G_EP]  = "p:v46",
+        [G_BS]  = "b:@8 1---5-8-",
+        [G_DR]  = "d:@16 " GLIDE_DRUMS,
+    }},
+    {"b", 8, "G^9 | A/G | F#m7 | Bm9 | Em9 | F#m7 | G^9 | A9sus4", {
+        [G_LD]  = "m:o5 l8 v98 q8 >d2.< b4 | >c+2. e4< | >c+4.< a f+2 | b2. >c+4< | >d2< b4 g4 | a2 f+4 e4 | f+2 a4 b4 | b1 |",
+        [G_FL]  = "m:o5 l8 v74 q8 b2. g4 | a2. >c+4< | a4. f+ c+2 | f+2. a4 | b2 g4 e4 | f+2 e4 c+4 | d2 f+4 g4 | e1 |",
+        [G_NY]  = GLIDE_ARP,
+        [G_STR] = "p:v62",
+        [G_PAD] = "p:v50",
+        [G_BS]  = "b:@8 1---5-3-",
+        [G_DR]  = "d:@16 " GLIDE_DRUMS " Q:......o.......o. !t:........x.x..... !T:............x.x.",
+    }},
+    {"c", 8, "F^9 | G/F | Em7 A7 | D^9 | Bb^9 | C/Bb | Em7 A7sus4 | A13", {
+        [G_LD]  = "m:o5 l8 v104 q8 >c2.< a4 | >d2.< b4 | >e2 c+2< | >d1< | >d2. c4< | >e2. d4< | >e2 d2< | >c+2< a2 |",
+        [G_FL]  = "m:o4 l8 v80 q8 >c2.< a4 | >d2.< b4 | >e2 c+2< | >d1< | >d2. c4< | >e2. d4< | >e2 d2< | >c+2< a2 |",
+        [G_NY]  = GLIDE_ARP,
+        [G_STR] = "p:v72",
+        [G_PAD] = "p:v54",
+        [G_BS]  = "b:@8 1.1.5.8b",
+        [G_DR]  = "d:@16 ^y:X k:x.....x...x..... s:....X.......X... h:x,o,x,o,x,o,x,o, j:..x...x...x...x. !t:x.x.x.x......... !T:........x.x.x.x.",
+        [G_BEL] = "m:o6 l8 v48 r2 c e g a | r1 | r1 | r1 | r2 d f a >c< | r1 | r1 | r1 |",
+    }},
+    {"a2", 8, GLIDE_A_CHORDS, {
+        [G_LD]  = "m:o5 l8 v102 q8 " GLIDE_A_MEL,
+        [G_FL]  = "m:o4 l8 v80 q8 " GLIDE_A_MEL,
+        [G_NY]  = GLIDE_ARP,
+        [G_PAD] = "p:v54",
+        [G_STR] = "p:v56",
+        [G_EP]  = "p:v46",
+        [G_BS]  = "b:@8 1.1.5.8b",
+        [G_DR]  = "d:@16 ^y:X k:x.....x...x..... s:....X.......X... h:x,o,x,o,x,o,x,o, z:,,o,,,o,,,o,,,o,",
+    }},
+};
+
+static const SongDef s_glide = {
+    "glide", 105.0f, 0, 0.06f, 0.195f, 0.75f, 1.35f, 9, {
+        [G_LD]  = PM(P_LEAD, 0.60f, 0.0f, 0.30f, 0.22f, 0.07f),
+        [G_FL]  = PM(P_FLUTE, 0.50f, -0.20f, 0.30f, 0.16f, 0.05f),
+        [G_NY]  = PR(P_NYLON, 0.95f, 0.34f, 0.18f, 0.12f, 59, 79),
+        [G_PAD] = PR(P_PAD, 0.30f, 0.0f, 0.46f, 0.0f, 55, 79),
+        [G_STR] = PR(P_STRINGS, 0.30f, -0.10f, 0.46f, 0.0f, 60, 84),
+        [G_BS]  = PR(P_FINGERBASS, 0.86f, 0.0f, 0.03f, 0.0f, 26, 0),
+        [G_DR]  = P(P_DRUMS, 1.20f, 0.0f, 0.10f, 0.0f),
+        [G_BEL] = PL(P_BELL, 0.28f, 0.34f, 0.40f, 0.24f),
+        [G_EP]  = PR(P_EPIANO, 0.50f, -0.30f, 0.22f, 0.0f, 55, 76),
+    },
+    k_glide, 5, {0, 1, 2, 3, 4, -1}, 1, 0x611de,
+};
+
+// ============================================================ RESULTS (f major, 116 bpm, short loop)
+enum { R_BR, R_EP, R_GT, R_BS, R_DR, R_BEL, R_LD };
+
+static const SecDef k_results[] = {
+    {"pickup", 1, "C7sus4 C7", {
+        [R_DR] = "d:@16 k:x.......x....... t:........x.x..... T:............x.x. y:X...............",
+        [R_BS] = "b:@8 1...1.b.",
+        [R_EP] = "p:v66 @8 X...X...",
+    }},
+    {"loop", 8, "Bb^9 | C9sus4 C7 | Am7 D7b9 | Gm9 C13 | Bb^9 | C9sus4 C7 | Am7 Dm9 | Gm7 C7", {
+        [R_BR]  = "m:o5 l8 v104 q7 r c f g a4 >c< a | g4 f4 e2 | e4 a4 f+4 a4 | b-4 a4 g4 e4 |"
+                  " r c f g a4 >c d< | >c4< a4 g2 | a4 g4 f4 e4 | f2 e2 |",
+        [R_LD]  = "m:o5 l8 v84 q7 r c f g a4 >c< a | g4 f4 e2 | e4 a4 f+4 a4 | b-4 a4 g4 e4 |"
+                  " r c f g a4 >c d< | >c4< a4 g2 | a4 g4 f4 e4 | f2 e2 |",
+        [R_EP]  = "p:v64 @8 X-.X----",
+        [R_GT]  = "s:v88 @8 D.du.udu",
+        [R_BS]  = "b:@16 1..1..8.5..1.5.b",
+        [R_DR]  = "d:@16 ^y:X k:x.....x.x.....x. s:....X..,.,..X.., c:....x.......x... h:x,o,x,o,x,o,x,o, !H:..............x.",
+        [R_BEL] = "m:o6 l8 v50 r2 r f a >c< | r1 | r1 | r1 | r2 r f a >d< | r1 | r1 | r1 |",
+    }},
+};
+
+static const SongDef s_results = {
+    "results", 116.0f, 0, 0.10f, 0.288f, 0.75f, 1.0f, 7, {
+        [R_BR]  = PL(P_BRASS, 0.66f, 0.0f, 0.16f, 0.08f),
+        [R_EP]  = PR(P_EPIANO, 0.50f, -0.30f, 0.16f, 0.0f, 55, 76),
+        [R_GT]  = PR(P_GUITAR, 0.56f, 0.36f, 0.10f, 0.0f, 52, 74),
+        [R_BS]  = PR(P_FINGERBASS, 0.90f, 0.0f, 0.02f, 0.0f, 29, 0),
+        [R_DR]  = P(P_DRUMS, 1.45f, 0.0f, 0.06f, 0.0f),
+        [R_BEL] = PL(P_BELL, 0.28f, 0.30f, 0.32f, 0.20f),
+        [R_LD]  = PM(P_LEAD, 0.34f, 0.18f, 0.18f, 0.14f, 0.03f),
+    },
+    k_results, 2, {0, 1, -1}, 1, 0x5e5,
+};
+
+// ============================================================ FINALE (bb major, 96 bpm)
+enum { F_BR, F_BR2, F_STR, F_TI, F_DR, F_BEL, F_BS, F_GT, F_LD };
+
+#define FIN_CHORDS "Bb^9 | Gm9 | Cm9 | F9sus4 F7 | Eb^9 | Dm7 G7b9 | Cm9 F13 | Bb^9 . Cm7 F7"
+#define FIN_DRUMS "k:x...x...x...x... s:....X.......X... h:x.o.x.o.x.o.x.o."
+
+static const SecDef k_finale[] = {
+    {"intro", 2, "Eb^9 | F9sus4 F7", {
+        [F_BR]  = "m:o4 l4 v100 q7 f b- >d f< | >e-2. r4< |",
+        [F_BR2] = "p:v90 @8 X-------|X---X---",
+        [F_STR] = "p:v70",
+        [F_TI]  = "m:o2 l16 v64 r1 | v50 f f f f v60 f f f f v74 f f f f v92 f f f f |",
+        [F_DR]  = "d:@16 ^y:X !s:o.o.o.o.x.x.X.X.",
+        [F_BS]  = "b:@8 1------- 1---1---",
+    }},
+    {"a", 8, FIN_CHORDS, {
+        [F_BR]  = "m:o5 l8 v104 q7 k-7 " THEME7 " f2. r4 |",
+        [F_BR2] = "p:v84 @8 X---x.x.",
+        [F_STR] = "p:v66",
+        [F_TI]  = "m:o2 l4 v88 b-2 r2 | g2 r2 | c2 r2 | f2 f2 | e-2 r2 | d2 g2 | c2 f2 | b-2 f2 |",
+        [F_GT]  = "s:v84 @8 D.du.udu",
+        [F_BS]  = "b:@8 1.1.5.8.",
+        [F_DR]  = "d:@16 ^y:X " FIN_DRUMS " !s:....X.......o.xx",
+        [F_BEL] = "m:o6 l8 v50 r2 r d f b- | r1 | r1 | r1 | r2 r e- g b- | r1 | r1 | r1 |",
+    }},
+    {"b", 4, "Gm9 | Eb^9 | Cm9 | F9sus4 F7", {
+        [F_STR] = "m:o5 l4 v92 q8 d2. c | b-2. a | g2 b-2 | >c2< a2 |",
+        [F_BR2] = "p:v70",
+        [F_TI]  = "m:o2 l4 v72 g1 | e-1 | c1 | v54 f16 f16 f16 f16 v62 f16 f16 f16 f16 v74 f16 f16 f16 f16 v90 f16 f16 f16 f16 |",
+        [F_BS]  = "b:@8 1---5---",
+        [F_DR]  = "d:@16 k:x.......x....... h:x.o.x.o.x.o.x.o. !s:o.o.o.o.x.x.X.X.",
+        [F_GT]  = "s:v70 @8 d...d...",
+    }},
+    {"a2", 8, FIN_CHORDS, {
+        [F_BR]  = "m:o5 l8 v108 q7 k-7 " THEME7 " f2. r4 |",
+        [F_LD]  = "m:o6 l8 v84 q7 k-7 " THEME7 " f2. r4 |",
+        [F_STR] = "m:o4 l2 v76 q8 d1 | d1 | e-2 g2 | b-2 a2 | g1 | f2 f2 | e-2 e-2 | d2 e-2 |",
+        [F_BR2] = "p:v88 @8 X---x.x.",
+        [F_TI]  = "m:o2 l4 v92 b-2 r2 | g2 r2 | c2 r2 | f2 f2 | e-2 r2 | d2 g2 | c2 f2 | b-2 f2 |",
+        [F_GT]  = "s:v88 @8 D.du.udu",
+        [F_BS]  = "b:@8 1.1.5.8.",
+        [F_DR]  = "d:@16 ^y:X " FIN_DRUMS " j:..x...x...x...x. !s:....X.......o.xx",
+        [F_BEL] = "m:o6 l8 v50 r2 r d f b- | r1 | r1 | r1 | r2 r e- g b- | r1 | r1 | r1 |",
+    }},
+    {"coda", 2, "Eb^9 F/Eb | Bb^9", {
+        [F_BR]  = "m:o4 l8 v100 q8 g2 a2 | b-1 |",
+        [F_LD]  = "m:o5 l8 v80 q8 g2 a2 | b-1 |",
+        [F_BR2] = "p:v92 @8 X---X---|X-------",
+        [F_STR] = "p:v80",
+        [F_TI]  = "m:o2 l4 v90 e-2 f2 | v60 b-16 b-16 b-16 b-16 v70 b-16 b-16 b-16 b-16 v80 b-16 b-16 b-16 b-16 v96 b-16 b-16 b-16 b-16 |",
+        [F_BS]  = "b:@8 1---1--- 1-------",
+        [F_DR]  = "d:@16 ^y:X k:x.......x....... !y:X............... !s:................",
+        [F_BEL] = "m:o6 l8 v54 r1 | b- >d f b-< r2 |",
+    }},
+};
+
+static const SongDef s_finale = {
+    "finale", 96.0f, 0, 0.06f, 0.266f, 0.75f, 1.25f, 9, {
+        [F_BR]  = PL(P_BRASS, 0.72f, 0.06f, 0.20f, 0.06f),
+        [F_BR2] = PR(P_BRASS, 0.48f, -0.24f, 0.18f, 0.0f, 55, 74),
+        [F_STR] = PR(P_STRINGS, 0.40f, 0.18f, 0.40f, 0.0f, 55, 79),
+        [F_TI]  = PL(P_TIMPANI, 1.00f, 0.0f, 0.20f, 0.0f),
+        [F_DR]  = P(P_DRUMS, 1.35f, 0.0f, 0.10f, 0.0f),
+        [F_BEL] = PL(P_BELL, 0.28f, 0.30f, 0.36f, 0.20f),
+        [F_BS]  = PR(P_FINGERBASS, 0.84f, 0.0f, 0.03f, 0.0f, 34, 0),
+        [F_GT]  = PR(P_GUITAR, 0.50f, 0.36f, 0.10f, 0.0f, 52, 74),
+        [F_LD]  = PM(P_LEAD, 0.36f, -0.08f, 0.22f, 0.14f, 0.03f),
+    },
+    k_finale, 5, {0, 1, 2, 3, 4, -1}, 1, 0xf1a1e,
+};
+
+// ============================================================ registry
+
+static const SongDef* const k_songs[MUS_COUNT] = {
+    [MUS_TITLE] = &s_title,
+    [MUS_MENU] = &s_menu,
+    [MUS_PAINT] = &s_paint,
+    [MUS_BUMPER] = &s_bumper,
+    [MUS_TOSS] = &s_toss,
+    [MUS_GLIDE] = &s_glide,
+    [MUS_RESULTS] = &s_results,
+    [MUS_FINALE] = &s_finale,
+};
+
+static AudSong* s_compiled[MUS_COUNT];
+
+void aud_songs_init(void) {
+    for (int i = 0; i < MUS_COUNT; i++) s_compiled[i] = aud_compile(k_songs[i]);
+}
+
+const AudSong* aud_song_get(int id) {
+    if (id < 0 || id >= MUS_COUNT) return NULL;
+    return s_compiled[id];
+}

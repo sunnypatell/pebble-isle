@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// deterministic audio test timeline shared by render.c (native) and wii_test.c (dol).
+// script_step(n) is called right before the n-th 1024-frame buffer is rendered, on the
+// rendering thread, so both builds issue identical commands at identical sample positions.
+#ifndef PI_AUDIO_TEST_SCRIPT_H
+#define PI_AUDIO_TEST_SCRIPT_H
+
+#include "../../src/core/audio_engine.h"
+
+#define TS_BUF 1024
+
+enum { PH_NONE, PH_TITLE, PH_MENU, PH_PAINT, PH_BUMPER, PH_TOSS, PH_GLIDE, PH_RESULTS, PH_FINALE,
+       PH_SFX, PH_LOOP, PH_BUSY, PH_END, PH_COUNT };
+static const char* const k_phase_names[PH_COUNT] = {
+    "none", "title", "menu", "paint", "bumper", "toss", "glide", "results", "finale",
+    "sfx", "loop", "busy", "end"};
+
+static const char* const k_mus_names[MUS_COUNT] = {"title", "menu", "paint", "bumper", "toss", "glide", "results", "finale"};
+static const char* const k_sfx_names[SFX_COUNT] = {
+    "ui_move", "ui_select", "ui_back", "ui_error", "ui_toggle",
+    "count_beep", "count_go", "whistle", "tick", "timeup", "fanfare", "sparkle", "cheer", "aww",
+    "pop", "splat", "throw", "hit", "boing", "splash", "dash", "bump", "coin", "combo", "ring",
+    "boost", "fall", "step", "jump", "land", "break", "wind",
+    "voice_yay", "voice_oof", "voice_huh", "voice_hmm"};
+
+static uint32_t ts_sfx_at[SFX_COUNT];   // buffer index each sfx fires in the sfx phase
+static uint32_t ts_loop_at, ts_loop_end, ts_busy_at, ts_busy_end, ts_end_at;
+static int ts_phase;
+static int ts_loop_handle = -1;
+static uint32_t ts_rng = 0x1badf00du;
+
+static inline uint32_t ts_buf(float sec) { return (uint32_t)(sec * (float)AUD_RATE / TS_BUF + 0.5f); }
+static inline float ts_r01(void) {
+    uint32_t x = ts_rng; x ^= x << 13; x ^= x >> 17; x ^= x << 5; ts_rng = x;
+    return (float)(x >> 8) / 16777216.0f;
+}
+
+static void script_init(void) {
+    float t = 50.0f;
+    for (int i = 0; i < SFX_COUNT; i++) {
+        if (i == SFX_WIND) continue;
+        const AudSfx* fx = aud_sfx_get(i);
+        ts_sfx_at[i] = ts_buf(t);
+        t += (float)fx->s.len / fx->s.rate + 0.45f;
+    }
+    ts_loop_at = ts_buf(t);
+    ts_loop_end = ts_buf(t + 4.0f);
+    ts_busy_at = ts_buf(t + 4.6f);
+    ts_busy_end = ts_buf(t + 10.6f);
+    ts_end_at = ts_buf(t + 12.5f);
+    ts_phase = PH_NONE;
+    ts_rng = 0x1badf00du;
+}
+
+// returns 0 once the script is over
+static int script_step(uint32_t n) {
+    static const struct { float t; int mus; int phase; } mus[] = {
+        {0, MUS_TITLE, PH_TITLE}, {6, MUS_MENU, PH_MENU}, {12, MUS_PAINT, PH_PAINT}, {18, MUS_BUMPER, PH_BUMPER},
+        {24, MUS_TOSS, PH_TOSS}, {30, MUS_GLIDE, PH_GLIDE}, {36, MUS_RESULTS, PH_RESULTS}, {42, MUS_FINALE, PH_FINALE},
+    };
+    for (unsigned i = 0; i < sizeof mus / sizeof mus[0]; i++)
+        if (n == ts_buf(mus[i].t)) { aud_music_play(mus[i].mus); ts_phase = mus[i].phase; }
+    if (n == ts_buf(15.0f)) aud_music_set_tempo(1.15f);
+    if (n == ts_buf(18.0f)) aud_music_set_tempo(1.0f);
+    if (n == ts_buf(48.0f)) aud_music_stop(0.5f);
+    for (int i = 0; i < SFX_COUNT; i++) {
+        if (i == SFX_WIND || n != ts_sfx_at[i]) continue;
+        ts_phase = PH_SFX;
+        // voices get a character pitch so the per-pebble path is exercised
+        float pitch = i >= SFX_VOICE_YAY ? 1.12f : 1.0f;
+        aud_sfx_play(i, 1.0f, pitch, 0.0f);
+    }
+    if (n == ts_loop_at) { ts_phase = PH_LOOP; ts_loop_handle = aud_sfx_loop(SFX_WIND, 0.2f, 0.8f); }
+    if (n > ts_loop_at && n < ts_loop_end) {
+        float u = (float)(n - ts_loop_at) / (float)(ts_loop_end - ts_loop_at);
+        aud_sfx_loop_set(ts_loop_handle, 0.2f + 0.8f * u, 0.8f + 0.6f * u, -1.0f + 2.0f * u);
+    }
+    if (n == ts_loop_end) aud_sfx_stop(ts_loop_handle);
+    if (n == ts_busy_at) { ts_phase = PH_BUSY; aud_music_play(MUS_PAINT); }
+    if (n > ts_busy_at && n < ts_busy_end && (n % 3) == 0) {
+        // a busy 4-player moment: two random one-shots every 64 ms
+        for (int k = 0; k < 2; k++) {
+            int id = (int)(ts_r01() * (SFX_COUNT - 1));
+            if (id == SFX_WIND) id = SFX_SPLAT;
+            aud_sfx_play(id, 0.6f + 0.4f * ts_r01(), 0.8f + 0.45f * ts_r01(), ts_r01() * 2.0f - 1.0f);
+        }
+    }
+    if (n == ts_busy_end) aud_music_stop(1.0f);
+    if (n >= ts_end_at) { ts_phase = PH_END; return 0; }
+    return 1;
+}
+
+// ------------------------------------------------------------------ api abuse (robustness gate)
+// the includer maps these to the public audio.h api (dol) or the engine api (native).
+#ifndef ST_SFX_PLAY
+#define ST_SFX_PLAY(id, v, p, pn) aud_sfx_play((id), (v), (p), (pn))
+#define ST_SFX_STOP(h) aud_sfx_stop(h)
+#define ST_SFX_LOOP(id, v, p) aud_sfx_loop((id), (v), (p))
+#define ST_SFX_LOOP_SET(h, v, p, pn) aud_sfx_loop_set((h), (v), (p), (pn))
+#define ST_MUSIC_PLAY(id) aud_music_play(id)
+#define ST_MUSIC_STOP(f) aud_music_stop(f)
+#define ST_TEMPO(s) aud_music_set_tempo(s)
+#define ST_VOLUME(m, s) aud_set_volume((m), (s))
+#endif
+
+typedef struct {
+    uint32_t plays, refused, loops_started, loop_sets, stops, music_calls;
+    int live[64];
+    int nlive;
+} StressStats;
+
+static uint32_t st_rng = 0x5eed1234u;
+static inline uint32_t st_u(void) { uint32_t x = st_rng; x ^= x << 13; x ^= x >> 17; x ^= x << 5; st_rng = x; return x; }
+static inline float st_bits(uint32_t u) { union { uint32_t u; float f; } v; v.u = u; return v.f; }
+
+// a hostile float: mostly sane, often extreme, sometimes nan/inf (built from bits so
+// -ffast-math can't fold them away)
+static float st_val(float lo, float hi) {
+    switch (st_u() % 12) {
+        case 0: return 0.0f;
+        case 1: return -1.0f;
+        case 2: return 1e30f;
+        case 3: return -1e30f;
+        case 4: return st_bits(0x7fc00000u);   // nan
+        case 5: return st_bits(0x7f800000u);   // +inf
+        case 6: return st_bits(0xff800000u);   // -inf
+        case 7: return 1e-30f;
+        default: return lo + (hi - lo) * (float)(st_u() >> 8) / 16777216.0f;
+    }
+}
+
+// one "game frame" of abuse
+static void stress_step(uint32_t f, StressStats* s) {
+    for (int k = 0; k < 8; k++) {
+        int id = (int)(st_u() % (SFX_COUNT + 6)) - 3;
+        int h = ST_SFX_PLAY((SfxId)id, st_val(0.0f, 1.2f), st_val(0.5f, 2.0f), st_val(-1.5f, 1.5f));
+        s->plays++;
+        if (h < 0) s->refused++;
+    }
+    if (f % 3 == 0) { ST_MUSIC_PLAY((MusicId)((int)(st_u() % (MUS_COUNT + 4)) - 2)); s->music_calls++; }
+    if (f % 7 == 0) { ST_MUSIC_STOP(st_val(0.0f, 3.0f)); s->music_calls++; }
+    if (f % 5 == 0) ST_TEMPO(st_val(0.5f, 2.0f));
+    if (f % 11 == 0) ST_VOLUME(st_val(0.0f, 1.0f), st_val(0.0f, 1.0f));
+    if (s->nlive < 12) {
+        int id = (int)(st_u() % (SFX_COUNT + 2)) - 1;
+        int h = ST_SFX_LOOP((SfxId)id, st_val(0.0f, 1.0f), st_val(0.5f, 2.0f));
+        if (h > 0 && s->nlive < 64) s->live[s->nlive++] = h;
+        s->loops_started++;
+    }
+    for (int k = 0; k < 4 && s->nlive; k++) {
+        ST_SFX_LOOP_SET(s->live[st_u() % (uint32_t)s->nlive], st_val(0.0f, 1.0f), st_val(0.5f, 2.0f), st_val(-1.0f, 1.0f));
+        s->loop_sets++;
+    }
+    if ((f & 1) && s->nlive) {
+        int i = (int)(st_u() % (uint32_t)s->nlive);
+        ST_SFX_STOP(s->live[i]);
+        s->live[i] = s->live[--s->nlive];
+        s->stops++;
+    }
+    // stale and invalid handles must be harmless
+    if (f % 13 == 0) { ST_SFX_STOP(-1); ST_SFX_STOP(0); ST_SFX_STOP(0x7fffffff); ST_SFX_LOOP_SET(-5, 1, 1, 0); }
+}
+
+static void stress_finish(StressStats* s) {
+    while (s->nlive) ST_SFX_STOP(s->live[--s->nlive]);
+    ST_MUSIC_STOP(0.0f);
+    ST_TEMPO(1.0f);
+    ST_VOLUME(1.0f, 1.0f);
+}
+
+#endif
