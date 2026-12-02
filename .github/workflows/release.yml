@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# container steps default to sh; the short-sha substring needs bash
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     name: build
