@@ -17,7 +17,7 @@
 <img alt="Tested in Dolphin" src="https://img.shields.io/badge/tested%20in-Dolphin%202609b-555?style=flat-square&labelColor=0d1117">
 <img alt="Frame budget" src="https://img.shields.io/badge/frame%20budget-real%20Wii%20enforced-555?style=flat-square&labelColor=0d1117">
 
-<br/><br/>
+<br/>
 
 <strong><a href="#what-is-pebble-isle">What it is</a> &middot; <a href="#the-games">The games</a> &middot; <a href="#play-it">Play it</a> &middot; <a href="#build-from-source">Build</a> &middot; <a href="#how-its-tested">How it's tested</a> &middot; <a href="#architecture">Architecture</a> &middot; <a href="#license">License</a></strong>
 
@@ -97,10 +97,10 @@ The toolchain runs in the official `devkitpro/devkitppc` Docker image, pinned by
 you need is Docker. Containers are removed after every build.
 
 ```bash
-bash tools/build.sh                         # -> build/pebble-isle.dol
+bash tools/build.sh                              # -> build/pebble-isle.dol
 bash tools/build.sh GAME=paint OUT=build/paint   # one minigame, boots straight into it
-python tools/package.py                     # -> build/dist/apps/pebble-isle (Homebrew Channel layout)
-bash tools/play.sh                          # launch the build in your installed Dolphin
+python tools/package.py                          # -> build/dist/apps/pebble-isle (Homebrew Channel layout)
+bash tools/play.sh                               # launch the build in your installed Dolphin
 ```
 
 ## How it's tested
