@@ -324,6 +324,7 @@ void gfx_frame_begin(void) {
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
     gfx_cull(GX_CULL_BACK);
+    gfx_alpha_cutout(false);
 }
 
 void gfx_frame_end(void) {
@@ -959,6 +960,42 @@ void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint) {
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
     tev_konst_stage(GX_TEVSTAGE1, tint);
     draw_dl(m);
+}
+
+// base * detail * 2, so a mid-grey detail texel leaves the base unchanged. the detail layer
+// repeats detail_scale times faster: texture up close without visible tiling far away
+void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture* detail, float detail_scale,
+                   GXColor tint, bool lit) {
+    if (!m || !m->dl_size || !m->has_uv) return;
+    load_model(model);
+    bind_mesh(m, false);
+    GX_SetNumChans(1);
+    if (lit) chan_lambert();
+    else chan_unlit(GX_COLOR0A0);
+    Mtx sc;
+    guMtxScale(sc, detail_scale, detail_scale, 1.0f);
+    GX_LoadTexMtxImm(sc, GX_TEXMTX0, GX_MTX2x4);
+    GX_SetNumTexGens(2);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0);
+    tex_bind(base, GX_TEXMAP0);
+    tex_bind(detail, GX_TEXMAP1);
+    GX_SetNumTevStages(3);
+    tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP1, GX_COLORNULL);
+    GX_SetTevSwapMode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    tev_konst_stage(GX_TEVSTAGE2, tint);
+    draw_dl(m);
+}
+
+// cutouts need the depth test after texturing so discarded texels don't write depth
+void gfx_alpha_cutout(bool on) {
+    GX_SetZCompLoc(on ? GX_FALSE : GX_TRUE);
+    GX_SetAlphaCompare(GX_GREATER, on ? 127 : 0, GX_AOP_AND, GX_ALWAYS, 0);
 }
 
 void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool lit) {

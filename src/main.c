@@ -18,7 +18,7 @@ static const char k_copyright[] =
     "Pebble Isle (c) 2026 Sunny Patel. All rights reserved. LicenseRef-PebbleIsle-1.0. "
     "https://github.com/sunnypatell/pebble-isle";
 
-extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase, scene_mtxstress;
+extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase, scene_mtxstress, scene_texlab;
 
 int main(void) {
     gfx_init();
@@ -45,6 +45,8 @@ int main(void) {
         devrun_default_setup(&setup, test_get_int("players", 4), test_get_int("humans", 0));
         setup.cpu_skill = test_get_int("skill", 1);
         first = devrun_scene(g, &setup);
+    } else if (!strcmp(mode, "texlab")) {
+        first = &scene_texlab;
     } else if (!strcmp(mode, "mtxstress")) {
         first = &scene_mtxstress;
     } else if (!strcmp(mode, "gallery")) {

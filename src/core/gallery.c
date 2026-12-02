@@ -100,3 +100,57 @@ static void stress_draw(void) {
 }
 
 const Scene scene_mtxstress = {"mtxstress", NULL, stress_update, stress_draw, NULL};
+
+// verifies gfx_draw_tex2 (base x detail) and gfx_alpha_cutout (overlapping foliage cards)
+static Texture s_base, s_detail, s_leaf;
+static Mesh* s_ground;
+
+static void texlab_enter(void) {
+    static u8 px[64 * 64 * 4];
+    Rng r = {77};
+    for (int i = 0; i < 64 * 64; i++) {
+        int x = i % 64, y = i / 64;
+        float v = 0.5f + 0.25f * sinf(x * 0.2f) * cosf(y * 0.17f) + 0.25f * sinf((x + y) * 0.05f);
+        px[i * 4] = (u8)(90 + 50 * v); px[i * 4 + 1] = (u8)(150 + 60 * v); px[i * 4 + 2] = (u8)(70 + 30 * v); px[i * 4 + 3] = 255;
+    }
+    tex_create(&s_base, 64, 64, px, GX_TF_RGB565, true, true);
+    for (int i = 0; i < 64 * 64; i++) {
+        u8 n = (u8)(128 + rng_range(&r, -46, 46));
+        px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = n; px[i * 4 + 3] = 255;
+    }
+    tex_create(&s_detail, 64, 64, px, GX_TF_RGB565, true, true);
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            float u = (x - 32) / 32.0f, v = (63 - y) / 63.0f;
+            float w = 0.12f + 0.75f * sinf(v * PI_F) * (0.7f + 0.3f * sinf(v * 40));
+            bool in = fabsf(u) < w * (1 - v * 0.3f);
+            u8* p = px + (y * 64 + x) * 4;
+            p[0] = (u8)(60 + 60 * v); p[1] = (u8)(140 + 60 * v); p[2] = 60; p[3] = in ? 255 : 0;
+        }
+    tex_create(&s_leaf, 64, 64, px, GX_TF_RGB5A3, false, true);
+    mb_begin(0);
+    mb_plane(NULL, 8, 8, WHITE);
+    s_ground = mb_end(0);
+}
+
+static void texlab_draw(void) {
+    gfx_clear_color(rgb(150, 200, 240));
+    Camera c = {{0, 3.2f, 7}, {0, 0.6f, 0}, {0, 1, 0}, 50, 0.1f, 60};
+    gfx_camera(&c);
+    gfx_sun(v3(-0.4f, -0.8f, -0.4f), rgb(255, 250, 240), rgb(110, 115, 130));
+    Mtx m;
+    mtx_trs(m, v3(0, 0, 0), 0, v3(14, 1, 14));
+    gfx_draw_tex2(s_ground, m, &s_base, &s_detail, 24.0f, WHITE, true);
+    gfx_alpha_cutout(true);
+    for (int i = 0; i < 14; i++) {
+        float x = -3 + (i % 7), z = (i / 7) * -1.2f + 0.6f * sinf(i * 1.7f);
+        gfx_billboard(v3(x * 0.8f, 1.1f, z), 1.6f, 2.2f, 0.15f * sinf(i * 2.3f), WHITE, &s_leaf);
+    }
+    gfx_alpha_cutout(false);
+    if (test_active() && app_scene_time() > 0.5f) {
+        test_shot("texlab");
+        test_finish(true, NULL);
+    }
+}
+
+const Scene scene_texlab = {"texlab", texlab_enter, NULL, texlab_draw, NULL};

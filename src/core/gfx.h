@@ -101,6 +101,12 @@ void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint);                // sm
 void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint);
 typedef struct Texture Texture;
 void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool lit);
+// base texture times a faster-repeating detail texture (x2, mid-grey = neutral), e.g. terrain
+void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture* detail, float detail_scale,
+                   GXColor tint, bool lit);
+// alpha-tested cutouts (foliage cards, fences): texels under 50% alpha are discarded and write no
+// depth. turn it back off after drawing them
+void gfx_alpha_cutout(bool on);
 
 // soft round shadow on the ground (y = pos.y)
 void gfx_shadow_blob(V3 pos, float radius, float alpha);
