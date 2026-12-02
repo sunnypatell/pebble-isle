@@ -117,9 +117,10 @@ static void convex1(const float* xy, int n, GXColor c, float feather) {
     convex(xy, cols, n, feather);
 }
 
-static int rrect_pts(float* xy, float x, float y, float w, float h, float r) {
+static int rrect_seg(float r) { return clampi((int)(r * 0.35f) + 2, 2, 9); }
+
+static int rrect_pts_seg(float* xy, float x, float y, float w, float h, float r, int seg) {
     r = clampf(r, 0, minf(w, h) * 0.5f);
-    int seg = clampi((int)(r * 0.35f) + 2, 2, 9);
     const float cxs[4] = {x + w - r, x + w - r, x + r, x + r};
     const float cys[4] = {y + r, y + h - r, y + h - r, y + r};
     int n = 0;
@@ -131,6 +132,10 @@ static int rrect_pts(float* xy, float x, float y, float w, float h, float r) {
             n++;
         }
     return n;
+}
+
+static int rrect_pts(float* xy, float x, float y, float w, float h, float r) {
+    return rrect_pts_seg(xy, x, y, w, h, r, rrect_seg(clampf(r, 0, minf(w, h) * 0.5f)));
 }
 
 void d2_rect(float x, float y, float w, float h, GXColor c) { d2_rect_grad(x, y, w, h, c, c); }
@@ -157,8 +162,9 @@ void d2_rrect(float x, float y, float w, float h, float r, GXColor c) { d2_rrect
 
 void d2_rrect_outline(float x, float y, float w, float h, float r, float t, GXColor c) {
     static float o[MAXP * 2], in[MAXP * 2];
-    int n = rrect_pts(o, x, y, w, h, r);
-    int m = rrect_pts(in, x + t, y + t, w - 2 * t, h - 2 * t, maxf(r - t, 0.5f));
+    int seg = rrect_seg(clampf(r, 0, minf(w, h) * 0.5f));
+    int n = rrect_pts_seg(o, x, y, w, h, r, seg);
+    int m = rrect_pts_seg(in, x + t, y + t, w - 2 * t, h - 2 * t, maxf(r - t, 0.5f), seg);
     if (m != n) { d2_rrect(x, y, w, h, r, c); return; }
     use_tex(&g_tex_white);
     GXColor z = c; z.a = 0;
@@ -414,10 +420,13 @@ void text_drawf(float x, float y, float size, int align, GXColor fill, GXColor o
 
 // ---------------------------------------------------------------- glyphs & pointers
 
-void d2_button_glyph(int glyph, float cx, float cy, float s) {
+void d2_button_glyph(int glyph, float cx, float cy, float s) { d2_button_glyph_ex(glyph, cx, cy, s, false); }
+
+void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
     Font* saved = s_cur;
     text_font(FONT_UI);
-    GXColor dark = rgb(52, 58, 78), light = rgb(250, 250, 252), mid = rgb(205, 210, 222);
+    // "dark" is the stroke colour: on a dark backdrop it flips to near-white so line glyphs stay visible
+    GXColor dark = on_dark ? rgb(236, 240, 248) : rgb(52, 58, 78), light = rgb(250, 250, 252), mid = rgb(205, 210, 222);
     float r = s * 0.5f;
     switch (glyph) {
         case BTN_GLYPH_A:

@@ -55,6 +55,8 @@ float text_cap_height(float size);
 enum { BTN_GLYPH_A, BTN_GLYPH_B, BTN_GLYPH_1, BTN_GLYPH_2, BTN_GLYPH_PLUS, BTN_GLYPH_MINUS,
        BTN_GLYPH_HOME, BTN_GLYPH_DPAD, BTN_GLYPH_POINTER, BTN_GLYPH_SHAKE, BTN_GLYPH_TILT };
 void d2_button_glyph(int glyph, float cx, float cy, float size);
+// same, with strokes that stay readable on dark backgrounds
+void d2_button_glyph_ex(int glyph, float cx, float cy, float size, bool on_dark);
 // player pointer: a chunky hand-drawn style arrow in the player's color. press 0..1 squashes it
 void d2_pointer(float x, float y, int player, float press, float alpha);
 

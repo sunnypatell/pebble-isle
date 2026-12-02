@@ -26,6 +26,7 @@ extern SaveData g_save;
 
 void save_load(void);                // loads sd:/pebble/save.dat or creates defaults
 void save_commit(void);              // writes it back (atomic)
+void save_reset(void);               // factory defaults, committed (options "erase save")
 int  save_record(const char* game_id);              // best score or -1
 bool save_submit_record(const char* game_id, int score);  // true = new record (committed)
 

@@ -33,6 +33,10 @@ static void draw(void) {
     d2_ring(350, 270, 30, 10, 0, TAU_F * fmodf(t * 0.3f, 1.0f), rgb(64, 156, 255));
     d2_star(350, 270, 14, t, rgb(255, 196, 41));
     for (int m = 0; m <= MEDAL_PLATINUM; m++) progress_draw_medal((Medal)m, 470 + m * 70, 290, 46, t + m * 0.3f);
+    // outlines at radii and thicknesses whose corner counts used to diverge
+    for (int k = 0; k < 4; k++) d2_rrect_outline(440 + k * 100, 340, 84, 52, 6 + k * 9, 2 + k * 2, rgb(41, 182, 236));
+    d2_rect(440, 404, 380, 40, rgb(20, 28, 48));
+    for (int g = 7; g < 11; g++) d2_button_glyph_ex(g, 470 + (g - 7) * 60, 424, 30, true);
 
     for (int i = 0; i < 4; i++) {
         Peb p;

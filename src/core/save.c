@@ -34,6 +34,11 @@ void save_load(void) {
 
 void save_commit(void) { storage_write("save.dat", &g_save, sizeof g_save); }
 
+void save_reset(void) {
+    defaults();
+    save_commit();
+}
+
 int save_record(const char* id) {
     for (int i = 0; i < RECORD_MAX; i++)
         if (!strncmp(g_save.record_id[i], id, sizeof g_save.record_id[0])) return g_save.record[i];

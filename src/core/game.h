@@ -41,6 +41,9 @@ typedef struct GameDef {
     void (*results)(MatchResult* out);
     void (*shutdown)(void);         // free everything allocated in init
     void (*draw_icon)(float cx, float cy, float size, float t);  // 2d emblem for menus
+    // optional: prints a record_score / medal target in the game's own units ("42.3%", "1:23.4").
+    // NULL falls back to the plain number
+    void (*format_score)(int score, char* out, int out_size);
 } GameDef;
 
 extern const GameDef* const g_games[];
