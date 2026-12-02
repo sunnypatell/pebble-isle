@@ -76,7 +76,7 @@ UiXf ui_btn_xf(const UiBtn* b) {
 void ui_nav_init(UiNav* nav, UiBtn* b, int n, int focus, int pad) {
     memset(nav, 0, sizeof *nav);
     nav->b = b; nav->n = n; nav->focus = focus; nav->pad = pad; nav->clicked_pad = -1;
-    for (int i = 0; i < n; i++) { b[i].hover = 0; b[i].press_t = -1; b[i].enabled = true; }
+    for (int i = 0; i < n; i++) { b[i].hover = 0; b[i].press_t = -1; b[i].enabled = true; b[i].confirm = false; }
 }
 
 static bool pad_ok(int want, int c) { return g_pad[c].connected && (want < 0 || want == c); }
@@ -149,7 +149,8 @@ int ui_nav(UiNav* nav) {
                     clicked = target;
                     nav->clicked_pad = c;
                     nav->focus = target;
-                    sfx_play(SFX_UI_SELECT, 0.75f, 1, 0);
+                    if (nav->b[target].confirm) sfx_play(SFX_UI_CONFIRM, 0.8f, 1, 0);
+                    else if (!nav->quiet_click) sfx_play(SFX_UI_SELECT, 0.75f, 1, 0);
                 } else {
                     sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
                 }
@@ -166,23 +167,9 @@ int ui_nav(UiNav* nav) {
     return clicked;
 }
 
-// rounded-rect border band inside the shape edge (edges plus corner arcs)
 void ui_outline(float x, float y, float w, float h, float r, float t, GXColor c) {
     if (c.a == 0 || w <= 0 || h <= 0) return;
-    r = clampf(r, t, minf(w, h) * 0.5f);
-    float rr = r - t * 0.5f;
-    d2_ring(x + r, y + r, rr, t, -PI_F * 0.5f, 0, c);
-    d2_ring(x + w - r, y + r, rr, t, 0, PI_F * 0.5f, c);
-    d2_ring(x + w - r, y + h - r, rr, t, PI_F * 0.5f, PI_F, c);
-    d2_ring(x + r, y + h - r, rr, t, PI_F, PI_F * 1.5f, c);
-    if (w > 2 * r) {
-        d2_rect(x + r, y, w - 2 * r, t, c);
-        d2_rect(x + r, y + h - t, w - 2 * r, t, c);
-    }
-    if (h > 2 * r) {
-        d2_rect(x, y + r, t, h - 2 * r, c);
-        d2_rect(x + w - t, y + r, t, h - 2 * r, c);
-    }
+    d2_rrect_outline(x, y, w, h, minf(r, minf(w, h) * 0.5f), t, c);
 }
 
 void ui_skew_shadow(float x, float y, float w, float h, float sk, float a) {
@@ -374,9 +361,14 @@ void ui_fmt_int(char* out, int n, int v) {
     out[o] = 0;
 }
 
-// record units follow progress.c: paint is tenths of a percent, glide is 600000 - finish ms
+// each game formats its own units when it can; otherwise follow progress.c's conventions
+// (paint is tenths of a percent, glide is 600000 - finish ms)
 void ui_fmt_record(char* out, int n, const GameDef* g, int score) {
     char num[16];
+    if (g && g->format_score) {
+        g->format_score(score, out, n);
+        return;
+    }
     const char* id = g ? g->id : "";
     if (!strcmp(id, "paint")) {
         snprintf(out, n, "%d.%d%%", score / 10, score % 10);
@@ -502,6 +494,7 @@ void ui_confirm_open(UiConfirm* c, const char* title, const char* body, const ch
     c->title = title; c->body = body; c->yes = yes; c->no = no; c->danger = danger;
     ui_nav_init(&c->nav, c->btn, 2, 1, -1);
     c->nav.dpad = true;
+    c->btn[0].confirm = true;
     sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
 }
 
@@ -551,6 +544,17 @@ void ui_confirm_draw(UiConfirm* c) {
 void ui_music(MusicId id) {
     if (music_current() != id) music_play(id);
 }
+
+void ui_ambience(AmbienceId id) {
+    static int cur = -100, cur_night = -1;
+    int night = world_time() >= TIME_NIGHT;
+    if ((int)id == cur && night == cur_night) return;
+    cur = id;
+    cur_night = night;
+    audio_ambience(id, night);
+}
+
+void ui_whoosh(void) { sfx_play(SFX_UI_WHOOSH, 0.45f, 1, 0); }
 
 bool ui_back_pressed(int pad) {
     for (int c = 0; c < MAX_PLAYERS; c++)

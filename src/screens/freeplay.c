@@ -35,9 +35,12 @@ static void layout(void) {
 }
 
 static void enter(void) {
+    ui_whoosh();
+    ui_ambience(AMB_MENU);
     layout();
     ui_nav_init(&s_nav, s_btn, F_COUNT, F_CARD, -1);
     s_nav.dpad = true;
+    s_btn[F_CARD].confirm = true;
     s_target = g_flow.has_result ? g_flow.game : s_last;
     s_scroll = (float)s_target;
     ui_music(MUS_MENU);
@@ -47,7 +50,7 @@ static void enter(void) {
 static void scroll(int dir) {
     s_target += dir;
     s_last = focused();
-    sfx_play(SFX_UI_MOVE, 0.5f, dir > 0 ? 1.04f : 0.96f, 0);
+    sfx_play(SFX_UI_CAROUSEL, 0.6f, dir > 0 ? 1.04f : 0.96f, 0);
 }
 
 static void update(void) {
@@ -70,9 +73,12 @@ static void update(void) {
     }
     const GameDef* g = g_games[focused()];
     s_btn[F_CARD].enabled = flow_game_fits(g, g_flow.setup.count);
+    // arrows play the scroll sound instead of the select click
+    s_nav.quiet_click = s_nav.focus >= F_PREV;
     int k = ui_nav(&s_nav);
     if (k == F_PREV || k == F_PREVCARD) scroll(-1);
     if (k == F_NEXT || k == F_NEXTCARD) scroll(1);
+    s_nav.quiet_click = false;
     if (k == F_CARD) {
         s_last = focused();
         test_log("freeplay: picked %s", g->id);

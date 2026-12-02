@@ -25,6 +25,8 @@ static void rank_by(const int* pts, int* rank_out) {
 static bool last_round(void) { return g_flow.round >= g_flow.length - 1; }
 
 static void s_enter(void) {
+    ui_whoosh();
+    ui_ambience(AMB_MENU);
     rank_by(g_flow.prev_points, s_old_rank);
     rank_by(g_flow.points, s_new_rank);
     for (int i = 0; i < MAX_PLAYERS; i++) s_tick[i] = false;
@@ -32,6 +34,7 @@ static void s_enter(void) {
     ui_btn(&s_sbtn[0], "standings.next", UI_W - (UI_W > 700 ? 40 : 18) - 230, UI_H - 18 - 50, 230, 50, 2.0f);
     ui_nav_init(&s_snav, s_sbtn, 1, 0, -1);
     s_snav.dpad = true;
+    s_sbtn[0].confirm = true;
     ui_music(MUS_MENU);
     world_set_time(TIME_DAY);
     int total = 0;
@@ -181,6 +184,7 @@ static void c_enter(void) {
     music_play(MUS_FINALE);
     fx_clear();
     world_set_time(TIME_GOLDEN);
+    ui_ambience(AMB_BEACH);
 }
 
 static void c_leave(void) { world_set_time(TIME_DAY); }

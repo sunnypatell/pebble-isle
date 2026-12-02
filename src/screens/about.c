@@ -13,7 +13,7 @@ void about_open(void) {
     s_open = true;
     s_t0 = app_time();
     s_close_t = -1;
-    sfx_play(SFX_UI_SELECT, 0.7f, 0.9f, 0);
+    ui_whoosh();
     test_log("about: open from %s", app_scene()->name);
 }
 

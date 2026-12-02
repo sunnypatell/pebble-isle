@@ -9,6 +9,8 @@ static UiBtn s_btn[1];
 static UiNav s_nav;
 
 static void enter(void) {
+    ui_whoosh();
+    ui_ambience(AMB_MENU);
     ui_btn(&s_btn[0], "records.back", UI_W > 700 ? 36 : 16, UI_H - 18 - 46, 140, 46, 0.25f);
     ui_nav_init(&s_nav, s_btn, 1, -1, -1);
     ui_music(MUS_MENU);

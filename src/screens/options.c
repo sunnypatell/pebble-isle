@@ -31,6 +31,8 @@ static void layout(void) {
 static void apply(void) { audio_set_volume(g_save.music_vol / 10.0f, g_save.sfx_vol / 10.0f); }
 
 static void enter(void) {
+    ui_whoosh();
+    ui_ambience(AMB_MENU);
     layout();
     ui_nav_init(&s_nav, s_btn, O_COUNT, O_MUSIC, -1);
     s_nav.dpad = true;
@@ -52,20 +54,17 @@ static void set_vol(int which, int v) {
     *p = (u8)v;
     s_dirty = true;
     apply();
-    if (which == O_SFX) sfx_play(SFX_UI_MOVE, 0.8f, 1, 0);
-    else sfx_play(SFX_UI_TOGGLE, 0.35f, 0.9f + v * 0.03f, 0);
+    // each step ticks; the sound slider's tick also previews the new level
+    sfx_play(SFX_UI_SLIDE, which == O_SFX ? 0.9f : 0.5f, 0.9f + v * 0.03f, 0);
     test_log("options: %s volume %d", which == O_MUSIC ? "music" : "sfx", v);
 }
 
 static void erase_save(void) {
-    // save.c keeps defaults() private; an invalid file makes save_load rebuild them
-    g_save.magic = 0;
-    save_commit();
-    save_load();
-    save_commit();
+    save_reset();
     apply();
     s_dirty = false;
     s_toast_t = app_time();
+    sfx_play(SFX_UI_TOAST, 0.7f, 1, 0);
     test_log("options: save data erased (roster %d)", g_save.roster_count);
 }
 

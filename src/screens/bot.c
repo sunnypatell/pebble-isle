@@ -119,7 +119,7 @@ static void build(void) {
     bool party = test_get_int("party", 0) != 0;
     wait_scene("title", 5);
     wait_s(1.0f); shot("title_intro");
-    wait_s(3.2f); shot("title");
+    wait_s(5.6f); shot("title");
     press(BTN_A);
     wait_cond(nudge_open, 4); wait_s(0.5f); shot("title_nudge");
     click("title.later");
@@ -361,6 +361,11 @@ void bot_tick(void) {
     u32 f = gfx_frame_count();
     if (f == s_last_frame) return;
     s_last_frame = f;
+    static int last_music = -2;
+    if ((int)music_current() != last_music) {
+        last_music = (int)music_current();
+        test_log("music: %d in %s", last_music, app_scene()->name);
+    }
     // per-scene render cost, so budget regressions point at a screen
     static const Scene* cost_scene;
     static u32 cost_tris, cost_draws;

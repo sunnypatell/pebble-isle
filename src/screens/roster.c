@@ -38,6 +38,8 @@ static void layout(void) {
 }
 
 static void enter(void) {
+    ui_whoosh();
+    ui_ambience(AMB_MENU);
     layout();
     ui_nav_init(&s_nav, s_btn, s_n + 1, clampi(s_last, 0, s_n - 1), -1);
     s_nav.dpad = true;

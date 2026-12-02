@@ -15,6 +15,8 @@ static UiConfirm s_quit;
 static float speed(void) { return g_flow.party ? 1.6f : 1.0f; }
 
 static void enter(void) {
+    ui_whoosh();
+    ui_ambience(AMB_MENU);
     for (int i = 0; i < MAX_PLAYERS; i++) {
         s_ready[i] = false;
         s_ready_t[i] = -10;
@@ -72,7 +74,7 @@ static void update(void) {
     }
     if (all_ready()) {
         s_go_t = app_time();
-        sfx_play(SFX_UI_SELECT, 0.8f, 1, 0);
+        sfx_play(SFX_UI_CONFIRM, 0.8f, 1, 0);
     }
 }
 

@@ -32,6 +32,8 @@ static void layout(void) {
 }
 
 static void enter(void) {
+    ui_whoosh();
+    ui_ambience(AMB_MENU);
     layout();
     ui_nav_init(&s_nav, s_btn, M_COUNT, s_last_focus, -1);
     s_nav.dpad = true;

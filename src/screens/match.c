@@ -37,6 +37,7 @@ static void enter(void) {
     // autotest only: step games several times per frame so long matches fit the frame budget
     s_turbo = bot_on() ? clampi(test_get_int("turbo", 3), 1, 8) : 1;
     test_log("match: %s (%d players, seed %u, turbo %d)", s_g->id, g_flow.setup.count, (unsigned)g_flow.setup.seed, s_turbo);
+    ui_ambience(AMB_NONE);
     start_game();
 }
 
@@ -45,6 +46,7 @@ static void leave(void) {
     s_running = false;
     music_set_tempo(1);
     apply_volume(1);
+    audio_ambience_volume(1);
     g_bot_paused = false;
 }
 
@@ -64,12 +66,14 @@ static void pause(int pad) {
     s_nav.dpad = true;
     layout();
     apply_volume(0.35f);
-    sfx_play(SFX_UI_TOGGLE, 0.8f, 1, 0);
+    audio_ambience_volume(0.35f);
+    ui_whoosh();
 }
 
 static void resume(void) {
     s_paused = false;
     apply_volume(1);
+    audio_ambience_volume(1);
     sfx_play(SFX_UI_BACK, 0.6f, 1.1f, 0);
 }
 
@@ -128,6 +132,8 @@ static void update(void) {
         int pad = g_flow.setup.pad[i];
         if (g_pad[pad].connected && (g_pad[pad].down & (BTN_PLUS | BTN_HOME))) { pause(pad); return; }
     }
+    // the autotest fast-forward runs several steps in one frame: keep it out of the cpu budget
+    if (s_turbo > 1) test_exempt_frame();
     for (int k = 0; k < s_turbo; k++) {
         if (s_g->update()) { finish(); break; }
         if (k < s_turbo - 1) {

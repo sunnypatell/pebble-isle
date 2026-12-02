@@ -53,6 +53,7 @@ typedef struct {
     float hover;             // smoothed 0..1
     float press_t;           // app_time() of the last click (<0 never)
     bool  enabled;
+    bool  confirm;           // decisive action: plays the confirm cue instead of select
 } UiBtn;
 
 typedef struct { float cx, cy, sx, sy, a, slide; } UiXf;
@@ -70,6 +71,7 @@ typedef struct {
     u32    ignore;           // d-pad bits the caller consumed this frame
     bool   dpad;             // last input came from the d-pad
     bool   silent;           // no hover sounds
+    bool   quiet_click;      // the caller plays its own sound for a click
     int    clicked_pad;      // pad that produced the last click
 } UiNav;
 
@@ -135,6 +137,8 @@ void ui_backdrop(float shade);
 
 // ---- misc ----
 void ui_music(MusicId id);            // music_play only when the track changes
+void ui_ambience(AmbienceId id);     // ambience bed, switched only when it changes
+void ui_whoosh(void);                 // panel / screen arrival cue
 bool ui_back_pressed(int pad);        // B on the given pad (-1 any)
 void ui_target(const char* id, float x, float y, float w, float h);
 bool ui_target_find(const char* id, float* x, float* y, float* w, float* h);

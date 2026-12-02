@@ -97,10 +97,10 @@ static void join(int pad) {
     ui_nav_init(&s_anav[i], s_arrow[i], 2, -1, pad);
     s_anav[i].ignore = BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN;
     s_anav[i].silent = true;
+    s_anav[i].quiet_click = true;
     fix_cpus();
     if (app_scene_time() > 0.1f) {
-        sfx_play(SFX_UI_SELECT, 0.8f, 1, 0);
-        sfx_play(SFX_VOICE_YAY, 0.7f, 1.0f + 0.08f * i, 0);
+        sfx_play(SFX_UI_SELECT, 0.8f, 1.0f + 0.05f * i, 0);
     }
     test_log("players: pad %d joined as P%d", pad, i + 1);
 }
@@ -125,10 +125,13 @@ static void cycle(int slot, int dir) {
     s_pick_dir[slot] = dir;
     if (slot == 0) s_last_p1_pick = s_pick[0];
     fix_cpus();
-    sfx_play(SFX_UI_MOVE, 0.6f, dir > 0 ? 1.08f : 0.94f, 0);
+    sfx_play(SFX_UI_CAROUSEL, 0.6f, dir > 0 ? 1.06f : 0.95f, 0);
 }
 
 #define PORTRAIT_H 150.0f
+
+// 4:3 needs the room for the level buttons
+static const char* cpu_caption(void) { return UI_W > 700 ? "CPU level" : "CPU"; }
 
 static void layout(void) {
     float m = UI_W > 700 ? 36 : 14, gap = UI_W > 700 ? 14 : 8;
@@ -147,7 +150,7 @@ static void layout(void) {
     s_panel_x = s_cx; s_panel_w = 4 * s_cw + 3 * gap; s_panel_y = s_cy + s_ch + 12; s_panel_h = 56;
     bool games = g_flow.party && g_game_count > 3;
     float cy = s_panel_y + s_panel_h * 0.5f, bh = 36, lg = 12, G = 26, step = 34, numw = 34;
-    float c0 = ui_caps_width("Total", 13), c1 = ui_caps_width("CPU level", 13), c2 = games ? ui_caps_width("Games", 13) : 0;
+    float c0 = ui_caps_width("Total", 13), c1 = ui_caps_width(cpu_caption(), 13), c2 = games ? ui_caps_width("Games", 13) : 0;
     float fixed = 20 + c0 + lg + step * 2 + numw + G + c1 + lg + 20 + (games ? G + c2 + lg : 0);
     float seg = minf(78, (s_panel_w - fixed) / (games ? 5.0f : 3.0f));
     float x = s_panel_x + 20;
@@ -172,11 +175,14 @@ static void layout(void) {
 static void update_enabled(void);
 
 static void enter(void) {
+    ui_whoosh();
+    ui_ambience(AMB_MENU);
     s_nh = 0;
     for (int i = 0; i < MAX_PLAYERS; i++) s_cpu[i] = -1;
     layout();
     ui_nav_init(&s_nav, s_btn, C_COUNT, C_START, g_flow.lead_pad);
     s_nav.dpad = true;
+    s_btn[C_START].confirm = true;
     join(g_flow.lead_pad);
     update_enabled();
     ui_music(MUS_MENU);
@@ -286,8 +292,8 @@ static void update(void) {
     int k = ui_nav(&s_nav);
     switch (k) {
         case C_CARD: if (s_nav.dpad) s_nav.focus = C_START; break;
-        case C_MINUS: s_count--; sfx_play(SFX_UI_TOGGLE, 0.6f, 0.95f, 0); fix_cpus(); break;
-        case C_PLUS: s_count++; sfx_play(SFX_UI_TOGGLE, 0.6f, 1.05f, 0); fix_cpus(); break;
+        case C_MINUS: s_count--; fix_cpus(); break;
+        case C_PLUS: s_count++; fix_cpus(); break;
         case C_LVL0: case C_LVL1: case C_LVL2: s_skill = k - C_LVL0; break;
         case C_LEN0: case C_LEN1: s_len = k - C_LEN0; break;
         case C_START: start(); break;
@@ -433,7 +439,7 @@ static void draw(void) {
     draw_step(C_MINUS, false);
     draw_step(C_PLUS, true);
     bool cpus = s_count > s_nh;
-    ui_caps("CPU level", s_group_x[1], cy, 13, ALIGN_LEFT, ui_fade(cpus ? UI_INK_SOFT : UI_INK_FAINT, pa));
+    ui_caps(cpu_caption(), s_group_x[1], cy, 13, ALIGN_LEFT, ui_fade(cpus ? UI_INK_SOFT : UI_INK_FAINT, pa));
     static const char* lv[] = {"Easy", "Normal", "Hard"};
     for (int i = 0; i < 3; i++) draw_segment(C_LVL0 + i, lv[i], cpus && s_skill == i);
     if (g_flow.party && g_game_count > 3) {

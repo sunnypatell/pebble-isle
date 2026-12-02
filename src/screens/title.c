@@ -25,6 +25,7 @@ static void enter(void) {
     s_quit.open = false;
     world_set_time(TIME_DAY);
     ui_music(MUS_TITLE);
+    ui_ambience(AMB_BEACH);
     fx_clear();
 }
 
@@ -41,6 +42,7 @@ static void open_nudge(void) {
     s_nudge_t = app_time();
     ui_nav_init(&s_nav, s_btn, 2, 0, -1);
     s_nav.dpad = true;
+    s_btn[0].confirm = true;
     sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
 }
 
@@ -80,7 +82,7 @@ static void update(void) {
         if (c >= 0) {
             s_press_t = app_time();
             g_flow.lead_pad = c;
-            sfx_play(SFX_UI_SELECT, 0.85f, 1, 0);
+            sfx_play(SFX_UI_CONFIRM, 0.85f, 1, 0);
             life_cheer();
         }
     }
@@ -91,22 +93,24 @@ static void update(void) {
     }
 }
 
+// a crane shot: high over the lagoon, gliding down onto the beach gang with the waterfall
+// and the lighthouse headland behind them
 static void title_camera(Camera* c, float t) {
     V3 b = life_beach_center(), d = life_sea_dir(), side = v3(-d.z, 0, d.x);
-    float k = ease_in_out(saturate(t / 8.0f));
-    float sway = 0.28f * sinf(t * 0.06f) * k;
+    float k = ease_in_out(saturate(t / 6.0f));
+    float sway = 0.22f * sinf(t * 0.06f) * k;
     V3 back = v3(-(d.x * cosf(sway) - side.x * sinf(sway)), 0, -(d.z * cosf(sway) - side.z * sinf(sway)));
-    V3 eye_close = v3_add(b, v3_add(v3_add(v3_scale(back, 5.9f), v3_scale(side, 0.5f)), v3(0, 1.3f, 0)));
-    V3 tgt_close = v3_add(b, v3_add(v3_add(v3_scale(d, 1.6f), v3_scale(side, 0.5f)), v3(0, 1.5f, 0)));
-    V3 eye_wide = v3_add(b, v3_add(v3_add(v3_scale(d, -26), v3_scale(side, 12)), v3(0, 14, 0)));
-    V3 tgt_wide = v3_add(b, v3(0, 1.0f, 0));
+    V3 eye_close = v3_add(b, v3_add(v3_add(v3_scale(back, 6.4f), v3_scale(side, 0.5f)), v3(0, 1.4f, 0)));
+    V3 tgt_close = v3_add(b, v3_add(v3_add(v3_scale(d, 1.6f), v3_scale(side, 0.5f)), v3(0, 1.35f, 0)));
+    V3 eye_wide = v3_add(b, v3_add(v3_add(v3_scale(d, -17), v3_scale(side, -3)), v3(0, 11, 0)));
+    V3 tgt_wide = v3_add(b, v3_add(v3_scale(d, 9), v3(0, 2.5f, 0)));
     c->eye = v3_lerp(eye_wide, eye_close, k);
     c->target = v3_lerp(tgt_wide, tgt_close, k);
-    c->eye.y = maxf(c->eye.y, world_island_height(c->eye.x, c->eye.z) + 1.4f);
+    c->eye.y = maxf(c->eye.y, world_island_height(c->eye.x, c->eye.z) + 1.2f);
     c->up = v3(0, 1, 0);
-    c->fovy = lerpf(50, 40, k);
+    c->fovy = lerpf(54, 42, k);
     c->znear = 0.2f;
-    c->zfar = 500;
+    c->zfar = 600;
 }
 
 static void draw(void) {
@@ -138,7 +142,7 @@ static void draw(void) {
         float pulse = pressed ? 1 : 0.55f + 0.45f * (0.5f + 0.5f * sinf(app_time() * 3.0f));
         const char* msg = "Press [A] to start";
         float s = 20, tw = hud_glyph_text_width(msg, s);
-        float w = tw + 64, h = 46, x = UI_W * 0.5f - w * 0.5f, y = UI_H - 108;
+        float w = tw + 64, h = 44, x = UI_W * 0.5f - w * 0.5f, y = UI_H - 92;
         float e = ease_out_cubic(pa);
         d2_skew_rect(x - (1 - e) * 40, y, w, h, 10, rgba(14, 22, 36, (u8)(200 * pa)));
         if (pressed) {

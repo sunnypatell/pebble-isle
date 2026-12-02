@@ -109,11 +109,13 @@ static void enter(void) {
     layout_buttons();
     ui_nav_init(&s_nav, s_btn, 2, 0, -1);
     s_nav.dpad = true;
+    s_btn[1].confirm = true;
     if (g_flow.party) s_btn[1].enabled = false;
     music_set_tempo(1);
     music_play(MUS_RESULTS);
     fx_clear();
     world_set_time(TIME_DAY);
+    ui_ambience(AMB_BEACH);
     test_expect(g_flow.has_result, "results entered with a finished match");
 }
 
@@ -146,8 +148,8 @@ static void update(void) {
         }
         st->squash = approach(st->squash, 0, 7.0f);
     }
-    if (crossed(prev, s_t, s_record_t)) sfx_play(SFX_SPARKLE, 0.8f, 1, 0);
-    if (crossed(prev, s_t, s_medal_t)) sfx_play(SFX_UI_TOGGLE, 0.6f, 1.2f, 0);
+    if (crossed(prev, s_t, s_record_t)) { sfx_play(SFX_UI_TOAST, 0.7f, 1, 0); sfx_play(SFX_SPARKLE, 0.6f, 1, 0); }
+    if (crossed(prev, s_t, s_medal_t)) sfx_play(SFX_UI_WHOOSH, 0.7f, 1.1f, 0);
     if (crossed(prev, s_t, s_medal_t + 0.55f)) {
         sfx_play(SFX_FANFARE, 0.9f, 1.05f, 0);
         sfx_play(SFX_SPARKLE, 0.8f, 1, 0);
@@ -155,12 +157,12 @@ static void update(void) {
         V3 f = v3_norm(v3_sub(c->target, c->eye));
         fx_burst(FX_CONFETTI, v3_add(c->eye, v3_add(v3_scale(f, 3.0f), v3(0, 1.6f, 0))), 70, 4.5f, WHITE, 0.09f);
     }
-    if (crossed(prev, s_t, s_unlock_t)) sfx_play(SFX_SPARKLE, 0.7f, 1.2f, 0);
+    if (crossed(prev, s_t, s_unlock_t)) sfx_play(SFX_UI_TOAST, 0.75f, 1, 0);
 
     if (s_t < s_ready_t || app_transitioning()) return;
     layout_buttons();
     int k = ui_nav(&s_nav);
-    if (!g_flow.party && ui_back_pressed(-1)) k = 0;
+    if (!g_flow.party && ui_back_pressed(-1)) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); k = 0; }
     if (k == 0) {
         if (g_flow.party) app_goto(&scene_standings);
         else app_goto(&scene_freeplay);
@@ -304,7 +306,7 @@ static void draw(void) {
     const MatchSetup* s = &g_flow.setup;
     float intro = ease_out_cubic(saturate(s_t / 1.2f));
     // frame the podium in the space left of the scoreboard
-    float dist = UI_W > 700 ? 9.4f : 11.0f, fov = 36;
+    float dist = UI_W > 700 ? 9.4f : 13.5f, fov = 36;
     float ppu = (UI_H * 0.5f) / (dist * tanf(fov * PI_F / 360.0f));
     float region = (UI_W - 24 - board_w() - 8) * 0.5f;
     float offset = (UI_W * 0.5f - region) / ppu;
@@ -357,7 +359,7 @@ static void draw(void) {
         char n[4];
         int pl = s_n == 1 ? 1 : s_seat[k].place;
         snprintf(n, sizeof n, "%d", pl % 10);
-        ui_display(n, nx[k], ny[k], 22 + s_seat[k].height * 26, ALIGN_CENTER, ui_darken(stage_place_color(pl), 0.55f), NO_OUTLINE);
+        ui_display(n, nx[k], ny[k], 22 + s_seat[k].height * 26, ALIGN_CENTER, stage_place_color(pl), NO_OUTLINE);
     }
     // who is who on the podium
     labels_begin();

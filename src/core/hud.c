@@ -243,7 +243,10 @@ static float glyph_walk(const char* line, float size, float x, float y, GXColor 
                 rl = 0;
             }
             if (!*p) break;
-            if (draw) d2_button_glyph(g, x + pen + gadv * 0.5f, y, gs);
+            // light text means a dark backing. only the line glyphs need the light strokes: the
+            // _ex variant also whitens the letter on the light button faces (a, b, 1, 2, +, -)
+            bool line = g == BTN_GLYPH_DPAD || g == BTN_GLYPH_POINTER || g == BTN_GLYPH_SHAKE || g == BTN_GLYPH_TILT;
+            if (draw) d2_button_glyph_ex(g, x + pen + gadv * 0.5f, y, gs, line && fill.r + fill.g + fill.b > 480);
             pen += gadv;
             p += tl;
             if (*p == ' ') { p++; pen += size * 0.22f; }

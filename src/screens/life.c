@@ -118,8 +118,10 @@ static void init(void) {
     if (s_ready) return;
     s_ready = true;
     s_beach = world_spot(SPOT_BEACH);
-    V3 d = v3(s_beach.x, 0, s_beach.z);
-    s_sea = v3_len(d) > 1 ? v3_norm(d) : v3(0, 0, 1);
+    // the gang faces a camera on the beach looking across the lagoon to the waterfall and
+    // the lighthouse headland: a quarter turn left of the clearing's facing (the bay)
+    float yaw = world_spot_yaw(SPOT_BEACH) + 1.3f;
+    s_sea = v3(sinf(yaw), 0, cosf(yaw));
     s_side = v3(-s_sea.z, 0, s_sea.x);
     build_props();
     // beach gang, framed by the title and menu cameras from the land side
@@ -193,15 +195,6 @@ void life_draw(void) {
 
 // ---------------------------------------------------------------- menu backdrop
 
-static float island_reach(void) {
-    float r = 0;
-    for (int i = 0; i < SPOT_COUNT; i++) {
-        V3 s = world_spot(i);
-        r = maxf(r, sqrtf(s.x * s.x + s.z * s.z));
-    }
-    return maxf(18, r);
-}
-
 // the beach gang from the land side, shifted so they sit in the right half of the frame
 void life_menu_camera(Camera* c, float t) {
     init();
@@ -217,15 +210,32 @@ void life_menu_camera(Camera* c, float t) {
     c->zfar = 500;
 }
 
+// postcard drifts over real landmarks for the screens whose ui covers most of the frame
+static void backdrop_camera(Camera* c, float t) {
+    bool pier = !strcmp(app_scene()->name, "players") || !strcmp(app_scene()->name, "standings");
+    float sway = sinf(t * 0.035f);
+    if (pier) {
+        // from the end of the pier back over the beach to the mountain and its waterfall
+        V3 p = world_spot(SPOT_PIER_END);
+        c->eye = v3(p.x + 10, p.y + 4.5f, p.z + sway * 5);
+        c->target = v3(p.x - 40, p.y + 9, p.z - 6 + sway * 8);
+    } else {
+        // over the lagoon toward the waterfall, the beach on the left
+        V3 b = world_spot(SPOT_BAY);
+        c->eye = v3(b.x + 21, 8 + sway * 1.5f, b.z + sway * 7);
+        c->target = v3(b.x - 30, 11, b.z + 4 + sway * 6);
+    }
+    c->eye.y = maxf(c->eye.y, world_island_height(c->eye.x, c->eye.z) + 2);
+    c->up = v3(0, 1, 0);
+    c->fovy = 50;
+    c->znear = 0.3f;
+    c->zfar = 600;
+}
+
 void ui_backdrop(float shade) {
     init();
-    float t = app_time();
-    float R = island_reach();
     Camera c;
-    float ang = atan2f(s_sea.x, s_sea.z) + 0.5f * sinf(t * 0.02f) + 0.2f;
-    V3 target = v3_lerp(v3(0, 1.5f, 0), s_beach, 0.45f);
-    world_orbit_camera(&c, target, R * 1.05f, R * 0.32f, ang);
-    c.fovy = 46;
+    backdrop_camera(&c, app_time());
     gfx_camera(&c);
     world_draw_sky();
     world_draw_island();
