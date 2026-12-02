@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Sunny Patel. All rights reserved.
 """renders docs/assets/hero.svg, the animated readme hero / social preview.
 
-text is converted to m plus rounded 1c outlines with fonttools so github's image
+text is converted to barlow outlines with fonttools so github's image
 proxy renders it identically everywhere (svg images can't load web fonts).
   pip install fonttools && python tools/gen_hero.py
 """
@@ -65,8 +65,8 @@ def palm(x, y, h, lean, s=1.0):
 
 
 def main():
-    bold, medium = Font("MPLUSRounded1c-Bold.ttf"), Font("MPLUSRounded1c-Medium.ttf")
-    title = bold.path("Pebble Isle", 132, 640, 218, track=2)
+    bold, medium = Font("BarlowCondensed-BoldItalic.ttf"), Font("Barlow-SemiBold.ttf")
+    title = bold.path("Pebble Isle", 150, 640, 222, track=1)
     tag = medium.path("PARTY GAMES FOR WII HOMEBREW", 22, 640, 276, track=6)
     chips = ["5 minigames", "1–4 players", "Wii Remote"]
     chip_paths, chip_rects = [], []
@@ -90,6 +90,7 @@ def main():
   <linearGradient id="glint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4d6" stop-opacity=".7"/><stop offset="1" stop-color="#fff4d6" stop-opacity="0"/></linearGradient>
   <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#86c06a"/><stop offset="1" stop-color="#5a9a48"/></linearGradient>
   <linearGradient id="beam" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#fff3c4" stop-opacity=".7"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0"/></linearGradient>
+  <linearGradient id="beamR" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff3c4" stop-opacity=".7"/><stop offset="1" stop-color="#fff3c4" stop-opacity="0"/></linearGradient>
   <linearGradient id="vignette" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a2a55" stop-opacity=".28"/><stop offset=".4" stop-color="#0a2a55" stop-opacity="0"/></linearGradient>
   <filter id="shadow" x="-10%" y="-30%" width="120%" height="160%"><feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#06244d" flood-opacity=".35"/></filter>
   <path id="title" d="{title}"/>
@@ -112,31 +113,38 @@ def main():
   .sail {{ animation: sail 40s linear infinite alternate; }}
   @keyframes sail {{ from {{ transform: translateX(0); }} to {{ transform: translateX(120px); }} }}
   .glints {{ animation: glints 3.2s ease-in-out infinite; }}
+  .streaks {{ animation: streaks 18s linear infinite alternate; }}
+  @keyframes streaks {{ to {{ transform: translateX(60px); }} }}
   @keyframes glints {{ 50% {{ opacity: .45; }} }}
   @media (prefers-reduced-motion: reduce) {{ * {{ animation: none !important; }} }}
 </style>
 <g clip-path="url(#frame)">
   <rect width="{W}" height="{H}" fill="url(#sky)"/>
-  <circle cx="1060" cy="350" r="190" fill="url(#sun)"/>
-  <circle cx="1060" cy="350" r="34" fill="#fffaf0"/>
-  {cloud(160, 120, 1.0, "cloud", -30, .9)}
-  {cloud(760, 92, .75, "cloud far", -120, .75)}
-  {cloud(470, 170, .55, "cloud far", -60, .6)}
-  {cloud(1000, 200, .6, "cloud", -80, .7)}
+  <circle cx="1150" cy="342" r="190" fill="url(#sun)"/>
+  <circle cx="1150" cy="342" r="34" fill="#fffaf0"/>
+  {cloud(160, 58, .85, "cloud", -30, .85)}
+  {cloud(760, 46, .65, "cloud far", -120, .7)}
+  {cloud(470, 80, .45, "cloud far", -60, .55)}
+  {cloud(1000, 74, .5, "cloud", -80, .65)}
 
-  <g class="glider" style="transform-origin:300px 200px">
+  <g transform="translate(-160 74)"><g class="glider" style="transform-origin:300px 200px">
     <ellipse class="ring" cx="355" cy="214" rx="20" ry="44" fill="none" stroke="#ffd66b" stroke-width="6" opacity=".9"/>
     <path d="M296 206 L338 190 L380 206 L338 200 Z" fill="#ffffff" stroke="#d7e3ef" stroke-width="1.5"/>
     <path d="M331 199 L345 199 L338 212 Z" fill="#ff6b5e"/>
     <line x1="338" y1="200" x2="338" y2="222" stroke="#2c3e57" stroke-width="2"/>
     <circle cx="338" cy="226" r="4.5" fill="#2c3e57"/>
-  </g>
+  </g></g>
 
   <rect y="380" width="{W}" height="{H - 380}" fill="url(#sea)"/>
   <rect y="380" width="{W}" height="2" fill="#fff6dc" opacity=".8"/>
-  <path class="glints" d="M1000 382 L1120 382 L1180 {H} L940 {H} Z" fill="url(#glint)" opacity=".7"/>
+  <path class="glints" d="M1090 382 L1210 382 L1270 {H} L1030 {H} Z" fill="url(#glint)" opacity=".7"/>
   {wave(404, 3, 200, "#5cc2db", "w2", .35)}
   {wave(450, 5, 200, "#1b7fb0", "w1", .45)}
+  <g class="streaks" stroke="#e9f8ff" stroke-linecap="round" fill="none">
+    <path d="M60 498 H260 M420 512 H520 M700 530 H900" stroke-width="2" opacity=".22" stroke-dasharray="60 26"/>
+    <path d="M120 560 H360 M560 574 H760 M980 590 H1060" stroke-width="2.5" opacity=".16" stroke-dasharray="80 34"/>
+    <path d="M30 612 H230 M400 622 H640" stroke-width="3" opacity=".12" stroke-dasharray="90 40"/>
+  </g>
 
   <g class="sail">
     <path d="M190 378 l26 0 l-4 6 l-18 0 Z" fill="#f4f7fb"/>
@@ -144,7 +152,8 @@ def main():
     <path d="M201 376 L201 346 L190 374 Z" fill="#e8eef5"/>
   </g>
 
-  <path class="beam" d="M1032 296 L700 246 L700 336 Z" fill="url(#beam)"/>
+  <g transform="translate(96 6)">
+  <path class="beam" d="M1032 296 L1420 248 L1420 344 Z" fill="url(#beamR)"/>
   <g>
     <path d="M700 392 C760 372 820 360 900 352 C960 346 1040 352 1120 372 C1160 382 1190 392 1210 400 Z" fill="#eadcb7"/>
     <path d="M736 386 C790 330 868 300 940 296 C1010 292 1080 320 1150 384 Z" fill="url(#hill)"/>
@@ -164,6 +173,7 @@ def main():
   {palm(862, 360, 70, -6, 1.0)}
   {palm(1112, 374, 52, 6, .85)}
   <ellipse cx="955" cy="398" rx="270" ry="8" fill="#ffffff" opacity=".35"/>
+  </g>
 
   <rect width="{W}" height="{H}" fill="url(#vignette)"/>
 
