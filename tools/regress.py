@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
+"""full regression suite: builds the game and runs every scenario headless, in parallel.
+
+  python tools/regress.py              # build + all scenarios
+  python tools/regress.py --no-build   # reuse build/pebble-isle.dol
+  python tools/regress.py -k paint     # only scenarios whose name contains "paint"
+
+each scenario is a tools/dtest.py run on the hidden desktop; results land in build/test/reg_*.
+exits non-zero if any scenario fails, times out, faults or blows the frame budget.
+"""
+import argparse
+import concurrent.futures as cf
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+GAMES = ["paint", "bumper", "toss", "glide", "spot"]
+
+SCENARIOS = [
+    ("gallery", ["mode=gallery"], 90),
+    ("mtxstress", ["mode=mtxstress", "budget=off"], 150),
+    ("world", ["mode=world"], 300),
+    ("pebs", ["mode=pebs"], 300),
+    ("studio", ["mode=studio"], 300),
+    *[(f"{g}_4p", ["mode=game", f"game={g}", "players=4", "humans=1", "skill=1", "seed=3"], 420) for g in GAMES],
+    *[(f"{g}_hard", ["mode=game", f"game={g}", "players=4", "humans=0", "skill=2", "seed=11"], 420) for g in GAMES],
+    ("flow", ["mode=flow"], 900),
+]
+
+
+def run(name, script, timeout):
+    t0 = time.time()
+    cmd = [sys.executable, str(ROOT / "tools/dtest.py"), str(ROOT / "build/pebble-isle.dol"), *script,
+           "--name", f"reg_{name}", "--timeout", str(timeout)]
+    r = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    out = r.stdout + r.stderr
+    status = "PASS" if r.returncode == 0 else ("TIMEOUT" if "(TIMEOUT)" in out else "FAIL")
+    budget = re.search(r"budget: (.*)", out)
+    issues = [l.strip() for l in out.splitlines() if "EXPECT FAILED" in l or "CPU FAULT" in l][:4]
+    return name, status, time.time() - t0, budget.group(1) if budget else "", issues
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("-k", default="", help="only scenarios whose name contains this")
+    ap.add_argument("-j", type=int, default=4, help="concurrent dolphin instances")
+    a = ap.parse_args()
+
+    if not a.no_build:
+        # same pinned image as tools/build.sh, invoked directly so it works from any shell
+        image = re.search(r'IMAGE="([^"]+)"', (ROOT / "tools/build.sh").read_text()).group(1)
+        b = subprocess.run(["docker", "run", "--rm", "-v", f"{ROOT}:/project", "-w", "/project", image, "make", "-j8"],
+                           cwd=ROOT, capture_output=True, text=True)
+        if b.returncode != 0:
+            print(b.stdout[-3000:] + b.stderr[-3000:])
+            sys.exit("build failed")
+    picked = [s for s in SCENARIOS if a.k in s[0]]
+    results = []
+    with cf.ThreadPoolExecutor(max_workers=a.j) as ex:
+        for res in ex.map(lambda s: run(*s), picked):
+            results.append(res)
+            name, status, secs, budget, issues = res
+            print(f"{status:7} {name:14} {secs:6.1f}s  {budget}")
+            for i in issues:
+                print(f"        {i}")
+    failed = [r for r in results if r[1] != "PASS"]
+    print(f"\n{len(results) - len(failed)}/{len(results)} passed")
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
