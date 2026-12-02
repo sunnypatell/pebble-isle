@@ -309,7 +309,8 @@ def main():
         contact_sheet(pngs, out / "contact.png")
 
     if a.audio_dump:
-        dumps = sorted((user / "Dump" / "Audio").glob("*dspdump.wav"))
+        # dolphin starts a new dump file when the dsp sample rate changes; the largest holds the session
+        dumps = sorted((user / "Dump" / "Audio").glob("*dspdump*.wav"), key=lambda p: p.stat().st_size)
         if dumps:
             shutil.copy(dumps[-1], out / "audio.wav")
 
