@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,md,cff,svg}]
+indent_size = 2
+
+[Makefile]
+indent_style = tab
+
+[src/gen/**]
+trim_trailing_whitespace = false
