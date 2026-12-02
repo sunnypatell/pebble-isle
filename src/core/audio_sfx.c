@@ -946,6 +946,8 @@ const AudSfx* aud_sfx_get(int id) {
 void aud_sfx_init(float* scratch, int scratch_len) {
     for (int i = 0; i < SFX_COUNT; i++) {
         const SfxDef* d = &k_defs[i];
+        // ids without a recipe yet stay silent instead of calling a null generator
+        if (!d->fn) { memset(&s_sfx[i], 0, sizeof s_sfx[i]); s_sfx[i].last_var = 0xff; continue; }
         float sc = 0;
         int nv = d->nvar < 1 ? 1 : d->nvar > AUD_SFX_VARS ? AUD_SFX_VARS : d->nvar;
         for (int v = 0; v < nv; v++) {

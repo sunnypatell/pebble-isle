@@ -129,3 +129,8 @@ void audio_set_volume(float music, float sfx) { aud_set_volume(music, sfx); }
 
 void audio_backend_stats(AudioBackendStats* out) { *out = s_st; }
 void audio_backend_set_hook(void (*hook)(uint32_t n, uint64_t last)) { s_hook = hook; }
+
+// ambience and footsteps: contract in audio.h; the synthesis lands with the ambience pass
+void audio_ambience(AmbienceId id, bool night) { (void)id; (void)night; }
+void audio_ambience_volume(float v) { (void)v; }
+void sfx_footstep(Surface surf, float speed, float pan) { (void)surf; (void)speed; (void)pan; }

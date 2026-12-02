@@ -3,6 +3,8 @@
 #ifndef PI_AUDIO_H
 #define PI_AUDIO_H
 
+#include <stdbool.h>
+
 // every sound and song is synthesized at runtime; there are no sample files
 
 typedef enum {
@@ -17,8 +19,36 @@ typedef enum {
     SFX_JUMP, SFX_LAND, SFX_BREAK, SFX_WIND,
     // peb voices, pitch varies per character
     SFX_VOICE_YAY, SFX_VOICE_OOF, SFX_VOICE_HUH, SFX_VOICE_HMM,
+    // appended below this line only, so existing ids never renumber
+    // ui motion and texture
+    SFX_UI_WHOOSH,        // screen / panel transition
+    SFX_UI_SLIDE,         // slider tick while dragging
+    SFX_UI_CAROUSEL,      // carousel / list step
+    SFX_UI_TYPE,          // on-screen keyboard key
+    SFX_UI_TOAST,         // notification pop-in
+    SFX_UI_CONFIRM,       // decisive confirm (start match, save)
+    // footsteps per surface (use sfx_footstep)
+    SFX_FOOT_SAND, SFX_FOOT_WOOD, SFX_FOOT_STONE, SFX_FOOT_GRASS, SFX_FOOT_WATER,
+    // world one-shots
+    SFX_GULL, SFX_WAVE_LAP, SFX_FOGHORN, SFX_BELL, SFX_SPLASH_SMALL, SFX_RUSTLE,
     SFX_COUNT
 } SfxId;
+
+// ambience beds: layered loops plus randomised one-shots (gulls, distant voices, rigging).
+// pick the one that matches where the camera is; switching crossfades
+typedef enum {
+    AMB_NONE = -1,
+    AMB_BEACH,            // surf on sand, gulls, light breeze in palms
+    AMB_PLAZA,            // town murmur, fountain, distant cafe clink
+    AMB_PIER,             // water under planks, creaking wood, rigging, gulls
+    AMB_BAY,              // open water, gentle swell, distant shore
+    AMB_HILLTOP,          // wind over grass, faraway surf
+    AMB_SKY,              // high-altitude wind (gliding)
+    AMB_MENU,             // soft, low island bed under menus
+    AMB_COUNT
+} AmbienceId;
+
+typedef enum { SURF_SAND, SURF_WOOD, SURF_STONE, SURF_GRASS, SURF_WATER } Surface;
 
 typedef enum {
     MUS_NONE = -1,
@@ -43,5 +73,11 @@ void music_set_tempo(float scale);       // 1 = normal; games speed up near the 
 MusicId music_current(void);
 
 void audio_set_volume(float music, float sfx);
+
+// ambience: night = true switches to the night variant (crickets, quieter town, foghorn)
+void audio_ambience(AmbienceId id, bool night);
+void audio_ambience_volume(float v);     // 0..1, e.g. duck under a big moment
+// one footstep on a surface with natural variation; speed 0..1 scales weight
+void sfx_footstep(Surface s, float speed, float pan);
 
 #endif

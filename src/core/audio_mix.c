@@ -859,6 +859,8 @@ static float finite_or(float x, float d) { return is_finite_bits(x) && x > -1e9f
 
 int aud_sfx_play(int id, float vol, float pitch, float pan) {
     if (!s_inited || id < 0 || id >= SFX_COUNT) return -1;
+    const AudSfx* sx = aud_sfx_get(id);
+    if (!sx || !sx->s.data || !sx->s.len) return -1;
     vol = finite_or(vol, 0);
     if (vol <= 0.001f) return -1;
     // the same sound fired many times inside one audio buffer collapses to a few copies
@@ -878,6 +880,8 @@ void aud_sfx_stop(int handle) {
 
 int aud_sfx_loop(int id, float vol, float pitch) {
     if (!s_inited || id < 0 || id >= SFX_COUNT) return -1;
+    const AudSfx* sx = aud_sfx_get(id);
+    if (!sx || !sx->s.data || !sx->s.len) return -1;
     Cmd c = {C_SFX_LOOP, (uint8_t)id, 0, new_handle(), clampf_(finite_or(vol, 0), 0, 2), clampf_(finite_or(pitch, 1), 0.25f, 4.0f), 0};
     return push(&c) ? c.h : -1;
 }
