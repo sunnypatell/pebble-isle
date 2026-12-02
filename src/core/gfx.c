@@ -22,7 +22,7 @@ static void* s_xfb[2];
 static int s_fb;
 static bool s_wide;
 static GXColor s_clear = {120, 200, 255, 255};
-static u32 s_frames, s_tris, s_tris_last;
+static u32 s_frames, s_tris, s_tris_last, s_draws, s_draws_last;
 
 static float s_vp[4];              // current viewport in ui units
 static Camera s_cam;
@@ -38,6 +38,7 @@ static float s_fog_start, s_fog_end;
 bool gfx_widescreen(void) { return s_wide; }
 u32 gfx_frame_count(void) { return s_frames; }
 u32 gfx_tris_last_frame(void) { return s_tris_last; }
+u32 gfx_draws_last_frame(void) { return s_draws_last; }
 void gfx_clear_color(GXColor c) { s_clear = c; }
 const Camera* gfx_current_camera(void) { return &s_cam; }
 void gfx_view_mtx(Mtx out) { guMtxCopy(s_view, out); }
@@ -316,6 +317,7 @@ void gfx_frame_begin(void) {
     GX_InvVtxCache();
     GX_InvalidateTexAll();
     s_tris = 0;
+    s_draws = 0;
     gfx_viewport_full();
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
@@ -335,6 +337,7 @@ void gfx_frame_end(void) {
     VIDEO_WaitVSync();
     s_fb ^= 1;
     s_tris_last = s_tris;
+    s_draws_last = s_draws;
     s_frames++;
 }
 
@@ -897,6 +900,7 @@ static void setup_toon(GXColor tint) {
 static void draw_dl(const Mesh* m) {
     GX_CallDispList(m->dl, m->dl_size);
     s_tris += m->ntris;
+    s_draws++;
 }
 
 void gfx_draw(const Mesh* m, Mtx model, GXColor tint) {
@@ -973,6 +977,7 @@ void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool
 
 // direct-mode textured quads in view space share this setup
 static void setup_direct_tex(const Texture* t) {
+    s_draws++;
     Mtx id;
     guMtxIdentity(id);
     GX_LoadPosMtxImm(id, GX_PNMTX1);

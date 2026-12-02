@@ -121,5 +121,6 @@ extern Texture g_tex_white, g_tex_dot, g_tex_ramp;
 // ---- stats ----
 u32 gfx_frame_count(void);
 u32 gfx_tris_last_frame(void);
+u32 gfx_draws_last_frame(void);       // mesh draws + direct quads
 
 #endif

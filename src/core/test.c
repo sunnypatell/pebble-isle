@@ -29,6 +29,9 @@ static int s_slow_frames;
 static u32 s_frames;
 static int s_max_frames, s_shot_every;
 static bool s_finish_req, s_finish_pass;
+static u32 s_tris_max, s_draws_max;
+static double s_tris_sum;
+static int s_over_tris, s_over_draws;
 static char s_finish_reason[160];
 
 static void trim(char* s) {
@@ -166,8 +169,21 @@ void test_capture_efb(void) {
     s_npending = 0;
 }
 
+// real-wii budget (broadway 729 mhz, hollywood). dolphin's cpu timing is only an
+// estimate, so the cpu limits keep ~2.5x headroom
+#define BUDGET_TRIS 60000
+#define BUDGET_DRAWS 1200
+#define BUDGET_CPU_AVG_MS 6.0
+#define BUDGET_CPU_MAX_MS 12.0
+
 void test_frame_end(void) {
     if (!s_active) return;
+    u32 tris = gfx_tris_last_frame(), draws = gfx_draws_last_frame();
+    s_tris_sum += tris;
+    if (tris > s_tris_max) s_tris_max = tris;
+    if (draws > s_draws_max) s_draws_max = draws;
+    if (tris > BUDGET_TRIS) s_over_tris++;
+    if (draws > BUDGET_DRAWS) s_over_draws++;
     if (s_finish_req) test_finish_now(s_finish_pass, s_finish_reason[0] ? s_finish_reason : NULL);
     s_frames++;
     if (s_shot_every > 0 && s_frames % s_shot_every == 0) {
@@ -192,6 +208,16 @@ void test_finish_now(bool pass, const char* reason) {
     test_log("frames=%u cpu_avg=%.2fms cpu_max=%.2fms slow_frames(>15ms)=%d heap_used=%dKB arena=%dKB",
              (unsigned)s_frames, s_frames ? s_cpu_sum / s_frames : 0.0, s_cpu_max, s_slow_frames,
              mi.uordblks / 1024, mi.arena / 1024);
+    double cpu_avg = s_frames ? s_cpu_sum / s_frames : 0.0;
+    test_log("budget: tris avg=%.0f max=%u (limit %d), draws max=%u (limit %d), cpu avg=%.2fms (limit %.1f) max=%.2fms (limit %.1f)",
+             s_frames ? s_tris_sum / s_frames : 0.0, (unsigned)s_tris_max, BUDGET_TRIS, (unsigned)s_draws_max, BUDGET_DRAWS,
+             cpu_avg, BUDGET_CPU_AVG_MS, s_cpu_max, BUDGET_CPU_MAX_MS);
+    if (strcmp(test_get("budget", "on"), "off")) {
+        test_expect(s_over_tris == 0, "BUDGET: %d frames over %d triangles (max %u)", s_over_tris, BUDGET_TRIS, (unsigned)s_tris_max);
+        test_expect(s_over_draws == 0, "BUDGET: %d frames over %d draw calls (max %u)", s_over_draws, BUDGET_DRAWS, (unsigned)s_draws_max);
+        test_expect(cpu_avg <= BUDGET_CPU_AVG_MS, "BUDGET: cpu avg %.2fms over %.1fms", cpu_avg, BUDGET_CPU_AVG_MS);
+        test_expect(s_cpu_max <= BUDGET_CPU_MAX_MS, "BUDGET: cpu max %.2fms over %.1fms", s_cpu_max, BUDGET_CPU_MAX_MS);
+    }
     if (s_fails) pass = false;
     test_log("expect_failures=%d", s_fails);
     test_log("RESULT %s%s%s", pass ? "PASS" : "FAIL", reason ? ": " : "", reason ? reason : "");
