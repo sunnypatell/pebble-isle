@@ -426,7 +426,8 @@ void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
     Font* saved = s_cur;
     text_font(FONT_UI);
     // "dark" is the stroke colour: on a dark backdrop it flips to near-white so line glyphs stay visible
-    GXColor dark = on_dark ? rgb(236, 240, 248) : rgb(52, 58, 78), light = rgb(250, 250, 252), mid = rgb(205, 210, 222);
+    GXColor ink = rgb(52, 58, 78);
+    GXColor dark = on_dark ? rgb(236, 240, 248) : ink, light = rgb(250, 250, 252), mid = rgb(205, 210, 222);
     float r = s * 0.5f;
     switch (glyph) {
         case BTN_GLYPH_A:
@@ -441,10 +442,11 @@ void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
             d2_circle(cx, cy, r, dark);
             d2_circle_grad(cx, cy - r * 0.1f, r * 0.82f, light, mid);
             if (glyph == BTN_GLYPH_HOME) {
-                d2_tri(cx - r * 0.45f, cy, cx, cy - r * 0.45f, cx + r * 0.45f, cy, dark);
-                d2_rect(cx - r * 0.3f, cy, r * 0.6f, r * 0.38f, dark);
+                d2_tri(cx - r * 0.45f, cy, cx, cy - r * 0.45f, cx + r * 0.45f, cy, ink);
+                d2_rect(cx - r * 0.3f, cy, r * 0.6f, r * 0.38f, ink);
             } else {
-                text_draw(lbl, cx, cy, s * 0.72f, ALIGN_CENTER, dark, NO_OUTLINE);
+                // legends sit on the light button face, so they stay dark on any backdrop
+                text_draw(lbl, cx, cy, s * 0.72f, ALIGN_CENTER, ink, NO_OUTLINE);
             }
             break;
         }
@@ -452,7 +454,7 @@ void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
             d2_rrect(cx - r * 0.75f, cy - r + s * 0.06f, r * 1.5f, s, r * 0.5f, rgba(0, 0, 0, 60));
             d2_rrect(cx - r * 0.75f, cy - r, r * 1.5f, s, r * 0.5f, dark);
             d2_rrect_grad(cx - r * 0.6f, cy - r * 0.85f, r * 1.2f, s * 0.85f, r * 0.4f, light, mid);
-            text_draw("B", cx, cy, s * 0.66f, ALIGN_CENTER, dark, NO_OUTLINE);
+            text_draw("B", cx, cy, s * 0.66f, ALIGN_CENTER, ink, NO_OUTLINE);
             break;
         case BTN_GLYPH_DPAD:
             d2_rrect(cx - r, cy - r * 0.34f, s, r * 0.68f, r * 0.15f, dark);

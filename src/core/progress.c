@@ -10,9 +10,9 @@
 // solo/record score targets per game: bronze, silver, gold, platinum (-1 = win-based only)
 typedef struct { const char* id; int target[4]; } Targets;
 static const Targets TARGETS[] = {
-    {"paint",  {-1, -1, -1, 600}},       // territory in tenths of a percent
+    {"paint",  {-1, -1, -1, 13}},        // solo ladder stages cleared, of 15
     {"bumper", {-1, -1, -1, 3000}},
-    {"toss",   {600, 1100, 1700, 2400}},
+    {"toss",   {4000, 8000, 12000, 15000}},   // solo ladder run total
     {"glide",  {-1, -1, -1, 520000}},    // 600000 - finish ms
     {"spot",   {5, 10, 16, 25}},         // solo levels cleared
 };

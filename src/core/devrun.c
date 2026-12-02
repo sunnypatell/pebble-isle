@@ -59,6 +59,7 @@ static void update(void) {
             if (test_get_int("leakcheck", 0) && s_cycle == 0) {
                 shutdown_game();
                 s_heap_after_first = pi_heap_used();
+                test_exempt_frame();   // the replay's init is a loading frame like the first one
                 s_game->init(&s_setup);
                 s_live = true;
                 s_cycle = 1;

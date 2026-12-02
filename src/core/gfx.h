@@ -52,7 +52,11 @@ void gfx_cull(u8 mode);              // GX_CULL_BACK (default), GX_CULL_FRONT, G
 // matrices (Mtx is libogc's 3x4 row-major)
 void mtx_identity(Mtx m);
 void mtx_trs(Mtx out, V3 pos, float yaw, V3 scale);          // T * Ry * S
-void mtx_trs_euler(Mtx out, V3 pos, V3 rot, V3 scale);       // T * Ry * Rx * Rz * S
+// T * S * (Ry * Rx * Rz): the scale acts along the PARENT's axes, after the rotation. fine for
+// uniform scale or no rotation; with both, the part comes out sheared. existing art is tuned to it
+void mtx_trs_euler(Mtx out, V3 pos, V3 rot, V3 scale);
+// T * (Ry * Rx * Rz) * S: sizes the part along its own axes, then rotates it. use this for new work
+void mtx_trs_local(Mtx out, V3 pos, V3 rot, V3 scale);
 void mtx_mul(Mtx out, Mtx a, Mtx b);                         // out = a * b
 V3   mtx_apply(Mtx m, V3 p);
 V3   mtx_apply_dir(Mtx m, V3 d);
@@ -124,6 +128,7 @@ struct Texture { GXTexObj obj; void* data; u32 size; u16 w, h; u8 fmt; };
 // rgba is linear 8:8:8:8. fmt: GX_TF_RGBA8, GX_TF_RGB5A3, GX_TF_RGB565, GX_TF_I8, GX_TF_IA8
 void tex_create(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repeat, bool bilinear);
 void tex_update(Texture* t, const u8* rgba);       // same size/format re-upload
+void tex_free(Texture* t);                         // releases the pixels and zeroes t; safe on an empty texture
 void tex_bind(const Texture* t, u8 map);
 extern Texture g_tex_white, g_tex_dot, g_tex_ramp;
 

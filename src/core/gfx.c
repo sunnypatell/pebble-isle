@@ -60,16 +60,37 @@ void mtx_trs(Mtx out, V3 pos, float yaw, V3 scale) {
     out[2][0] = -s * scale.x; out[2][1] = 0;        out[2][2] = c * scale.z;  out[2][3] = pos.z;
 }
 
-void mtx_trs_euler(Mtx out, V3 pos, V3 rot, V3 scale) {
-    Mtx ry, rx, rz, t;
+static void rot_yxz(Mtx t, V3 rot) {
+    Mtx ry, rx, rz;
     guMtxRotRad(ry, 'y', rot.y);
     guMtxRotRad(rx, 'x', rot.x);
     guMtxRotRad(rz, 'z', rot.z);
     guMtxConcat(ry, rx, t);
     guMtxConcat(t, rz, t);
-    guMtxScaleApply(t, t, scale.x, scale.y, scale.z);
-    t[0][3] = pos.x; t[1][3] = pos.y; t[2][3] = pos.z;
-    guMtxCopy(t, out);
+}
+
+// rows scaled: the scale acts along the parent's axes, after the rotation. a lot of tuned art
+// relies on exactly this, so it stays; mtx_trs_local is the one that sizes a part along its own axes
+void mtx_trs_euler(Mtx out, V3 pos, V3 rot, V3 scale) {
+    Mtx t;
+    rot_yxz(t, rot);
+    for (int c = 0; c < 3; c++) {
+        out[0][c] = t[0][c] * scale.x;
+        out[1][c] = t[1][c] * scale.y;
+        out[2][c] = t[2][c] * scale.z;
+    }
+    out[0][3] = pos.x; out[1][3] = pos.y; out[2][3] = pos.z;
+}
+
+void mtx_trs_local(Mtx out, V3 pos, V3 rot, V3 scale) {
+    Mtx t;
+    rot_yxz(t, rot);
+    for (int r = 0; r < 3; r++) {
+        out[r][0] = t[r][0] * scale.x;
+        out[r][1] = t[r][1] * scale.y;
+        out[r][2] = t[r][2] * scale.z;
+    }
+    out[0][3] = pos.x; out[1][3] = pos.y; out[2][3] = pos.z;
 }
 
 V3 mtx_apply(Mtx m, V3 p) {
@@ -155,6 +176,13 @@ void tex_create(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repeat, b
 void tex_update(Texture* t, const u8* rgba) {
     tex_encode(t, rgba);
     GX_InvalidateTexAll();
+}
+
+void tex_free(Texture* t) {
+    if (!t || !t->data) return;
+    GX_InvalidateTexAll();
+    pi_free(t->data);
+    memset(t, 0, sizeof *t);
 }
 
 void tex_bind(const Texture* t, u8 map) { GX_LoadTexObj((GXTexObj*)&t->obj, map); }
@@ -417,20 +445,24 @@ typedef struct { V3 p, n; GXColor c; float u, v; } MbVert;
 static MbVert* s_mv;
 static u16* s_mi;
 static int s_nv, s_nt, s_mflags;
-static bool s_muv;
+static bool s_muv, s_overflow;
 
 void mb_begin(int flags) {
     if (!s_mv) {
         s_mv = pi_alloc(sizeof(MbVert) * MB_MAX_V, 8, "mesh builder verts");
         s_mi = pi_alloc(sizeof(u16) * 3 * MB_MAX_T, 8, "mesh builder indices");
     }
-    s_nv = s_nt = 0; s_mflags = flags; s_muv = false;
+    s_nv = s_nt = 0; s_mflags = flags; s_muv = false; s_overflow = false;
 }
 
 u16 mb_count(void) { return (u16)s_nv; }
 
 u16 mb_vert_uv(V3 p, V3 n, GXColor c, float u, float v) {
-    if (s_nv >= MB_MAX_V) return 0;
+    if (s_nv >= MB_MAX_V) {
+        if (!s_overflow) test_expect(false, "mesh builder: more than %d vertices in one mesh", MB_MAX_V);
+        s_overflow = true;
+        return 0;
+    }
     MbVert* mv = &s_mv[s_nv];
     mv->p = p; mv->n = n; mv->c = c; mv->u = u; mv->v = v;
     return (u16)s_nv++;
@@ -439,7 +471,11 @@ u16 mb_vert_uv(V3 p, V3 n, GXColor c, float u, float v) {
 u16 mb_vert(V3 p, V3 n, GXColor c) { return mb_vert_uv(p, n, c, 0, 0); }
 
 void mb_tri(u16 a, u16 b, u16 c) {
-    if (s_nt >= MB_MAX_T) return;
+    if (s_nt >= MB_MAX_T) {
+        if (!s_overflow) test_expect(false, "mesh builder: more than %d triangles in one mesh", MB_MAX_T);
+        s_overflow = true;
+        return;
+    }
     s_mi[s_nt * 3] = a; s_mi[s_nt * 3 + 1] = b; s_mi[s_nt * 3 + 2] = c;
     s_nt++;
 }
@@ -742,8 +778,8 @@ static void hull_normals(V3* out) {
     }
     for (int i = 0; i < s_nv; i++) out[rep[i]] = v3_add(out[rep[i]], s_mv[i].n);
     for (int i = 0; i < s_nv; i++) out[i] = v3_norm(out[rep[i]]);
-    free(table);
-    free(rep);
+    pi_free(table);
+    pi_free(rep);
 }
 
 Mesh* mb_end(float outline) {
@@ -788,7 +824,7 @@ Mesh* mb_end(float outline) {
             m->hull[i * 3] = p.x; m->hull[i * 3 + 1] = p.y; m->hull[i * 3 + 2] = p.z;
         }
         DCFlushRange(m->hull, s_nv * 12);
-        free(hn);
+        pi_free(hn);
     }
 
     // display list of u16 indices, one index per attribute; gx wants clockwise fronts
@@ -825,8 +861,8 @@ Mesh* mb_end(float outline) {
 
 void mesh_free(Mesh* m) {
     if (!m) return;
-    free(m->dl); free(m->pos); free(m->hull); free(m->nrm); free(m->clr); free(m->uv);
-    free(m);
+    pi_free(m->dl); pi_free(m->pos); pi_free(m->hull); pi_free(m->nrm); pi_free(m->clr); pi_free(m->uv);
+    pi_free(m);
 }
 
 // ---------------------------------------------------------------- drawing

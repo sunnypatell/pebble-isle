@@ -56,6 +56,12 @@ float world_spot_radius(int which);
 // surf, plaza toward the beach, pier end out along the pier (+x), hilltop over the west cliffs
 float world_spot_yaw(int which);
 
+// split-screen cost control: 0 = full detail (one view), 1 = two views, 2 = three or four views.
+// sticky until changed; world_draw_island, the sea and the sky scale their lod distances, foliage
+// and foam to it so every view of a split screen fits the frame budget. set it back to 0 on exit
+void world_set_detail(int level);
+int  world_detail(void);
+
 // layout notes: a 46-unit mountain with a waterfall gorge holds the middle; the bay is a
 // lagoon between two headlands (lighthouse on the north-east one, the pier off the south-east
 // one); the town, hotel and marina sit on the west lowlands; the hilltop is a lookout above
