@@ -19,7 +19,7 @@ OFILES   := $(patsubst %.c,$(OBJ)/%.o,$(CFILES))
 GAMEDEF  := $(if $(GAME),-DONLY_GAME=game_$(GAME),)
 
 CFLAGS   := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
-            -ffast-math -fno-strict-aliasing $(MACHDEP) -I$(LIBOGC_INC) -Isrc $(GAMEDEF)
+            -ffast-math -fno-strict-aliasing $(MACHDEP) -I$(LIBOGC_INC) -Isrc $(GAMEDEF) $(EXTRA_CFLAGS)
 LD       := $(CC)
 LDFLAGS  := -g $(MACHDEP) -Wl,-Map,$(OUT)/$(TARGET).map
 LIBPATHS := -L$(LIBOGC_LIB)

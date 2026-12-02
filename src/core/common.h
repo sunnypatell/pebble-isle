@@ -7,6 +7,72 @@
 #include <stdint.h>
 #include <string.h>
 
+// libogc maps gu* math to paired-single asm on the wii. those variants produced corrupted
+// matrices mid-match in a glide test (root cause not isolated); the plain c versions are
+// verified stable and alias-safe, so all code uses them
+#ifndef PI_ALLOW_PS_MATH
+#undef guVecAdd
+#define guVecAdd c_guVecAdd
+#undef guVecSub
+#define guVecSub c_guVecSub
+#undef guVecScale
+#define guVecScale c_guVecScale
+#undef guVecNormalize
+#define guVecNormalize c_guVecNormalize
+#undef guVecMultiply
+#define guVecMultiply c_guVecMultiply
+#undef guVecCross
+#define guVecCross c_guVecCross
+#undef guVecMultiplySR
+#define guVecMultiplySR c_guVecMultiplySR
+#undef guVecDotProduct
+#define guVecDotProduct c_guVecDotProduct
+#undef guQuatAdd
+#define guQuatAdd c_guQuatAdd
+#undef guQuatSub
+#define guQuatSub c_guQuatSub
+#undef guQuatMultiply
+#define guQuatMultiply c_guQuatMultiply
+#undef guQuatNormalize
+#define guQuatNormalize c_guQuatNormalize
+#undef guQuatInverse
+#define guQuatInverse c_guQuatInverse
+#undef guMtxIdentity
+#define guMtxIdentity c_guMtxIdentity
+#undef guMtxCopy
+#define guMtxCopy c_guMtxCopy
+#undef guMtxConcat
+#define guMtxConcat c_guMtxConcat
+#undef guMtxScale
+#define guMtxScale c_guMtxScale
+#undef guMtxScaleApply
+#define guMtxScaleApply c_guMtxScaleApply
+#undef guMtxApplyScale
+#define guMtxApplyScale c_guMtxApplyScale
+#undef guMtxTrans
+#define guMtxTrans c_guMtxTrans
+#undef guMtxTransApply
+#define guMtxTransApply c_guMtxTransApply
+#undef guMtxApplyTrans
+#define guMtxApplyTrans c_guMtxApplyTrans
+#undef guMtxInverse
+#define guMtxInverse c_guMtxInverse
+#undef guMtxTranspose
+#define guMtxTranspose c_guMtxTranspose
+#undef guMtxInvXpose
+#define guMtxInvXpose c_guMtxInvXpose
+#undef guMtxRotRad
+#define guMtxRotRad c_guMtxRotRad
+#undef guMtxRotTrig
+#define guMtxRotTrig c_guMtxRotTrig
+#undef guMtxRotAxisRad
+#define guMtxRotAxisRad c_guMtxRotAxisRad
+#undef guMtxReflect
+#define guMtxReflect c_guMtxReflect
+#undef guMtx44Concat
+#define guMtx44Concat c_guMtx44Concat
+#endif
+
 #define PI_F   3.14159265f
 #define TAU_F  6.28318531f
 #define DT     (1.0f / 60.0f)

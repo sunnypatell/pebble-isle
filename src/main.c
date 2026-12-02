@@ -11,7 +11,7 @@
 
 #include <stdlib.h>
 
-extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase;
+extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase, scene_mtxstress;
 
 int main(void) {
     gfx_init();
@@ -37,6 +37,8 @@ int main(void) {
         devrun_default_setup(&setup, test_get_int("players", 4), test_get_int("humans", 0));
         setup.cpu_skill = test_get_int("skill", 1);
         first = devrun_scene(g, &setup);
+    } else if (!strcmp(mode, "mtxstress")) {
+        first = &scene_mtxstress;
     } else if (!strcmp(mode, "gallery")) {
         first = &scene_gallery;
     } else if (!strcmp(mode, "pebs")) {
