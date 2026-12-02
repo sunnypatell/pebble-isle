@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
 // engine test card: every 2d primitive, text, glyphs, hud pieces, a 3d inset and
 // peb portraits on one screen. `mode=gallery` renders it and exits.
 #include "app.h"

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
 # runs inside the devkitpro/devkitppc image; use tools/build.sh from the host
 ifeq ($(strip $(DEVKITPPC)),)
 $(error DEVKITPPC not set. build through tools/build.sh)

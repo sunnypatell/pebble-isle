@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "core/app.h"
 #include "core/audio.h"
 #include "core/devrun.h"
@@ -11,6 +13,11 @@
 
 #include <stdlib.h>
 
+// travels inside every binary so the authorship and terms can't be separated from it
+static const char k_copyright[] =
+    "Pebble Isle (c) 2026 Sunny Patel. All rights reserved. LicenseRef-PebbleIsle-1.0. "
+    "https://github.com/sunnypatell/pebble-isle";
+
 extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase, scene_mtxstress;
 
 int main(void) {
@@ -22,6 +29,7 @@ int main(void) {
     pebs_init();
     world_init();
     save_load();
+    test_log("%s", k_copyright);
     if (test_active()) input_synthetic(true);
 
     const char* mode = test_get("mode", "");

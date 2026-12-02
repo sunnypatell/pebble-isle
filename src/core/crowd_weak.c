@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
 // fallbacks for crowd.h; the character system overrides these with strong definitions
 #include "crowd.h"
 #include "gfx.h"

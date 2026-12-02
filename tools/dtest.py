@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
 """headless dolphin test runner.
 
 boots a .dol in a throwaway dolphin user dir with an sd card folder holding

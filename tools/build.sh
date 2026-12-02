@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
 # compiles inside the official devkitppc image. the container is removed after every run (--rm).
 # usage: tools/build.sh [make args]   e.g. tools/build.sh GAME=splat OUT=build/splat
 set -euo pipefail

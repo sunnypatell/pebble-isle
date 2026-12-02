@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "fx.h"
 
 #include <stdlib.h>
