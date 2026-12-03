@@ -14,7 +14,8 @@ static const Targets TARGETS[] = {
     {"bumper", {-1, -1, -1, 3000}},
     {"toss",   {4000, 8000, 12000, 15000}},   // solo ladder run total
     {"glide",  {-1, -1, -1, 530000}},    // 600000 - finish ms: platinum is a 70 s solo run
-    {"spot",   {5, 10, 16, 25}},         // solo levels cleared
+    {"spot",   {4, 8, 14, 22}},          // solo levels cleared
+    {"puck",   {3, 6, 9, 12}},           // solo ladder opponents beaten, of 12
 };
 
 // star costs for locked studio items, indexed from the top of each category
