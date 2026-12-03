@@ -59,6 +59,7 @@ static u64 s_deadline;
 static int s_pi;
 static bool slice_over(void) { return gettime() > s_deadline; }
 static int s_step;
+static u32 s_relit_frame;
 static int cell_of(float x, float z);
 #define MAX_STEPS 40
 static u16 s_acnt[MAX_STEPS][17 * 17], s_abest[MAX_STEPS];
@@ -859,26 +860,6 @@ static bool pass_palms(void) {
             static const GXColor CO[5] = {{112, 80, 50, 255}, {96, 70, 46, 255}, {128, 96, 60, 255}, {120, 104, 62, 255}, {142, 120, 92, 255}};
             in->col = vary(CO[in->var], in->seed >> 6, 0.08f);
             blk_add(0, st.x, st.z, s);
-            k++;
-        }
-        int nf = rf() < 0.75f ? 1 + (rf() < 0.35f) : 0;
-        for (int k = 0, tries = 0; k < nf && tries < 20; tries++) {
-            float a = rr(0, TAU_F), d = rr(0.9f, 2.0f);
-            Site st;
-            site_at(cx + sinf(a) * d, cz + cosf(a) * d, &st);
-            float len = rr(2.2f, 3.0f);
-            float ex = st.x + sinf(a) * len * 0.5f, ez = st.z + cosf(a) * len * 0.5f;
-            if (st.h < 0.35f || st.slope > 0.3f || blocked(st.x, st.z, 0.6f, false) || blocked(ex, ez, 0.4f, false) ||
-                blk_hit(1, st.x, st.z, 0.5f, 1.0f) || wp_props_in_circle(st.x, st.z, 0.5f) > 0)
-                continue;
-            s_prop_q++;
-            Inst* in = inst_new(K_FROND, &st, rr(0.75f, 0.95f));
-            if (!in) return true;
-            in->len = len;
-            in->yaw = a + rr(-0.4f, 0.4f);
-            in->col = vary((in->seed & 1) ? rgb(196, 170, 124) : rgb(180, 158, 120), in->seed >> 5, 0.07f);
-            blk_add(1, st.x, st.z, 0.5f);
-            blk_add(1, ex, ez, 0.4f);
             k++;
         }
     }
@@ -1746,54 +1727,6 @@ static void emit_flat(const Inst* in, int si, int cell, float len, float w, floa
     quad(si, v[0], v[1], v[2], v[3]);
 }
 
-// a dry frond: a stiff rachis arching from its woody stalk (resting raised) down to a tip on the
-// sand, leaflets folded up into a shallow V that curls to one side along the length
-static void emit_frond(const Inst* in, int si) {
-    float cy = cosf(in->yaw), sy = sinf(in->yaw), L = in->len, W = in->s;
-    V3 dir = v3(sy, 0, cy), side = v3(cy, 0, -sy);
-    float curl = hs(in->seed >> 3) * 0.35f, fold = 0.25f + 0.2f * h01(in->seed >> 9), lift0 = 0.16f + 0.08f * h01(in->seed >> 13);
-    enum { N = 6 };
-    V3 rib[N + 1];
-    u16 prev[3] = {0, 0, 0};
-    for (int k = 0; k <= N; k++) {
-        float t = (float)k / N, w = W * (0.3f + 0.7f * sinf(PI_F * minf(t * 1.05f + 0.08f, 1.0f)));
-        V3 c = v3_add(v3(in->x, 0, in->z), v3_add(v3_scale(dir, L * (t - 0.1f)), v3_scale(side, curl * L * t * t)));
-        float ground = wt_height(c.x, c.z);
-        c.y = ground + 0.02f + lift0 * (1 - t) * (1 - t) + 0.05f * sinf(PI_F * t);
-        rib[k] = c;
-        // the fold opens toward the tip, one half curling higher than the other
-        float up = w * fold * (0.6f + 0.4f * t);
-        V3 l = v3_add(c, v3_scale(side, w * 0.5f)), r = v3_sub(c, v3_scale(side, w * 0.5f));
-        l.y = maxf(c.y + up * (1 + curl), wt_height(l.x, l.z) + 0.02f);
-        r.y = maxf(c.y + up * (1 - curl), wt_height(r.x, r.z) + 0.02f);
-        GXColor col = vary(mixc(in->col, rgb(150, 116, 78), 0.45f * (1 - t) * (1 - t)), wt_hash(k, (int)in->seed), 0.05f);
-        GXColor tip = mixc(col, rgb(196, 188, 170), 0.25f * t);
-        V3 nl = nrm(v3_add(v3(0, 1, 0), v3_scale(side, -0.5f))), nr = nrm(v3_add(v3(0, 1, 0), v3_scale(side, 0.5f)));
-        u16 vl = bv(l, nl, tip, 0.95f, F_CARD, cu(A_FROND, 0), cv(A_FROND, 1 - t));
-        u16 vm = bv(c, v3(0, 1, 0), col, 0.8f, F_CARD, cu(A_FROND, 0.5f), cv(A_FROND, 1 - t));
-        u16 vr = bv(r, nr, tip, 0.95f, F_CARD, cu(A_FROND, 1), cv(A_FROND, 1 - t));
-        if (k) {
-            quad(si, prev[0], prev[1], vm, vl);
-            quad(si, prev[1], prev[2], vr, vm);
-        }
-        prev[0] = vl; prev[1] = vm; prev[2] = vr;
-    }
-    // the woody stalk: a short tapered solid running from the raised base back to the sand
-    V3 b0 = rib[0], b1 = v3_sub(v3(b0.x, 0, b0.z), v3_scale(dir, L * 0.22f));
-    b1.y = wt_height(b1.x, b1.z) + 0.03f;
-    V3 ax = nrm(v3_sub(b0, b1)), sx = nrm(v3_cross(ax, v3(0, 1, 0))), sy2 = v3_cross(sx, ax);
-    GXColor wood = vary(rgb(136, 108, 76), in->seed >> 17, 0.06f);
-    u16 ring[2][5];
-    for (int e = 0; e < 2; e++)
-        for (int q = 0; q < 4; q++) {
-            float an = TAU_F * q / 4 + 0.785f, rad = e ? 0.035f : 0.055f;
-            V3 nn = v3_add(v3_scale(sx, cosf(an)), v3_scale(sy2, sinf(an)));
-            ring[e][q] = bv(v3_add(e ? b0 : b1, v3_scale(nn, rad)), nn, e ? wood : color_scale(wood, 0.85f), e ? 0.9f : 0.7f, 0, 0, 0);
-        }
-    u16 st[10];
-    for (int q = 0; q <= 4; q++) { st[q * 2] = ring[1][q % 4]; st[q * 2 + 1] = ring[0][q % 4]; }
-    prim(si, GX_TRIANGLESTRIP, st, 10);
-}
 
 static void emit_fern(const Inst* in, int si) {
     Frame f = frame_of(in);
@@ -1888,7 +1821,6 @@ static void emit_inst(const Inst* in) {
             prim(S_FAR, GX_QUADS, q, 4);
             break;
         }
-        case K_FROND: emit_frond(in, t); break;
         case K_TUFT: emit_cross(in, t, A_TUFT, 4, 0.55f * in->s, 0.4f * in->s, 0.06f, 0.66f); break;
         case K_CLUMP: emit_cross(in, t, A_TALL, 4, 0.6f * in->s, 0.55f * in->s, 0.08f, 0.66f); break;
         case K_DUNE: emit_cross(in, t, A_TALL, 3, 0.65f * in->s, 0.6f * in->s, 0.16f, 0.6f); break;
@@ -2033,6 +1965,7 @@ static void relight(Cell* c) {
     }
     DCFlushRange(c->clr, c->nv * 4);
     c->lit = (s8)world_time();
+    s_relit_frame++;
 }
 
 // ---------------------------------------------------------------- init
@@ -2066,6 +1999,19 @@ static bool step_place_end(void) {
 
 static size_t s_heap0;
 
+static void relight(Cell* c);
+
+// every cell lit once for the boot time of day, so the first frames don't relight in bulk
+static bool step_light(void) {
+    if (!world_time_settled()) { s_pi = 0; return true; }
+    for (; s_pi < CN * CN; s_pi++) {
+        if (slice_over()) return false;
+        if (s_cell[s_pi].nv) relight(&s_cell[s_pi]);
+    }
+    s_pi = 0;
+    return true;
+}
+
 static bool step_finish(void) {
     pi_free(s_in);
     s_in = NULL;
@@ -2082,7 +2028,7 @@ static const Step STEPS[] = {
     {"wrack", pass_wrack}, {"dune", pass_grass}, {"meadow", pass_meadow}, {"flowers", pass_flowers},
     {"ferns", pass_shade_and_water}, {"reeds", pass_reeds}, {"placed", step_place_end}, {"paint", step_atlas_paint},
     {"bleed", step_atlas_bleed}, {"mips", step_atlas_mips}, {"protos", build_protos}, {"prep", step_cells_prep},
-    {"cells", step_cells}, {"finish", step_finish},
+    {"cells", step_cells}, {"light", step_light}, {"finish", step_finish},
 };
 #define NSTEPS ARRAY_LEN(STEPS)
 static u64 s_step_ticks[NSTEPS];
@@ -2231,6 +2177,8 @@ static void bind_cell(const Cell* c, bool tex) {
 }
 
 void world_draw_clutter(void) {
+    u64 t_draw = gettime();
+    s_relit_frame = 0;
     s_last_tris = s_last_draws = 0;
     if (!s_ready || gfx_in_shadow_pass()) return;
     wr_begin_view();
@@ -2286,13 +2234,14 @@ void world_draw_clutter(void) {
     u32 dt = 0, dd = 0;
     // a time change rebakes the island's shadows over a few frames; relight against the finished map
     bool settled = world_time_settled();
+    u64 relight_end = gettime() + microsecs_to_ticks(1000);
     // far stand-ins: solid only
     gfx_cull(GX_CULL_BACK);
     set_tev(false);
     for (int k = 0; k < nvis; k++) {
         if (vis[k].lvl != 0) continue;
         Cell* c = &s_cell[vis[k].cell];
-        if (settled && c->lit != (s8)world_time()) relight(c);
+        if (settled && c->lit != (s8)world_time() && gettime() < relight_end) relight(c);
         bind_cell(c, false);
         call(c, S_FAR, S_FAR, &dt, &dd);
     }
@@ -2304,7 +2253,7 @@ void world_draw_clutter(void) {
         int l = vis[k].lvl;
         if (l == 255 || l == 0) continue;
         Cell* c = &s_cell[vis[k].cell];
-        if (settled && c->lit != (s8)world_time()) relight(c);
+        if (settled && c->lit != (s8)world_time() && gettime() < relight_end) relight(c);
         bind_cell(c, true);
         call(c, S_T0, S_T0 + l - 1, &dt, &dd);
     }
@@ -2325,8 +2274,17 @@ void world_draw_clutter(void) {
     gfx_depth(true, true);
     gfx_cull(GX_CULL_BACK);
     wr_fog_restore();
+    // cells out of view catch up while there is budget left, so a later pan finds them ready
+    static int s_bg;
+    for (int n = 0; settled && n < CN * CN && gettime() < relight_end; n++) {
+        Cell* c = &s_cell[s_bg];
+        s_bg = (s_bg + 1) % (CN * CN);
+        if (c->nv && c->lit != (s8)world_time()) relight(c);
+    }
     s_last_tris = dt;
     s_last_draws = dd;
+    float ms = ticks_to_microsecs(gettime() - t_draw) / 1000.0f;
+    if (ms > 2.5f) test_log("clutter: slow draw %.2fms, relit %u cells, %u tris, frame %u", ms, (unsigned)s_relit_frame, (unsigned)dt, (unsigned)gfx_frame_count());
 }
 
 // ---------------------------------------------------------------- lab scene (mode=clutter)
