@@ -23,7 +23,7 @@ static void enter(void) {
     s_press_t = -1;
     s_nudge = false;
     s_quit.open = false;
-    world_set_time(TIME_DAY);
+    ui_set_time(TIME_DAY);
     ui_music(MUS_TITLE);
     ui_ambience(AMB_BEACH);
     fx_clear();

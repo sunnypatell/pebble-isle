@@ -27,7 +27,7 @@ static void enter(void) {
     s_go_t = -1;
     s_quit.open = false;
     ui_music(MUS_MENU);
-    world_set_time(TIME_DAY);
+    ui_set_time(TIME_DAY);
 }
 
 static bool all_ready(void) {

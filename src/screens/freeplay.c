@@ -26,6 +26,43 @@ static float spacing(void) { return UI_W > 700 ? 268 : 236; }
 
 static bool solo_ok(const GameDef* g) { return g->min_players <= 1; }
 
+// side cards show a still of each game's art, rendered once into a texture: the live
+// emblems are the costliest thing on this screen and only the centered one animates
+#define MAX_ART 16
+typedef struct { Texture tex; bool ok; float uw, uh; } ArtCache;
+static ArtCache s_art[MAX_ART];
+
+static void art_bg(const GameDef* g, float x, float y, float w, float ah, float a) {
+    GXColor c = g->color;
+    d2_rrect_grad(x, y, w, ah, UI_R, ui_fade(ui_lighten(c, 0.12f), a), ui_fade(ui_darken(c, 0.18f), a));
+    d2_rect(x, y + ah - UI_R, w, UI_R, ui_fade(ui_darken(c, 0.18f), a));
+    float st[8] = {x + w * 0.52f, y, x + w * 0.74f, y, x + w * 0.5f, y + ah, x + w * 0.28f, y + ah};
+    d2_poly(st, 4, rgba(255, 255, 255, (u8)(26 * a)));
+}
+
+// draws one game's art at the efb's top-left and copies it out; the backdrop paints over it
+static void cache_art(int gi) {
+    const GameDef* g = g_games[gi];
+    ArtCache* c = &s_art[gi];
+    float w = card_w(), ah = card_h() * 0.5f;
+    float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
+    int ew = ((int)ceilf(w * sx) + 3) & ~3, eh = ((int)ceilf(ah * sy) + 3) & ~3;
+    test_exempt_frame();
+    d2_begin();
+    d2_rect(0, 0, ew / sx + 1, eh / sy + 1, WHITE);
+    art_bg(g, 0, 0, w, ah, 1);
+    g->draw_icon(w * 0.5f, ah * 0.52f, ah * 0.66f, 0);
+    tex_create(&c->tex, ew, eh, NULL, GX_TF_RGBA8, false, true);
+    GX_SetTexCopySrc(0, 0, ew, eh);
+    GX_SetTexCopyDst(ew, eh, GX_TF_RGBA8, GX_FALSE);
+    GX_CopyTex(c->tex.data, GX_TRUE);
+    GX_PixModeSync();
+    GX_InvalidateTexAll();
+    c->uw = w * sx / ew;
+    c->uh = ah * sy / eh;
+    c->ok = true;
+}
+
 static void layout(void) {
     float cx = UI_W * 0.5f, cw = card_w(), ch = card_h();
     ui_btn(&s_btn[F_CARD], "fp.card", cx - cw * 0.5f, CARD_Y, cw, ch, 0.04f);
@@ -50,7 +87,7 @@ static void enter(void) {
     s_target = g_flow.has_result ? g_flow.game : s_last;
     s_scroll = (float)s_target;
     ui_music(MUS_MENU);
-    world_set_time(TIME_DAY);
+    ui_set_time(TIME_DAY);
 }
 
 static void scroll(int dir) {
@@ -105,11 +142,14 @@ static void draw_card(int gi, float cx, float cy, float s, float a, bool full, f
     float t = app_time();
     ui_panel(x, y, w, h, UI_R, a);
     float ah = h * 0.5f;
-    GXColor c = g->color;
-    d2_rrect_grad(x, y, w, ah, UI_R, ui_fade(ui_lighten(c, 0.12f), a), ui_fade(ui_darken(c, 0.18f), a));
-    d2_rect(x, y + ah - UI_R, w, UI_R, ui_fade(ui_darken(c, 0.18f), a));
-    float st[8] = {x + w * 0.52f, y, x + w * 0.74f, y, x + w * 0.5f, y + ah, x + w * 0.28f, y + ah};
-    d2_poly(st, 4, rgba(255, 255, 255, (u8)(26 * a)));
+    art_bg(g, x, y, w, ah, a);
+    if (!full && gi < MAX_ART && s_art[gi].ok) {
+        // the still, inset past the rounded corners so the live corners stay crisp
+        const ArtCache* ac = &s_art[gi];
+        float in = UI_R * s, fx = in / w, fy = in / ah;
+        d2_image_uv(&ac->tex, x + in, y + in, w - 2 * in, ah - in, fx * ac->uw, fy * ac->uh, (1 - fx) * ac->uw, ac->uh, ui_fade(WHITE, a));
+        return;
+    }
     if (a > 0.2f) g->draw_icon(cx, y + ah * 0.52f, ah * 0.66f * (1 + 0.03f * hover), t);
     if (!full) return;
     Medal md = progress_medal(g->id);
@@ -147,6 +187,9 @@ static void draw_card(int gi, float cx, float cy, float s, float a, bool full, f
 
 static void draw(void) {
     ui_frame_begin();
+    // one still per frame until every game has one (before the backdrop paints the efb)
+    for (int i = 0; i < g_game_count && i < MAX_ART; i++)
+        if (!s_art[i].ok) { cache_art(i); break; }
     ui_backdrop(0.9f);
     ui_header("Free Play", "Choose a game");
     float la = ui_appear(0.08f);

@@ -114,7 +114,7 @@ static void enter(void) {
     music_set_tempo(1);
     music_play(MUS_RESULTS);
     fx_clear();
-    world_set_time(TIME_DAY);
+    ui_set_time(TIME_DAY);
     ui_ambience(AMB_BEACH);
     test_expect(g_flow.has_result, "results entered with a finished match");
 }

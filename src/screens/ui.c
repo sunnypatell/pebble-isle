@@ -620,6 +620,10 @@ void ui_ambience(AmbienceId id) {
 
 void ui_whoosh(void) { sfx_play(SFX_UI_WHOOSH, 0.45f, 1, 0); }
 
+void ui_set_time(TimeOfDay t) {
+    if (world_time() != t) world_set_time_now(t);
+}
+
 bool ui_back_pressed(int pad) {
     for (int c = 0; c < MAX_PLAYERS; c++)
         if (g_pad[c].connected && (pad < 0 || pad == c) && (g_pad[c].down & (BTN_B | BTN_HOME))) return true;

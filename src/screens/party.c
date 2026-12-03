@@ -47,7 +47,7 @@ static void s_enter(void) {
     s_snav.dpad = true;
     s_sbtn[0].confirm = true;
     ui_music(MUS_MENU);
-    world_set_time(TIME_DAY);
+    ui_set_time(TIME_DAY);
     int total = 0;
     for (int i = 0; i < g_flow.setup.count; i++) total += g_flow.points[i];
     test_expect(total >= 0, "party points are non-negative");
@@ -197,12 +197,12 @@ static void c_enter(void) {
     music_set_tempo(1);
     music_play(MUS_FINALE);
     fx_clear();
-    world_set_time(TIME_GOLDEN);
+    ui_set_time(TIME_GOLDEN);
     ui_ambience(AMB_BEACH);
 }
 
 static void c_leave(void) {
-    world_set_time(TIME_DAY);
+    ui_set_time(TIME_DAY);
     fx_clear();
 }
 

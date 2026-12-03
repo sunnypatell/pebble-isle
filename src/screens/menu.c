@@ -41,7 +41,7 @@ static void enter(void) {
     s_quit.open = false;
     s_info_shown = -1;
     stage_prebuild();
-    world_set_time(TIME_DAY);
+    ui_set_time(TIME_DAY);
     ui_music(MUS_MENU);
     // storage notices, once per boot
     s_notice.open = false;

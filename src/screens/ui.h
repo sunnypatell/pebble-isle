@@ -149,6 +149,9 @@ void ui_backdrop(float shade);
 void ui_music(MusicId id);            // music_play only when the track changes
 void ui_ambience(AmbienceId id);     // ambience bed, switched only when it changes
 void ui_whoosh(void);                 // panel / screen arrival cue
+// switch the island's time of day only when it changes, baking it all at once: scenes call
+// this on enter, under the black of the fade, so no later frame pays for a spread-out rebake
+void ui_set_time(TimeOfDay t);
 bool ui_back_pressed(int pad);        // B or HOME on the given pad (-1 any)
 void ui_target(const char* id, float x, float y, float w, float h);
 bool ui_target_find(const char* id, float* x, float* y, float* w, float* h);
