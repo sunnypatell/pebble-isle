@@ -53,8 +53,8 @@ the whole game ships as a single `boot.dol`.
 | **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' colour. Own the most floor when the clock runs out. | playable |
 | **Tiki Toss** | Everyone aims at the same golden-hour boardwalk booth. Lead the moving tikis, chain hits, steal the gold. | playable |
 | **Bumper Bay** | Charge-dash bumper tubes on a pontoon that sheds planks every few seconds. Last one dry wins the round. | playable |
-| **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. | final testing |
-| **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. | final testing |
+| **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. | playable |
+| **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. | playable |
 | **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. | in development |
 | **Pier Puck** | Pointer-driven mallets on a lacquered deck table. One on one, two on two, first to seven. | in development |
 | **Beach Bocce** | Turn-based precision on the sand: land closest to the jack, knock rivals away, read the slope. | designed |
@@ -69,8 +69,10 @@ ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock 
 
 - **Peb Studio.** A full character creator (body, face, hair, hats, colours, proportions) with a live 3D
   preview, plus a built-in cast of hand-designed sample Pebs for CPU opponents and crowds.
-- **Import your Miis.** On a real console, Peb Studio can read the console owner's own Mii data and rebuild
-  each Mii as a Peb in the game's art style.
+- **Import your Miis.** Peb Studio reads the console owner's own Mii data, from the console or from a
+  database exported to an SD card or USB drive, and rebuilds each Mii as a Peb in the game's art style.
+  Kana and hangul names are romanized. See [compatibility](docs/COMPATIBILITY.md) for every console,
+  video mode and region the game supports.
 - **Party mode.** Every game in a row, placement points, standings between rounds and a trophy ceremony.
 - **Made for the couch.** Pointer and A/B controls that also work with Dolphin's default mouse mapping,
   16:9 and 4:3, 480p, and labels that never overlap when characters bunch up.
@@ -181,11 +183,11 @@ flowchart TB
 - [x] Synthesized soundtrack, sound effects, ambience beds and footsteps
 - [x] Real projected shadows, glossy materials and glow
 - [x] Crash-proof saves, exact memory budget, 50 Hz PAL pacing
-- [x] Paint Panic, Tiki Toss, Bumper Bay
-- [ ] Sky Hoops, Spot On!
-- [ ] Pebs, Peb Studio and Mii import
+- [x] Paint Panic, Tiki Toss, Bumper Bay, Sky Hoops, Spot On!
+- [x] Pebs, Peb Studio and Mii import
+- [x] Island shadow map, calmer sea, rounded boulders, ground detail
 - [ ] Harbor Havoc, Pier Puck, Beach Bocce, Reel Deal, River Run, Bonfire Beat
-- [ ] Ground detail and island life: stones, shells, grass, strollers, boats, birds
+- [ ] Island life: strollers, boats, birds
 - [ ] Gameplay clips in this readme, recorded from the game itself by the test harness
 - [ ] Disc images for USB Loader GX and WiiFlow (NTSC-U, PAL, NTSC-J) and a Wii Menu channel
 - [ ] Release checksums and build provenance attestations
