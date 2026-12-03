@@ -231,23 +231,33 @@ static void tri_cross(int vi[3], int vj[3], int eids[3], Seg* segs, int* nseg) {
 
 #define FOAM_LINES 2
 static bool s_foam_again;
-static int s_foam_row;
+static int s_foam_row, s_foam_cell;
 static Seg* s_foam_segs;
 static int s_foam_nseg;
+// the build runs across calls: 0 not started, 1 tracing the shoreline, 2 the shared mesh,
+// 3 per-cell display lists, 4 done. each buffer is made once, at stage 0, never re-guarded
+// by its own pointer (the edge table is freed halfway through)
+static int s_foam_stage;
+
 static void build_foam(void) {
-    if (!s_edge_pt) {
+    if (s_foam_stage == 4) return;
+    if (s_foam_stage == 0) {
         int ne = GVN * GVN * 3;
         s_edge_pt = malloc(sizeof(int) * ne);
         for (int i = 0; i < ne; i++) s_edge_pt[i] = -1;
         s_fp = malloc(sizeof(FoamPt) * 8192);
         s_foam_segs = malloc(sizeof(Seg) * 4096);
         s_foam_nseg = 0;
+        s_nfp = 0;
+        s_foam_row = 0;
+        s_foam_cell = 0;
+        s_foam_stage = 1;
     }
     Seg* segs = s_foam_segs;
     int nseg = s_foam_nseg;
     u64 t0 = gettime();
     // marching triangles a few rows per call, the meshes once the shoreline is traced
-    for (; s_foam_row < WT_N; s_foam_row++) {
+    for (; s_foam_stage == 1 && s_foam_row < WT_N; s_foam_row++) {
         if (wr_ms_since(t0) > 4.0f) { s_foam_nseg = nseg; s_foam_again = true; return; }
         int j = s_foam_row;
         for (int i = 0; i < WT_N && s_nfp < 8000; i++) {
@@ -267,8 +277,9 @@ static void build_foam(void) {
             }
         }
     }
-    if (s_foam_row == WT_N) {
-    s_foam_row++;
+    if (s_foam_stage == 1) s_foam_stage = 2;
+    if (s_foam_stage == 2) {
+    s_foam_stage = 3;
     s_foam_nseg = nseg;
     free(s_edge_pt);
     s_edge_pt = NULL;
@@ -297,10 +308,9 @@ static void build_foam(void) {
     // per-cell display lists over the shared vertex arrays so off-screen shoreline is culled,
     // a few cells per call
     float cell = -2.0f * WT_X0 / FCH;
-    static int cdone;
-    for (; cdone < FCH * FCH && s_foam->nverts; cdone++) {
+    for (; s_foam_cell < FCH * FCH && s_foam->nverts; s_foam_cell++) {
         if (wr_ms_since(t0) > 4.0f) { s_foam_again = true; return; }
-        int c = cdone;
+        int c = s_foam_cell;
         float x0 = WT_X0 + (c % FCH) * cell, z0 = WT_X0 + (c / FCH) * cell;
         mb_begin(0);
         for (int v = 0; v < s_foam->nverts; v++) mb_vert_uv(v3(0, 0, 0), v3(0, 1, 0), WHITE, 0.5f, (v & 1) ? 1.0f : 0.0f);
@@ -328,6 +338,15 @@ static void build_foam(void) {
         s_foam_ch[c] = m;
     }
     free(segs);
+    s_foam_segs = NULL;
+    s_foam_stage = 4;
+    // every segment lands in exactly one cell, and every point in a valid cell
+    u32 cell_tris = 0;
+    int bad = 0;
+    for (int c = 0; c < FCH * FCH; c++) cell_tris += s_foam_ch[c] ? s_foam_ch[c]->ntris : 0;
+    for (int p2 = 0; p2 < s_nfp; p2++) bad += s_fp[p2].cell < 0 || s_fp[p2].cell >= FCH * FCH;
+    test_expect(nseg > 0 && cell_tris == s_foam->ntris && bad == 0, "shore foam inconsistent: %d segments, cells %u of %u tris, %d bad cells",
+                nseg, (unsigned)cell_tris, (unsigned)s_foam->ntris, bad);
     test_log("world: shore foam %d points, %d segments, %u tris", s_nfp, nseg, (unsigned)s_foam->ntris);
 
     static u8 px[8 * 32 * 4];
@@ -491,7 +510,7 @@ static void build_river(void) {
     V3 side = v3(-back.z, 0, back.x);
     for (int layer = 0; layer < 2; layer++) {
         const int M = 14, C = 5;
-        static const float COLA[5] = {0.12f, 0.66f, 0.92f, 0.66f, 0.12f}, COLX[5] = {-1, -0.5f, 0, 0.5f, 1};
+        static const float COLA[5] = {0.0f, 0.72f, 0.95f, 0.72f, 0.0f}, COLX[5] = {-1, -0.5f, 0, 0.5f, 1};
         float push = layer ? 0.55f : 0.0f, wk = layer ? 0.8f : 1.0f;
         mb_begin(0);
         for (int k = 0; k <= M; k++) {
@@ -500,13 +519,16 @@ static void build_river(void) {
             // the water leaves the lip forward and falls in a gentle curve; the sheet bulges
             // outward in the middle so it reads as falling volume rather than a strip
             p = v3_add(p, v3_scale(back, -sinf(PI_F * s) * 0.9f - 0.4f + push));
-            float hw = lerpf(1.3f, 2.2f, s) * wk;
+            // nearly parallel sides: a flaring sheet read as two wings of spray
+            float hw = lerpf(1.2f, 1.5f, s) * wk;
             for (int c = 0; c < C; c++) {
                 float bulge = (1 - COLX[c] * COLX[c]) * 0.35f;
                 V3 q = v3_add(v3_add(p, v3_scale(side, COLX[c] * hw)), v3_scale(back, -bulge));
                 u8 a = (u8)(255 * COLA[c] * lerpf(0.95f, 0.8f, s) * (layer ? 0.7f : 1.0f));
-                // rgb 0: the flow shader keeps the hour's tint (white vertex color would force whitewater)
-                mb_vert_uv(q, v3_scale(back, -1), rgba(0, 0, 0, a), (float)c / (C - 1), s * (top.y - base.y) / 3.0f);
+                // rgb is the whitewater amount: a bright lip where it rolls over the edge and churn
+                // at the foot; in between the flow shader keeps the hour's tint
+                u8 ww = (u8)(255 * maxf(smoothstep(0.14f, 0.0f, s) * 0.85f, smoothstep(0.78f, 1.0f, s) * 0.7f));
+                mb_vert_uv(q, v3_scale(back, -1), rgba(ww, ww, ww, a), (float)c / (C - 1), s * (top.y - base.y) / 3.0f);
             }
         }
         for (int k = 0; k < M; k++)
@@ -724,12 +746,12 @@ static void update_foam(void) {
         if (now - s_foam_seen[f->cell] > 2) continue;
         // line 0: the wash lapping at the waterline; line 1: a ripple drifting out and fading
         float wash = 0.5f + 0.5f * fsin(t * 1.25f + f->ph);
-        float o0 = -0.3f + 0.5f * wash, w0 = 0.5f + 0.25f * wash;
+        float o0 = -0.25f + 0.45f * wash, w0 = 0.4f + 0.25f * wash;
         float cyc = t * 0.14f + f->ph * 0.16f;
         cyc -= floorf(cyc);
         float o1 = 0.6f + 2.2f * cyc, w1 = 0.35f + 0.5f * cyc;
         float a1 = fsin(PI_F * cyc) * (1 - cyc);
-        float alpha[2] = {minf(1, (0.35f + f->k) * (0.8f + 0.2f * wash)), f->k * a1 * 0.35f};
+        float alpha[2] = {(0.25f + 0.45f * f->k) * (0.6f + 0.4f * wash), f->k * a1 * 0.35f};
         float off[2][2] = {{o0 - w0 * 0.5f, o0 + w0 * 0.5f}, {o1 - w1 * 0.5f, o1 + w1 * 0.5f}};
         for (int l = 0; l < FOAM_LINES; l++)
             for (int s = 0; s < 2; s++) {
@@ -1011,7 +1033,7 @@ static void draw_river(void) {
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, true);
     GXColor tint = color_lerp(color_lerp(g_wp.sea_shallow, g_wp.sea_deep, 0.5f), g_wp.sky_horizon, 0.2f);
-    draw_flow(s_river, tint, 0.55f, 2.0f, color_scale(g_wp.sea_spec, 0.3f), &s_glint, 0.6f);
+    draw_flow(s_river, tint, 0.55f, 2.0f, color_scale(g_wp.sea_spec, 0.22f), &s_ripple, 0.6f);
     if (wr_visible(v3_lerp(s_fall_top, s_fall_base, 0.5f), (s_fall_top.y - s_fall_base.y) * 0.6f + 2)) {
         // falling water takes the light of the hour: bright by day, moonlit at night
         GXColor lit = g_wp.terr_lit, ft = color_lerp(rgb(214, 232, 240), g_wp.sky_horizon, 0.2f);
@@ -1037,9 +1059,9 @@ static void draw_river(void) {
         for (int i = 0; i < 11; i++) {
             float ph = fmodf(g_wt * 0.28f + i * 0.0909f, 1.0f);
             float a = i * 2.39f;
-            V3 p = v3_add(s_fall_base, v3(sinf(a) * 1.8f * ph, 0.3f + ph * 5.5f, cosf(a) * 1.8f * ph));
-            float sz = 2.2f + ph * 5.0f;
-            gfx_billboard(p, sz, sz, a, with_alpha(mist, 0.42f * sinf(PI_F * ph)), NULL);
+            V3 p = v3_add(s_fall_base, v3(sinf(a) * 0.9f * ph, 0.4f + ph * 4.0f, cosf(a) * 0.9f * ph));
+            float sz = 1.8f + ph * 3.4f;
+            gfx_billboard(p, sz, sz, a, with_alpha(mist, 0.34f * sinf(PI_F * ph)), NULL);
         }
         gfx_depth(true, true);
     }

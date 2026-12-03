@@ -144,6 +144,22 @@ static const GXColor TERRACOTTA = {186, 104, 76, 255};
 static const GXColor SHUTTER[3] = {{92, 138, 148, 255}, {112, 140, 104, 255}, {84, 110, 150, 255}};
 static const GXColor STONE_B = {176, 168, 156, 255}, WOOD_D = {128, 92, 66, 255};
 
+// a masonry plinth under a building on a slope: warm coursed stone, a lighter cap ledge and a
+// darker damp foot, instead of one grey block. top is the floor height in xf space (0)
+static void plinth(Mtx xf, float zoff, float W, float D, float foot) {
+    if (foot <= 0.05f) return;
+    static const GXColor C[3] = {{188, 176, 156, 255}, {176, 164, 146, 255}, {182, 170, 150, 255}};
+    int courses = foot > 1.4f ? 3 : foot > 0.6f ? 2 : 1;
+    float y = 0.06f, ch = (foot + 0.06f) / courses;
+    for (int k = 0; k < courses; k++) {
+        float y1 = y - ch;
+        GXColor c = k == courses - 1 ? color_scale(C[k % 3], 0.84f) : C[k % 3];
+        wb_box_xf(xf, v3(0, (y + y1) * 0.5f, zoff), v3(W + 0.3f + 0.04f * k, ch + 0.01f, D + 0.3f + 0.04f * k), 0, c);
+        y = y1;
+    }
+    wb_box_xf(xf, v3(0, 0.08f, zoff), v3(W + 0.42f, 0.1f, D + 0.42f), 0, rgb(206, 196, 180));
+}
+
 static float ground_max(float x, float z, float r) {
     float h = world_island_height(x, z);
     for (int i = 0; i < 8; i++) {
@@ -196,7 +212,10 @@ static void door(Mtx xf, V3 c, GXColor col) {
 
 // one or two storey stucco villa; local +z faces the plaza
 static void villa(V3 p, float yaw, float W, float D, int floors, int style) {
-    float fy = ground_max(p.x, p.z, maxf(W, D) * 0.55f) + 0.12f, low = ground_min(p.x, p.z, maxf(W, D) * 0.62f);
+    // the floor sits part way up the slope: the uphill side goes into the hill, so the stone
+    // plinth on the downhill side stays a plinth rather than a tower
+    float hi = ground_max(p.x, p.z, maxf(W, D) * 0.55f), low = ground_min(p.x, p.z, maxf(W, D) * 0.62f);
+    float fy = lerpf(low, hi, 0.55f) + 0.12f;
     Mtx xf;
     mtx_trs(xf, v3(p.x, fy, p.z), yaw, v3(1, 1, 1));
     GXColor wall = STUCCO[style % 6], sh = SHUTTER[style % 3];
@@ -205,7 +224,7 @@ static void villa(V3 p, float yaw, float W, float D, int floors, int style) {
     if (g_wb_lod >= 2) {
         // very far: the massing, flat window panes with shutters, door and roof
         GXColor glass = rgb(66, 80, 94);
-        wb_box_xf(xf, v3(0, -foot * 0.5f + 0.06f, 0), v3(W + 0.3f, foot + 0.12f, D + 0.3f), 0, STONE_B);
+        plinth(xf, 0, W, D, foot);
         wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, 0), v3(W, H, D), 0, wall);
         for (int f = 0; f < floors; f++) {
             float y = f * fh + 1.35f, z = D * 0.5f + 0.02f;
@@ -224,9 +243,13 @@ static void villa(V3 p, float yaw, float W, float D, int floors, int style) {
         hip_roof(xf, W, D, H + 0.08f, minf(W, D) * 0.36f, 0.38f, wb_vary(ROOFS[(style / 2) % 3], (u32)style * 77, 0.05f));
         return;
     }
-    wb_box_xf(xf, v3(0, -foot * 0.5f + 0.06f, 0), v3(W + 0.3f, foot + 0.12f, D + 0.3f), 0, STONE_B);
+    plinth(xf, 0, W, D, foot);
     wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, 0), v3(W, H, D), 0, wall);
     wb_box_xf(xf, v3(0, 0.2f, 0), v3(W + 0.06f, 0.28f, D + 0.06f), 0, color_scale(wall, 0.86f));
+    // steps down from the door when the plinth is tall on that side
+    float drop = fy - world_island_height(p.x + sinf(yaw) * (D * 0.5f + 0.9f), p.z + cosf(yaw) * (D * 0.5f + 0.9f));
+    for (int k = 1; k < (int)(drop / 0.2f) && k < 8; k++)
+        wb_box_xf(xf, v3(0, -k * 0.2f, D * 0.5f + 0.42f + k * 0.28f), v3(1.3f, 0.2f, 0.3f), 0, k & 1 ? STONE_B : color_scale(STONE_B, 0.94f));
     for (int f = 0; f < floors; f++) {
         float y = f * fh + 1.35f;
         if (f == 0) {
@@ -301,13 +324,13 @@ static void villa(V3 p, float yaw, float W, float D, int floors, int style) {
 }
 
 static void cafe(V3 p, float yaw) {
-    float fy = ground_max(p.x, p.z, 3.0f) + 0.12f, low = ground_min(p.x, p.z, 3.4f);
+    float low = ground_min(p.x, p.z, 3.4f), fy = lerpf(low, ground_max(p.x, p.z, 3.0f), 0.55f) + 0.12f;
     Mtx xf;
     mtx_trs(xf, v3(p.x, fy, p.z), yaw, v3(1, 1, 1));
     float W = 5.2f, D = 3.4f, H = 2.6f;
     float foot = fy - low + 0.4f;
     if (g_wb_lod >= 2) {
-        wb_box_xf(xf, v3(0, -foot * 0.5f + 0.06f, 0.3f), v3(W + 0.4f, foot + 0.12f, D + 1.0f), 0, STONE_B);
+        plinth(xf, 0.3f, W + 0.1f, D + 0.7f, foot);
         wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, -0.2f), v3(W, H, D), 0, STUCCO[1]);
         face_quad(xf, v3(-0.7f, 1.62f, D * 0.5f - 0.18f), v3(0, 0, 1), 2.4f, 1.0f, rgb(66, 80, 94));
         face_quad(xf, v3(1.7f, 0.85f, D * 0.5f - 0.18f), v3(0, 0, 1), 0.82f, 1.46f, WOOD_D);
@@ -315,7 +338,7 @@ static void cafe(V3 p, float yaw) {
         hip_roof(xf, W, D, H + 0.08f, 1.1f, 0.35f, TERRACOTTA);
         return;
     }
-    wb_box_xf(xf, v3(0, -foot * 0.5f + 0.06f, 0.3f), v3(W + 0.4f, foot + 0.12f, D + 1.0f), 0, STONE_B);
+    plinth(xf, 0.3f, W + 0.1f, D + 0.7f, foot);
     wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, -0.2f), v3(W, H, D), 0, STUCCO[1]);
     wb_box_xf(xf, v3(0, 0.2f, -0.2f), v3(W + 0.06f, 0.28f, D + 0.06f), 0, color_scale(STUCCO[1], 0.86f));
     // wide serving window with a counter, and a door
@@ -380,7 +403,7 @@ static void market_stall(V3 p, float yaw) {
 
 static const struct { float a, r; int kind; float w, d; int floors, style; } B[] = {
         {0.72f, 20.4f, 0, 4.6f, 3.6f, 1, 0}, {-0.45f, 20.6f, 0, 4.2f, 3.8f, 2, 1}, {-1.3f, 20.4f, 0, 5.0f, 3.6f, 1, 2},
-        {-2.05f, 20.6f, 0, 4.4f, 3.8f, 2, 3}, {1.85f, 20.8f, 1, 0, 0, 0, 0}, {2.55f, 19.0f, 2, 0, 0, 0, 0},
+        {-2.05f, 20.6f, 0, 4.4f, 3.8f, 2, 3}, {1.85f, 20.8f, 1, 0, 0, 0, 0}, {2.62f, 17.1f, 2, 0, 0, 0, 0},
         {3.2f, 21.6f, 0, 4.2f, 3.6f, 2, 4},
 };
 
@@ -745,7 +768,8 @@ void wb_build_hotel(void) {
             face_quad(xf, v3(0, f * fh + 1.3f, -D * 0.5f - 0.02f), v3(0, 0, -1), W - 1.6f, 1.1f, glass);
             for (int s = -1; s <= 1; s += 2) face_quad(xf, v3(s * (W * 0.5f + 0.02f), f * fh + 1.3f, 0), v3(s, 0, 0), D - 2.0f, 1.0f, glass);
         }
-        wb_box_xf(xf, v3(0, fh * floors + 0.25f, 0), v3(W + 0.2f, 0.5f, D + 0.2f), 0, trim);
+        wb_box_xf(xf, v3(0, fh * floors + 0.1f, 0), v3(W + 0.7f, 0.22f, D + 0.7f), 0, trim);
+        wb_box_xf(xf, v3(-W * 0.18f, fh * floors + 1.4f, -0.4f), v3(W * 0.55f, 2.4f, D * 0.6f), 0, wall);
         return;
     }
     wb_box_xf(xf, v3(0, -0.6f, 0), v3(W + 0.6f, 1.4f, D + 0.6f), 0, rgb(176, 168, 156));
@@ -776,6 +800,21 @@ void wb_build_hotel(void) {
             float x = -W * 0.5f + 1.2f + b * (W - 2.4f) / 4;
             wb_box_xf(xf, v3(x, f * fh + 1.3f, -D * 0.5f - 0.02f), v3(0.8f, 1.1f, 0.05f), 0, rgb(70, 86, 102));
         }
+    // pilasters between the bays and at the corners carry the facade up to a cornice
+    for (int b = 0; b <= 4; b++) {
+        float x = -W * 0.5f + 0.3f + b * (W - 0.6f) / 4;
+        wb_box_xf(xf, v3(x, fh * floors * 0.5f, D * 0.5f + 0.08f), v3(0.32f, fh * floors, 0.16f), 0, color_scale(wall, 0.95f));
+        wb_box_xf(xf, v3(x, fh * floors * 0.5f, -D * 0.5f - 0.08f), v3(0.32f, fh * floors, 0.16f), 0, color_scale(wall, 0.95f));
+    }
+    wb_box_xf(xf, v3(0, fh * floors + 0.1f, 0), v3(W + 0.7f, 0.22f, D + 0.7f), 0, trim);
+    // a set-back top floor with its own terrace under a pergola of slats
+    float tf = fh * floors + 0.2f;
+    wb_box_xf(xf, v3(-W * 0.18f, tf + 1.2f, -0.4f), v3(W * 0.55f, 2.4f, D * 0.6f), 0, wall);
+    for (int k = 0; k < 4 && !g_wb_lod; k++)
+        wb_box_xf(xf, v3(-W * 0.18f - W * 0.2f + k * W * 0.13f, tf + 1.6f, D * 0.5f * 0.6f - 0.4f + 0.02f), v3(0.9f, 1.4f, 0.04f), 0, rgb(70, 86, 102));
+    wb_box_xf(xf, v3(-W * 0.18f, tf + 2.5f, -0.4f), v3(W * 0.55f + 0.5f, 0.16f, D * 0.6f + 0.5f), 0, trim);
+    for (int k = 0; k < 7 && !g_wb_lod; k++)
+        wb_box_xf(xf, v3(W * 0.22f + k * 0.45f - 1.35f + 1.5f, tf + 2.3f, 0.6f), v3(0.08f, 0.1f, 2.6f), 0, rgb(160, 122, 88));
     // roof: parapet, terrace rail and a blue water tank
     wb_box_xf(xf, v3(0, fh * floors + 0.25f, 0), v3(W + 0.2f, 0.5f, D + 0.2f), 0, trim);
     wb_box_xf(xf, v3(0, fh * floors + 0.52f, 0), v3(W - 0.4f, 0.06f, D - 0.4f), 0, rgb(186, 120, 90));

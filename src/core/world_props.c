@@ -1803,16 +1803,19 @@ void wp_draw_wake(void) {
     gfx_blend(BLEND_OFF);
 }
 
+#define FLAG_X 9
+#define FLAG_Y 4
 static void build_flags(void) {
     mb_begin(0);
     for (int f = 0; f < s_nflags; f++) {
         u16 b = mb_count();
-        for (int j = 0; j < 3; j++)
-            for (int i = 0; i < 5; i++) mb_vert(v3_add(s_flags[f].top, v3(i * 0.3f, -j * 0.4f, 0)), v3(0, 0, 1), s_flags[f].c);
-        for (int j = 0; j < 2; j++)
-            for (int i = 0; i < 4; i++) {
-                u16 a = b + j * 5 + i;
-                mb_quad(a, a + 5, a + 6, a + 1);
+        for (int j = 0; j < FLAG_Y; j++)
+            for (int i = 0; i < FLAG_X; i++)
+                mb_vert(v3_add(s_flags[f].top, v3(i * 0.15f, -j * 0.27f, 0)), v3(0, 0, 1), color_scale(s_flags[f].c, 0.96f + 0.04f * (j & 1)));
+        for (int j = 0; j < FLAG_Y - 1; j++)
+            for (int i = 0; i < FLAG_X - 1; i++) {
+                u16 a2 = b + j * FLAG_X + i;
+                mb_quad(a2, a2 + FLAG_X, a2 + FLAG_X + 1, a2 + 1);
             }
     }
     s_flag_mesh = mb_end(0);
@@ -1909,17 +1912,18 @@ void wp_update(void) {
     for (int f = 0; f < s_nflags; f++) {
         Flag* fl = &s_flags[f];
         float cy = cosf(fl->yaw), sy = sinf(fl->yaw);
-        for (int j = 0; j < 3; j++)
-            for (int i = 0; i < 5; i++) {
-                int v = f * 15 + j * 5 + i;
-                float u = i / 4.0f, w = j / 2.0f;
-                float ph = u * 4.2f - g_wt * 5.5f + fl->ph;
-                float wave = sinf(ph) * 0.13f * u + sinf(u * 7 - g_wt * 8.3f) * 0.03f * u;
-                float lx = u * fl->w, ly = -w * fl->h - u * u * 0.1f, lz = wave;
+        for (int j = 0; j < FLAG_Y; j++)
+            for (int i = 0; i < FLAG_X; i++) {
+                int v = f * FLAG_X * FLAG_Y + j * FLAG_X + i;
+                float u = i / (float)(FLAG_X - 1), w = j / (float)(FLAG_Y - 1);
+                // two travelling waves and a ripple that grows toward the free end, plus a little sag
+                float ph = u * 5.0f - g_wt * 5.2f + fl->ph + w * 0.7f;
+                float wave = sinf(ph) * 0.2f * u + sinf(u * 9 - g_wt * 8.3f + w) * 0.04f * u;
+                float lx = u * fl->w * (1 - 0.06f * u * u), ly = -w * fl->h - u * u * 0.12f, lz = wave;
                 m->pos[v * 3] = fl->top.x + lx * cy + lz * sy;
                 m->pos[v * 3 + 1] = fl->top.y + ly;
                 m->pos[v * 3 + 2] = fl->top.z - lx * sy + lz * cy;
-                float d = cosf(ph) * 0.13f * 4.2f * u / fl->w;
+                float d = cosf(ph) * 0.2f * 5.0f * u / fl->w;
                 V3 n = v3_norm(v3(-d, 0, 1));
                 m->nrm[v * 3] = n.x * cy + n.z * sy;
                 m->nrm[v * 3 + 1] = 0;
