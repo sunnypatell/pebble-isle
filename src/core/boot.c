@@ -26,7 +26,7 @@ static void load_save(void) {
 }
 
 static const Stage STAGES[] = {
-    {"effects", fx_init, NULL}, {"characters", pebs_init, NULL}, {"island", NULL, world_init_step},
+    {"effects", fx_init, NULL}, {"characters", NULL, pebs_init_step}, {"island", NULL, world_init_step},
     {"ground detail", NULL, world_clutter_init_step}, {"island life", world_life_init, NULL}, {"save", load_save, NULL},
 };
 #define NSTAGES ARRAY_LEN(STAGES)
