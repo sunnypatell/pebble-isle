@@ -41,6 +41,15 @@ typedef enum {
     SFX_ARM_BEEP,         // short electronic arming chirp
     SFX_MOTOR_LOOP,       // outboard motor; loop it and pitch it with the throttle via sfx_loop_set
     SFX_STING,            // ~2.8 s boot logo sting with a soft pad tail (ready within the first init steps)
+    // table games and crowds
+    SFX_CLACK,            // hard disc (puck) on wood
+    SFX_RAIL_TING,        // disc off a brass rail or post
+    SFX_GOAL_HORN,        // arena goal horn
+    SFX_THUNK,            // something dropped onto a table
+    SFX_PLANT,            // a mallet or paddle planted firmly
+    SFX_LUNGE,            // quick body or arm lunge whoosh
+    SFX_GASP,             // crowd gasp
+    SFX_APPLAUSE,         // crowd applause, ~2 s
     SFX_COUNT
 } SfxId;
 
@@ -68,6 +77,7 @@ typedef enum {
     // appended below this line only
     MUS_SPOT,             // spot on!: curious, light, sneaky
     MUS_SKIFF,            // harbor havoc: tense, playful naval duel
+    MUS_PUCK,             // pier puck: fast, bright, percussive
     MUS_COUNT
 } MusicId;
 

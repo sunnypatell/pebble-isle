@@ -85,7 +85,7 @@ static const SecDef k_title[] = {
 };
 
 static const SongDef s_title = {
-    "title", 100.0f, 0, 0.12f, 0.235f, 0.75f, 1.15f, 10, {
+    "title", 100.0f, 0, 0.12f, 0.234f, 0.75f, 1.15f, 10, {
         [T_EP]  = PL(P_EPIANO, 0.78f, 0.0f, 0.18f, 0.10f),
         [T_FL]  = PM(P_FLUTE, 0.62f, -0.10f, 0.22f, 0.16f, 0.03f),
         [T_GT]  = PR(P_GUITAR, 0.62f, 0.36f, 0.10f, 0.0f, 52, 74),
@@ -150,7 +150,7 @@ static const SecDef k_menu[] = {
 };
 
 static const SongDef s_menu = {
-    "menu", 92.0f, 0, 0.10f, 0.284f, 0.75f, 1.05f, 8, {
+    "menu", 92.0f, 0, 0.10f, 0.282f, 0.75f, 1.05f, 8, {
         [M_VIB] = PL(P_VIBES, 0.72f, 0.12f, 0.22f, 0.12f),
         [M_FL]  = PM(P_FLUTE, 0.55f, -0.12f, 0.24f, 0.14f, 0.03f),
         [M_NY]  = PR(P_NYLON, 0.62f, -0.30f, 0.12f, 0.0f, 52, 72),
@@ -283,7 +283,7 @@ static const SecDef k_bumper[] = {
 };
 
 static const SongDef s_bumper = {
-    "bumper", 120.0f, 0, 0.42f, 0.306f, 0.75f, 0.95f, 6, {
+    "bumper", 120.0f, 0, 0.42f, 0.307f, 0.75f, 0.95f, 6, {
         [U_TU] = PL(P_TUBA, 0.95f, 0.0f, 0.04f, 0.0f),
         [U_TP] = PL(P_BRASS, 0.68f, 0.14f, 0.14f, 0.06f),
         [U_TB] = PR(P_BRASS, 0.48f, -0.24f, 0.14f, 0.0f, 53, 72),
@@ -342,7 +342,7 @@ static const SecDef k_toss[] = {
 };
 
 static const SongDef s_toss = {
-    "toss", 110.0f, 1.0f, 0, 0.259f, 0.75f, 1.05f, 6, {
+    "toss", 110.0f, 1.0f, 0, 0.257f, 0.75f, 1.05f, 6, {
         [S_VIB] = PL(P_VIBES, 0.76f, 0.14f, 0.18f, 0.10f),
         [S_ORG] = PR(P_ORGAN, 0.50f, -0.28f, 0.12f, 0.0f, 55, 74),
         [S_BS]  = PR(P_FINGERBASS, 0.90f, 0.0f, 0.02f, 0.0f, 31, 0),
@@ -446,7 +446,7 @@ static const SecDef k_results[] = {
 };
 
 static const SongDef s_results = {
-    "results", 116.0f, 0, 0.10f, 0.288f, 0.75f, 1.0f, 7, {
+    "results", 116.0f, 0, 0.10f, 0.287f, 0.75f, 1.0f, 7, {
         [R_BR]  = PL(P_BRASS, 0.66f, 0.0f, 0.16f, 0.08f),
         [R_EP]  = PR(P_EPIANO, 0.50f, -0.30f, 0.16f, 0.0f, 55, 76),
         [R_GT]  = PR(P_GUITAR, 0.56f, 0.36f, 0.10f, 0.0f, 52, 74),
@@ -515,7 +515,7 @@ static const SecDef k_finale[] = {
 };
 
 static const SongDef s_finale = {
-    "finale", 96.0f, 0, 0.06f, 0.265f, 0.75f, 1.25f, 9, {
+    "finale", 96.0f, 0, 0.06f, 0.266f, 0.75f, 1.25f, 9, {
         [F_BR]  = PL(P_BRASS, 0.72f, 0.06f, 0.20f, 0.06f),
         [F_BR2] = PR(P_BRASS, 0.48f, -0.24f, 0.18f, 0.0f, 55, 74),
         [F_STR] = PR(P_STRINGS, 0.40f, 0.18f, 0.40f, 0.0f, 55, 79),
@@ -590,7 +590,7 @@ static const SecDef k_spot[] = {
 };
 
 static const SongDef s_spot = {
-    "spot", 112.0f, 0, 0.30f, 0.336f, 0.75f, 0.9f, 10, {
+    "spot", 112.0f, 0, 0.30f, 0.335f, 0.75f, 0.9f, 10, {
         [O_VIB] = PL(P_VIBES, 0.70f, 0.15f, 0.22f, 0.10f),
         [O_FL]  = PM(P_FLUTE, 0.52f, -0.15f, 0.22f, 0.12f, 0.02f),
         [O_MAR] = PR(P_MARIMBA, 0.60f, -0.22f, 0.12f, 0.04f, 60, 84),
@@ -673,6 +673,74 @@ static const SongDef s_skiff = {
     k_skiff, 5, {0, 1, 2, 3, 4, -1}, 1, 0x5c1ff,
 };
 
+// ============================================================ PUCK (d major arcade funk, 140 bpm)
+// slap bass and a latin percussion engine under a syncopated lead hook; the steelpan takes the
+// bridge and the brass punches every turnaround
+enum { Q_SL, Q_LD, Q_PAN, Q_BR, Q_EG, Q_EP, Q_DR, Q_PC };
+
+#define PUCK_A_CHORDS "D^7 | Bm7 | Em7 | A7 | D^7 | F#7 | Bm7 E9 | Em7 A7"
+#define PUCK_HOOK "r o5 a o6 d o5 a o6 e d o5 a f+ | b4 a f+ d4 r4 | r g b o6 d e d o5 b g | a4 g e c+4 e4 |" \
+                  " r o5 a o6 d o5 a o6 e d o5 a f+ | a+4 f+ c+ e4 a+4 | b a f+ d e g+ b o6 d | e4 d o5 b a4 c+4 |"
+#define PUCK_DRUMS "k:x..x..x...x..x.. s:....X.......X... h:x,o,x,o,x,o,x,o,"
+#define PUCK_PERC "d:@16 w:x..x..x...x.x... q:..o...o...o.o... Q:o.......o....... z:,,o,,,o,,,o,,,o,"
+
+static const SecDef k_puck[] = {
+    {"intro", 2, "D^7 | A7", {
+        [Q_BR]  = "p:v96 @8 X..X..X.|......X.",
+        [Q_SL]  = "b:@16 1...............|1...1...5...8.b.",
+        [Q_DR]  = "d:@16 k:x..x..x...x..x.. h:x,o,x,o,x,o,x,o, !s:........xxxxXXXX",
+        [Q_PC]  = PUCK_PERC,
+    }},
+    {"a", 8, PUCK_A_CHORDS, {
+        [Q_LD]  = "m:v98 q6 l8 " PUCK_HOOK,
+        [Q_SL]  = "b:@16 1..18..5.1..8.5b",
+        [Q_BR]  = "p:v86 @8 ...X..x.",
+        [Q_EG]  = "s:v52 @16 .x.x.x.x.x.x.x.x",
+        [Q_EP]  = "p:v42",
+        [Q_DR]  = "d:@16 ^y:X " PUCK_DRUMS,
+        [Q_PC]  = PUCK_PERC,
+    }},
+    {"b", 8, "G^7 | F#m7 | Em7 | D^7 | G^7 | F#m7 B7 | Em7 | A7sus4 A7", {
+        [Q_PAN] = "m:v100 q6 l8 o5 b4 o6 d4 o5 b a g4 | a4 o6 c+4 o5 a f+ e4 | g4 b4 g f+ e4 | f+4 a4 o6 c+2 |"
+                  " o6 d4 o5 b4 a g f+ g | a4 f+ e d+4 f+4 | e4 g b o6 d4 o5 b4 | a4 d4 c+4 e4 |",
+        [Q_SL]  = "b:@16 1...5.8.1...5.b.",
+        [Q_EP]  = "p:v52 @8 X-..x-..",
+        [Q_EG]  = "s:v48 @16 .x.x.x.x.x.x.x.x",
+        [Q_DR]  = "d:@16 k:x.......x.x..... s:....X.......X... e:x.x.x.x.x.x.x.x.",
+        [Q_PC]  = PUCK_PERC,
+    }},
+    {"a2", 8, PUCK_A_CHORDS, {
+        [Q_LD]  = "m:v100 q6 l8 " PUCK_HOOK,
+        [Q_PAN] = "m:v74 q5 l8 k-12 " PUCK_HOOK,
+        [Q_SL]  = "b:@16 1..18..5.1..8.5b",
+        [Q_BR]  = "p:v92 @8 ...X..x.",
+        [Q_EG]  = "s:v54 @16 .x.x.x.x.x.x.x.x",
+        [Q_EP]  = "p:v42",
+        [Q_DR]  = "d:@16 ^y:X " PUCK_DRUMS " j:..x...x...x...x.",
+        [Q_PC]  = PUCK_PERC,
+    }},
+    {"break", 4, "Em7 | A7 | Em7 | A7", {
+        [Q_SL]  = "b:@16 1.1.8.1.5.1.b.1.",
+        [Q_BR]  = "p:v96 @8 X.......|....X...|X.......|X.X.X.X.",
+        [Q_DR]  = "d:@16 k:x...x...x...x... s:....X.......X... !s:........xxxxXXXX",
+        [Q_PC]  = "d:@16 w:x.x.x.x.x.x.x.x. Q:o..o..o.o..o..o.",
+    }},
+};
+
+static const SongDef s_puck = {
+    "puck", 140.0f, 0, 0.10f, 0.297f, 0.75f, 0.8f, 8, {
+        [Q_SL]  = PR(P_SLAPBASS, 0.85f, 0.0f, 0.02f, 0.0f, 28, 0),
+        [Q_LD]  = PL(P_LEAD, 0.52f, 0.10f, 0.16f, 0.12f),
+        [Q_PAN] = PL(P_STEELPAN, 0.62f, -0.18f, 0.16f, 0.08f),
+        [Q_BR]  = PR(P_BRASS, 0.55f, 0.20f, 0.12f, 0.0f, 55, 74),
+        [Q_EG]  = PR(P_EGUITAR, 0.50f, -0.35f, 0.06f, 0.0f, 60, 79),
+        [Q_EP]  = PR(P_EPIANO, 0.34f, 0.30f, 0.16f, 0.0f, 55, 76),
+        [Q_DR]  = P(P_DRUMS, 1.25f, 0.0f, 0.06f, 0.0f),
+        [Q_PC]  = P(P_DRUMS, 0.90f, 0.25f, 0.06f, 0.0f),
+    },
+    k_puck, 5, {0, 1, 2, 3, 4, -1}, 1, 0x9ec7,
+};
+
 // ============================================================ registry
 
 static const SongDef* const k_songs[MUS_COUNT] = {
@@ -686,6 +754,7 @@ static const SongDef* const k_songs[MUS_COUNT] = {
     [MUS_FINALE] = &s_finale,
     [MUS_SPOT] = &s_spot,
     [MUS_SKIFF] = &s_skiff,
+    [MUS_PUCK] = &s_puck,
 };
 
 static AudSong* s_compiled[MUS_COUNT];
