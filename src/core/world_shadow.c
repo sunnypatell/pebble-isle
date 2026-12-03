@@ -338,13 +338,15 @@ static void splat_caster(u8* buf, const WCaster* o, V3 L, float ly) {
         float h = o->c.y - g;
         if (h < -o->ry) return;
         float a = sqrtf(o->r * o->r + o->ry * o->ry * lh * lh);
-        float w = 0.05f + 0.01f * maxf(h, 0) / ly;
-        splat_ellipse(buf, o->c.x + lx * maxf(h, 0), o->c.z + lz * maxf(h, 0), ax, az, a, o->r, minf(w, 0.5f), o->op);
+        float w = clampf(0.05f + 0.01f * maxf(h, 0) / ly, SM_CELL, 0.5f);
+        splat_ellipse(buf, o->c.x + lx * maxf(h, 0), o->c.z + lz * maxf(h, 0), ax, az, a, o->r, w, o->op);
     } else if (o->kind == WC_CYLINDER) {
         float y0 = maxf(o->y0, g), y1 = o->y1;
         if (y1 <= y0) return;
-        float w1 = minf(0.05f + 0.01f * (y1 - g) / ly, 0.5f);
-        splat_stadium(buf, o->c.x + lx * (y0 - g), o->c.z + lz * (y0 - g), o->c.x + lx * (y1 - g), o->c.z + lz * (y1 - g), o->r, 0.03f, w1, o->op);
+        float w1 = clampf(0.05f + 0.01f * (y1 - g) / ly, SM_CELL, 0.5f);
+        // thin poles and trunks throw a lighter line than their opacity says: sun wraps round them
+        float op = o->op * minf(1, (o->r + 0.12f) / 0.45f);
+        splat_stadium(buf, o->c.x + lx * (y0 - g), o->c.z + lz * (y0 - g), o->c.x + lx * (y1 - g), o->c.z + lz * (y1 - g), o->r, SM_CELL * 0.8f, w1, op);
     } else {
         float y0 = maxf(o->y0, g), y1 = o->y1;
         if (y1 <= y0) return;
@@ -357,13 +359,13 @@ static void splat_caster(u8* buf, const WCaster* o, V3 L, float ly) {
             px[k + 4] = wx + lx * (y1 - g); pz[k + 4] = wz + lz * (y1 - g);
         }
         int m = hull(px, pz, 8, hx, hz);
-        float w = minf(0.04f + 0.007f * (y1 - g) / ly, 0.4f);
+        float w = clampf(0.04f + 0.007f * (y1 - g) / ly, SM_CELL, 0.4f);
         splat_poly(buf, hx, hz, m, w, o->op);
     }
 }
 
 static struct {
-    int stage, idx;
+    int stage, idx, pass;
     u8* buf;
     u64 t_start;
     float ms[5];
@@ -440,6 +442,13 @@ bool wsm_bake_step(void) {
             }
             s_bk.ms[2] += wr_ms_since(ts);
             if (s_bk.idx < SM_N - 1) return false;
+            // more passes soften the long low-sun shadows
+            if (++s_bk.pass < (tm == TIME_GOLDEN || tm == TIME_SUNSET ? 3 : 2)) {
+                s_bk.stage = 3;
+                s_bk.idx = 0;
+                return false;
+            }
+            s_bk.pass = 0;
             // the vertex lighting already darkens slopes turned from the sun: only shadow what it lights
             for (int j = 0; j < GV; j++)
                 for (int i = 0; i < GV; i++) wrap[j * GV + i] = (u8)(smoothstep(-0.3f, 0.6f, v3_dot(wt_grid_normal(i, j), L)) * 255);
@@ -544,8 +553,8 @@ float wsm_strength(void) { return minf(1, g_wp.shadow_k * 1.45f); }
 static void shade_ratio(float* k) {
     GXColor sky = g_wp.sky_top, l = g_wp.terr_lit;
     float m = maxf(maxf(sky.r, sky.g), maxf(sky.b, 1));
-    float cool[3] = {lerpf(1, sky.r / m, 0.22f), lerpf(1, sky.g / m, 0.22f), lerpf(1, sky.b / m, 0.22f)};
-    float lit[3] = {l.r / 255.0f, l.g / 255.0f, l.b / 255.0f}, amb = 0.5f * maxf(maxf(lit[0], lit[1]), lit[2]);
+    float cool[3] = {lerpf(1, sky.r / m, 0.55f), lerpf(1, sky.g / m, 0.55f), lerpf(1, sky.b / m, 0.55f)};
+    float lit[3] = {l.r / 255.0f, l.g / 255.0f, l.b / 255.0f}, amb = 0.56f * maxf(maxf(lit[0], lit[1]), lit[2]);
     float sk = wsm_strength();
     for (int c = 0; c < 3; c++) k[c] = lerpf(1, minf(amb * cool[c] / maxf(lit[c], 0.05f), 1), sk);
 }

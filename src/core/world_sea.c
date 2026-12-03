@@ -48,7 +48,7 @@ static inline float fsin(float x) {
 }
 static Texture s_foam_tex;
 
-static Texture s_glint, s_fresnel;
+static Texture s_glint, s_fresnel, s_ripple, s_spark;
 static Mesh *s_river, *s_fall, *s_fall_back;
 static Texture s_tex_ripple;
 static Texture s_streak;
@@ -372,6 +372,68 @@ static void build_glint(void) {
     free(img);
 }
 
+// soft ripple tile for the open sea: three bent swells with integer frequencies (so it tiles),
+// rounded crests, mean exactly mid grey so it only modulates, and low contrast on purpose
+// tileable value noise on a period x period lattice
+static float tnoise(float x, float y, int period) {
+    int ix = (int)floorf(x), iy = (int)floorf(y);
+    float fx = x - ix, fy = y - iy;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+#define TH(a, b) ((wt_hash(((a) % period + period) % period, ((b) % period + period) % period + 913) & 1023) / 511.5f - 1)
+    float v = lerpf(lerpf(TH(ix, iy), TH(ix + 1, iy), fx), lerpf(TH(ix, iy + 1), TH(ix + 1, iy + 1), fx), fy);
+#undef TH
+    return v;
+}
+
+static void build_ripple(void) {
+    enum { S = 128 };
+    float* f = malloc(S * S * sizeof(float));
+    float sum = 0, lo = 1e9f, hi = -1e9f;
+    for (int y = 0; y < S; y++)
+        for (int x = 0; x < S; x++) {
+            float u = (float)x / S, v = (float)y / S;
+            float a = sinf(TAU_F * (3 * u + 1 * v) + 0.9f * sinf(TAU_F * (1 * u - 2 * v)));
+            float b = sinf(TAU_F * (-2 * u + 3 * v) + 0.8f * sinf(TAU_F * (2 * u + 1 * v)));
+            float c = sinf(TAU_F * (5 * u + 4 * v) + 0.6f * sinf(TAU_F * (-3 * u + 2 * v)));
+            // lattice noise breaks the swells up so the tile never reads as a repeating scale
+            float n = tnoise(u * 6, v * 6, 6) * 0.6f + tnoise(u * 12, v * 12, 12) * 0.4f;
+            float val = (a * 0.5f + b * 0.38f + c * 0.22f) * (0.65f + 0.35f * n) + n * 0.45f;
+            val = val - 0.25f * val * val * val;
+            f[y * S + x] = val;
+            sum += val;
+            lo = minf(lo, val);
+            hi = maxf(hi, val);
+        }
+    float mean = sum / (S * S), span = maxf(hi - mean, mean - lo);
+    u8* img = malloc(S * S);
+    for (int i = 0; i < S * S; i++) img[i] = (u8)clampf(128 + (f[i] - mean) / span * 24, 0, 255);
+    wr_tex_mip_i8(&s_ripple, S, S, img, 8);
+    free(img);
+    free(f);
+    // sparse pin-points of sun on ripple facets
+    enum { P = 64 };
+    img = malloc(P * P);
+    memset(img, 0, P * P);
+    for (int k = 0; k < 14; k++) {
+        u32 h = wt_hash(k, 9011);
+        float cx = (h & 1023) / 1023.0f * P, cy = ((h >> 10) & 1023) / 1023.0f * P, pk = 0.55f + 0.45f * ((h >> 20) & 255) / 255.0f;
+        for (int dy = -2; dy <= 2; dy++)
+            for (int dx = -2; dx <= 2; dx++) {
+                int x = ((int)cx + dx + P) % P, y = ((int)cy + dy + P) % P;
+                float ddx = x + 0.5f - cx, ddy = y + 0.5f - cy;
+                if (ddx > P / 2) ddx -= P;
+                if (ddx < -P / 2) ddx += P;
+                if (ddy > P / 2) ddy -= P;
+                if (ddy < -P / 2) ddy += P;
+                float v = pk * expf(-(ddx * ddx * 1.4f + ddy * ddy * 0.6f));
+                img[y * P + x] = (u8)maxf(img[y * P + x], v * 255);
+            }
+    }
+    wr_tex_mip_i8(&s_spark, P, P, img, 7);
+    free(img);
+}
+
 // the river surface follows the gorge; v runs downstream so the flow texture can scroll
 static void build_river(void) {
     float total = 0, seg[WT_RIVER_N];
@@ -511,7 +573,7 @@ static void fresnel_texgen(Mtx model, u8 tc, u32 mtx) {
 
 static void fresnel_stage(u8 st, u8 tc, u8 map) {
     GXColor k = g_wp.sky_horizon;
-    k.a = 160;
+    k.a = 196;
     GX_SetTevKColor(GX_KCOLOR2, k);
     GX_SetTevKColorSel(st, GX_TEV_KCSEL_K2);
     GX_SetTevKAlphaSel(st, GX_TEV_KASEL_K2_A);
@@ -530,10 +592,10 @@ static void build_tables(void) {
 
 static int s_bstep, s_bchunk;
 bool ws_build_step(void) {
-    static void (*const STEPS[])(void) = {build_fresnel, build_tables, build_streak, build_glint, build_river, build_near_tables,
+    static void (*const STEPS[])(void) = {build_fresnel, build_tables, build_streak, build_glint, build_ripple, build_river, build_near_tables,
                                           build_near_log, build_far, build_foam};
     // the near grid chunks go one at a time, right after their wave tables
-    if (s_bstep == 6 && s_bchunk < SCH * SCH) { build_near_chunk(s_bchunk++); return false; }
+    if (s_bstep == 7 && s_bchunk < SCH * SCH) { build_near_chunk(s_bchunk++); return false; }
     s_foam_again = false;
     if (s_bstep < (int)ARRAY_LEN(STEPS)) STEPS[s_bstep]();
     if (!s_foam_again) s_bstep++;
@@ -561,6 +623,11 @@ void ws_bake(void) {
                 rc.a = col.a;
                 col = rc;
                 if (d < 1.2f) col = color_lerp(col, g_wp.sea_foam, smoothstep(1.2f, -0.2f, d) * 0.35f);
+                // past the terrain grid there is no sea floor under the water to show through
+                float gx = grid_x(ch->i0 + i), gz = grid_x(ch->j0 + j);
+                float open = smoothstep(-WT_X0 - 14, -WT_X0 - 2, maxf(fabsf(gx), fabsf(gz)));
+                // the terrain drops blocks deeper than 4.8 m, so the water must hide them by then
+                col.a = (u8)lerpf(col.a, 255, maxf(smoothstep(3.0f, 4.6f, d), open));
                 ch->base[j * SCV + i] = ((u32)col.r << 24) | ((u32)col.g << 16) | ((u32)col.b << 8) | col.a;
                 if (ch->m->nverts) {
                     u8* q = &ch->m->clr[(j * SCV + i) * 4];
@@ -649,12 +716,12 @@ static void update_foam(void) {
         if (now - s_foam_seen[f->cell] > 2) continue;
         // line 0: the wash lapping at the waterline; line 1: a ripple drifting out and fading
         float wash = 0.5f + 0.5f * fsin(t * 1.25f + f->ph);
-        float o0 = -0.35f + 0.55f * wash, w0 = 0.75f + 0.35f * wash;
+        float o0 = -0.3f + 0.5f * wash, w0 = 0.5f + 0.25f * wash;
         float cyc = t * 0.14f + f->ph * 0.16f;
         cyc -= floorf(cyc);
         float o1 = 0.6f + 2.2f * cyc, w1 = 0.35f + 0.5f * cyc;
         float a1 = fsin(PI_F * cyc) * (1 - cyc);
-        float alpha[2] = {f->k * (0.75f + 0.25f * wash), f->k * a1 * 0.5f};
+        float alpha[2] = {minf(1, (0.35f + f->k) * (0.8f + 0.2f * wash)), f->k * a1 * 0.35f};
         float off[2][2] = {{o0 - w0 * 0.5f, o0 + w0 * 0.5f}, {o1 - w1 * 0.5f, o1 + w1 * 0.5f}};
         for (int l = 0; l < FOAM_LINES; l++)
             for (int s = 0; s < 2; s++) {
@@ -738,11 +805,13 @@ static void draw_foam(Mtx model, float level) {
 
 // sea surface: vertex color x drifting detail, plus the product of two crossing glint
 // layers so sparkles appear and vanish as they slide over each other
+// open water: vertex colour x two sliding ripple layers (each mid-grey centred, so they only
+// modulate), a few fine sun sparkles, then the fresnel sky reflection
 static void sea_material(float level) {
     float t = g_wt;
-    Mtx t0 = {{1.0f / 11.0f, 0, 0, t * 0.012f}, {0, 0, 1.0f / 11.0f, t * 0.008f}, {0, 0, 0, 1}};
-    Mtx t1 = {{0.8f / 7.0f, 0, 0.6f / 7.0f, t * 0.045f}, {-0.6f / 7.0f, 0, 0.8f / 7.0f, t * 0.01f}, {0, 0, 0, 1}};
-    Mtx t2 = {{-0.5f / 6.0f, 0, 0.86f / 6.0f, -t * 0.03f}, {-0.86f / 6.0f, 0, -0.5f / 6.0f, t * 0.04f}, {0, 0, 0, 1}};
+    Mtx t0 = {{1.0f / 3.1f, 0, 0, t * 0.021f}, {0, 0, 1.0f / 3.1f, t * 0.013f}, {0, 0, 0, 1}};
+    Mtx t1 = {{0.8f / 2.0f, 0, 0.6f / 2.0f, t * 0.037f}, {-0.6f / 2.0f, 0, 0.8f / 2.0f, -t * 0.019f}, {0, 0, 0, 1}};
+    Mtx t2 = {{-0.5f / 1.4f, 0, 0.86f / 1.4f, -t * 0.09f}, {-0.86f / 1.4f, 0, -0.5f / 1.4f, t * 0.07f}, {0, 0, 0, 1}};
     GX_LoadTexMtxImm(t0, GX_TEXMTX0, GX_MTX2x4);
     GX_LoadTexMtxImm(t1, GX_TEXMTX1, GX_MTX2x4);
     GX_LoadTexMtxImm(t2, GX_TEXMTX2, GX_MTX2x4);
@@ -756,35 +825,55 @@ static void sea_material(float level) {
     Mtx model;
     mtx_trs(model, v3(0, level, 0), 0, v3(1, 1, 1));
     fresnel_texgen(model, GX_TEXCOORD3, GX_TEXMTX3);
-    tex_bind(wt_detail_tex(), GX_TEXMAP0);
-    tex_bind(&s_glint, GX_TEXMAP1);
+    tex_bind(&s_ripple, GX_TEXMAP0);
+    tex_bind(&s_spark, GX_TEXMAP1);
     tex_bind(&s_fresnel, GX_TEXMAP2);
     GX_SetNumTevStages(4);
-    fresnel_stage(GX_TEVSTAGE3, GX_TEXCOORD3, GX_TEXMAP2);
     GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
     GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_RASC, GX_CC_TEXC, GX_CC_ZERO);
     GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
     GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GXColor k = g_wp.sea_spec;
-    k = color_scale(k, 0.55f);
-    k.a = 90;
-    GX_SetTevKColor(GX_KCOLOR0, k);
-    GX_SetTevKColorSel(GX_TEVSTAGE1, GX_TEV_KCSEL_K0);
-    GX_SetTevKAlphaSel(GX_TEVSTAGE2, GX_TEV_KASEL_K0_A);
-    GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP1, GX_COLORNULL);
+    GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP0, GX_COLORNULL);
     GX_SetTevSwapMode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_ZERO);
-    GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
-    GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG0);
-    GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG0);
+    GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    // sparkle strength follows the sun: bright at midday, faint in low light
+    V3 sun = v3_scale(g_wp.sun_dir, -1);
+    GXColor k = color_scale(g_wp.sea_spec, 0.15f + 0.3f * smoothstep(0.05f, 0.7f, sun.y) * (1 - g_wp.moon * 0.6f));
+    GX_SetTevKColor(GX_KCOLOR0, k);
+    GX_SetTevKColorSel(GX_TEVSTAGE2, GX_TEV_KCSEL_K0);
     GX_SetTevOrder(GX_TEVSTAGE2, GX_TEXCOORD2, GX_TEXMAP1, GX_COLORNULL);
     GX_SetTevSwapMode(GX_TEVSTAGE2, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_C0, GX_CC_TEXC, GX_CC_CPREV);
-    GX_SetTevAlphaIn(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_A0, GX_CA_KONST, GX_CA_APREV);
+    GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_KONST, GX_CC_TEXC, GX_CC_CPREV);
+    GX_SetTevAlphaIn(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
     GX_SetTevColorOp(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    fresnel_stage(GX_TEVSTAGE3, GX_TEXCOORD3, GX_TEXMAP2);
+}
+
+// the far band past the detailed patch: vertex colour and the fresnel sky only. at that range
+// the ripple layers have mipped down to exactly mid grey, so the two meet without a seam
+static void sea_material_far(float level) {
+    GX_SetNumChans(1);
+    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetNumTexGens(1);
+    Mtx model;
+    mtx_trs(model, v3(0, level, 0), 0, v3(1, 1, 1));
+    fresnel_texgen(model, GX_TEXCOORD0, GX_TEXMTX3);
+    tex_bind(&s_fresnel, GX_TEXMAP0);
+    GX_SetNumTevStages(2);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    fresnel_stage(GX_TEVSTAGE1, GX_TEXCOORD0, GX_TEXMAP0);
 }
 
 // low sun (or the moon) lays a glittering path across the water toward the camera: a long
@@ -803,11 +892,11 @@ static void draw_glitter(const Camera* cam, float level) {
     float R = clampf(cam->zfar * 0.8f, 40, 420);
     V3 side = v3(-az.z, 0, az.x);
     V3 e = v3(cam->eye.x, level + 0.06f, cam->eye.z);
-    float n0 = 4.0f, n1 = R * 0.92f, w0 = 2.5f, w1 = R * 0.15f;
+    float n0 = 3.0f, n1 = R * 0.92f, w0 = 2.2f, w1 = R * 0.07f;
     V3 a0 = v3_add(v3_add(e, v3_scale(az, n0)), v3_scale(side, -w0)), a1 = v3_add(v3_add(e, v3_scale(az, n0)), v3_scale(side, w0));
     V3 b0 = v3_add(v3_add(e, v3_scale(az, n1)), v3_scale(side, -w1)), b1 = v3_add(v3_add(e, v3_scale(az, n1)), v3_scale(side, w1));
     GXColor c = g_wp.sea_spec;
-    u8 near_a = (u8)(70 * k), far_a = (u8)(255 * k);
+    u8 near_a = (u8)(110 * k), far_a = (u8)(220 * k);
     Mtx id, view;
     mtx_identity(id);
     gfx_view_mtx(view);
@@ -826,7 +915,8 @@ static void draw_glitter(const Camera* cam, float level) {
     GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX1);
     GX_SetTexCoordGen(GX_TEXCOORD2, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX2);
     tex_bind(&g_tex_dot, GX_TEXMAP0);
-    tex_bind(&s_glint, GX_TEXMAP1);
+    tex_bind(&s_ripple, GX_TEXMAP1);
+    tex_bind(&s_spark, GX_TEXMAP2);
     GX_SetNumTevStages(3);
     GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
@@ -955,14 +1045,14 @@ void ws_draw(float level) {
     mtx_trs(model, v3(0, level, 0), 0, v3(1, 1, 1));
     gfx_blend(BLEND_OFF);
     gfx_depth(true, true);
-    // the far band uses the same material as the detailed patch, so no seam is ever visible
-    sea_material(level);
+    sea_material_far(level);
     wr_load_model(model);
     Mesh* fr = wr_detail() >= 2 ? s_far_lo : s_far;
     wr_bind(fr, fr->pos, fr->clr);
     GX_CallDispList(fr->dl, fr->dl_size);
     wr_count_tris(fr->ntris);
     wr_stat(WS_SEA, fr);
+    sea_material(level);
     gfx_blend(BLEND_ALPHA);
     wr_load_model(model);
     for (int c = 0; c < SCH * SCH; c++) {

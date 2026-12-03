@@ -31,6 +31,7 @@ static const View VIEWS[] = {
     {"horizon", {-20, 3.5f, 50}, {-80, 6, 86}, 52, false},
     {"town", {-22, 13, 28}, {-40, 4, 4}, 52, false},
     {"boats", {82, 4.5f, 42}, {100, 1, 14}, 52, false},
+    {"tide", {23.5f, 0.55f, 31.0f}, {34, 0.1f, 31.8f}, 52, false},
 };
 #define NVIEWS ARRAY_LEN(VIEWS)
 

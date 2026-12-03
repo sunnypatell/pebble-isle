@@ -823,10 +823,12 @@ static void water_ramp(void) {
     float deep[3] = {dp.r, dp.g, dp.b};
     for (int i = 0; i < WR_N; i++) {
         float y = WR_Y0 + (i + 0.5f) * (WR_Y1 - WR_Y0) / WR_N, m[3] = {1, 1, 1};
-        float wet = lerpf(0.8f, 1.0f, smoothstep(0.08f, 0.55f, y));
+        float wet = lerpf(0.72f, 1.0f, smoothstep(0.06f, 0.7f, y));
         if (y < 0.12f) {
             float d = 0.12f - y, t1 = smoothstep(0.0f, 1.6f, d), t2 = smoothstep(0.6f, 7.5f, d) * 0.92f;
-            for (int k = 0; k < 3; k++) m[k] = lerpf(lerpf(1, hue[k], t1), deep[k] / maxf(ref[k], 8), t2);
+            // and a soft darker band where the shelf drops away, per pixel through the water
+            float band = 1 - 0.16f * smoothstep(1.8f, 3.5f, d) * smoothstep(8.0f, 4.5f, d);
+            for (int k = 0; k < 3; k++) m[k] = lerpf(lerpf(1, hue[k], t1), deep[k] / maxf(ref[k], 8), t2) * band;
         }
         for (int r = 0; r < 4; r++) {
             u8* q = px + (r * WR_N + i) * 4;
@@ -1014,4 +1016,9 @@ void wt_material(float x, float z, float* sand, float* rock) {
     Mat m = vert_material(x, y, z, n);
     *sand = m.sand;
     *rock = m.rock;
+}
+
+float wt_shadow_ref(int ref) {
+    int gi = ref % GV, gj = ref / GV;
+    return wsm_ground(WT_X0 + gi * WT_CELL, WT_X0 + gj * WT_CELL);
 }

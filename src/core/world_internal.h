@@ -118,6 +118,9 @@ const Texture* wt_detail_tex(void);
 int   wt_grid_ref(float x, float z);
 
 V3    wt_grid_normal(int i, int j);
+// sun visibility (0 shadow .. 1 sun) for the current time at a terrain grid vertex from
+// wt_grid_ref; the same value as world_shade() at that vertex
+float wt_shadow_ref(int ref);
 void  wt_material(float x, float z, float* sand, float* rock);
 
 // ---- island shadows (world_shadow.c) ----
@@ -164,6 +167,10 @@ void  wp_add_glass(V3 c, V3 size, float yaw);   // window glass, lit at night
 void  wp_add_core(V3 c, V3 size, float yaw);    // lantern glass
 int   wp_props_in_circle(float x, float z, float r);
 int   wp_casters(WCaster* out, int max);
+// the same casters as simple rows for other modules: 7 floats each, x, y, z, r, y0, y1, kind.
+// kind 0 = sphere (centre x,y,z, radius r); kind 1 = vertical cylinder (x,z, radius r, from y0
+// to y1; buildings come out as a cylinder around their footprint). returns the row count
+int   wp_occluders(float* out, int max);
 V3    wp_wake_boat(void);                 // where the circling runabout is now
 
 // ---- builder helpers (world_props.c, world_build.c) ----
