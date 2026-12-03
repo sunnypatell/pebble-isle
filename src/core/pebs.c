@@ -105,7 +105,9 @@ static GXColor pants_color(const Peb* p) {
 
 static GXColor shoe_color(const Peb* p) {
     static const GXColor opts[4] = {{238, 238, 234, 255}, {60, 62, 70, 255}, {128, 88, 60, 255}, {196, 62, 60, 255}};
-    int body = p->body % PEB_BODIES;
+    int body = p->body % PEB_BODIES, o = p->outfit % PEB_OUTFITS;
+    // dark outfits get white trainers
+    if (o == 9 || o == 12) return opts[0];
     if (body == 1) return opts[(p->outfit + p->skin) % 2 ? 2 : 1];
     return opts[(p->outfit * 3 + p->eyes) % 5 == 0 ? 3 : (p->outfit % 3 == 0 ? 1 : 0)];
 }

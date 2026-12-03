@@ -734,7 +734,7 @@ static void brows(const FaceSpec* f) {
             default: {   // {half length, arch, slope, width, outer taper}
                 static const float BS[7][5] = {
                     {0.092f, 0.018f, 0.004f, 0.008f, 0.5f},     // thin arch
-                    {0.096f, 0.003f, -0.006f, 0.021f, 0.22f},   // thick, straight, set low
+                    {0.1f, 0.002f, -0.004f, 0.031f, 0.15f},     // thick, straight, set low
                     {0.085f, 0.03f, 0.0f, 0.011f, 0.4f},        // rounded
                     {0.095f, 0.012f, 0.022f, 0.014f, 0.6f},     // sharp angle
                     {0.066f, 0.006f, 0.0f, 0.019f, 0.3f},       // short and thick
@@ -881,13 +881,13 @@ static void mouth(const FaceSpec* f) {
         case 6: {   // full lips, relaxed
             static Ell up, lo;
             // closed: soft lip colour above and below a gently curved parting line
-            lo = (Ell){cx, cy - 0.016f, 0.058f, 0.017f, 0};
-            up = (Ell){cx, cy + 0.011f, 0.06f, 0.011f, 0};
-            Paint pl = P(col(190, 122, 112, 0.34f)); pl.soft = 0.01f;
+            lo = (Ell){cx, cy - 0.018f, 0.064f, 0.021f, 0};
+            up = (Ell){cx, cy + 0.012f, 0.066f, 0.014f, 0};
+            Paint pl = P(col(176, 104, 96, 0.62f)); pl.soft = 0.008f;
             draw_auto(ell_sdf(&lo), &pl);
-            pl.c.a = 0.26f;
+            pl.c.a = 0.5f;
             draw_auto(ell_sdf(&up), &pl);
-            mouth_line(cx, cy + 0.001f, 0.06f, 0.004f, 0.0062f, 0, &ink);
+            mouth_line(cx, cy + 0.001f, 0.064f, 0.004f, 0.0078f, 0, &ink);
             break;
         }
         case 7: mouth_line(cx, cy + 0.006f, 0.05f, 0.018f, 0.0085f, 0, &ink); break;          // small smile
@@ -1221,7 +1221,7 @@ void fr_extra(int kind, const FaceSpec* f, FaceTarget* t) {
             }
             u.a = ell_sdf(&m[0]); u.b = ell_sdf(&m[1]);
             Sdf s = {sd_union, &u};
-            Paint p = P(col(255, 255, 255, 0.55f)); p.soft = 0.018f;
+            Paint p = P(col(255, 255, 255, 0.78f)); p.soft = 0.016f;
             draw(s, -0.14f, MOUTH_Y + 0.0f, 0.14f, MOUTH_Y + 0.11f, &p);
             break;
         }

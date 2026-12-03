@@ -609,7 +609,7 @@ static const CapStyle CAPS[PEB_HAIRS] = {
     // crew cut with a short part
     {0.66f, 0.14f, -0.5f, 0.05f, 0, 0.03f, 0.04f, 3, 0.8f, 0.5f, 1, 0, 0.08f, 0.2f, 0.004f, false, 0.5f},
     // tousled waves with a messy fringe, shorter sides
-    {0.52f, 0.14f, -0.48f, 0.07f, 0, 0.11f, 0.06f, 5, 1.05f, 0.35f, 1, 0, 0.04f, 0.16f, 0.026f},
+    {0.5f, -0.04f, -0.55f, 0.06f, 0, 0.12f, 0.06f, 5, 1.05f, 0.35f, 1, 0, 0.0f, 0.2f, 0.026f},
     // long waves
     {0.58f, -0.6f, -0.75f, 0.075f, 0.05f, 0.04f, 0.03f, 0, 1.0f, 0.9f, 1, 0, 0.05f, 0, 0.02f},
     // pixie
@@ -783,8 +783,8 @@ static void hair_inline(int style, bool trimmed, int lod) {
         case 21:  // high top: a tall, square, flat-topped block over the crown
             if (!trimmed) {
                 Mtx m;
-                mtx_trs(m, v3(0, HY * 1.2f, -0.012f), 0, v3(1, 1, 1));
-                mb_rounded_box(m, v3(0.208f, 0.15f, 0.218f), 0.032f, far ? 2 : 4, grey(0.95f));
+                mtx_trs(m, v3(0, HY * 1.13f, -0.012f), 0, v3(1, 1, 1));
+                mb_rounded_box(m, v3(0.205f, 0.11f, 0.215f), 0.045f, far ? 2 : 4, grey(0.95f));
             }
             break;
         case 15:  // afro: a big round cloud of curl clusters
@@ -844,8 +844,8 @@ static void hair_inline(int style, bool trimmed, int lod) {
                     }
                     tube(pts, rad, 4, far ? 4 : seg, grey(0.92f + 0.06f * sinf(i * 1.9f)));
                 }
-                static const float fr[7][3] = {{-0.5f, 0.36f, 0.08f}, {-0.33f, 0.3f, -0.05f}, {-0.16f, 0.25f, 0.1f}, {0.0f, 0.33f, -0.08f},
-                                               {0.17f, 0.24f, 0.06f}, {0.34f, 0.31f, -0.04f}, {0.5f, 0.4f, 0.05f}};
+                static const float fr[7][3] = {{-0.5f, 0.36f, 0.08f}, {-0.33f, 0.3f, -0.05f}, {-0.16f, 0.27f, 0.1f}, {0.0f, 0.32f, -0.08f},
+                                               {0.17f, 0.27f, 0.06f}, {0.34f, 0.31f, -0.04f}, {0.5f, 0.38f, 0.05f}};
                 for (int i = 0; i < (far ? 3 : 7); i++) {
                     float yaw = fr[i][0];
                     V3 pts[4];
@@ -997,8 +997,19 @@ static V3 fh_fn(float u, float v, const void* ud) {
             e = fh_edge(v, ring ? 0.3f : 0.55f, 0.72f) * smoothstep(w, w - 0.1f, a);
             break;
         }
-        case FHS_GOATEE: case FHS_CHIN: {
-            bool g = h->kind == FHS_GOATEE;
+        case FHS_CHIN: {
+            // a rounded patch wrapping the front of the chin, soft all round, never a spike
+            yaw = lerpf(-0.34f, 0.34f, u);
+            pitch = lerpf(-1.0f, -0.635f, v);
+            // a little below the lower lip, rounder at the bottom than the top
+            float ry = (pitch + 0.8f) / (pitch < -0.8f ? 0.2f : 0.14f), rx = yaw / 0.27f;
+            float r = sqrtf(rx * rx + ry * ry);
+            T = 0.013f;
+            e = smoothstep(1.0f, 0.45f, r);
+            break;
+        }
+        case FHS_GOATEE: {
+            bool g = true;
             // narrower toward the point of the chin
             float w = lerpf(g ? 0.17f : 0.13f, g ? 0.31f : 0.25f, v);
             yaw = lerpf(-w, w, u);
@@ -1010,7 +1021,9 @@ static V3 fh_fn(float u, float v, const void* ud) {
             break;
         }
     }
-    float off = -0.006f + (T + 0.006f) * e;
+    // edges dip under the faceted skin; the round chin patch dips deeper so only its ellipse shows
+    float dip = h->kind == FHS_CHIN ? 0.02f : 0.006f;
+    float off = -dip + (T + dip) * e;
     return skull_shape(yaw, pitch, 1.0f + off, h->shape);
 }
 static GXColor fh_col(float u, float v, V3 p, const void* ud) { return grey(0.88f + 0.08f * v); }
@@ -1033,7 +1046,8 @@ static void build_facial_hair(int k) {
                 FhUd ud = {k, sh};
                 Surf s = {fh_fn, &ud, fh_col, WHITE, false, false, false};
                 if (k == FHS_STACHE) surf_build(&s, imax(nu / 2, 3), imax(nv - 2, 1));
-                else if (k == FHS_GOATEE || k == FHS_CHIN) surf_build(&s, imax(nu / 3, 3), nv);
+                else if (k == FHS_CHIN) surf_build(&s, imax(nu, 5), imax(nv * 2, 4));
+                else if (k == FHS_GOATEE) surf_build(&s, imax(nu / 3, 3), nv);
                 else surf_build(&s, nu, nv);
                 if (k == FHS_BEARD || k == FHS_SHORT || k == FHS_GOATEE) {
                     FhUd m = {k == FHS_GOATEE ? FH_RING : FHS_STACHE, sh};
