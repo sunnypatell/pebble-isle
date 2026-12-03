@@ -44,6 +44,7 @@ bool gfx_pick_plane(float ux, float uy, float plane_y, V3* hit);
 
 // sunlight: dir is the direction light travels, in world space
 void gfx_sun(V3 dir, GXColor color, GXColor ambient);
+void gfx_sun_get(V3* dir, GXColor* color, GXColor* ambient);   // what the world (or a game) last set; NULLs skipped
 void gfx_fog(GXColor color, float start, float end);
 void gfx_fog_off(void);
 // toon ramp: shadow tint, lit tint and the softness of the terminator (0.02..0.3)

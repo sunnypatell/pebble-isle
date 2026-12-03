@@ -303,6 +303,12 @@ static void apply_light(void) {
     GX_LoadTexMtxImm(post, GX_DTTMTX1, GX_MTX3x4);
 }
 
+void gfx_sun_get(V3* dir, GXColor* color, GXColor* ambient) {
+    if (dir) *dir = s_sun_dir;
+    if (color) *color = s_sun_col;
+    if (ambient) *ambient = s_amb;
+}
+
 void gfx_sun(V3 dir, GXColor color, GXColor ambient) {
     s_sun_dir = dir; s_sun_col = color; s_amb = ambient;
     apply_light();
