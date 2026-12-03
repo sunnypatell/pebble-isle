@@ -68,11 +68,11 @@ typedef struct {
     u8   f[MF_COUNT];         // every narrow field, already clamped (MF_WIDE entries stay 0)
     u32  mii_id, system_id;
     u16  name16[10], creator16[10];
-    char name[11];            // printable ascii: accents folded, kana as romaji, else "Mii <slot+1>"
+    char name[11];            // printable ascii: accents folded, kana and hangul romanized, else "Mii <slot+1>"
 } MiiRecord;
 
 typedef enum {
-    MII_DB_OK, MII_DB_MISSING, MII_DB_UNREADABLE, MII_DB_BAD_SIZE, MII_DB_BAD_MAGIC, MII_DB_BAD_CRC,
+    MII_DB_OK, MII_DB_MISSING, MII_DB_DENIED, MII_DB_UNREADABLE, MII_DB_BAD_SIZE, MII_DB_BAD_MAGIC, MII_DB_BAD_CRC,
     MII_DB_STATUS_COUNT
 } MiiDbStatus;
 

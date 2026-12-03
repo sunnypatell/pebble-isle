@@ -5,12 +5,12 @@
    "name": "Sunny", "favorite": 1, "fav_color": 11, "height": 72, "weight": 50,
    "mii_id": 2312437899, "system_id": 1578769920,
    "face_shape": 0, "skin": 1, "facial_feature": 0,
-   "hair_type": 62, "hair_color": 1, "hair_part": 0,
-   "brow_type": 20, "brow_rot": 4, "brow_color": 0, "brow_size": 5, "brow_y": 12, "brow_x": 2,
+   "hair_type": 64, "hair_color": 0, "hair_part": 0,
+   "brow_type": 18, "brow_rot": 6, "brow_color": 0, "brow_size": 5, "brow_y": 12, "brow_x": 2,
    "eye_type": 31, "eye_rot": 4, "eye_y": 12, "eye_color": 2, "eye_size": 4, "eye_x": 2,
    "nose_type": 6, "nose_size": 3, "nose_y": 9,
-   "lip_type": 0, "lip_color": 0, "lip_size": 4, "lip_y": 13,
-   "mustache": 0, "beard": 1, "facial_hair_color": 0, "mustache_size": 4, "mustache_y": 10},
+   "lip_type": 0, "lip_color": 2, "lip_size": 4, "lip_y": 13,
+   "mustache": 2, "beard": 1, "facial_hair_color": 0, "mustache_size": 3, "mustache_y": 10},
 
   {"slot": 1, "note": "every field at its minimum, one-letter name",
    "name": "A", "mii_id": 2312437761, "system_id": 1578769920,
@@ -75,6 +75,10 @@
   {"slot": 13, "note": "full-width latin from a japanese keyboard", "expect_name": "AKI",
    "name": "ＡＫＩ", "female": 1, "fav_color": 8, "mii_id": 2312437773, "system_id": 1578769920,
    "hair_type": 46, "hair_color": 0},
+
+  {"slot": 14, "note": "korean hangul", "expect_name": "Minjun",
+   "name": "민준", "fav_color": 5, "mii_id": 2312437774, "system_id": 1578769920,
+   "hair_type": 37, "hair_color": 0, "eye_type": 36, "brow_type": 8},
 
   {"slot": 20, "note": "older man: grey hair, moustache, mole, glasses",
    "name": "Walter", "fav_color": 9, "height": 70, "weight": 90, "mii_id": 2312437780, "system_id": 1578769920,

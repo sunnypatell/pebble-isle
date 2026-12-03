@@ -31,7 +31,7 @@ _Static_assert(0 MII_FIELDS(MII_SUM) == MII_RECORD_SIZE * 8, "mii fields must co
 const char* mii_field_name(int id) { return id >= 0 && id < MF_COUNT ? FIELDS[id].name : "?"; }
 
 const char* mii_status_name(MiiDbStatus s) {
-    static const char* N[MII_DB_STATUS_COUNT] = {"ok", "missing", "unreadable", "bad_size", "bad_magic", "bad_crc"};
+    static const char* N[MII_DB_STATUS_COUNT] = {"ok", "missing", "denied", "unreadable", "bad_size", "bad_magic", "bad_crc"};
     return (unsigned)s < MII_DB_STATUS_COUNT ? N[s] : "?";
 }
 
@@ -82,6 +82,18 @@ static const char* const KANA[0x56] = {
 
 static bool is_small_vowel(u16 k) { return k <= 0x304a && (k & 1); }   // ぁぃぅぇぉ
 
+// hangul syllables (korean consoles) in revised romanization: initial, vowel, final.
+// a final before a silent initial carries over as the next syllable's sound (한아 -> hana)
+static const char* const HG_L[19] = {"g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "", "j", "jj", "ch", "k", "t", "p", "h"};
+static const char* const HG_V[21] = {"a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae",
+                                     "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i"};
+static const char* const HG_T[28] = {"", "k", "k", "k", "n", "n", "n", "t", "l", "k", "m", "l", "l", "l",
+                                     "p", "l", "m", "p", "p", "t", "t", "ng", "t", "t", "k", "t", "p", "t"};
+static const char* const HG_T_LINK[28] = {"", "g", "kk", "ks", "n", "nj", "n", "d", "r", "lg", "lm", "lb", "ls", "lt",
+                                          "lp", "r", "m", "b", "bs", "s", "ss", "ng", "j", "ch", "k", "t", "p", ""};
+#define HG_FIRST 0xac00
+#define HG_LAST  0xd7a3
+
 static int append(char* out, int n, int cap, const char* s) {
     while (*s && n < cap) out[n++] = *s++;
     return n;
@@ -92,7 +104,7 @@ static int append(char* out, int n, int cap, const char* s) {
 static void convert_name(const u16* src, int slot, char* out, int cap) {
     char buf[48];
     int n = 0, kana_at = -1;
-    bool sokuon = false;
+    bool sokuon = false, prev_l = false;
     for (int i = 0; i < 10 && src[i]; i++) {
         u16 c = src[i];
         if (c >= 0xff01 && c <= 0xff5e) c = (u16)(c - 0xfee0);    // full-width latin from japanese keyboards
@@ -100,6 +112,17 @@ static void convert_name(const u16* src, int slot, char* out, int cap) {
         if (c >= 0x20 && c < 0x7f) { n = append(buf, n, 47, (char[]){(char)c, 0}); sokuon = false; continue; }
         const char* f = fold_latin(c);
         if (f) { n = append(buf, n, 47, f); sokuon = false; continue; }
+        if (c >= HG_FIRST && c <= HG_LAST) {
+            int sy = c - HG_FIRST, l = sy / 588, v = sy % 588 / 28, t = sy % 28;
+            bool link = i + 1 < 10 && src[i + 1] >= HG_FIRST && src[i + 1] <= HG_LAST && (src[i + 1] - HG_FIRST) / 588 == 11;
+            if (kana_at < 0) kana_at = n;
+            n = append(buf, n, 47, l == 5 && prev_l ? "l" : HG_L[l]);   // ㄹㄹ is "ll"
+            n = append(buf, n, 47, HG_V[v]);
+            n = append(buf, n, 47, link ? HG_T_LINK[t] : HG_T[t]);
+            prev_l = t == 8;
+            continue;
+        }
+        prev_l = false;
         u16 k = c >= 0x30a1 && c <= 0x30f6 ? (u16)(c - 0x60) : c;
         if (k == 0x30fb) { n = append(buf, n, 47, " "); continue; }   // katakana middle dot
         if (k < 0x3041 || k > 0x3096) continue;                        // long vowel mark, kanji, symbols: dropped
@@ -178,14 +201,13 @@ bool mii_parse_record(const u8* r, int slot, MiiRecord* m) {
 // ------------------------------------------------------------------ mapping onto peb parts
 
 // mii part -> peb part, picked by eye from renders of every mii part. only parts that need
-// no unlock are targets. the v1 tables serve the peb library on main until v2 lands there
+// no unlock are targets
 // mii skins: light, golden tan, ruddy tan, peach, brown, dark brown
 static const u8 SKIN_MAP[6] = {1, 3, 4, 2, 5, 7};
 // mii hair colours: black, dark brown, auburn, ginger, grey, olive brown, light brown, blonde
 static const u8 HAIR_COLOR_MAP[8] = {0, 1, 3, 4, 6, 2, 2, 5};
 // the two mii hair styles that are headwear: 34 knit cap, 57 baseball cap
 static const u8 HAT_MAP[72] = {[34] = 2, [57] = 1};
-#ifdef PI_PEBS_V2_H
 // peb hair: 0 bald 1 short 2 bob 3 ponytail 4 side part 5 long 6 bun 10 buzz 11 crew
 // 12 tousled 13 long waves 15 afro 16 slicked 17 receding 18 short curls 19 shoulder
 // 21 high top 22 bowl 23 pigtails
@@ -200,7 +222,7 @@ static const u8 EYE_MAP[48] = {
     5, 10, 13, 3, 14, 5, 14, 4, 0, 2, 8, 5, 8, 11, 3, 2, 5, 15, 14, 15, 2, 14, 14, 8};
 // peb brows: 0 arch 1 straight 2 soft 3 angled 4 bushy 5 thin arch 6 thick low 7 rounded
 // 8 sharp 9 short thick 10 feathered 11 flat
-static const u8 BROW_MAP[24] = {5, 0, 1, 5, 3, 8, 3, 2, 11, 0, 3, 9, 8, 2, 9, 10, 10, 7, 4, 5, 6, 8, 4, 2};
+static const u8 BROW_MAP[24] = {5, 0, 1, 5, 3, 8, 3, 2, 11, 0, 3, 9, 8, 2, 9, 10, 10, 7, 6, 5, 1, 8, 4, 2};
 // peb mouths: 0 smile 1 open smile 2 smirk 3 neutral 4 grin 6 full lips 7 small smile
 // 8 wide smile 9 smirk (other side) 10 thin line 11 pout
 static const u8 MOUTH_MAP[24] = {6, 0, 11, 3, 11, 8, 1, 10, 3, 7, 3, 11, 3, 6, 4, 2, 1, 1, 3, 0, 9, 8, 4, 3};
@@ -217,21 +239,6 @@ static const u8 EYE_COLOR_MAP[6] = {7, 5, 0, 2, 4, 3};
 // [moustache][beard] -> peb facial hair: 1 moustache 2 full beard 4 goatee 5 chin strap
 // 6 goatee + moustache shadow 7 short beard
 static const u8 FACIAL_HAIR_MAP[4][4] = {{0, 4, 5, 2}, {1, 6, 7, 2}, {1, 6, 7, 2}, {1, 6, 7, 2}};
-#else
-// peb hair: 0 bald 1 short 2 bob 3 ponytail 4 side part 5 long 6 bun
-static const u8 HAIR_MAP[72] = {
-    2, 1, 1, 5, 5, 2, 5, 5, 2, 1, 2, 1, 5, 2, 5, 5, 5, 2, 1, 3, 5, 2, 2, 4, 5, 2, 4, 5, 3, 5, 0, 1, 2, 1, 1, 1,
-    4, 1, 1, 4, 1, 0, 5, 4, 4, 1, 6, 1, 2, 1, 2, 4, 4, 2, 2, 4, 1, 1, 2, 4, 2, 3, 1, 2, 2, 1, 1, 4, 1, 2, 2, 2};
-// peb eyes: 0 classic 1 dot 2 round 3 almond 4 hooded 5 lashes
-static const u8 EYE_MAP[48] = {
-    5, 1, 0, 2, 5, 4, 3, 2, 4, 4, 2, 0, 0, 1, 4, 2, 4, 2, 1, 2, 5, 4, 3, 5,
-    5, 5, 4, 3, 2, 5, 5, 4, 0, 2, 4, 5, 3, 3, 3, 2, 5, 4, 5, 2, 2, 5, 5, 4};
-// peb brows: 0 arch 1 straight 2 soft 3 angled 4 bushy
-static const u8 BROW_MAP[24] = {0, 0, 1, 0, 3, 3, 3, 2, 1, 0, 3, 4, 3, 2, 4, 0, 2, 4, 4, 0, 1, 3, 4, 2};
-// peb mouths: 0 smile 1 open smile 2 smirk 3 neutral 4 grin
-static const u8 MOUTH_MAP[24] = {3, 0, 3, 3, 3, 0, 1, 3, 3, 0, 3, 3, 3, 3, 4, 2, 1, 1, 3, 0, 2, 0, 4, 3};
-static const u8 OUTFIT_MAP[12] = {0, 1, 2, 3, 3, 5, 4, 6, 7, 1, 8, 9};
-#endif
 
 enum { MAP_TABLE, MAP_SCALE, MAP_ADJ };
 typedef struct {
@@ -248,15 +255,13 @@ static const PebMap MAP[] = {
     MAP_T(brows, BROW_TYPE, BROW_MAP), MAP_T(mouth, LIP_TYPE, MOUTH_MAP),
     {offsetof(Peb, height), MAP_SCALE, MF_HEIGHT, NULL, 0, 0, 1},
     {offsetof(Peb, width), MAP_SCALE, MF_WEIGHT, NULL, 0, 0, 1},
-#ifdef PI_PEBS_V2_H
-    // v2 placement: mii y grows downward, peb y upward; mii sizes step 0..8 around 4
+    // placement: mii y grows downward, peb y upward; mii sizes step 0..8 around 4
     MAP_T(face, FACE_SHAPE, FACE_MAP), MAP_T(nose, NOSE_TYPE, NOSE_MAP), MAP_T(glasses, GLASSES_TYPE, GLASSES_MAP),
     MAP_T(eye_color, EYE_COLOR, EYE_COLOR_MAP),
     MAP_A(eye_size, EYE_SIZE, 4, 2, 1), MAP_A(eye_y, EYE_Y, 12, -2, 3), MAP_A(eye_gap, EYE_X, 2, 4, 5),
     MAP_A(brow_size, BROW_SIZE, 4, 2, 1), MAP_A(brow_y, BROW_Y, 10, -1, 1), MAP_A(brow_gap, BROW_X, 2, 4, 5),
     MAP_A(nose_size, NOSE_SIZE, 4, 2, 1), MAP_A(nose_y, NOSE_Y, 9, -8, 9),
     MAP_A(mouth_size, LIP_SIZE, 4, 2, 1), MAP_A(mouth_y, LIP_Y, 13, -8, 13),
-#endif
 };
 #undef MAP_T
 #undef MAP_A
@@ -271,34 +276,21 @@ void mii_to_peb(const MiiRecord* m, Peb* p) {
         switch (r->kind) {
             case MAP_TABLE: base[r->dst] = r->table[v]; break;
             case MAP_SCALE: base[r->dst] = (u8)(v * 2 + (v >> 6)); break;     // 0..127 -> 0..255, 64 -> 128
-#ifdef PEB_ADJ_MIN
             case MAP_ADJ: *(s8*)(base + r->dst) = (s8)clampi((v - r->centre) * r->num / r->den, PEB_ADJ_MIN, PEB_ADJ_MAX); break;
-#endif
             default: break;
         }
     }
     // clothing cut has no mii counterpart: a stable pick from the mii's id
     p->body = (u8)((m->mii_id ^ (m->mii_id >> 9)) % PEB_BODIES);
     p->extra = 0;
-#ifndef PI_PEBS_V2_H
-    if (m->f[MF_GLASSES_TYPE]) p->extra |= PEB_EXTRA_GLASSES;
-#endif
     switch (m->f[MF_FACIAL_FEATURE]) {
         case 1: case 2: case 9: p->extra |= PEB_EXTRA_BLUSH; break;
         case 3: p->extra |= PEB_EXTRA_FRECKLES; break;
-#ifdef PEB_EXTRA_LINES
         case 4: case 5: case 6: case 7: case 8: case 10: case 11: p->extra |= PEB_EXTRA_LINES; break;
-#endif
         default: break;
     }
-#if defined(PEB_EXTRA_MUSTACHE) && !defined(PI_PEBS_V2_H)
-    if (m->f[MF_MUSTACHE]) p->extra |= PEB_EXTRA_MUSTACHE;
-    if (m->f[MF_BEARD]) p->extra |= PEB_EXTRA_BEARD;
-#endif
-#ifdef PI_PEBS_V2_H
     p->facial_hair = FACIAL_HAIR_MAP[m->f[MF_MUSTACHE] & 3][m->f[MF_BEARD] & 3];
     p->flags = (u8)((m->f[MF_HAIR_PART] ? PEB_FLAG_HAIR_FLIP : 0) | (m->f[MF_MOLE] ? PEB_FLAG_MOLE : 0));
-#endif
 }
 
 // ------------------------------------------------------------------ database
@@ -332,7 +324,8 @@ int mii_read_wii(MiiRecord* out, int max, MiiDbStatus* status) {
     if (ISFS_Initialize() < 0) goto done;
     fd = ISFS_Open(MII_DB_PATH, ISFS_OPEN_READ);
     if (fd < 0) {
-        st = fd == -106 ? MII_DB_MISSING : MII_DB_UNREADABLE;    // -106: no such file
+        // -106 no such file; -102 the running ios refuses this app the file (see docs/COMPATIBILITY.md)
+        st = fd == -106 ? MII_DB_MISSING : fd == -102 ? MII_DB_DENIED : MII_DB_UNREADABLE;
         goto done;
     }
     buf = pi_alloc(READ_BYTES, 32, "mii db");
@@ -489,31 +482,32 @@ void mii_selftest(void) {
     static const u16 wide[10] = {0xff21, 0xff4b, 0xff49};                   // Ａｋｉ
     static const u16 ten[10] = {'M', 'a', 'x', 'i', 'm', 'i', 'l', 'i', 'a', 'n'};
     static const u16 ctrl[10] = {1, 'B', 0x0a, 'o', 0xd800, 'b', 0xffff};
+    static const u16 minjun[10] = {0xbbfc, 0xc900};                         // 민준
+    static const u16 seoyeon[10] = {0xc11c, 0xc5f0};                        // 서연
+    static const u16 hana[10] = {0xd55c, 0xc544};                           // 한아
+    static const u16 seolli[10] = {0xc124, 0xb9ac};                         // 설리
     test_expect(name_is(zoe, "Zoe"), "mii: latin-1 folds");
     test_expect(name_is(sakura, "Sakura") && name_is(kenta, "Kenta") && name_is(shoko, "Shouko") && name_is(matcha, "Matcha"),
                 "mii: kana to romaji");
     test_expect(name_is(yamada, "Mii 7") && name_is(wide, "Aki") && name_is(ten, "Maximilian") && name_is(ctrl, "Bob"),
                 "mii: kanji fallback, full-width, 10 chars, control chars");
+    test_expect(name_is(minjun, "Minjun") && name_is(seoyeon, "Seoyeon") && name_is(hana, "Hana") && name_is(seolli, "Seolli"),
+                "mii: hangul to revised romanization");
 
     // mapping: the owner's mii keeps his look, and every mii part lands on a free peb part
     make_default(r, 0x89d5008au);
     static const struct { u8 f, v; } SUNNY[] = {
-        {MF_FAV_COLOR, 11}, {MF_SKIN, 1}, {MF_HAIR_TYPE, 62}, {MF_BROW_TYPE, 20}, {MF_BROW_COLOR, 0},
-        {MF_EYE_TYPE, 31}, {MF_EYE_COLOR, 2}, {MF_NOSE_TYPE, 6}, {MF_LIP_TYPE, 0}, {MF_BEARD, 1}};
+        {MF_FAV_COLOR, 11}, {MF_SKIN, 1}, {MF_HAIR_TYPE, 64}, {MF_HAIR_COLOR, 0}, {MF_BROW_TYPE, 18},
+        {MF_BROW_COLOR, 0}, {MF_EYE_TYPE, 31}, {MF_EYE_COLOR, 2}, {MF_NOSE_TYPE, 6}, {MF_LIP_TYPE, 0},
+        {MF_LIP_COLOR, 2}, {MF_MUSTACHE, 2}, {MF_MUSTACHE_SIZE, 3}, {MF_BEARD, 1}};
     for (int i = 0; i < (int)(sizeof SUNNY / sizeof SUNNY[0]); i++) put_field(r, SUNNY[i].f, SUNNY[i].v);
     Peb p;
     mii_parse_record(r, 0, &m);
     mii_to_peb(&m, &p);
-#ifdef PI_PEBS_V2_H
     test_expect(p.outfit == 12 && p.skin == 3 && p.hair == 12 && p.eyes == 4 && p.brows == 6 && p.mouth == 6 &&
-                    p.face == 0 && p.nose == 4 && p.facial_hair == 4 && p.eye_color == 0,
-                "mii: owner maps to black, tan, tousled, hooded, thick low brows, full lips, goatee (%d %d %d %d %d %d)",
-                p.outfit, p.skin, p.hair, p.eyes, p.brows, p.mouth);
-#else
-    test_expect(p.outfit == 9 && p.skin == 3 && p.hair == 1 && p.eyes == 4 && p.brows == 1 && p.mouth == 3,
-                "mii: owner maps to charcoal, tan, short, hooded, straight, neutral (%d %d %d %d %d %d)", p.outfit, p.skin,
-                p.hair, p.eyes, p.brows, p.mouth);
-#endif
+                    p.hair_color == 0 && p.face == 0 && p.nose == 4 && p.facial_hair == 6 && p.eye_color == 0,
+                "mii: owner maps to black, tan, tousled, hooded, thick low brows, full lips, goatee + shadow "
+                "(%d %d %d %d %d %d %d)", p.outfit, p.skin, p.hair, p.eyes, p.brows, p.mouth, p.facial_hair);
     int bad = 0;
     for (int f = 0; f < 5; f++) {
         static const u8 FID[5] = {MF_HAIR_TYPE, MF_EYE_TYPE, MF_BROW_TYPE, MF_LIP_TYPE, MF_FAV_COLOR};

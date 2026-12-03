@@ -3,7 +3,7 @@
 // mode=miitest: imports the nand mii database through the same isfs path a console uses,
 // logs every record and the peb it became, checks ranges and leaks, then shows the
 // imported cast as portrait pages. tools/dtest.py --mii-db puts a database on the nand.
-// script keys: mii_status=<ok|missing|bad_size|bad_magic|bad_crc>  mii_count=<n>
+// script keys: mii_status=<ok|missing|denied|bad_size|bad_magic|bad_crc>  mii_count=<n>
 //              expect_region=<jp|us|eu|kr>  expect_tv=<ntsc|pal|mpal|eurgb60>  expect_scan=<i|p>  expect_hz=<50|60>
 #include "app.h"
 #include "draw2d.h"
@@ -33,11 +33,9 @@ static const PebField PEB_FIELDS[] = {
     PU(skin, PEB_SKINS), PU(outfit, PEB_OUTFITS), PU(body, PEB_BODIES), PU(eyes, PEB_EYES), PU(brows, PEB_BROWS),
     PU(mouth, PEB_MOUTHS), PU(hair, PEB_HAIRS), PU(hair_color, PEB_HAIR_COLORS), PU(hat, PEB_HATS),
     PU(height, 256), PU(width, 256), PU(extra, 128),
-#ifdef PI_PEBS_V2_H
     PU(face, PEB_FACES), PU(nose, PEB_NOSES), PU(facial_hair, PEB_FACIAL_HAIRS), PU(glasses, PEB_GLASSES),
     PU(eye_color, PEB_EYE_COLORS), PS(eye_size), PS(eye_y), PS(eye_gap), PS(eye_tilt), PS(brow_size), PS(brow_y),
     PS(brow_gap), PS(brow_tilt), PS(nose_size), PS(nose_y), PS(mouth_size), PS(mouth_y), PU(flags, 256),
-#endif
 };
 #undef PU
 #undef PS
@@ -68,21 +66,19 @@ static bool peb_in_range(const Peb* p) {
     if (p->name[sizeof p->name - 1] || !p->name[0]) return false;
     for (int i = 0; p->name[i]; i++)
         if ((u8)p->name[i] < 0x20 || (u8)p->name[i] > 0x7e) return false;
-#ifdef PI_PEBS_V2_H
     Peb q = *p;
     peb_sanitize(&q);
     if (memcmp(&q, p, sizeof q)) return false;
-#endif
     return true;
 }
 
 // the console the game believes it runs on: region drives mii name scripts, tv mode the picture
 static void check_console(void) {
-    static const char* REGION[] = {"jp", "us", "eu", "kr", "cn"};
+    static const char* REGION[] = {"jp", "us", "eu", "?", "kr", "cn"};
     static const char* TV[] = {"ntsc", "pal", "mpal", "debug", "debug_pal", "eurgb60"};
     s32 region = CONF_GetRegion();
     u32 tv = g_rmode->viTVMode >> 2, scan = g_rmode->viTVMode & 3;
-    const char* rn = region >= 0 && region < 5 ? REGION[region] : "?";
+    const char* rn = region >= 0 && region < 6 ? REGION[region] : "?";
     const char* tn = tv < 6 ? TV[tv] : "?";
     const char* sn = scan == VI_PROGRESSIVE ? "p" : "i";
     test_log("console: region=%s area=%d video=%d language=%d eurgb60=%d progressive=%d -> %s %s %dx%d xfb %d lines, %d hz",
