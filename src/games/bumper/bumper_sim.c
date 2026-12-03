@@ -14,8 +14,8 @@ BbGame bb;
 static const float RING_R[BB_RINGS + 1] = {0, 1.35f, 2.75f, 4.2f, 5.6f, BB_RAFT_R};
 static const int RING_N[BB_RINGS] = {1, 5, 8, 11, 14};
 
-#define WOBBLE_T      1.6f
-#define WOBBLE_T_SD   1.0f
+#define WOBBLE_T      1.3f
+#define WOBBLE_T_SD   0.6f
 #define DROP_T        1.8f
 #define BALL_R        0.62f
 #define RESTITUTION   0.6f
@@ -287,25 +287,25 @@ void bb_raft_update(float dt, bool live) {
 
     if (!live) return;
     if (!bb.sudden) {
-        float t0 = bb.shrink_at, t1 = bb.shrink_at + 12.0f;
+        float t0 = bb.shrink_at, t1 = bb.shrink_at + 6.0f;
         if (bb.round_t >= t0 && bb.round_t >= bb.shrink_t) {
             int k = solid_count(4) ? 4 : (bb.round_t >= t1 ? 3 : -1);
             if (k == 4 && bb.round_t >= t1 && solid_count(3) && rng_f(&bb.rng) < 0.4f) k = 3;
             if (k < 0 && !solid_count(4) && solid_count(3) == 0 && bb.round_t >= t1 + 10) k = 2;
-            if (k >= 0 && pick_and_warn(k)) bb.shrink_t = bb.round_t + (k == 4 ? 0.8f : 1.05f);
+            if (k >= 0 && pick_and_warn(k)) bb.shrink_t = bb.round_t + (k == 4 ? 0.7f : 0.8f);
             else bb.shrink_t = bb.round_t + 0.5f;
         }
     } else {
         bb.sudden_t += dt;
         if (bb.sudden_t >= bb.shrink_t) {
-            bb.shrink_t = bb.sudden_t + 0.42f;
+            bb.shrink_t = bb.sudden_t + 0.25f;
             bool any = false;
             for (int k = BB_RINGS - 1; k >= 1 && !any; k--) any = pick_and_warn(k);
             if (!any && bb.ring[0].seg[0].state == SEG_SOLID) {
                 bool busy = false;
                 for (int k = 1; k < BB_RINGS; k++)
                     for (int s = 0; s < bb.ring[k].n; s++) busy |= bb.ring[k].seg[s].state == SEG_WOBBLE;
-                if (!busy) bb.core_r = maxf(0.0f, bb.core_r - 0.28f * 0.42f);
+                if (!busy) bb.core_r = maxf(0.0f, bb.core_r - 0.55f * 0.25f);
             }
             // a ring raft has no core: once everything else is gone, end it
             if (!any && bb.ring[0].seg[0].state == SEG_GONE) bb.core_r = 0;

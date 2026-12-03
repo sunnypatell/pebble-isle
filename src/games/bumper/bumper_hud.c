@@ -3,6 +3,7 @@
 // bumper bay 2d: broadcast-style round box, callouts and tags through labels, ladder cards
 #include "bumper.h"
 #include "../../core/draw2d.h"
+#include "../../core/hud.h"
 #include "../../core/labels.h"
 
 #include <stdio.h>
@@ -25,7 +26,13 @@ void bb_draw_callouts(void) {
         BbCall* c = &bb.call[i];
         if (!c->live) continue;
         float x, y;
-        if (!bb_project(c->pos, &x, &y)) continue;
+        V3 at = c->pos;
+        at.y = maxf(at.y, BB_DECK_Y + 2.1f);
+        if (!bb_project(at, &x, &y)) continue;
+        // labels hang above their anchor: keep the whole chip inside the tv safe area
+        float half = text_width(c->text, 15) * 0.5f + 14;
+        x = clampf(x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
+        y = clampf(y, UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
         float a = saturate(c->age / 0.08f) * (1 - smoothstep(0.85f, 1.2f, c->age));
         GXColor bg = c->color;
         GXColor fg = (bg.r + bg.g + bg.b > 600) ? INK : WHITE;
@@ -48,6 +55,9 @@ void bb_draw_tags(float alpha_cpu, float alpha_human) {
         if (human && p->cpu_hold) snprintf(buf, sizeof buf, "P%d (CPU)", i + 1);
         else if (human) snprintf(buf, sizeof buf, "P%d", i + 1);
         else snprintf(buf, sizeof buf, "%s", bb.setup.peb[i].name);
+        float half = text_width(buf, 15) * 0.5f + 14;
+        x = clampf(x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
+        y = clampf(y, UI_SAFE_Y + 32, HUD_CHIPS_TOP - 6);
         labels_add(i, x, y, buf, PLAYER_COLORS[i], WHITE, human ? 2 : 1, a);
     }
 }
@@ -62,7 +72,8 @@ void bb_draw_wave_warning(void) {
     float in = ease_out_cubic(saturate(w->t / 0.25f));
     float pulse = 0.5f + 0.5f * sinf(w->t * 14);
     float bw = 150, bh = 44;
-    float bx = left ? -bw + (bw + 20) * in : UI_W - 20 - bw * in + (1 - in) * bw;
+    if (in < 0.3f) return;
+    float bx = left ? UI_SAFE_X + 8 : UI_W - UI_SAFE_X - 8 - bw;
     float by = clampf(y, 110, UI_H - 150) - bh * 0.5f;
     d2_shadow(bx, by + 4, bw, bh, 4, 10, rgba(0, 10, 30, 80));
     d2_skew_rect(bx, by, bw, bh, 10, NAVY);
@@ -107,30 +118,29 @@ void bb_hud_sudden(float t) {
     }
 }
 
-// broadcast transition: three angled bars sweep across and off again
+// broadcast transition: three angled bars sweep across, the emblem and wordmark sit on the last one
 void bb_hud_stinger(float cover) {
     if (cover <= 0) return;
-    static const GXColor C[3] = {{41, 182, 236, 255}, {248, 249, 251, 255}, {22, 34, 62, 255}};
+    static const GXColor C[3] = {{248, 249, 251, 255}, {41, 182, 236, 255}, {30, 120, 200, 255}};
     float total = UI_W + 240;
     for (int k = 0; k < 3; k++) {
         float t = saturate((cover - k * 0.12f) / 0.76f);
-        float e = ease_in_out(t);
-        float w = total * e;
-        d2_skew_rect(-120, 0, w, UI_H, 120, C[k]);
+        d2_skew_rect(-120, 0, total * ease_in_out(t), UI_H, 120, C[k]);
     }
-    if (cover > 0.85f) {
-        float a = saturate((cover - 0.85f) / 0.15f);
-        text_font(FONT_DISPLAY);
-        text_draw("BUMPER BAY", UI_W * 0.5f, UI_H * 0.5f, 54, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
-        text_font(FONT_UI);
-        d2_rect(UI_W * 0.5f - 60, UI_H * 0.5f + 36, 120, 3, with_alpha(ACCENT, a));
-    }
+    float a = saturate((cover - 0.7f) / 0.12f);
+    if (a <= 0) return;
+    bb_draw_icon(UI_W * 0.5f - 150, UI_H * 0.5f, 110 * (0.9f + 0.1f * a), 0);
+    text_font(FONT_DISPLAY);
+    text_draw("BUMPER BAY", UI_W * 0.5f - 76, UI_H * 0.5f - 6, 62, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
+    text_font(FONT_UI);
+    d2_rect(UI_W * 0.5f - 74, UI_H * 0.5f + 32, 236, 4, with_alpha(WHITE, a * 0.85f));
 }
 
 void bb_hud_victory(int w, float t, int target) {
     float in = ease_out_cubic(saturate(t / 0.45f));
     float bw = 560, bh = 78;
-    float x = -bw + (bw + 40) * in, y = UI_H - 170;
+    float x = UI_SAFE_X + 8 + 24 * (1 - in), y = UI_H - 170;
+    if (in < 0.05f) return;
     d2_shadow(x, y + 5, bw, bh + 34, 4, 16, rgba(0, 10, 30, 90));
     d2_skew_rect(x, y, bw, bh, 16, NAVY);
     d2_skew_rect(x, y, 14, bh, 16, PLAYER_COLORS[w]);
@@ -153,20 +163,20 @@ void bb_hud_victory(int w, float t, int target) {
 }
 
 void bb_hud_result_card(const char* title, const char* sub, GXColor accent, float t) {
-    float in = ease_out_cubic(saturate(t / 0.35f)), out = smoothstep(1.9f, 2.3f, t);
-    if (out >= 1) return;
+    float in = ease_out_cubic(saturate(t / 0.35f)), a = 1 - smoothstep(1.5f, 1.8f, t);
+    if (a <= 0) return;
     float w = 520, h = 74;
-    float x = UI_W * 0.5f - w * 0.5f + out * UI_W, y = UI_H * 0.4f - h * 0.5f;
+    float x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.4f - h * 0.5f;
     float ww = w * in;
-    d2_shadow(x, y + 5, ww, h + 32, 4, 16, rgba(0, 10, 30, 90));
-    d2_skew_rect(x, y, ww, h, 14, NAVY);
-    d2_skew_rect(x, y, 12, h, 14, accent);
+    d2_shadow(x, y + 5, ww, h + 32, 4, 16, rgba(0, 10, 30, (u8)(90 * a)));
+    d2_skew_rect(x, y, ww, h, 14, with_alpha(NAVY, a));
+    d2_skew_rect(x, y, 12, h, 14, with_alpha(accent, a));
     if (in > 0.7f) {
-        d2_rect(x + 8, y + h, ww - 22, 32, PAPER);
+        d2_rect(x + 8, y + h, ww - 22, 32, with_alpha(PAPER, a));
         text_font(FONT_DISPLAY);
-        text_draw(title, x + w * 0.5f, y + h * 0.5f, 50, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        text_draw(title, x + w * 0.5f, y + h * 0.5f, 50, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
         text_font(FONT_UI);
-        if (sub) text_draw(sub, x + w * 0.5f, y + h + 16, 18, ALIGN_CENTER, INK, NO_OUTLINE);
+        if (sub) text_draw(sub, x + w * 0.5f, y + h + 16, 18, ALIGN_CENTER, with_alpha(INK, a), NO_OUTLINE);
     }
 }
 
@@ -211,8 +221,8 @@ void bb_hud_stage_card(float t) {
     float in = ease_out_cubic(saturate(t / 0.4f)), out = smoothstep(2.6f, 3.0f, t);
     if (out >= 1) return;
     float w = 600, h = 228;
-    float x = UI_W * 0.5f - w * 0.5f - out * UI_W, y = UI_H * 0.5f - h * 0.5f - 20;
-    float a = in;
+    float x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f - 20;
+    float a = in * (1 - out);
     d2_shadow(x, y + 6, w, h, 6, 18, rgba(0, 10, 30, (u8)(90 * a)));
     d2_rect(x, y, w, h, with_alpha(PAPER, a));
     d2_skew_rect(x, y, w * in, 64, 0, NAVY);

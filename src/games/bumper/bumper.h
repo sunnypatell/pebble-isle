@@ -15,7 +15,7 @@
 #define BB_TUBE_R     0.72f     // collision radius of a bumper tube
 #define BB_DECK_Y     0.42f     // deck height above the sea
 #define BB_RAFT_R     7.0f
-#define BB_ROUND_LEN  40.0f
+#define BB_ROUND_LEN  16.0f
 #define BB_MAX_ROUNDS 7
 #define BB_LIP        0.42f     // how far past the edge a tube can teeter before it goes over
 #define BB_LANE_R     12.0f     // lane rope around the arena

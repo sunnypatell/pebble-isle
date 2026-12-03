@@ -510,29 +510,28 @@ void bb_camera_update(float dt, int focus_slot, int mode) {
         minv = minf(minv, -keep); maxv = maxf(maxv, keep);
         float cu = 0.5f * (minu + maxu), cv = 0.5f * (minv + maxv);
         float hu = 0.5f * (maxu - minu) + 2.0f, hv = 0.5f * (maxv - minv) + 2.0f;
-        focus = v3_add(v3_scale(bb.right, cu * 0.8f), v3_scale(bb.fwd, cv * 0.8f - 0.4f));
+        focus = v3_add(v3_scale(bb.right, cu * 0.8f), v3_scale(bb.fwd, cv * 0.8f + 1.2f));
         focus.y = BB_DECK_Y;
         float zoom = saturate((maxf(hu, hv) - 4.0f) / 6.0f);
-        pitch = lerpf(0.82f, 0.94f, zoom);
-        float need = maxf(hu / th, (hv * sinf(pitch) + 1.4f) / tv);
-        dist = clampf(need * 1.04f, 12.5f, 21.0f);
+        pitch = lerpf(0.56f, 0.64f, zoom);
+        float need = maxf(hu / th, (hv * sinf(pitch) + 2.6f) / tv);
+        dist = clampf(need * 1.16f, 13.5f, 23.0f);
         yaw_off = sinf(bb.time * 0.11f) * 0.05f;
     } else if (mode == CAM_WINNER || mode == CAM_VICTORY) {
         BbPlayer* p = &bb.pl[clampi(focus_slot, 0, bb.n - 1)];
         V3 at = p->state == PS_DECK ? p->pos : v3(p->pos.x, 0, p->pos.z);
         focus = v3(at.x, maxf(at.y, 0) + 0.6f, at.z);
-        // shots below the play camera face out to sea: the open horizon keeps the frame inside the triangle budget
         dist = mode == CAM_VICTORY ? 6.0f : 8.0f;
         pitch = mode == CAM_VICTORY ? 0.3f : 0.48f;
-        yaw_off = PI_F + (mode == CAM_VICTORY ? sinf(bb.time * 0.35f) * 0.45f + 0.3f : 0.15f);
+        yaw_off = mode == CAM_VICTORY ? sinf(bb.time * 0.35f) * 0.45f + 0.3f : 0.15f;
     } else if (mode == CAM_INTRO) {
-        dist = 22.0f;
-        pitch = 0.38f;
-        yaw_off = PI_F - 0.5f + bb.time * 0.04f;
+        dist = 24.0f;
+        pitch = 0.36f;
+        yaw_off = -0.55f + bb.time * 0.04f;
     } else if (mode == CAM_CARD) {
         dist = 17.0f;
-        pitch = 0.7f;
-        yaw_off = PI_F + 0.35f + bb.time * 0.05f;
+        pitch = 0.6f;
+        yaw_off = 0.35f + bb.time * 0.05f;
     }
     float rate = mode == CAM_PLAY ? 2.4f : 2.0f;
     if (c->dist <= 0) { c->focus = focus; c->dist = dist; c->pitch = pitch; c->yaw = yaw_off; }
@@ -598,7 +597,7 @@ static bool sector_matrix(int k, int s, Mtx out, GXColor* tint) {
     mtx_trs(unyaw, v3(0, 0, 0), phi, v3(1, 1, 1));
     mtx_identity(local);
     if (g->state == SEG_WOBBLE) {
-        float lim = bb.sudden ? 1.0f : 1.6f;
+        float lim = bb.sudden ? 0.6f : 1.3f;
         float amp = 0.3f + 0.7f * saturate(g->t / lim);
         float pulse = 0.5f + 0.5f * sinf(g->t * (10 + 10 * amp));
         guMtxRotRad(rot, 'x', sinf(g->t * 31) * 0.03f * amp);
@@ -713,11 +712,6 @@ static int leader_mask(void) {
 
 static void draw_ground_marks(void) {
     alpha_on();
-    for (int i = 0; i < bb.n; i++) {
-        BbPlayer* p = &bb.pl[i];
-        if (p->state != PS_DECK) continue;
-        draw_blob_at(p->pos, 0.95f, 0.45f);
-    }
     if (bb.ball.state == 1 || bb.ball.state == 2) {
         float h = bb.ball.pos.y - BB_DECK_Y;
         float k = 1.0f / (1.0f + h * 0.15f);
@@ -728,9 +722,8 @@ static void draw_ground_marks(void) {
             float pr = 0.95f + 0.1f * sinf(bb.time * 18);
             raft_local(m, v3(bb.ball.pos.x, BB_DECK_Y + 0.02f, bb.ball.pos.z), 0, v3(pr, 1, pr));
             gfx_draw_unlit(m_annulus, m, rgba(255, 120, 80, 190));
-        } else if (bb_supported(bb.ball.pos.x, bb.ball.pos.z)) {
-            draw_blob_at(bb.ball.pos, 0.75f * k, 0.4f * k);
         }
+        (void)k;
     }
     int lead = leader_mask();
     for (int i = 0; i < bb.n; i++) {
@@ -812,7 +805,9 @@ static void draw_player(int i) {
     mtx_trs(tmp, v3(0, ty, 0), p->tube_yaw, v3(sxz, sy, sxz));
     mtx_mul(tube, base, tmp);
     GXColor tint = p->flash_t > 0 ? rgb(255, 255, 255) : WHITE;
+    gfx_gloss(0.6f);
     gfx_draw(m_tube[i], tube, tint);
+    gfx_gloss(0);
 }
 
 static void draw_ball(void) {
@@ -831,7 +826,9 @@ static void draw_ball(void) {
         mtx_trs(m, bb_world(at), 0, v3(1, 1, 1));
     }
     mtx_mul(t, m, r);
+    gfx_gloss(0.5f);
     gfx_draw(m_ball, t, WHITE);
+    gfx_gloss(0);
 }
 
 static void draw_wave(void) {
@@ -904,12 +901,35 @@ static void draw_buoys(void) {
     }
 }
 
+static int s_shadow[MAX_PLAYERS + 1];
+
+// riders, tubes and the ball cast their true outlines onto the deck
+static void shadow_pass(void) {
+    for (int i = 0; i <= MAX_PLAYERS; i++) s_shadow[i] = -1;
+    for (int i = 0; i < bb.n; i++) {
+        BbPlayer* p = &bb.pl[i];
+        if (p->state != PS_DECK) continue;
+        s_shadow[i] = gfx_shadow_begin(bb_world(v3(p->pos.x, p->pos.y + 0.6f, p->pos.z)), 1.1f);
+        if (s_shadow[i] < 0) continue;
+        draw_player(i);
+        gfx_shadow_end();
+    }
+    if (bb.ball.state == 2 && bb_supported(bb.ball.pos.x, bb.ball.pos.z)) {
+        s_shadow[MAX_PLAYERS] = gfx_shadow_begin(bb_world(v3(bb.ball.pos.x, bb.ball.pos.y + 0.62f, bb.ball.pos.z)), 0.8f);
+        if (s_shadow[MAX_PLAYERS] >= 0) { draw_ball(); gfx_shadow_end(); }
+    }
+}
+
 void bb_draw_world(void) {
+    raft_matrix();
+    shadow_pass();
     gfx_camera(&bb.cam.cam);
     world_draw_sky();
     world_draw_island();
-    raft_matrix();
     draw_raft();
+    float deck_y = bb.C.y + BB_DECK_Y + bb.bob * 0.4f;
+    for (int i = 0; i <= MAX_PLAYERS; i++)
+        if (s_shadow[i] >= 0) gfx_shadow_cast(s_shadow[i], deck_y, 0.45f);
     draw_lane();
     draw_boats();
     draw_buoys();

@@ -17,7 +17,7 @@
 
 enum { PH_INTRO, PH_CARD, PH_COUNT, PH_PLAY, PH_ROUND_END, PH_WIPE, PH_FINISH, PH_VICTORY, PH_DONE };
 
-#define COUNT_DELAY 1.45f
+#define COUNT_DELAY 1.0f
 #define LADDER_LIVES 3
 #define LADDER_MAX_LIVES 5
 
@@ -150,6 +150,9 @@ static void start_round(void) {
         test_log("stage %d (%s): %d rivals, shape %d, lives %d", bb.stage_idx + 1, bb.stage->name, bb.n - 1, bb.stage->shape, bb.lives);
 }
 
+// banner lead-in before the 3-2-1: a full beat for round 1, shorter once everyone knows the drill
+static float count_delay(void) { return bb.mode == MODE_LADDER ? 0 : (s_round == 1 ? COUNT_DELAY : 0.7f); }
+
 static int at_match_point(void) {
     int c = 0;
     for (int i = 0; i < bb.n; i++) c += bb.pl[i].wins == s_target - 1;
@@ -198,9 +201,9 @@ static void init(const MatchSetup* setup) {
             bb.pers[i] = (pbase + i) % PERS_COUNT;
             if (i < bb.n && setup->human[i]) { bb.skill[i] = clampi(bot, 0, 2); bb.pers[i] = PERS_ALLROUND; }
         }
-        s_target = bb.n <= 2 ? 3 : 2;
+        s_target = 2;
         bb.round_len = BB_ROUND_LEN;
-        bb.shrink_at = 15.0f;
+        bb.shrink_at = 5.0f;
         // test hook: short rounds force sudden death
         int rl = test_active() ? test_get_int("round_len", 0) : 0;
         if (rl > 0) { bb.round_len = (float)rl; bb.shrink_at = minf(bb.shrink_at, rl * 0.5f); }
@@ -392,7 +395,7 @@ static void award_versus(void) {
     log_round();
     for (int i = 0; i < bb.n; i++)
         if (bb.pl[i].wins >= s_target) s_match_winner = i;
-    if (s_match_winner < 0 && s_rounds_done >= BB_MAX_ROUNDS) {
+    if (s_match_winner < 0 && s_rounds_done >= (s_target - 1) * bb.n + 1) {
         int best = 0;
         for (int i = 1; i < bb.n; i++)
             if (bb.pl[i].wins > bb.pl[best].wins || (bb.pl[i].wins == bb.pl[best].wins && bb.pl[i].survive > bb.pl[best].survive)) best = i;
@@ -601,7 +604,7 @@ static void test_phase_shots(void) {
 #define AT(ph, t) (s_phase == (ph) && s_pt >= (t) && s_pt - DT < (t))
     if (s_round == 1 && AT(PH_INTRO, 0.6f)) test_shot("intro");
     if (s_round == 1 && AT(PH_CARD, 1.2f)) test_shot("stage_card");
-    if (s_round == 1 && AT(PH_COUNT, (bb.mode == MODE_LADDER ? 0 : COUNT_DELAY) + 0.4f)) test_shot("countdown");
+    if (s_round == 1 && AT(PH_COUNT, count_delay() + 0.4f)) test_shot("countdown");
     // round time stands still during hit-pause, so these fire once by flag rather than by time crossing
     if (s_round == 1 && s_phase == PH_PLAY && bb.round_t >= 6.0f && !(s_play_shots & 1)) { s_play_shots |= 1; test_shot("play"); }
     if (s_round == 1 && s_phase == PH_PLAY && bb.round_t >= 22.0f && !(s_play_shots & 2)) { s_play_shots |= 2; test_shot("play_shrinking"); }
@@ -686,14 +689,13 @@ static bool update(void) {
             if (s_pt >= PT(3.0f)) { s_phase = PH_COUNT; s_pt = 0; }
             break;
         case PH_COUNT: {
-            float delay = bb.mode == MODE_LADDER ? 0 : COUNT_DELAY;
+            float delay = count_delay();
             if (s_pt >= PT(delay + 3.0f)) { s_phase = PH_PLAY; s_pt = 0; s_go_t = 0; }
             break;
         }
         case PH_PLAY: {
             s_go_t += DT;
             float left = bb.round_len - bb.round_t;
-            if (!bb.sudden && left <= 10.0f && left + dt > 10.0f) music_set_tempo(1.12f);
             if (!bb.sudden && left <= 0 && bb_on_deck_count() >= 2) {
                 bb.sudden = true;
                 bb.sudden_t = 0;
@@ -710,7 +712,7 @@ static bool update(void) {
         }
         case PH_ROUND_END:
             if (s_pt > 0.9f) bb.timescale = 1;
-            if (!s_awarded && s_pt >= PT(0.7f)) {
+            if (!s_awarded && s_pt >= PT(0.6f)) {
                 s_awarded = true;
                 if (bb.mode == MODE_LADDER) award_ladder();
                 else award_versus();
@@ -723,7 +725,7 @@ static bool update(void) {
                     sfx_play(SFX_TIMEUP, 0.9f, 1.0f, 0);
                 }
             }
-            if (s_phase == PH_ROUND_END && s_pt >= PT(3.1f)) { s_phase = PH_WIPE; s_pt = 0; }
+            if (s_phase == PH_ROUND_END && s_pt >= PT(2.0f)) { s_phase = PH_WIPE; s_pt = 0; }
             break;
         case PH_WIPE:
             if (s_pt >= PT(0.5f)) {
@@ -738,7 +740,7 @@ static bool update(void) {
             break;
         case PH_FINISH:
             if (s_pt > 0.9f) bb.timescale = 1;
-            if (s_pt >= PT(2.0f)) {
+            if (s_pt >= PT(1.6f)) {
                 s_phase = s_match_winner >= 0 ? PH_VICTORY : PH_DONE;
                 s_pt = 0;
                 s_confetti_t = 0;
@@ -755,7 +757,7 @@ static bool update(void) {
                 V3 at = w->state == PS_DECK ? w->pos : v3(w->pos.x, 0, w->pos.z);
                 fx_burst(FX_CONFETTI, bb_world(v3_add(at, v3(rng_range(&bb.rng, -1, 1), 2.6f, rng_range(&bb.rng, -1, 1)))), 16, 5.0f, WHITE, 0.28f);
             }
-            if (s_pt >= PT(4.2f)) s_phase = PH_DONE;
+            if (s_pt >= PT(3.6f)) s_phase = PH_DONE;
             break;
         }
         default: break;
@@ -859,7 +861,7 @@ static void draw(void) {
     if (s_phase == PH_CARD) bb_hud_stage_card(s_pt);
     if (s_phase == PH_COUNT) {
         if (bb.mode == MODE_VERSUS) {
-            float bt = s_pt * 1.4f;
+            float bt = s_pt * 2.2f / count_delay();
             int mp = at_match_point();
             snprintf(buf, sizeof buf, mp >= 2 ? "FINAL ROUND" : "ROUND %d", s_round);
             text_font(FONT_DISPLAY);
@@ -873,7 +875,7 @@ static void draw(void) {
                         text_draw(buf, UI_W * 0.5f, UI_H * 0.42f + 80, 24, ALIGN_CENTER, with_alpha(WHITE, a), with_alpha(rgb(10, 20, 40), a * 0.8f));
                     }
             }
-            hud_countdown(s_pt - COUNT_DELAY);
+            hud_countdown(s_pt - count_delay());
         } else {
             hud_countdown(s_pt);
         }
@@ -884,8 +886,8 @@ static void draw(void) {
         hud_banner("SUDDEN DEATH", bb.sudden_t, rgb(206, 44, 52));
         text_font(FONT_UI);
     }
-    if (s_phase == PH_ROUND_END && s_pt >= 0.7f) {
-        float bt = s_pt - 0.7f;
+    if (s_phase == PH_ROUND_END && s_pt >= 0.6f) {
+        float bt = s_pt - 0.6f;
         if (bb.mode == MODE_LADDER) {
             if (s_round_winner == 0) {
                 snprintf(buf, sizeof buf, bb.stage_idx + 1 < BB_STAGE_COUNT ? "Next: %s" : "Ladder complete", BB_STAGES[clampi(bb.stage_idx + 1, 0, BB_STAGE_COUNT - 1)].name);
@@ -961,7 +963,7 @@ static void shutdown(void) {
 const GameDef game_bumper = {
     "bumper",
     "Bumper Bay",
-    "Charge, dash and bump rivals off a shrinking pontoon. Last one dry wins.",
+    "Sumo on the water. Charge, dash and drive rivals off a crumbling pontoon.",
     {"[PTR] Point to steer", "[A] Hold to charge, release to dash", "[B] Brace", "[SHAKE] Spin bump"},
     {41, 182, 236, 255},
     MUS_BUMPER,
