@@ -70,12 +70,13 @@ void about_draw(void) {
     for (const char* p = PI_BUILD_DATE; *p && o < (int)sizeof date - 1; p++)
         if (!(*p == ' ' && o > 0 && date[o - 1] == ' ')) date[o++] = *p;
     date[o] = 0;
-    float fy = 232 + (1 - a4) * 6, sp = UI_W > 700 ? 150 : 120;
+    float fy = 232 + (1 - a4) * 6, sp = UI_W > 700 ? 170 : 132;
     fact(cx - sp, fy, "Version", PI_VERSION, a4);
     fact(cx, fy, "Build date", date, a4);
     fact(cx + sp, fy, "Commit", PI_GIT, a4);
-    d2_rect(cx - sp * 0.5f, fy - 4, 1, 30, ui_fade(rgba(255, 255, 255, 50), a4));
-    d2_rect(cx + sp * 0.5f, fy - 4, 1, 30, ui_fade(rgba(255, 255, 255, 50), a4));
+    // hairline dividers centered between the three columns
+    d2_rect(cx - sp * 0.5f - 0.5f, fy - 8, 1, 38, ui_fade(rgba(255, 255, 255, 60), a4));
+    d2_rect(cx + sp * 0.5f - 0.5f, fy - 8, 1, 38, ui_fade(rgba(255, 255, 255, 60), a4));
     float a5 = line_a(t, 5) * k;
     text_draw(PI_URL, cx, 290 + (1 - a5) * 6, 15, ALIGN_CENTER, ui_fade(UI_ACCENT_LT, a5), NO_OUTLINE);
     text_draw(PI_COPYRIGHT, cx, 312 + (1 - a5) * 6, 15, ALIGN_CENTER, ui_fade(rgba(255, 255, 255, 220), a5), NO_OUTLINE);
@@ -89,5 +90,5 @@ void about_draw(void) {
     text_draw("Wii and Wii Remote are trademarks of Nintendo. Pebble Isle is not affiliated with Nintendo.", cx, UI_H - 34, 12, ALIGN_CENTER,
               ui_fade(rgba(255, 255, 255, 140), a7), NO_OUTLINE);
     float hw = hud_glyph_text_width("[B] Back", 15);
-    hud_glyph_text("[B] Back", UI_W - 28 - hw, 34, 15, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 200), a7), NO_OUTLINE);
+    hud_glyph_text("[B] Back", UI_W - UI_MX - hw, UI_SAFE_Y + 12, 15, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 200), a7), NO_OUTLINE);
 }

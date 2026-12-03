@@ -74,7 +74,7 @@ static void update(void) {
         return;
     }
     if (input_any_down(BTN_HOME) >= 0) {
-        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", "Your Pebs, medals and records are saved.", "Quit", "Cancel", true);
+        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", save_available() ? "Your Pebs, medals and records are saved." : "There is no SD card, so this session's progress will be lost.", "Quit", "Cancel", true);
         return;
     }
     if (s_press_t < 0 && t > 0.8f) {
@@ -100,7 +100,9 @@ static void title_camera(Camera* c, float t) {
     float k = ease_in_out(saturate(t / 6.0f));
     float sway = 0.22f * sinf(t * 0.06f) * k;
     V3 back = v3(-(d.x * cosf(sway) - side.x * sinf(sway)), 0, -(d.z * cosf(sway) - side.z * sinf(sway)));
-    V3 eye_close = v3_add(b, v3_add(v3_add(v3_scale(back, 6.4f), v3_scale(side, 0.5f)), v3(0, 1.4f, 0)));
+    // 4:3 sees less to the sides: step back so the whole gang stays in frame
+    float dist = UI_W > 700 ? 6.4f : 8.6f;
+    V3 eye_close = v3_add(b, v3_add(v3_add(v3_scale(back, dist), v3_scale(side, 0.5f)), v3(0, UI_W > 700 ? 1.4f : 1.55f, 0)));
     V3 tgt_close = v3_add(b, v3_add(v3_add(v3_scale(d, 1.6f), v3_scale(side, 0.5f)), v3(0, 1.35f, 0)));
     V3 eye_wide = v3_add(b, v3_add(v3_add(v3_scale(d, -17), v3_scale(side, -3)), v3(0, 11, 0)));
     V3 tgt_wide = v3_add(b, v3_add(v3_scale(d, 9), v3(0, 2.5f, 0)));
@@ -114,6 +116,7 @@ static void title_camera(Camera* c, float t) {
 }
 
 static void draw(void) {
+    ui_frame_begin();
     float t = app_scene_time();
     Camera c;
     title_camera(&c, t);
@@ -152,8 +155,8 @@ static void draw(void) {
         hud_glyph_text(msg, x + 34 - (1 - e) * 40, y + h * 0.5f, s, ALIGN_LEFT, ui_fade(WHITE, pa * pulse), NO_OUTLINE);
     }
     float fa = saturate((t - 1.0f) / 0.6f);
-    text_draw("© " PI_YEAR " " PI_AUTHOR, 24, UI_H - 22, 14, ALIGN_LEFT, rgba(255, 255, 255, (u8)(190 * fa)), NO_OUTLINE);
-    text_draw("v" PI_VERSION, UI_W - 24, UI_H - 22, 14, ALIGN_RIGHT, rgba(255, 255, 255, (u8)(150 * fa)), NO_OUTLINE);
+    text_draw("\xA9 " PI_YEAR " " PI_AUTHOR, UI_MX, UI_BOTTOM - 10, 14, ALIGN_LEFT, rgba(255, 255, 255, (u8)(190 * fa)), NO_OUTLINE);
+    text_draw("v" PI_VERSION, UI_W - UI_MX, UI_BOTTOM - 10, 14, ALIGN_RIGHT, rgba(255, 255, 255, (u8)(150 * fa)), NO_OUTLINE);
 
     if (s_nudge) {
         float x, y, w, h;

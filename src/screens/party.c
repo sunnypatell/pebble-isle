@@ -12,14 +12,25 @@ static UiBtn s_sbtn[1];
 static UiNav s_snav;
 static bool s_tick[MAX_PLAYERS], s_reorder_sfx;
 
+static bool ahead(const int* pts, int j, int i) {
+    return pts[j] > pts[i] || (pts[j] == pts[i] && g_flow.wins[j] > g_flow.wins[i]);
+}
+
+// row order (unique, stable by seat) and the shown rank (ties share it)
 static void rank_by(const int* pts, int* rank_out) {
     int n = g_flow.setup.count;
     for (int i = 0; i < n; i++) {
         int r = 0;
         for (int j = 0; j < n; j++)
-            if (pts[j] > pts[i] || (pts[j] == pts[i] && j < i)) r++;
+            if (ahead(pts, j, i) || (!ahead(pts, i, j) && j < i)) r++;
         rank_out[i] = r;
     }
+}
+
+static int shown_rank(const int* pts, int i) {
+    int r = 0;
+    for (int j = 0; j < g_flow.setup.count; j++) r += ahead(pts, j, i);
+    return r;
 }
 
 static bool last_round(void) { return g_flow.round >= g_flow.length - 1; }
@@ -31,7 +42,7 @@ static void s_enter(void) {
     rank_by(g_flow.points, s_new_rank);
     for (int i = 0; i < MAX_PLAYERS; i++) s_tick[i] = false;
     s_reorder_sfx = false;
-    ui_btn(&s_sbtn[0], "standings.next", UI_W - (UI_W > 700 ? 40 : 18) - 230, UI_H - 18 - 50, 230, 50, 2.0f);
+    ui_btn(&s_sbtn[0], "standings.next", UI_W - UI_MX - 236, UI_BOTTOM - 50, 230, 50, 1.2f);
     ui_nav_init(&s_snav, s_sbtn, 1, 0, -1);
     s_snav.dpad = true;
     s_sbtn[0].confirm = true;
@@ -47,18 +58,19 @@ static void s_update(void) {
     if (bot_on()) bot_tick();
     float t = app_scene_time();
     for (int i = 0; i < g_flow.setup.count; i++) {
-        if (!s_tick[i] && t > 0.7f + s_new_rank[i] * 0.1f && g_flow.gained[i] > 0) {
+        if (!s_tick[i] && t > 0.45f + s_new_rank[i] * 0.08f && g_flow.gained[i] > 0) {
             s_tick[i] = true;
             sfx_play(SFX_COIN, 0.45f, 1.0f + 0.05f * i, 0);
         }
     }
-    if (!s_reorder_sfx && t > 1.7f) {
+    if (!s_reorder_sfx && t > 1.1f) {
         s_reorder_sfx = true;
         bool moved = false;
         for (int i = 0; i < g_flow.setup.count; i++) moved |= s_old_rank[i] != s_new_rank[i];
         if (moved) sfx_play(SFX_UI_MOVE, 0.5f, 1, 0);
     }
-    if (app_transitioning() || t < 2.0f) return;
+    if (app_transitioning() || t < 1.2f) return;
+    if (ui_back_pressed(-1)) sfx_play(SFX_UI_ERROR, 0.35f, 1, 0);
     if (ui_nav(&s_snav) == 0) {
         if (last_round()) {
             app_goto(&scene_ceremony);
@@ -70,13 +82,14 @@ static void s_update(void) {
 }
 
 static void s_draw(void) {
+    ui_frame_begin();
     const MatchSetup* s = &g_flow.setup;
     float t = app_scene_time();
     ui_backdrop(0.95f);
     char sub[40];
     snprintf(sub, sizeof sub, "After game %d of %d", g_flow.round + 1, g_flow.length);
     ui_header("Standings", sub);
-    float m = UI_W > 700 ? 40 : 18;
+    float m = UI_MX;
     float pw = UI_W - 2 * m, rowh = 64;
     float px = m, py = 88;
     float pa = ui_appear(0.04f), pe = ease_out_cubic(pa);
@@ -95,7 +108,7 @@ static void s_draw(void) {
         float rank = lerpf((float)s_old_rank[i], (float)s_new_rank[i], reorder);
         float ry = py + 34 + rank * rowh, rx = px + (1 - re) * 50, rw = pw;
         float cy = ry + rowh * 0.5f - 1;
-        int shown = (reorder > 0.5f ? s_new_rank[i] : s_old_rank[i]);
+        int shown = shown_rank(reorder > 0.5f ? g_flow.points : g_flow.prev_points, i);
         bool lead = shown == 0 && t > 0.55f;
         bool moving = s_old_rank[i] != s_new_rank[i] && reorder > 0 && reorder < 1;
         d2_shadow(rx, ry + 3, rw, rowh - 4, 2, 10, ui_fade(rgba(0, 16, 40, 40), ra));
@@ -131,9 +144,9 @@ static void s_draw(void) {
             ui_display(gp, gx + 23, cy + 1, 20, ALIGN_CENTER, ui_fade(WHITE, ga), NO_OUTLINE);
         }
     }
-    float na = ui_appear(1.9f), ne = ease_out_cubic(na);
+    float na = ui_appear(1.0f), ne = ease_out_cubic(na);
     if (na > 0) {
-        float nx = m - (1 - ne) * 60, nh = 50, ny = UI_H - 18 - nh, nw = 330;
+        float nx = m - (1 - ne) * 60, nh = 50, ny = UI_BOTTOM - nh, nw = UI_W > 700 ? 330 : 270;
         d2_skew_rect(nx - 10, ny, nw, nh, 11, rgba(14, 22, 36, (u8)(225 * na)));
         if (last_round()) {
             ui_trophy(nx + 26, ny + nh * 0.5f, 30, na);
@@ -154,7 +167,7 @@ const Scene scene_standings = {"standings", s_enter, s_update, s_draw, NULL};
 
 // ---------------------------------------------------------------- ceremony
 
-static int s_champ;
+static int s_champ, s_champ_mask, s_nchamp;
 static int s_rank[MAX_PLAYERS];
 static float s_burst_t;
 static UiBtn s_cbtn[1];
@@ -162,22 +175,23 @@ static UiNav s_cnav;
 
 static void c_enter(void) {
     s_champ = flow_champion();
+    s_champ_mask = flow_champions();
+    s_nchamp = 0;
+    for (int i = 0; i < MAX_PLAYERS; i++) s_nchamp += (s_champ_mask >> i) & 1;
     rank_by(g_flow.points, s_rank);
-    // flow_champion breaks ties by wins; keep the ranking consistent with it
-    if (s_rank[s_champ] != 0) {
-        for (int i = 0; i < g_flow.setup.count; i++) if (s_rank[i] < s_rank[s_champ]) s_rank[i]++;
-        s_rank[s_champ] = 0;
-    }
     u32 runs_before = g_save.party_runs;
     g_save.party_runs++;
-    int src = g_flow.src[s_champ];
-    if (g_flow.setup.human[s_champ] && src >= 0 && src < ROSTER_MAX && g_save.trophies[src] < 255) g_save.trophies[src]++;
+    // a shared title gives every tied human's peb a trophy
+    for (int i = 0; i < g_flow.setup.count; i++) {
+        int src = g_flow.src[i];
+        if ((s_champ_mask & (1 << i)) && g_flow.setup.human[i] && src >= 0 && src < ROSTER_MAX && g_save.trophies[src] < 255) g_save.trophies[src]++;
+    }
     save_commit();
     test_expect(g_save.party_runs == runs_before + 1, "party_runs incremented");
     test_log("ceremony: champion slot %d (%s) with %d pts, party_runs=%u", s_champ, g_flow.setup.peb[s_champ].name,
              g_flow.points[s_champ], (unsigned)g_save.party_runs);
     s_burst_t = 0;
-    ui_btn(&s_cbtn[0], "ceremony.next", UI_W - 24 - 180, UI_H - 18 - 50, 180, 50, 5.4f);
+    ui_btn(&s_cbtn[0], "ceremony.next", UI_W - UI_MX - 186, UI_BOTTOM - 50, 180, 50, 5.4f);
     ui_nav_init(&s_cnav, s_cbtn, 1, 0, -1);
     s_cnav.dpad = true;
     music_set_tempo(1);
@@ -187,7 +201,10 @@ static void c_enter(void) {
     ui_ambience(AMB_BEACH);
 }
 
-static void c_leave(void) { world_set_time(TIME_DAY); }
+static void c_leave(void) {
+    world_set_time(TIME_DAY);
+    fx_clear();
+}
 
 static V3 champ_pos(void) { return stage_point(0, 0.18f + 1.2f, 0); }
 
@@ -201,11 +218,13 @@ static void c_update(void) {
     }
     if (t > 0.8f && t - DT <= 0.8f) sfx_play(SFX_FANFARE, 0.9f, 1, 0);
     if (t > 1.0f && t - DT <= 1.0f) sfx_play(SFX_CHEER, 0.6f, 1, 0);
-    if (app_transitioning() || t < 5.6f) return;
+    if (app_transitioning() || t < 5.4f) return;
+    if (ui_back_pressed(-1)) sfx_play(SFX_UI_ERROR, 0.35f, 1, 0);
     if (ui_nav(&s_cnav) == 0) app_goto(&scene_menu);
 }
 
 static void c_draw(void) {
+    ui_frame_begin();
     const MatchSetup* s = &g_flow.setup;
     float t = app_scene_time();
     // wide on the stage, then a slow push in to the champion
@@ -228,8 +247,10 @@ static void c_draw(void) {
         pose_reset(&pose);
         pose.t = t + i * 0.4f;
         V3 p;
-        if (i == s_champ) {
-            p = cp;
+        if (s_champ_mask & (1 << i)) {
+            int ci = 0;
+            for (int j = 0; j < i; j++) ci += (s_champ_mask >> j) & 1;
+            p = s_nchamp > 1 ? v3_add(cp, v3_scale(stage_side(), (ci - (s_nchamp - 1) * 0.5f) * 0.42f)) : cp;
             pose.anim = PEB_CELEBRATE;
             pose.face = FACE_GRIN;
         } else {
@@ -241,7 +262,7 @@ static void c_draw(void) {
         }
         Mtx m;
         float to_champ = atan2f(cp.x - p.x, cp.z - p.z), to_cam = stage_yaw_to_camera(p);
-        float yaw = i == s_champ ? to_cam : to_cam + wrap_pi(to_champ - to_cam) * 0.5f;
+        float yaw = (s_champ_mask & (1 << i)) ? to_cam : to_cam + wrap_pi(to_champ - to_cam) * 0.5f;
         mtx_trs(m, p, yaw, v3(1, 1, 1));
         gfx_shadow_blob(p, 0.4f, 0.5f);
         peb_draw(&s->peb[i], &pose, m);
@@ -255,7 +276,7 @@ static void c_draw(void) {
     float wide = 1 - saturate((t - 2.0f) / 1.2f);
     labels_begin();
     for (int i = 0; i < s->count; i++) {
-        if (!tok[i] || i == s_champ) continue;
+        if (!tok[i] || (s_champ_mask & (1 << i))) continue;
         char tg[24];
         if (s->human[i]) snprintf(tg, sizeof tg, "P%d %s", i + 1, s->peb[i].name);
         else snprintf(tg, sizeof tg, "%s", s->peb[i].name);
@@ -265,11 +286,20 @@ static void c_draw(void) {
     float ba = saturate((t - 0.7f) / 0.35f), be = ease_out_cubic(ba);
     if (ba > 0) {
         float cy = 70;
-        ui_display("Champion", UI_W * 0.5f + 3 - (1 - be) * 80, cy + 4, 78, ALIGN_CENTER, rgba(0, 10, 30, (u8)(90 * ba)), NO_OUTLINE);
-        ui_display("Champion", UI_W * 0.5f - (1 - be) * 80, cy, 78, ALIGN_CENTER, ui_fade(WHITE, ba), NO_OUTLINE);
+        const char* head = s_nchamp > 1 ? "Champions" : "Champion";
+        ui_display(head, UI_W * 0.5f + 3 - (1 - be) * 80, cy + 4, 78, ALIGN_CENTER, rgba(0, 10, 30, (u8)(90 * ba)), NO_OUTLINE);
+        ui_display(head, UI_W * 0.5f - (1 - be) * 80, cy, 78, ALIGN_CENTER, ui_fade(WHITE, ba), NO_OUTLINE);
         float la = ease_out_cubic(saturate((t - 1.05f) / 0.35f));
-        char line[48];
-        snprintf(line, sizeof line, "%s  %d pts", s->peb[s_champ].name, g_flow.points[s_champ]);
+        char line[64] = "";
+        for (int i = 0, k2 = 0; i < s->count; i++) {
+            if (!(s_champ_mask & (1 << i))) continue;
+            char part[24];
+            snprintf(part, sizeof part, "%s%s", k2++ ? " & " : "", s->peb[i].name);
+            strncat(line, part, sizeof line - strlen(line) - 1);
+        }
+        char pts[16];
+        snprintf(pts, sizeof pts, "  %d pts", g_flow.points[s_champ] % 1000);
+        strncat(line, pts, sizeof line - strlen(line) - 1);
         float lw = ui_display_width(line, 26) + 70, lh = 38;
         float lx = UI_W * 0.5f - lw * 0.5f + (1 - la) * 80, ly = cy + 42;
         d2_skew_rect_grad(lx, ly, lw, lh, 9, ui_fade(rgb(255, 214, 84), la), ui_fade(UI_GOLD, la));
@@ -278,8 +308,8 @@ static void c_draw(void) {
     }
     float fa = ui_appear(5.2f);
     if (fa > 0) {
-        float x0 = 24, y0 = UI_H - 18 - 50, gap = 10;
-        float avail = UI_W - 24 - 180 - 24 - x0;
+        float x0 = UI_MX, y0 = UI_BOTTOM - 50, gap = 10;
+        float avail = UI_W - UI_MX - 186 - 18 - x0;
         float cw = minf(170, (avail - (s->count - 1) * gap) / s->count);
         for (int r = 0; r < s->count; r++) {
             int i = 0;
@@ -290,8 +320,9 @@ static void c_draw(void) {
             d2_rect(x, y0, cw, 50, ui_fade(WHITE, ap * 0.97f));
             d2_rect(x, y0, 4, 50, ui_fade(PLAYER_COLORS[i], ap));
             char rk[4];
-            snprintf(rk, sizeof rk, "%d", (r + 1) % 10);
-            ui_display(rk, x + 22, y0 + 26, 30, ALIGN_CENTER, ui_fade(r == 0 ? UI_GOLD_DARK : UI_INK_SOFT, ap), NO_OUTLINE);
+            int sr = shown_rank(g_flow.points, i);
+            snprintf(rk, sizeof rk, "%d", (sr + 1) % 10);
+            ui_display(rk, x + 22, y0 + 26, 30, ALIGN_CENTER, ui_fade(sr == 0 ? UI_GOLD_DARK : UI_INK_SOFT, ap), NO_OUTLINE);
             text_draw(s->peb[i].name, x + 42, y0 + 17, ui_fit(s->peb[i].name, 15, cw - 50), ALIGN_LEFT, ui_fade(UI_INK, ap), NO_OUTLINE);
             char pts[16];
             snprintf(pts, sizeof pts, "%d pts", g_flow.points[i] % 1000);

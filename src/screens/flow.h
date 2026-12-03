@@ -28,6 +28,11 @@ typedef struct {
     bool new_record;
     Medal medal;
     bool has_result;
+    // session bits
+    bool fresh;                       // players screen starts over (new session from the menu)
+    bool solo;                        // a solo challenge run: setup is P1 alone, lineup saved below
+    bool rematch;                     // play again: cpus are ready at once on the intro
+    MatchSetup lineup;                // the chosen lineup while a solo run borrows setup
 } Flow;
 
 extern Flow g_flow;
@@ -45,7 +50,10 @@ void flow_party_start(int length);
 void flow_play(int game_index);                 // fresh seed, then the intro card
 void flow_finish_match(const MatchResult* r);   // places, points, records, saves
 int  flow_party_points(int place, int count);
-int  flow_champion(void);
+int  flow_champion(void);           // first champion (lowest seat among the tied)
+int  flow_champions(void);          // bitmask: points, then first places; still tied = shared title
+void flow_play_solo(int game_index); // the game's solo challenge with P1 alone
+void flow_end_solo(void);           // restore the lineup after a solo run
 int  flow_humans(void);
 // one-line goal toward the next medal ("Beat Hard CPUs for Gold")
 void flow_medal_goal(const GameDef* g, char* out, int n);

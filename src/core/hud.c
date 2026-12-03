@@ -203,7 +203,10 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
         display(lab, tx, y + 33, ls, ALIGN_LEFT, HUD_INK, NO_OUTLINE);
         if (lead) {
             float e = ease_out_cubic(saturate((now - s_lead_t[i]) / 0.25f));
-            crown(x + cw - 16, y - 6 + (1 - e) * 6, 8 * e, HUD_GOLD);
+            // seated on the chip's top edge
+            float cyy = y - 3.6f + (1 - e) * 6;
+            crown(x + cw - 16, cyy + 1.2f, 8 * e, rgba(120, 80, 0, 90));
+            crown(x + cw - 16, cyy, 8 * e, HUD_GOLD);
         }
     }
 }

@@ -114,6 +114,11 @@ static int hit(UiNav* nav, float px, float py) {
 int ui_nav(UiNav* nav) {
     int clicked = -1;
     int prev = nav->focus;
+    // a nav that sat idle (say under a dialog) re-hovers without a sound when it resumes
+    static u32 last_seen[64];
+    u32 slot = ((u32)(uintptr_t)nav >> 3) & 63, now = gfx_frame_count();
+    bool resumed = now - last_seen[slot] > 2;
+    last_seen[slot] = now;
     int hovered = -1;
     for (int c = 0; c < MAX_PLAYERS; c++) {
         if (!pad_ok(nav->pad, c) || !g_pad[c].ptr_valid) continue;
@@ -158,7 +163,7 @@ int ui_nav(UiNav* nav) {
             }
         }
     }
-    if (nav->focus != prev && nav->focus >= 0 && !nav->silent) sfx_play(SFX_UI_MOVE, 0.45f, 1, 0);
+    if (nav->focus != prev && nav->focus >= 0 && !nav->silent && !resumed && clicked < 0) sfx_play(SFX_UI_MOVE, 0.45f, 1, 0);
     for (int i = 0; i < nav->n; i++) {
         UiBtn* b = &nav->b[i];
         b->hover = approach(b->hover, i == nav->focus ? 1.0f : 0.0f, 20.0f);
@@ -281,7 +286,7 @@ void ui_caps(const char* s, float x, float y, float size, int align, GXColor fil
 
 void ui_header(const char* title, const char* sub) {
     float a = ui_appear(0), e = ease_out_cubic(a);
-    float x0 = UI_W > 700 ? 36 : 18, y = 20, h = 46;
+    float x0 = UI_MX, y = UI_SAFE_Y, h = 46;
     float tw = ui_display_width(title, 30);
     float barw = x0 + tw + 30;
     float slide = (1 - e) * -(barw + 60);
@@ -301,7 +306,7 @@ void ui_footer(const char* hints) {
     float a = ui_appear(0.12f), e = ease_out_cubic(a);
     float s = 16;
     float w = hud_glyph_text_width(hints, s) + 44, h = 36;
-    float x = UI_W - (UI_W > 700 ? 28 : 14) - w + (1 - e) * 40, y = UI_H - 18 - h;
+    float x = UI_W - UI_MX - w + (1 - e) * 40, y = UI_BOTTOM - h;
     ui_skew_shadow(x, y, w, h, 8, a);
     d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(242 * a)));
     d2_skew_rect(x - 9, y, 6, h, 8, ui_fade(UI_ACCENT, a));
@@ -338,6 +343,26 @@ static int wrap_lines(const char* s, float size, float max_w, char lines[8][96])
         if (*p == '\n') { if (n < 8) snprintf(lines[n++], 96, "%s", cur); cur[0] = 0; p++; }
     }
     if (cur[0] && n < 8) snprintf(lines[n++], 96, "%s", cur);
+    return n;
+}
+
+float ui_wrap_n(const char* s, float x, float y, float size, float max_w, float lh, int align, GXColor fill, int max_lines) {
+    char lines[8][96];
+    int n = wrap_lines(s, size, max_w, lines);
+    if (n > max_lines) {
+        n = max_lines;
+        // trim the last kept line until it fits with an ellipsis
+        char* l = lines[n - 1];
+        int len = strlen(l);
+        while (len > 0) {
+            char t[100];
+            snprintf(t, sizeof t, "%.*s...", len, l);
+            if (text_width(t, size) <= max_w) { snprintf(l, 96, "%.95s", t); break; }
+            while (len > 0 && l[len - 1] != ' ') len--;
+            while (len > 0 && l[len - 1] == ' ') len--;
+        }
+    }
+    for (int i = 0; i < n; i++) text_draw(lines[i], x, y + i * lh, size, align, fill, NO_OUTLINE);
     return n;
 }
 
@@ -454,7 +479,8 @@ void ui_wordmark(float cx, float cy, float size, float appear, bool on_photo) {
     float x = cx + ww * 0.5f - size * 0.67f;
     for (const char* p = t; *p; p++) {
         char ch[2] = {*p, 0};
-        text_draw(ch, x, cy + size * 0.44f, ts, ALIGN_LEFT, ui_fade(ink, 0.75f * tag), NO_OUTLINE);
+        if (on_photo) text_draw(ch, x + 1, cy + size * 0.44f + 1.5f, ts, ALIGN_LEFT, rgba(0, 10, 25, (u8)(150 * tag)), NO_OUTLINE);
+        text_draw(ch, x, cy + size * 0.44f, ts, ALIGN_LEFT, ui_fade(ink, (on_photo ? 0.95f : 0.75f) * tag), NO_OUTLINE);
         x += text_width(ch, ts) + track;
     }
 }
@@ -465,7 +491,44 @@ void ui_pointer_slot(int pad, int slot) {
     d2_pointer(p->px, p->py, slot, (p->held & BTN_A) ? 1.0f : 0.0f, 1);
 }
 
+// entrance slides start outside the safe area on purpose
+void ui_frame_begin(void) {
+    d2_safe_exempt(app_scene_time() < 0.6f || app_transitioning());
+    // when the remote that was driving the menus drops, any other remote takes over
+    if (!g_pad[flow_lead_pad()].connected)
+        for (int c = 0; c < MAX_PLAYERS; c++)
+            if (g_pad[c].connected) { flow_set_lead_pad(c); break; }
+}
+
+static void remote_overlays(void) {
+    static float none_t, lost_t;
+    bool any = false;
+    int lead = flow_lead_pad();
+    for (int c = 0; c < MAX_PLAYERS; c++) any |= g_pad[c].connected;
+    none_t = any ? 0 : none_t + DT;
+    lost_t = (g_pad[lead].connected && !g_pad[lead].ptr_valid) ? lost_t + DT : 0;
+    d2_safe_exempt(false);
+    if (none_t > 1.0f) {
+        float a = saturate((none_t - 1.0f) / 0.3f);
+        d2_rect(0, 0, UI_W, UI_H, rgba(6, 11, 22, (u8)(200 * a)));
+        float w = 420, h = 120, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f;
+        ui_panel(x, y, w, h, UI_R, a);
+        d2_rect(x, y, 5, h, ui_fade(UI_ACCENT, a));
+        ui_display("Connect a Wii Remote", x + w * 0.5f, y + 46, 30, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
+        text_draw("Press any button on a remote to continue.", x + w * 0.5f, y + 82, 16, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+    } else if (lost_t > 1.5f) {
+        // the pointer is off screen: a quiet reminder where to aim
+        float a = saturate((lost_t - 1.5f) / 0.3f);
+        const char* msg = "[PTR] Point the Wii Remote at the screen";
+        float tw = hud_glyph_text_width(msg, 16), w = tw + 40, h = 34;
+        float x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 52;
+        d2_skew_rect(x, y, w, h, 8, rgba(20, 27, 40, (u8)(215 * a)));
+        hud_glyph_text(msg, x + 20, y + h * 0.5f, 16, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    }
+}
+
 void ui_pointers(int only_pad) {
+    remote_overlays();
     for (int c = MAX_PLAYERS - 1; c >= 0; c--)
         if (only_pad < 0 || only_pad == c) ui_pointer_slot(c, c);
 }
@@ -492,9 +555,9 @@ void ui_confirm_open(UiConfirm* c, const char* title, const char* body, const ch
     c->open = true;
     c->t0 = app_time();
     c->title = title; c->body = body; c->yes = yes; c->no = no; c->danger = danger;
-    ui_nav_init(&c->nav, c->btn, 2, 1, -1);
+    ui_nav_init(&c->nav, c->btn, 2, no ? 1 : 0, -1);
     c->nav.dpad = true;
-    c->btn[0].confirm = true;
+    c->btn[0].confirm = no != NULL;
     sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
 }
 
@@ -504,6 +567,7 @@ static void confirm_layout(UiConfirm* c, float* px, float* py, float* pw, float*
     float bw = (w - 64 - 18) * 0.5f, by = *py + h - 26 - 46;
     ui_btn(&c->btn[1], "confirm.no", *px + 30, by, bw, 46, -10);
     ui_btn(&c->btn[0], "confirm.yes", *px + 30 + bw + 18, by, bw, 46, -10);
+    if (!c->no) { c->btn[1].x = -1000; c->btn[1].enabled = false; c->btn[0].x = *px + w * 0.5f - bw * 0.5f; }
 }
 
 int ui_confirm_update(UiConfirm* c) {
@@ -514,7 +578,7 @@ int ui_confirm_update(UiConfirm* c) {
         for (int i = 0; i < 2; i++) ui_target(c->btn[i].id, c->btn[i].x, c->btn[i].y, c->btn[i].w, c->btn[i].h);
         return -1;
     }
-    if (ui_back_pressed(-1)) { c->open = false; sfx_play(SFX_UI_BACK, 0.6f, 1, 0); return 0; }
+    if (ui_back_pressed(-1)) { c->open = false; sfx_play(SFX_UI_BACK, 0.6f, 1, 0); return c->no ? 0 : 1; }
     int k = ui_nav(&c->nav);
     if (k == 0) { c->open = false; return 1; }
     if (k == 1) { c->open = false; return 0; }
@@ -534,7 +598,7 @@ void ui_confirm_draw(UiConfirm* c) {
     text_draw(c->title, px + 30, y + 40, 22, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
     if (c->body) ui_wrap(c->body, px + 30, y + 76, 16, pw - 60, 22, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
     if (t > 0.05f) {
-        ui_button(&c->btn[1], c->no, UI_SECONDARY, -1, c->nav.focus == 1);
+        if (c->no) ui_button(&c->btn[1], c->no, UI_SECONDARY, -1, c->nav.focus == 1);
         ui_button(&c->btn[0], c->yes, c->danger ? UI_DANGER : UI_PRIMARY, -1, c->nav.focus == 0);
     }
 }
@@ -558,6 +622,6 @@ void ui_whoosh(void) { sfx_play(SFX_UI_WHOOSH, 0.45f, 1, 0); }
 
 bool ui_back_pressed(int pad) {
     for (int c = 0; c < MAX_PLAYERS; c++)
-        if (g_pad[c].connected && (pad < 0 || pad == c) && (g_pad[c].down & BTN_B)) return true;
+        if (g_pad[c].connected && (pad < 0 || pad == c) && (g_pad[c].down & (BTN_B | BTN_HOME))) return true;
     return false;
 }

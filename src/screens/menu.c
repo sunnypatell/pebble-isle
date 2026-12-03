@@ -9,7 +9,8 @@
 enum { M_PARTY, M_FREE, M_STUDIO, M_RECORDS, M_OPTIONS, M_COUNT };
 static UiBtn s_btn[M_COUNT];
 static UiNav s_nav;
-static UiConfirm s_quit;
+static UiConfirm s_quit, s_notice;
+static bool s_notice_done;
 static int s_last_focus = M_PARTY;
 static float s_info_t;
 static int s_info_shown = -1;
@@ -23,7 +24,7 @@ static const char* SUB[M_COUNT] = {
     "Sound volume, credits and save data."};
 
 static void layout(void) {
-    float x = UI_W > 700 ? 36 : 18, y0 = 98, h = 52, gap = 10;
+    float x = UI_MX, y0 = 98, h = 52, gap = 10;
     float w = UI_W > 700 ? 330 : 280;
     for (int i = 0; i < M_COUNT; i++) {
         static const char* ids[M_COUNT] = {"menu.party", "menu.freeplay", "menu.studio", "menu.records", "menu.options"};
@@ -42,18 +43,31 @@ static void enter(void) {
     stage_prebuild();
     world_set_time(TIME_DAY);
     ui_music(MUS_MENU);
+    // storage notices, once per boot
+    s_notice.open = false;
+    if (!s_notice_done) {
+        s_notice_done = true;
+        if (!save_available())
+            ui_confirm_open(&s_notice, "No SD card found", "You can play as usual, but Pebs, medals and records won't be saved this session.", "OK", NULL, false);
+        else if (save_restored_from_backup())
+            ui_confirm_open(&s_notice, "Save restored from backup", "Your last save couldn't be read, so the previous copy was loaded.", "OK", NULL, false);
+    }
 }
 
 static void update(void) {
     if (bot_on()) bot_tick();
     layout();
     if (app_transitioning()) return;
+    if (s_notice.open) {
+        ui_confirm_update(&s_notice);
+        return;
+    }
     if (s_quit.open) {
         if (ui_confirm_update(&s_quit) == 1) app_quit();
         return;
     }
     if (input_any_down(BTN_HOME) >= 0) {
-        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", "Your Pebs, medals and records are saved.", "Quit", "Cancel", true);
+        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", save_available() ? "Your Pebs, medals and records are saved." : "There is no SD card, so this session's progress will be lost.", "Quit", "Cancel", true);
         return;
     }
     if (ui_back_pressed(-1)) {
@@ -118,6 +132,7 @@ static void draw_bar(int i) {
 }
 
 static void draw(void) {
+    ui_frame_begin();
     float t = app_time();
     Camera c;
     life_menu_camera(&c, t);
@@ -132,7 +147,7 @@ static void draw(void) {
     d2_rect_grad(0, 0, UI_W, UI_H, rgba(6, 14, 30, 30), rgba(6, 14, 30, 100));
     d2_shadow(-500, -300, 500 + UI_W * 0.42f, UI_H + 600, 0, UI_W * 0.5f, rgba(6, 14, 30, 170));
     float a = ui_appear(0);
-    float m = UI_W > 700 ? 36 : 18;
+    float m = UI_MX;
     text_font(FONT_DISPLAY);
     float wm = text_width(PI_TITLE, 46);
     text_font(FONT_UI);
@@ -158,6 +173,7 @@ static void draw(void) {
     ui_wrap(SUB[f], m + 16 - (1 - ia) * 10, iy + 11, 16, UI_W > 700 ? 340 : 260, 20, ALIGN_LEFT, ui_fade(WHITE, ia), NO_OUTLINE);
     ui_footer("[A] Select   [B] Title   [HOME] Quit");
     ui_confirm_draw(&s_quit);
+    ui_confirm_draw(&s_notice);
     ui_pointers(-1);
 }
 

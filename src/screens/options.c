@@ -5,7 +5,7 @@
 
 #include <stdio.h>
 
-enum { O_MUSIC, O_SFX, O_CREDITS, O_ERASE, O_BACK, O_COUNT };
+enum { O_MUSIC, O_SFX, O_RUMBLE, O_CREDITS, O_ERASE, O_BACK, O_COUNT };
 static UiBtn s_btn[O_COUNT];
 static UiNav s_nav;
 static UiConfirm s_conf;
@@ -14,18 +14,20 @@ static float s_toast_t;
 static int s_drag = -1, s_drag_pad = -1;
 static float s_px, s_pw;
 
-static float track_x0(void) { return s_px + s_pw - 24 - 330; }
+static float track_x0(void) { return s_px + s_pw - 24 - (UI_W > 700 ? 300 : 250); }
 static float track_x1(void) { return s_px + s_pw - 24 - 54; }
 
 static void layout(void) {
-    s_pw = minf(600, UI_W - 48);
-    s_px = UI_W * 0.5f - s_pw * 0.5f;
-    float y = 142, rh = 56;
+    s_pw = minf(UI_W > 700 ? 560 : 500, UI_W - UI_MX * 2 - 160);
+    s_px = UI_W > 700 ? UI_W * 0.5f - s_pw * 0.5f + 40 : UI_W - UI_MX - s_pw;
+    float y = 132, rh = 50, row = 46;
     ui_btn(&s_btn[O_MUSIC], "options.music", s_px + 8, y, s_pw - 16, rh, 0.06f);
     ui_btn(&s_btn[O_SFX], "options.sfx", s_px + 8, y + rh, s_pw - 16, rh, 0.09f);
-    ui_btn(&s_btn[O_CREDITS], "options.about", s_px + 8, y + rh * 2 + 50, s_pw - 16, rh - 6, 0.12f);
-    ui_btn(&s_btn[O_ERASE], "options.erase", s_px + 8, y + rh * 3 + 44, s_pw - 16, rh - 6, 0.15f);
-    ui_btn(&s_btn[O_BACK], "options.back", UI_W > 700 ? 36 : 16, UI_H - 18 - 46, 140, 46, 0.2f);
+    float sy = y + rh * 2 + 32;
+    ui_btn(&s_btn[O_RUMBLE], "options.rumble", s_px + 8, sy, s_pw - 16, row, 0.11f);
+    ui_btn(&s_btn[O_CREDITS], "options.about", s_px + 8, sy + row, s_pw - 16, row, 0.13f);
+    ui_btn(&s_btn[O_ERASE], "options.erase", s_px + 8, sy + row * 2, s_pw - 16, row, 0.15f);
+    ui_btn(&s_btn[O_BACK], "options.back", UI_MX, UI_BOTTOM - 46, 140, 46, 0.2f);
 }
 
 static void apply(void) { audio_set_volume(g_save.music_vol / 10.0f, g_save.sfx_vol / 10.0f); }
@@ -121,6 +123,15 @@ static void update(void) {
     s_btn[O_MUSIC].enabled = s_btn[O_SFX].enabled = true;
     int k = ui_nav(&s_nav);
     if (k == O_CREDITS) about_open();
+    if (k == O_RUMBLE) {
+        g_save.rumble = !g_save.rumble;
+        input_rumble_enable(g_save.rumble);
+        s_dirty = true;
+        sfx_play(SFX_UI_TOGGLE, 0.7f, g_save.rumble ? 1.1f : 0.9f, 0);
+        // a short buzz so the player feels it switch on
+        if (g_save.rumble) input_rumble(s_nav.clicked_pad >= 0 ? s_nav.clicked_pad : 0, 8);
+        test_log("options: rumble %s", g_save.rumble ? "on" : "off");
+    }
     if (k == O_ERASE) ui_confirm_open(&s_conf, "Erase all save data?", "Your Pebs, medals, records and trophies will be deleted. This can't be undone.", "Erase", "Cancel", true);
     if (k == O_BACK) app_goto(&scene_menu);
 }
@@ -166,6 +177,7 @@ static void draw_row(int which, const char* label, GXColor ink) {
 }
 
 static void draw(void) {
+    ui_frame_begin();
     ui_backdrop(0.95f);
     ui_header("Options", NULL);
     float a = ui_appear(0.03f), e = ease_out_cubic(a);
@@ -176,8 +188,20 @@ static void draw(void) {
     ui_display("Sound", px + 12, 121, 19, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
     draw_slider(O_MUSIC, "Music", g_save.music_vol);
     draw_slider(O_SFX, "Sound effects", g_save.sfx_vol);
-    d2_skew_rect(px - 4, s_btn[O_CREDITS].y - 34, 110, 26, 7, ui_fade(UI_DARK, a));
-    ui_display("System", px + 12, s_btn[O_CREDITS].y - 21, 19, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    d2_skew_rect(px - 4, s_btn[O_RUMBLE].y - 30, 110, 26, 7, ui_fade(UI_DARK, a));
+    ui_display("System", px + 12, s_btn[O_RUMBLE].y - 17, 19, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    draw_row(O_RUMBLE, "Rumble", UI_INK);
+    {
+        // on/off switch at the row's right edge
+        UiBtn* b = &s_btn[O_RUMBLE];
+        UiXf xf = ui_btn_xf(b);
+        bool on = g_save.rumble;
+        float sw = 92, sh = 28, sx = b->x + b->w - 44 - sw, sy2 = b->y + b->h * 0.5f - sh * 0.5f;
+        d2_skew_rect(sx, sy2, sw, sh, 6, ui_fade(UI_FILL, xf.a));
+        d2_skew_rect(on ? sx + sw * 0.5f : sx, sy2, sw * 0.5f, sh, 6, ui_fade(on ? UI_ACCENT : UI_INK_FAINT, xf.a));
+        ui_display("Off", sx + sw * 0.25f + 3, sy2 + sh * 0.5f + 1, 17, ALIGN_CENTER, ui_fade(on ? UI_INK_SOFT : WHITE, xf.a), NO_OUTLINE);
+        ui_display("On", sx + sw * 0.75f + 3, sy2 + sh * 0.5f + 1, 17, ALIGN_CENTER, ui_fade(on ? WHITE : UI_INK_SOFT, xf.a), NO_OUTLINE);
+    }
     draw_row(O_CREDITS, "About Pebble Isle", UI_INK);
     draw_row(O_ERASE, "Erase save data", UI_RED);
     ui_button(&s_btn[O_BACK], "Back", UI_SECONDARY, BTN_GLYPH_B, s_nav.focus == O_BACK);

@@ -41,6 +41,9 @@
 #define UI_RED        rgb(228, 70, 70)
 #define UI_SHADOW     rgba(0, 16, 40, 56)
 #define UI_R          6.0f
+// layout inside the title-safe area (gfx.h): side margin and the lowest usable y
+#define UI_MX         (UI_SAFE_X + 4.0f)
+#define UI_BOTTOM     (UI_H - UI_SAFE_Y)
 
 static inline GXColor ui_lighten(GXColor c, float t) { return color_lerp(c, rgba(255, 255, 255, c.a), t); }
 static inline GXColor ui_darken(GXColor c, float t) { return color_lerp(c, rgba(14, 18, 28, c.a), t); }
@@ -98,6 +101,9 @@ void  ui_caps(const char* s, float x, float y, float size, int align, GXColor fi
 float ui_caps_width(const char* s, float size);
 float ui_wrap(const char* s, float x, float y, float size, float max_w, float line_h, int align,
               GXColor fill, GXColor outline);
+// same, but never more than max_lines; the last line ends in an ellipsis when cut
+float ui_wrap_n(const char* s, float x, float y, float size, float max_w, float line_h, int align,
+                GXColor fill, int max_lines);
 float ui_fit(const char* s, float size, float max_w);
 float ui_display_fit(const char* s, float size, float max_w);
 void  ui_fmt_int(char* out, int n, int v);             // 12,345
@@ -110,7 +116,11 @@ void ui_trophy(float cx, float cy, float s, float a);
 void ui_gear(float cx, float cy, float r, float ang, GXColor c, GXColor hole);
 void ui_dice(float cx, float cy, float s, float ang, float a);
 void ui_wordmark(float cx, float cy, float size, float appear, bool on_photo);
-void ui_pointers(int only_pad);
+void ui_pointers(int only_pad);       // pointers plus the shared remote overlays (reconnect, point here)
+void ui_frame_begin(void);            // call first in every front-end draw: safe-area bookkeeping
+// the remote that drives shared menus (flow.c); handed to another remote when it drops
+int  flow_lead_pad(void);
+void flow_set_lead_pad(int pad);
 void ui_pointer_slot(int pad, int slot);
 // peb_portrait that leaves the 3d camera untouched for gfx_project/picking afterwards
 void ui_portrait(const Peb* p, PebFace face, float x, float y, float w, float h, float t);
@@ -139,7 +149,7 @@ void ui_backdrop(float shade);
 void ui_music(MusicId id);            // music_play only when the track changes
 void ui_ambience(AmbienceId id);     // ambience bed, switched only when it changes
 void ui_whoosh(void);                 // panel / screen arrival cue
-bool ui_back_pressed(int pad);        // B on the given pad (-1 any)
+bool ui_back_pressed(int pad);        // B or HOME on the given pad (-1 any)
 void ui_target(const char* id, float x, float y, float w, float h);
 bool ui_target_find(const char* id, float* x, float* y, float* w, float* h);
 

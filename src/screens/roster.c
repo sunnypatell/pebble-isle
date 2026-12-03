@@ -20,7 +20,7 @@ static bool has_new(void) { return g_save.roster_count < ROSTER_MAX; }
 
 static void layout(void) {
     s_n = g_save.roster_count + (has_new() ? 1 : 0);
-    float m = UI_W > 700 ? 40 : 18, gap = 14;
+    float m = UI_MX, gap = 14;
     float avail = UI_W - 2 * m;
     s_cols = clampi((int)((avail + gap) / (112 + gap)), 3, 7);
     int rows = (s_n + s_cols - 1) / s_cols;
@@ -34,7 +34,7 @@ static void layout(void) {
         bool is_new = i == g_save.roster_count;
         ui_btn(&s_btn[i], is_new ? TILE_ID[ROSTER_MAX] : TILE_ID[i], x0 + c * (s_tw + gap), y0 + r * (s_th + gap), s_tw, s_th, 0.03f + i * 0.025f);
     }
-    ui_btn(&s_btn[s_n], "roster.back", m, UI_H - 18 - 46, 140, 46, 0.2f);
+    ui_btn(&s_btn[s_n], "roster.back", m, UI_BOTTOM - 46, 140, 46, 0.2f);
 }
 
 static void enter(void) {
@@ -71,6 +71,7 @@ static void update(void) {
 }
 
 static void draw(void) {
+    ui_frame_begin();
     ui_backdrop(0.95f);
     char sub[32];
     snprintf(sub, sizeof sub, "%d of %d Pebs", g_save.roster_count, ROSTER_MAX);

@@ -153,7 +153,8 @@ static void build(void) {
             const char* id = g_games[k]->id;
             add(B_FP_PICK, NULL, (float)k, 0, NULL, 20);
             wait_s(0.35f); shot(name("freeplay_%s", id));
-            click("fp.card");
+            // the last game runs as a solo challenge so that path is covered too
+            click(k == g_game_count - 1 ? "fp.solo" : "fp.card");
             wait_scene("intro", 5);
             call(capture_plays);
             wait_s(1.0f); shot(name("intro_%s", id));
@@ -163,6 +164,8 @@ static void build(void) {
                 wait_cond(match_running, 20);
                 press(BTN_PLUS);
                 wait_cond(is_paused, 3); wait_s(0.35f); shot("pause");
+                click("pause.howto"); wait_s(0.5f); shot("pause_howto");
+                press(BTN_B); wait_s(0.3f);
                 click("pause.about"); wait_s(1.4f); shot("about_pause");
                 press(BTN_B); wait_s(0.4f);
                 click("pause.quit"); wait_s(0.35f); shot("pause_quit_confirm");
@@ -195,6 +198,8 @@ static void build(void) {
         press(BTN_DOWN); press(BTN_LEFT); press(BTN_LEFT);
         call(check_sfx7);
         wait_s(0.3f); shot("options_changed");
+        click("options.rumble"); wait_s(0.3f); shot("options_rumble");
+        click("options.rumble");
         click("options.about"); wait_s(1.4f); shot("about_options");
         press(BTN_B); wait_s(0.4f);
         click("options.erase"); wait_s(0.4f); shot("options_erase_confirm");

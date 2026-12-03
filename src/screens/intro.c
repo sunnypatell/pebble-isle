@@ -20,8 +20,10 @@ static void enter(void) {
     for (int i = 0; i < MAX_PLAYERS; i++) {
         s_ready[i] = false;
         s_ready_t[i] = -10;
-        s_cpu_at[i] = (1.2f + 0.3f * i + rng_range(&g_rng, 0, 0.3f)) / speed();
+        // cpus tick ready inside the first second; on a rematch they are already set
+        s_cpu_at[i] = g_flow.rematch ? 0 : 0.3f + 0.14f * i + rng_range(&g_rng, 0, 0.08f);
     }
+    g_flow.rematch = false;
     s_go_t = -1;
     s_quit.open = false;
     ui_music(MUS_MENU);
@@ -38,6 +40,8 @@ static void set_ready(int i, bool on) {
     if (s_ready[i] == on) return;
     s_ready[i] = on;
     s_ready_t[i] = app_time();
+    // the last one in gets the confirm cue instead (played once everyone is ready)
+    if (on && all_ready()) return;
     sfx_play(on ? SFX_UI_TOGGLE : SFX_UI_BACK, 0.6f, on ? 1.0f + 0.06f * i : 1, 0);
 }
 
@@ -51,7 +55,7 @@ static void update(void) {
         return;
     }
     if (s_go_t >= 0) {
-        if (app_time() - s_go_t > 0.7f) app_goto(&scene_match);
+        if (app_time() - s_go_t > 0.45f) app_goto(&scene_match);
         return;
     }
     for (int i = 0; i < s->count; i++) {
@@ -62,11 +66,11 @@ static void update(void) {
         Pad* p = &g_pad[s->pad[i]];
         if (!p->connected) continue;
         if ((p->down & BTN_A) && t > 0.45f / speed()) set_ready(i, true);
-        if (p->down & BTN_B) {
+        if (p->down & (BTN_B | BTN_HOME)) {
             if (s_ready[i]) set_ready(i, false);
             else if (s->pad[i] == g_flow.lead_pad || i == 0) {
                 sfx_play(SFX_UI_BACK, 0.6f, 1, 0);
-                if (g_flow.party) ui_confirm_open(&s_quit, "Quit the party?", "Everyone's party points will be lost.", "Quit Party", "Keep Playing", true);
+                if (g_flow.party) ui_confirm_open(&s_quit, "Quit the party?", "Everyone's party points will be lost.", "Quit Party", "Cancel", true);
                 else app_goto(&scene_freeplay);
                 return;
             }
@@ -104,12 +108,13 @@ static void anim_glyph(int g, float cx, float cy, float s, float t) {
 }
 
 static void draw(void) {
+    ui_frame_begin();
     const GameDef* g = flow_game();
     const MatchSetup* s = &g_flow.setup;
     float t = app_scene_time() * speed();
     ui_backdrop(0.95f);
     GXColor c = g->color;
-    float m = UI_W > 700 ? 36 : 16;
+    float m = UI_MX;
     // title bar in the game's color
     float ba = saturate(t / 0.3f), be = ease_out_cubic(ba);
     float by = 26, bh = 92, bw = UI_W * 0.74f;
@@ -156,7 +161,9 @@ static void draw(void) {
             p += tl;
             while (*p == ' ') p++;
         }
-        float lx = hx + 40 + (ng ? ng * 38 + 4 : -20) - (1 - e) * 16;
+        // rows without a glyph share the text column, marked with a short accent dash
+        if (!ng && ra > 0) d2_rect(gx - 6, ry - 1.5f, 12, 3, ui_fade(UI_ACCENT, ra));
+        float lx = hx + 40 + (ng ? ng * 38 + 4 : 42) - (1 - e) * 16;
         if (ra > 0) hud_glyph_text(p, lx, ry, 19, ALIGN_LEFT, ui_fade(UI_INK, ra), NO_OUTLINE);
         if (r < rows - 1) d2_rect(hx + 20, ry + rh * 0.5f, hw - 40, 1, ui_fade(UI_LINE, ra));
         r++;
@@ -193,7 +200,9 @@ static void draw(void) {
     // prompt
     float qa = saturate((t - 0.5f) / 0.25f), qe = ease_out_cubic(qa);
     bool go = s_go_t >= 0;
-    const char* msg = go ? "Here we go" : "Press [A] when ready";
+    bool me_ready = true;
+    for (int i = 0; i < s->count; i++) if (s->human[i] && !s_ready[i]) me_ready = false;
+    const char* msg = go ? "Here we go" : me_ready ? "Waiting for players" : "Press [A] when ready";
     float s2 = 19, tw = hud_glyph_text_width(msg, s2);
     float w = tw + 70, h = 46, x = UI_W * 0.5f - w * 0.5f + (1 - qe) * 50, y = py + ph + 18;
     ui_skew_shadow(x, y, w, h, 10, qa);

@@ -6,6 +6,9 @@
 
 Flow g_flow;
 
+int flow_lead_pad(void) { return clampi(g_flow.lead_pad, 0, MAX_PLAYERS - 1); }
+void flow_set_lead_pad(int pad) { g_flow.lead_pad = clampi(pad, 0, MAX_PLAYERS - 1); }
+
 const GameDef* flow_game(void) { return g_games[clampi(g_flow.game, 0, g_game_count - 1)]; }
 
 void flow_begin_session(bool party, int lead_pad) {
@@ -13,6 +16,8 @@ void flow_begin_session(bool party, int lead_pad) {
     g_flow.lead_pad = clampi(lead_pad, 0, MAX_PLAYERS - 1);
     g_flow.has_result = false;
     g_flow.length = g_flow.round = 0;
+    g_flow.fresh = true;
+    g_flow.solo = g_flow.rematch = false;
 }
 
 bool flow_game_fits(const GameDef* g, int count) { return count >= g->min_players && count <= g->max_players; }
@@ -40,6 +45,22 @@ int flow_humans(void) {
     int n = 0;
     for (int i = 0; i < g_flow.setup.count; i++) n += g_flow.setup.human[i];
     return n;
+}
+
+void flow_play_solo(int gi) {
+    if (!g_flow.solo) g_flow.lineup = g_flow.setup;
+    g_flow.solo = true;
+    MatchSetup* s = &g_flow.setup;
+    s->count = 1;
+    for (int i = 1; i < MAX_PLAYERS; i++) s->human[i] = false;
+    test_log("freeplay: solo challenge on %s", g_games[clampi(gi, 0, g_game_count - 1)]->id);
+    flow_play(gi);
+}
+
+void flow_end_solo(void) {
+    if (!g_flow.solo) return;
+    g_flow.setup = g_flow.lineup;
+    g_flow.solo = false;
 }
 
 void flow_play(int gi) {
@@ -104,31 +125,34 @@ void flow_finish_match(const MatchResult* r) {
     test_log("match done: plays=%u new_record=%d medal=%d", (unsigned)g_save.plays, g_flow.new_record, g_flow.medal);
 }
 
+int flow_champions(void) {
+    int n = g_flow.setup.count, mask = 0, bp = -1, bw = -1;
+    for (int i = 0; i < n; i++)
+        if (g_flow.points[i] > bp || (g_flow.points[i] == bp && g_flow.wins[i] > bw)) { bp = g_flow.points[i]; bw = g_flow.wins[i]; }
+    for (int i = 0; i < n; i++)
+        if (g_flow.points[i] == bp && g_flow.wins[i] == bw) mask |= 1 << i;
+    return mask;
+}
+
 int flow_champion(void) {
-    int best = 0;
-    for (int i = 1; i < g_flow.setup.count; i++) {
-        if (g_flow.points[i] > g_flow.points[best] ||
-            (g_flow.points[i] == g_flow.points[best] && g_flow.wins[i] > g_flow.wins[best]))
-            best = i;
-    }
-    return best;
+    int m = flow_champions();
+    for (int i = 0; i < MAX_PLAYERS; i++) if (m & (1 << i)) return i;
+    return 0;
 }
 
 void flow_medal_goal(const GameDef* g, char* out, int n) {
     Medal cur = progress_medal(g->id);
-    if (cur >= MEDAL_PLATINUM) { snprintf(out, n, "Every medal earned!"); return; }
+    if (cur >= MEDAL_PLATINUM) { snprintf(out, n, "Every medal earned"); return; }
     Medal next = (Medal)(cur + 1);
     int target = progress_target(g->id, next);
     const char* name = progress_medal_name(next);
     if (target < 0) {
         static const char* lv[] = {"Easy", "Normal", "Hard"};
-        snprintf(out, n, "Beat %s CPUs for %s", lv[clampi(next - 1, 0, 2)], name);
+        snprintf(out, n, "%s: win against %s CPUs", name, lv[clampi(next - 1, 0, 2)]);
         return;
     }
-    char v[24];
+    // "<medal>: <solo best to reach>" reads right whatever units the game prints
+    char v[32];
     ui_fmt_record(v, sizeof v, g, target);
-    if (!strcmp(g->id, "paint")) snprintf(out, n, "Paint %s for %s", v, name);
-    else if (!strcmp(g->id, "glide")) snprintf(out, n, "Finish in %s for %s", v, name);
-    else if (!strcmp(g->id, "spot")) snprintf(out, n, "Clear %d levels for %s", target, name);
-    else snprintf(out, n, "Score %s for %s", v, name);
+    snprintf(out, n, "%s: solo best of %s", name, v);
 }

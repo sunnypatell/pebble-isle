@@ -11,8 +11,9 @@ static UiNav s_nav;
 static void enter(void) {
     ui_whoosh();
     ui_ambience(AMB_MENU);
-    ui_btn(&s_btn[0], "records.back", UI_W > 700 ? 36 : 16, UI_H - 18 - 46, 140, 46, 0.25f);
+    ui_btn(&s_btn[0], "records.back", UI_MX, UI_BOTTOM - 46, 140, 46, 0.25f);
     ui_nav_init(&s_nav, s_btn, 1, -1, -1);
+    s_nav.quiet_click = true;   // the back cue is enough
     ui_music(MUS_MENU);
 }
 
@@ -32,10 +33,11 @@ static void section(const char* title, float x, float y, float a) {
 }
 
 static void draw(void) {
+    ui_frame_begin();
     float t = app_scene_time();
     ui_backdrop(0.95f);
     ui_header("Records", NULL);
-    float m = UI_W > 700 ? 36 : 16;
+    float m = UI_MX;
     float lw = (UI_W - 2 * m - 14) * 0.63f, rx = m + lw + 14, rw = UI_W - m - rx;
     float py = 84;
     float rowh = g_game_count > 5 ? 44 : 50;
@@ -44,8 +46,12 @@ static void draw(void) {
     float lx = m - (1 - e) * 40;
     ui_panel(lx, py, lw, lh, UI_R, a);
     section("Medals", lx, py + 12, a);
-    float mx0 = lx + lw * 0.47f, mstep = minf(40, lw * 0.08f);
-    ui_caps("Best", lx + lw - 20, py + 26, 10, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a));
+    float mx0 = lx + lw * 0.5f, mstep = minf(36, lw * 0.075f);
+    // legend: the four medal tiers above their columns
+    static const char* tier[4] = {"B", "S", "G", "P"};
+    static const u32 tint[4] = {0xc98a55, 0x9aa6b8, 0xe0a920, 0x5fb7d6};
+    for (int k = 0; k < 4; k++) ui_caps(tier[k], mx0 + k * mstep, py + 26, 11, ALIGN_CENTER, ui_fade(hexc(tint[k]), a));
+    ui_caps("Solo best", lx + lw - 20, py + 26, 10, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a));
     for (int i = 0; i < g_game_count; i++) {
         const GameDef* g = g_games[i];
         float ra = saturate((t - 0.1f - i * 0.05f) / 0.25f);
@@ -60,7 +66,11 @@ static void draw(void) {
             float mx = mx0 + k * mstep;
             Medal md = (Medal)(k + 1);
             if (have >= md) progress_draw_medal(md, mx, cy + 3, rowh * 0.5f, 0);
-            else d2_ring(mx, cy + 3, rowh * 0.18f, 2, 0, TAU_F, ui_fade(UI_LINE, ra));
+            else {
+                // not earned yet: a faint ring in the tier's own color
+                static const u32 ring[4] = {0xc98a55, 0x9aa6b8, 0xe0a920, 0x5fb7d6};
+                d2_ring(mx, cy + 3, rowh * 0.18f, 2, 0, TAU_F, ui_fade(with_alpha(hexc(ring[k]), 0.45f), ra));
+            }
         }
         int rec = save_record(g->id);
         if (rec >= 0) {
@@ -68,7 +78,7 @@ static void draw(void) {
             ui_fmt_record(v, sizeof v, g, rec);
             ui_display(v, lx + lw - 20, cy + 1, ui_display_fit(v, 26, lw * 0.22f), ALIGN_RIGHT, ui_fade(UI_INK, ra), NO_OUTLINE);
         } else {
-            ui_caps("No record", lx + lw - 20, cy, 10, ALIGN_RIGHT, ui_fade(UI_INK_FAINT, ra));
+            text_draw("Not set yet", lx + lw - 20, cy, 14, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, ra), NO_OUTLINE);
         }
     }
 

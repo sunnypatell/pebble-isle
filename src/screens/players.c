@@ -134,7 +134,7 @@ static void cycle(int slot, int dir) {
 static const char* cpu_caption(void) { return UI_W > 700 ? "CPU level" : "CPU"; }
 
 static void layout(void) {
-    float m = UI_W > 700 ? 36 : 14, gap = UI_W > 700 ? 14 : 8;
+    float m = UI_MX, gap = UI_W > 700 ? 14 : 8;
     s_cw = (UI_W - 2 * m - 3 * gap) / 4;
     if (s_cw > 190) s_cw = 190;
     s_cx = UI_W * 0.5f - (4 * s_cw + 3 * gap) * 0.5f;
@@ -150,7 +150,7 @@ static void layout(void) {
     s_panel_x = s_cx; s_panel_w = 4 * s_cw + 3 * gap; s_panel_y = s_cy + s_ch + 12; s_panel_h = 56;
     bool games = g_flow.party && g_game_count > 3;
     float cy = s_panel_y + s_panel_h * 0.5f, bh = 36, lg = 12, G = 26, step = 34, numw = 34;
-    float c0 = ui_caps_width("Total", 13), c1 = ui_caps_width(cpu_caption(), 13), c2 = games ? ui_caps_width("Games", 13) : 0;
+    float c0 = ui_caps_width("Players", 13), c1 = ui_caps_width(cpu_caption(), 13), c2 = games ? ui_caps_width("Games", 13) : 0;
     float fixed = 20 + c0 + lg + step * 2 + numw + G + c1 + lg + 20 + (games ? G + c2 + lg : 0);
     float seg = minf(78, (s_panel_w - fixed) / (games ? 5.0f : 3.0f));
     float x = s_panel_x + 20;
@@ -169,7 +169,7 @@ static void layout(void) {
     x += c2 + lg;
     for (int i = 0; i < 2; i++) ui_btn(&s_btn[C_LEN0 + i], i == 0 ? "players.len0" : "players.len1",
                                        x + i * seg, cy - bh * 0.5f, seg, bh, 0.3f + i * 0.02f);
-    ui_btn(&s_btn[C_START], "players.start", s_panel_x, UI_H - 18 - 50, g_flow.party ? 250 : 270, 50, 0.3f);
+    ui_btn(&s_btn[C_START], "players.start", s_panel_x, UI_BOTTOM - 50, g_flow.party ? 250 : 270, 50, 0.3f);
 }
 
 static void update_enabled(void);
@@ -177,13 +177,27 @@ static void update_enabled(void);
 static void enter(void) {
     ui_whoosh();
     ui_ambience(AMB_MENU);
-    s_nh = 0;
-    for (int i = 0; i < MAX_PLAYERS; i++) s_cpu[i] = -1;
     layout();
-    ui_nav_init(&s_nav, s_btn, C_COUNT, C_START, g_flow.lead_pad);
+    // coming back from game select keeps every seat and pick; a new session starts over
+    if (g_flow.fresh || s_nh == 0) {
+        s_nh = 0;
+        for (int i = 0; i < MAX_PLAYERS; i++) s_cpu[i] = -1;
+        join(g_flow.lead_pad);
+    } else {
+        for (int i = s_nh - 1; i >= 0; i--)
+            if (!g_pad[s_pad[i]].connected && s_nh > 1) leave(i);
+        for (int i = 0; i < s_nh; i++) {
+            s_join_t[i] = -10;
+            ui_nav_init(&s_anav[i], s_arrow[i], 2, -1, s_pad[i]);
+            s_anav[i].ignore = BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN;
+            s_anav[i].silent = s_anav[i].quiet_click = true;
+        }
+    }
+    g_flow.fresh = false;
+    // shared settings answer any remote, so a dropped lead never strands the screen
+    ui_nav_init(&s_nav, s_btn, C_COUNT, C_START, -1);
     s_nav.dpad = true;
     s_btn[C_START].confirm = true;
-    join(g_flow.lead_pad);
     update_enabled();
     ui_music(MUS_MENU);
 }
@@ -260,15 +274,21 @@ static void update(void) {
         for (int i = 0; i < s_nh; i++) in |= s_pad[i] == c;
         if (!in) join(c);
     }
-    // leaving / backing out
-    for (int i = s_nh - 1; i >= 0; i--) {
-        if (!(g_pad[s_pad[i]].down & BTN_B)) continue;
-        if (i == 0) {
-            sfx_play(SFX_UI_BACK, 0.7f, 1, 0);
-            app_goto(&scene_menu);
-            return;
-        }
-        leave(i);
+    // a seat whose remote dropped is freed; with nobody seated the next remote takes P1
+    for (int i = s_nh - 1; i >= 0; i--)
+        if (!g_pad[s_pad[i]].connected) { test_log("players: P%d's remote dropped", i + 1); leave(i); }
+    if (s_nh == 0)
+        for (int c = 0; c < MAX_PLAYERS; c++)
+            if (g_pad[c].connected) { join(c); break; }
+    // leaving / backing out: P1 (or a remote with no seat) backs out to the menu
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        if (!g_pad[c].connected || !(g_pad[c].down & (BTN_B | BTN_HOME))) continue;
+        int seat = -1;
+        for (int i = 0; i < s_nh; i++) if (s_pad[i] == c) seat = i;
+        if (seat > 0) { leave(seat); continue; }
+        sfx_play(SFX_UI_BACK, 0.7f, 1, 0);
+        app_goto(&scene_menu);
+        return;
     }
     // carousels
     for (int i = 0; i < s_nh; i++) {
@@ -369,8 +389,9 @@ static void draw_slot(int i) {
             ui_dice(px + pw * 0.5f + 18 + slide, py + ph * 0.5f - 12, 40, 0.3f, pa);
         } else if (p) {
             PebFace face = (human && (jt < 1.0f || ct < 0.8f)) ? FACE_HAPPY : FACE_AUTO;
-            float side = (pw - ph) * 0.5f;
-            ui_portrait(p, face, px + side + slide, py, ph, ph, app_time() + i * 1.7f);
+            // the portrait is square: as big as the stage allows, centered in it
+            float sq = minf(pw, ph);
+            ui_portrait(p, face, px + (pw - sq) * 0.5f + slide, py + (ph - sq), sq, sq, app_time() + i * 1.7f);
         }
     }
     // name plate
@@ -424,6 +445,7 @@ static void draw_step(int idx, bool plus) {
 }
 
 static void draw(void) {
+    ui_frame_begin();
     ui_backdrop(0.9f);
     ui_header("Players", g_flow.party ? "Party Mode" : "Free Play");
     for (int i = 0; i < MAX_PLAYERS; i++) draw_slot(i);
@@ -431,7 +453,7 @@ static void draw(void) {
     float pa = ui_appear(0.16f);
     ui_panel(s_panel_x, s_panel_y, s_panel_w, s_panel_h, UI_R, pa);
     float cy = s_panel_y + s_panel_h * 0.5f;
-    ui_caps("Total", s_group_x[0], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
+    ui_caps("Players", s_group_x[0], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
     float mx = s_btn[C_MINUS].x + s_btn[C_MINUS].w, px = s_btn[C_PLUS].x;
     char num[4];
     snprintf(num, sizeof num, "%d", s_count % 10);
@@ -451,7 +473,7 @@ static void draw(void) {
         draw_segment(C_LEN1, l1, s_len == 1);
     }
     ui_button(&s_btn[C_START], g_flow.party ? "Start Party" : "Choose a Game", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == C_START);
-    ui_footer("[A] Join   [DPAD] Change Peb   [B] Back");
+    ui_footer("[A] Join   [B] Back");
     for (int c = MAX_PLAYERS - 1; c >= 0; c--) {
         int slot = -1;
         for (int i = 0; i < s_nh; i++) if (s_pad[i] == c) slot = i;

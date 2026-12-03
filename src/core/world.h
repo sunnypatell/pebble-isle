@@ -11,7 +11,6 @@
 typedef enum { TIME_MORNING, TIME_DAY, TIME_GOLDEN, TIME_SUNSET, TIME_NIGHT, TIME_COUNT } TimeOfDay;
 
 void world_init(void);
-bool world_init_step(void);                  // the same work in slices of a few ms; true when finished
 void world_update(void);                     // advances water/cloud/foliage animation (called by the app loop)
 
 // sets sun, ambient, toon ramp, fog and clear color for a time of day
