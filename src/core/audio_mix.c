@@ -1110,6 +1110,11 @@ float aud_music_beats_at(uint32_t frame) {
     return 0;
 }
 
+const BeatMap* aud_music_beatmap(int id) {
+    const AudSong* sg = aud_song_get(id);
+    return sg && sg->map.lead ? &sg->map : NULL;
+}
+
 float aud_music_bpm(void) {
     const AudSong* sg = s_inited && s_cur_music >= 0 ? aud_song_get(s_cur_music) : NULL;
     return sg ? sg->bpm : 0;

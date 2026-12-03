@@ -658,6 +658,21 @@ AudSong* aud_compile(const SongDef* def) {
         t += sec->bars * BAR;
     }
     int loop_t1 = t;
+    if (def->loop_from < 0) loop_t0 = loop_t1;   // a song with a real ending plays once
+    // the chartable lead line, read from the written grid before swing and humanize touch it
+    uint16_t* lead = NULL;
+    int nbars = loop_t1 / BAR;
+    if (def->beat_lead && nbars > 0) {
+        lead = (uint16_t*)aud_alloc((uint32_t)(sizeof(uint16_t) * 2 * (size_t)nbars));
+        for (int i = 0; i < s_nev; i++) {
+            const AudEvent* e = &s_ev[i];
+            if (e->part != def->beat_lead - 1 || e->t % (AUD_PPQ / 4)) continue;
+            int b = e->t / BAR, k = (e->t % BAR) / (AUD_PPQ / 4);
+            if (b >= nbars) continue;
+            lead[b] |= (uint16_t)(1u << k);
+            if (e->vel >= 110) lead[nbars + b] |= (uint16_t)(1u << k);
+        }
+    }
     if (loop_t1 > 65535) LOG("audio: %s is too long for 16-bit ticks", def->name);
     // swing + gentle humanize (never earlier than written, so nothing crosses the loop start)
     for (int i = 0; i < s_nev; i++) {
@@ -667,6 +682,7 @@ AudSong* aud_compile(const SongDef* def) {
         int drum = def->part[e->part].patch == P_DRUMS;
         int jit = 0;
         if (!drum || e->note == DR_SHAKER || e->note == DR_SHAKER2 || e->note >= DR_CONGA_HI) jit = (int)(rnd() % 2u);
+        if (def->beat_lead && e->part == def->beat_lead - 1) jit = 0;   // the chartable line stays exactly on its grid
         int dv = (int)(rnd() % 13u) - 6;
         if (drum && (e->note == DR_KICK)) dv /= 3;
         int vel = e->vel + dv;
@@ -689,6 +705,13 @@ AudSong* aud_compile(const SongDef* def) {
     sg->name = def->name;
     sg->bpm = def->bpm;
     sg->reenter = def->reenter;
+    if (lead) {
+        sg->map.bpm = def->bpm;
+        sg->map.bars = nbars;
+        sg->map.lead = lead;
+        sg->map.accent = lead + nbars;
+        while (sg->map.lead_in_bars < nbars && !lead[sg->map.lead_in_bars]) sg->map.lead_in_bars++;
+    }
     sg->gain = def->gain;
     sg->delay_beats = def->delay_beats > 0 ? def->delay_beats : 0.75f;
     sg->rev_size = def->rev_size > 0 ? def->rev_size : 1.0f;

@@ -50,6 +50,7 @@ typedef struct {
     int loop_from;           // index into order where the loop starts
     uint32_t seed;
     uint8_t reenter;         // after its first play the track enters at loop_from (skips a quiet intro)
+    uint8_t beat_lead;       // 1 + the drum part whose hits are exported as the beat map (0 = none)
 } SongDef;
 
 AudSong* aud_compile(const SongDef* def);

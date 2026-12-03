@@ -106,6 +106,7 @@ typedef struct {
     uint32_t loop_t0, loop_t1;    // loop region in ticks; intro is [0, loop_t0)
     float bpm, gain, delay_beats, rev_size;
     uint8_t reenter;              // later plays start at the loop point (menus coming back from a match)
+    BeatMap map;                  // lead-line chart masks (map.lead is NULL when the song has none)
     int nparts;
     AudPart part[AUD_MAX_PARTS];
 } AudSong;
@@ -156,6 +157,7 @@ void aud_music_play(int id);
 void aud_music_stop(float fade_seconds);
 void aud_music_set_tempo(float scale);
 void aud_music_set_layer(float intensity);
+const BeatMap* aud_music_beatmap(int id);
 int  aud_music_current(void);
 void aud_set_volume(float music, float sfx);
 void aud_ambience(int id, int night);

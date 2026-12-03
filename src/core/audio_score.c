@@ -741,6 +741,129 @@ static const SongDef s_puck = {
     k_puck, 5, {0, 1, 2, 3, 4, -1}, 1, 0x9ec7,
 };
 
+// ============================================================ BONFIRE BEAT (night beach drum circle)
+// three songs with a real ending. the lead conga line (part BF_LD) is what players hit: it is
+// exported as the beat map, so charts follow the music. 4-bar sections, 8-bar phrases, strong ones
+enum { BF_LD, BF_PC, BF_BS, BF_GT, BF_FL, BF_MAR, BF_PAD, BF_BR };
+
+#define BEAT_PARTS \
+        [BF_LD]  = P(P_DRUMS, 1.35f, 0.0f, 0.10f, 0.0f), \
+        [BF_PC]  = P(P_DRUMS, 0.80f, 0.22f, 0.08f, 0.0f), \
+        [BF_BS]  = PR(P_FINGERBASS, 0.85f, 0.0f, 0.02f, 0.0f, 28, 0), \
+        [BF_GT]  = PR(P_NYLON, 0.55f, -0.30f, 0.12f, 0.0f, 52, 72), \
+        [BF_FL]  = PM(P_FLUTE, 0.52f, 0.12f, 0.24f, 0.12f, 0.02f), \
+        [BF_MAR] = PR(P_MARIMBA, 0.50f, 0.30f, 0.12f, 0.04f, 60, 84), \
+        [BF_PAD] = PR(P_PAD, 0.30f, 0.0f, 0.40f, 0.0f, 52, 76), \
+        [BF_BR]  = PR(P_BRASS, 0.50f, -0.15f, 0.12f, 0.0f, 55, 74)
+
+// ---- embers: a dorian, 96 bpm, 32 bars
+#define B1_CH "Am7 | D9 | Am7 | D9"
+#define B1_GT "s:v60 @8 d...d.u."
+#define B1_PC "d:@16 z:,,o,,,o,,,o,,,o, k:x.......x......."
+static const SecDef k_beat1[] = {
+    {"intro", 4, B1_CH, {[BF_GT] = B1_GT, [BF_BS] = "b:@4 1.5.", [BF_PAD] = "p:v40",
+                         [BF_PC] = "d:@16 z:,,o,,,o,,,o,,,o, !r:x...x...x...x..."}},
+    {"a1", 4, B1_CH, {[BF_LD] = "d:@16 Q:X.......x.......", [BF_GT] = B1_GT, [BF_BS] = "b:@4 1.5.", [BF_PAD] = "p:v40", [BF_PC] = B1_PC}},
+    {"a2", 4, B1_CH, {[BF_LD] = "d:@16 Q:X...x...x...x...", [BF_GT] = B1_GT, [BF_BS] = "b:@4 1.5.", [BF_PAD] = "p:v40", [BF_PC] = B1_PC}},
+    {"b1", 4, B1_CH, {[BF_LD] = "d:@16 Q:X.......X....... q:....x.......x...", [BF_GT] = B1_GT, [BF_BS] = "b:@8 1..5.8..",
+                      [BF_FL] = "m:o5 l8 v86 q7 e4. d c4 o4 a4 | b4 a g a2 | o5 e4. g a4 g4 | e2 r2 |", [BF_PC] = B1_PC}},
+    {"b2", 4, B1_CH, {[BF_LD] = "d:@16 Q:X.......X....... q:....x.x.....x.x.", [BF_GT] = B1_GT, [BF_BS] = "b:@8 1..5.8..",
+                      [BF_FL] = "m:o5 l8 v90 q7 e4. d c4 o4 a4 | b4 a g a2 | o5 c4. d e4 g4 | a2 r2 |", [BF_PC] = B1_PC}},
+    {"c1", 4, "F^7 | G | Em7 | Am7", {[BF_LD] = "d:@16 Q:X...........x... q:....x...x.......", [BF_MAR] = "a:v56 @8 0.1.2.1.",
+                      [BF_BS] = "b:@4 1.5.", [BF_PAD] = "p:v46", [BF_PC] = B1_PC}},
+    {"c2", 4, "F^7 | G | Em7 | Am7", {[BF_LD] = "d:@16 Q:X...x...x...x... q:..x...x...x...x.", [BF_MAR] = "a:v60 @8 0.1.2.1.",
+                      [BF_BS] = "b:@8 1..5.8..", [BF_GT] = B1_GT, [BF_PAD] = "p:v46", [BF_PC] = B1_PC " !s:........o.o.xxXX"}},
+    {"end", 4, "Am7 | D9 | Am7 | Am7", {
+        [BF_LD]  = "d:@16 Q:X...x...x...x...|X...x...x...x...|X...x...x...x...|X...............",
+        [BF_GT]  = "p:v66 @8 X...X.x.|X...X.x.|X...X.x.|X-------",
+        [BF_BS]  = "m:o2 l4 v96 q7 a r e r | d r a r | a r e r | a1 |",
+        [BF_FL]  = "m:o5 l8 v84 q7 e4. d c4 o4 a4 | b4 a g a2 | o5 c4. d e4 g4 | a1 |",
+        [BF_PAD] = "p:v44",
+        [BF_PC]  = "d:@16 z:,,o,,,o,,,o,,,o,|,,o,,,o,,,o,,,o,|,,o,,,o,,,o,,,o,|................ !y:o...............",
+    }},
+};
+static const SongDef s_beat1 = {
+    "beat1", 96.0f, 0, 0, 0.482f, 0.75f, 1.1f, 8, {BEAT_PARTS},
+    k_beat1, 8, {0, 1, 2, 3, 4, 5, 6, 7, -1}, -1, 0xbea1, 0, 1 + BF_LD,
+};
+
+// ---- tide line: e minor, 120 bpm, 36 bars, clave-born syncopation
+#define B2_CH "Em9 | C^7 | Am9 | B7"
+#define B2_GT "s:v58 @16 d..d..d...d.u.d.."
+#define B2_PC "d:@16 z:,,o,,,o,,,o,,,o, k:x.....x...x....."
+#define B2_FL1 "m:o5 l8 v90 q7 b4 a g e4 d e | e2 r4 g a | b4 a g e4 c4 | f+2 d+4 r4 |"
+#define B2_FL2 "m:o5 l8 v92 q7 b4 o6 d e d4 o5 b4 | o6 c2 r4 o5 b a | g4 a b o6 c4 o5 a4 | b1 |"
+static const SecDef k_beat2[] = {
+    {"intro", 4, B2_CH, {[BF_GT] = B2_GT, [BF_BS] = "b:@8 1..1..5.", [BF_PAD] = "p:v40",
+                         [BF_PC] = "d:@16 z:,,o,,,o,,,o,,,o, k:x.....x...x..... !r:x...x...x...x..."}},
+    {"a1", 4, B2_CH, {[BF_LD] = "d:@16 Q:X..x..x...x.x...", [BF_GT] = B2_GT, [BF_BS] = "b:@8 1..1..5.", [BF_PAD] = "p:v40", [BF_PC] = B2_PC}},
+    {"a2", 4, B2_CH, {[BF_LD] = "d:@16 Q:X..x..x...x.x... q:..x.....x.......", [BF_GT] = B2_GT, [BF_BS] = "b:@8 1..1..5.", [BF_PAD] = "p:v40", [BF_PC] = B2_PC}},
+    {"b1", 4, "C^7 | D6 | Bm7 | Em9", {[BF_LD] = "d:@16 Q:X.....x.x.....x. q:...x......x.x...", [BF_MAR] = "a:v54 @16 0..1..2.1..0..1.",
+                      [BF_BS] = "b:@8 1..1..5.", [BF_GT] = B2_GT, [BF_PC] = B2_PC}},
+    {"b2", 4, "C^7 | D6 | Bm7 | Em9", {[BF_LD] = "d:@16 Q:X.....x.x.....x. q:...x.....xx.x...", [BF_MAR] = "a:v58 @16 0..1..2.1..0..1.",
+                      [BF_BS] = "b:@8 1..1..5.", [BF_GT] = B2_GT, [BF_PC] = B2_PC}},
+    {"c1", 4, B2_CH, {[BF_LD] = "d:@16 Q:X.......x.x..... m:....x.......x..x", [BF_BS] = "b:@4 1...", [BF_PAD] = "p:v48",
+                      [BF_PC] = "d:@16 z:,,o,,,o,,,o,,,o,"}},
+    {"c2", 4, B2_CH, {[BF_LD] = "d:@16 Q:X..x..x...x.x... m:....x.........x.", [BF_BS] = "b:@8 1..1..5.", [BF_PAD] = "p:v48",
+                      [BF_PC] = B2_PC " !s:........o.o.xxXX"}},
+    {"d1", 4, B2_CH, {[BF_LD] = "d:@16 Q:X..x..x.x..x..x. q:..x..x....x.....", [BF_FL] = B2_FL1, [BF_GT] = B2_GT,
+                      [BF_BS] = "b:@8 1..1..5.", [BF_PC] = B2_PC}},
+    {"d2", 4, B2_CH, {[BF_LD] = "d:@16 Q:X..x..x.x..x..x. q:..x..x....x.....", [BF_FL] = B2_FL2, [BF_GT] = B2_GT,
+                      [BF_BS] = "b:@8 1..1..5.", [BF_MAR] = "a:v54 @16 0..1..2.1..0..1.", [BF_PC] = B2_PC}},
+    {"end", 4, "C^7 | Am9 | B7 | Em9", {
+        [BF_LD]  = "d:@16 Q:X..x..x...x.x...|X..x..x...x.x...|X..x..x...x.x...|X...............",
+        [BF_FL]  = "m:o5 l8 v88 q7 e2 r4 g a | b4 a g e4 c4 | f+2 d+4 r4 | e1 |",
+        [BF_GT]  = "p:v64 @8 X..X..X.|X..X..X.|X..X..X.|X-------",
+        [BF_BS]  = "m:o2 l8 v96 q6 c4 r c g4 r g | a4 r a e4 r e | b4 r b f+4 d+4 | e1 |",
+        [BF_PAD] = "p:v44",
+        [BF_PC]  = "d:@16 z:,,o,,,o,,,o,,,o,|,,o,,,o,,,o,,,o,|,,o,,,o,,,o,,,o,|................ !y:o...............",
+    }},
+};
+static const SongDef s_beat2 = {
+    "beat2", 120.0f, 0, 0, 0.439f, 0.75f, 1.0f, 8, {BEAT_PARTS},
+    k_beat2, 10, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1}, -1, 0xbea2, 0, 1 + BF_LD,
+};
+
+// ---- wildfire: d minor, 140 bpm, 44 bars, brass on the peak
+#define B3_CH "Dm7 | Bb^7 | C | A7"
+#define B3_GT "s:v60 @16 d.du.ud.d.du.ud."
+#define B3_BS "b:@16 1..1..5.8..1..5."
+#define B3_PC "d:@16 k:x...x...x...x... z:,o,o,o,o,o,o,o,o"
+#define B3_FL1 "m:o5 l8 v94 q6 d4 f a4 g f e | d4 c d4 f4 r | e4 g c4 e4 g | c+2 e4 a4 |"
+#define B3_FL2 "m:o5 l8 v96 q6 f4 a o6 d4 c o5 a g | f4 d f4 b-4 r | g4 o6 c4 o5 b- a g e | a2 c+4 e4 |"
+static const SecDef k_beat3[] = {
+    {"intro", 4, B3_CH, {[BF_GT] = B3_GT, [BF_BS] = B3_BS, [BF_PAD] = "p:v40",
+                         [BF_PC] = "d:@16 k:x...x...x...x... z:,o,o,o,o,o,o,o,o !s:........x.x.xxxx"}},
+    {"a1", 4, B3_CH, {[BF_LD] = "d:@16 Q:X...x.x.X...x.x.", [BF_GT] = B3_GT, [BF_BS] = B3_BS, [BF_PC] = B3_PC}},
+    {"a2", 4, B3_CH, {[BF_LD] = "d:@16 Q:X...x.x.X...x.x. q:..x.......x.....", [BF_GT] = B3_GT, [BF_BS] = B3_BS, [BF_FL] = B3_FL1, [BF_PC] = B3_PC}},
+    {"b1", 4, B3_CH, {[BF_LD] = "d:@16 Q:X.x..x..X.x..x.. q:...x..x....x..x.", [BF_GT] = B3_GT, [BF_BS] = B3_BS, [BF_FL] = B3_FL2, [BF_PC] = B3_PC}},
+    {"b2", 4, B3_CH, {[BF_LD] = "d:@16 Q:X.x..x..X.x..x.. m:....x.......x...", [BF_GT] = B3_GT, [BF_BS] = B3_BS,
+                      [BF_MAR] = "a:v58 @16 0.1.2.3.2.1.0.1.", [BF_PC] = B3_PC}},
+    {"c1", 4, "Bb^7 | C | Dm7 | Dm7", {[BF_LD] = "d:@16 Q:X.......X....... m:....x..x....x..x", [BF_BS] = "b:@4 1...", [BF_PAD] = "p:v50",
+                      [BF_PC] = "d:@16 z:,o,o,o,o,o,o,o,o"}},
+    {"c2", 4, "Bb^7 | C | A7 | A7", {[BF_LD] = "d:@16 Q:X.x.x.x.X.x.x.x. q:.x.x.x.x.x.x.x.x", [BF_BS] = B3_BS, [BF_PAD] = "p:v50",
+                      [BF_PC] = B3_PC " !s:x.x.x.x.xxxxXXXX"}},
+    {"d1", 4, B3_CH, {[BF_LD] = "d:@16 ^y:X Q:X..xX..xX..xX.x. q:.x...x...x...x..", [BF_FL] = B3_FL1, [BF_GT] = B3_GT, [BF_BS] = B3_BS,
+                      [BF_BR] = "p:v88 @8 X..X..X.", [BF_PC] = B3_PC}},
+    {"d2", 4, B3_CH, {[BF_LD] = "d:@16 Q:X..xX..xX..xX.x. q:.x...x...x...x..", [BF_FL] = B3_FL2, [BF_GT] = B3_GT, [BF_BS] = B3_BS,
+                      [BF_BR] = "p:v88 @8 X..X..X.", [BF_PC] = B3_PC}},
+    {"e1", 4, B3_CH, {[BF_LD] = "d:@16 Q:X.xxX.xxX.xxX.x. m:..........x.....", [BF_FL] = B3_FL1, [BF_MAR] = "a:v60 @16 0.1.2.3.2.1.0.1.",
+                      [BF_GT] = B3_GT, [BF_BS] = B3_BS, [BF_BR] = "p:v94 @8 X..X..X.", [BF_PC] = B3_PC}},
+    {"end", 4, "Dm7 | Bb^7 | A7 | Dm7", {
+        [BF_LD]  = "d:@16 Q:X.x..x..X.x..x..|X.x..x..X.x..x..|X.x.x.x.x.x.x.x.|X...............",
+        [BF_FL]  = "m:o5 l8 v96 q6 d4 f a4 g f e | d4 c d4 f4 r | e4 c+ e4 g a4 | d1 |",
+        [BF_GT]  = "p:v70 @8 X..X..X.|X..X..X.|X.X.X.X.|X-------",
+        [BF_BR]  = "p:v96 @8 X..X..X.|X..X..X.|X.X.X.X.|X-------",
+        [BF_BS]  = "m:o2 l8 v100 q6 d4 r d a4 r a | b-4 r b- f4 r f | a4 r a o3 c+4 o2 a4 | d1 |",
+        [BF_PAD] = "p:v46",
+        [BF_PC]  = "d:@16 k:x...x...x...x...|x...x...x...x...|x.x.x.x.x.x.x.x.|x............... !y:X...............",
+    }},
+};
+static const SongDef s_beat3 = {
+    "beat3", 140.0f, 0, 0, 0.341f, 0.75f, 0.9f, 8, {BEAT_PARTS},
+    k_beat3, 11, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1}, -1, 0xbea3, 0, 1 + BF_LD,
+};
+
 // ============================================================ registry
 
 static const SongDef* const k_songs[MUS_COUNT] = {
@@ -755,6 +878,9 @@ static const SongDef* const k_songs[MUS_COUNT] = {
     [MUS_SPOT] = &s_spot,
     [MUS_SKIFF] = &s_skiff,
     [MUS_PUCK] = &s_puck,
+    [MUS_BEAT_1] = &s_beat1,
+    [MUS_BEAT_2] = &s_beat2,
+    [MUS_BEAT_3] = &s_beat3,
 };
 
 static AudSong* s_compiled[MUS_COUNT];

@@ -1248,7 +1248,7 @@ static int s_murmur(float* o, float sr) {
     memset(buf, 0, sizeof(float) * (size_t)tot);
     uint32_t s = SEED(0x6001);
     const float vf1[5] = {750, 500, 350, 600, 400}, vf2[5] = {1250, 1850, 2200, 1000, 800};
-    for (int talker = 0; talker < 7; talker++) {
+    for (int talker = 0; talker < 6; talker++) {
         VKey k[48];
         int nk = 0;
         float t = 0.25f * dsp_rand01(&s);
@@ -1552,7 +1552,7 @@ static int s_motor_loop(float* o, float sr) {
 
 // the boot logo sting: the theme's pickup (5-1-2-3) on bells over a swelling f major 9 pad
 static int s_sting(float* o, float sr) {
-    int n = (int)(2.8f * sr);
+    int n = (int)(2.5f * sr);
     const float ka = dsp_exp(-1.0f / (0.35f * sr)), kd = dsp_exp(-1.0f / (1.1f * sr));
     // five chord tones; the middle two are detuned pairs for a slow shimmer
     const float pad[6] = {87.31f, 174.61f * 1.0015f, 174.61f * 0.9985f, 220.0f, 261.63f, 329.63f};
@@ -1754,7 +1754,7 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_BELL]         = {s_bell,         12000, 0.136f, 0.15f, 0,     2, 0, 1, 0.00f},
     [SFX_SPLASH_SMALL] = {s_splash_small, 24000, 0.351f, 0.10f, 0,     3, 0, 2, 0.06f},
     [SFX_RUSTLE]       = {s_rustle,       16000, 0.175f, 0.06f, 0,     3, 0, 2, 0.05f},
-    [AMBX_MURMUR]      = {s_murmur,       12000, 0.389f, 0.10f, 0,     1, 1, 1, 0.00f},
+    [AMBX_MURMUR]      = {s_murmur,       12000, 0.402f, 0.10f, 0,     1, 1, 1, 0.00f},
     [AMBX_CRICKET]     = {s_cricket,      16000, 0.423f, 0.12f, 0,     4, 0, 2, 0.03f},
     [AMBX_LAUGH]       = {s_laugh,        16000, 0.579f, 0.12f, 0,     2, 0, 2, 0.06f},
     [AMBX_CREAK]       = {s_creak,        16000, 0.544f, 0.10f, 0,     2, 0, 2, 0.06f},

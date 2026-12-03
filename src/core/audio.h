@@ -78,6 +78,10 @@ typedef enum {
     MUS_SPOT,             // spot on!: curious, light, sneaky
     MUS_SKIFF,            // harbor havoc: tense, playful naval duel
     MUS_PUCK,             // pier puck: fast, bright, percussive
+    // bonfire beat: strict 4/4 songs with a real ending (they play once, no loop)
+    MUS_BEAT_1,           // "embers", 96 bpm, sparse, teaches the beat
+    MUS_BEAT_2,           // "tide line", 120 bpm, syncopated
+    MUS_BEAT_3,           // "wildfire", 140 bpm, dense finale
     MUS_COUNT
 } MusicId;
 
@@ -114,6 +118,17 @@ float music_beats(void);                 // beats of the current track heard so 
                                          // music_set_tempo; 0 when nothing plays
 float music_bpm(void);                   // the current track's written tempo, 0 when nothing plays
 float audio_level(void);                 // rms of the final mix over the last ~100 ms, 0..1
+
+// note charts that follow the music: the song's lead percussion line as 16th-note onset masks.
+// bar b, step k (0..15) sounds at beat b * 4 + k / 4 of music_beats(); bit k = step k
+typedef struct {
+    float bpm;
+    int bars;                    // whole song, including the count-in
+    int lead_in_bars;            // bars before the first lead hit
+    const unsigned short* lead;  // [bars] every lead hit
+    const unsigned short* accent;// [bars] the strong ones (a subset of lead)
+} BeatMap;
+const BeatMap* music_beatmap(MusicId id);   // NULL for songs without a lead line
 
 // incremental init for a boot splash: each call hands ~7 ms to the pre-render (a worker that
 // only runs while this sleeps or the game waits for vsync) and returns true once everything is

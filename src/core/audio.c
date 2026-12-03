@@ -198,6 +198,7 @@ static u32 audible_frame(void) {
 
 float music_beats(void) { return aud_music_beats_at(audible_frame()); }
 float music_bpm(void) { return aud_music_bpm(); }
+const BeatMap* music_beatmap(MusicId id) { return aud_music_beatmap((int)id); }
 float audio_level(void) { return aud_level(); }
 
 void audio_ambience(AmbienceId id, bool night) { aud_ambience((int)id, night ? 1 : 0); }
