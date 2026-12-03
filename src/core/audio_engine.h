@@ -22,7 +22,7 @@
 #define AUD_MAX_AVOICES 10           // ambience one-shots and loops (own pool, own gain stage)
 
 // private ambience samples live after the public ids, so sfx_play can never reach them
-enum { AMBX_MURMUR = SFX_COUNT, AMBX_CRICKET, AMBX_LAUGH, AMBX_CREAK, AMBX_CLINK, AMBX_KNOCK, AUD_SFX_TOTAL };
+enum { AMBX_MURMUR = SFX_COUNT, AMBX_CRICKET, AMBX_LAUGH, AMBX_CREAK, AMBX_CLINK, AMBX_KNOCK, AMBX_HALYARD, AUD_SFX_TOTAL };
 
 // ---- pcm samples (mono s16, pre-rendered at init) ----
 typedef struct {
@@ -105,6 +105,7 @@ typedef struct {
     uint32_t nev, loop_ev;
     uint32_t loop_t0, loop_t1;    // loop region in ticks; intro is [0, loop_t0)
     float bpm, gain, delay_beats, rev_size;
+    uint8_t reenter;              // later plays start at the loop point (menus coming back from a match)
     int nparts;
     AudPart part[AUD_MAX_PARTS];
 } AudSong;

@@ -31,6 +31,16 @@ typedef enum {
     SFX_FOOT_SAND, SFX_FOOT_WOOD, SFX_FOOT_STONE, SFX_FOOT_GRASS, SFX_FOOT_WATER,
     // world one-shots
     SFX_GULL, SFX_WAVE_LAP, SFX_FOGHORN, SFX_BELL, SFX_SPLASH_SMALL, SFX_RUSTLE,
+    // harbour and naval
+    SFX_CANNON,           // cannon thump
+    SFX_SKIP,             // cannonball skipping off the water
+    SFX_SPLINTER,         // wood splintering
+    SFX_HULL_SCRAPE,      // hull grinding along a wall or rock
+    SFX_STONE_CLANK,      // heavy ball banking off a stone wall
+    SFX_MINE_BLAST,       // muffled underwater blast and the water column falling back
+    SFX_ARM_BEEP,         // short electronic arming chirp
+    SFX_MOTOR_LOOP,       // outboard motor; loop it and pitch it with the throttle via sfx_loop_set
+    SFX_STING,            // ~2.8 s boot logo sting with a soft pad tail (ready within the first init steps)
     SFX_COUNT
 } SfxId;
 
@@ -45,6 +55,7 @@ typedef enum {
     AMB_HILLTOP,          // wind over grass, faraway surf
     AMB_SKY,              // high-altitude wind (gliding)
     AMB_MENU,             // soft, low island bed under menus
+    AMB_HARBOR,           // sunset harbour: halyards tapping masts, hull knocks, a distant engine
     AMB_COUNT
 } AmbienceId;
 
@@ -56,6 +67,7 @@ typedef enum {
     MUS_RESULTS, MUS_FINALE,
     // appended below this line only
     MUS_SPOT,             // spot on!: curious, light, sneaky
+    MUS_SKIFF,            // harbor havoc: tense, playful naval duel
     MUS_COUNT
 } MusicId;
 
@@ -69,7 +81,8 @@ void sfx_stop(int handle);
 int  sfx_loop(SfxId id, float vol, float pitch);
 void sfx_loop_set(int handle, float vol, float pitch, float pan);
 
-void music_play(MusicId id);             // crossfades from the current track
+void music_play(MusicId id);             // crossfades from the current track; no-op if id is already playing
+                                         // (menu-type tracks re-enter at their loop point after the first play)
 void music_stop(float fade_seconds);
 void music_set_tempo(float scale);       // 1 = normal; games speed up near the end
 MusicId music_current(void);

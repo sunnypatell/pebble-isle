@@ -131,7 +131,7 @@ static void do_music(void) {
 }
 
 static const char* sfx_name(int id) {
-    static const char* const amb[] = {"amb_murmur", "amb_cricket", "amb_laugh", "amb_creak", "amb_clink", "amb_knock"};
+    static const char* const amb[] = {"amb_murmur", "amb_cricket", "amb_laugh", "amb_creak", "amb_clink", "amb_knock", "amb_halyard"};
     return id < SFX_COUNT ? k_sfx_names[id] : amb[id - SFX_COUNT];
 }
 
@@ -142,9 +142,9 @@ static void do_sfx(void) {
         double len = (double)fx->s.len / fx->s.rate;
         aud_debug_reset();
         b.n = 0;
-        if (id == SFX_WIND || id == AMBX_MURMUR) {
+        if (aud_sfx_get(id)->s.loop) {
             int h = -1;
-            if (id == SFX_WIND) h = aud_sfx_loop(id, 1.0f, 1.0f);
+            if (id < SFX_COUNT) h = aud_sfx_loop(id, 1.0f, 1.0f);
             else aud_amb_spawn(id, 1.0f, 1.0f, 0.0f, -1, 1);
             render_into(&b, (uint32_t)(len * 2.5 * AUD_RATE));
             if (h > 0) aud_sfx_stop(h); else aud_amb_kill_slot(-1);
@@ -163,7 +163,7 @@ static void do_sfx(void) {
         manifest("{\"kind\":\"sfx\",\"name\":\"%s\",\"file\":\"sfx_%s.wav\",\"len\":%.4f,\"rate\":%.0f,\"vars\":%d,"
                  "\"gain\":%.3f,\"loop_frames\":%u}",
                  sfx_name(id), sfx_name(id), len, fx->s.rate, fx->nvar, fx->gain,
-                 id == SFX_WIND ? (uint32_t)(len * AUD_RATE + 0.5) : 0);
+                 fx->s.loop && id < SFX_COUNT ? (uint32_t)(len * AUD_RATE + 0.5) : 0);
         // the raw pre-rendered variants too (no engine processing), for click/seam checks
         for (int v = 0; v < fx->nvar; v++) {
             const AudSample* s = &fx->var[v];
@@ -299,6 +299,20 @@ static void do_amb(void) {
         write_wav(path, b.d, b.n);
         manifest("{\"kind\":\"steps\",\"name\":\"%s\",\"file\":\"steps_%s.wav\"}", surf[sf], surf[sf]);
     }
+    aud_debug_reset();
+    b.n = 0;
+    int h = aud_sfx_loop(SFX_MOTOR_LOOP, 0.8f, 0.8f);
+    for (int k = 0; k <= 150; k++) {
+        float u = (float)k / 150.0f, thr = u < 0.5f ? u * 2.0f : 2.0f - u * 2.0f;
+        aud_sfx_loop_set(h, 0.6f + 0.4f * thr, 0.8f + 1.2f * thr, 0.0f);
+        render_into(&b, 1024);
+    }
+    aud_sfx_stop(h);
+    render_into(&b, AUD_RATE / 2);
+    char tp[256];
+    snprintf(tp, sizeof tp, "%s/steps_motor_throttle.wav", OUT);
+    write_wav(tp, b.d, b.n);
+    manifest("{\"kind\":\"steps\",\"name\":\"motor throttle sweep\",\"file\":\"steps_motor_throttle.wav\"}");
     free(b.d);
 }
 

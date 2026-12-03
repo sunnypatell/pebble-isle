@@ -73,7 +73,7 @@ static float s_tempo = 1.0f, s_tempo_target = 1.0f;
 static float s_layer, s_layer_t;          // intensity stem crossfade, 0..1
 static float s_mvol = 1.0f, s_svol = 1.0f, s_mvol_t = 1.0f, s_svol_t = 1.0f;
 // ambience gain stage: its own volume, ducked harder than music under big moments
-#define AMB_GAIN 0.295f
+#define AMB_GAIN 0.302f
 static float s_avol = 1.0f, s_avol_t = 1.0f, s_amb_duck = 1.0f;
 static int s_cur_amb = AMB_NONE, s_cur_amb_night;
 static float s_duck = 1.0f;
@@ -496,6 +496,8 @@ static void player_block(int pi) {
     }
 }
 
+static uint8_t s_heard[MUS_COUNT];
+
 static void player_start(int pi, int id, float fade_in) {
     Player* p = &s_pl[pi];
     const AudSong* sg = aud_song_get(id);
@@ -509,6 +511,11 @@ static void player_start(int pi, int id, float fade_in) {
     p->gain = fade_in > 0 ? 0 : 1.0f;
     p->gain_target = 1.0f;
     p->gain_step = fade_in > 0 ? (float)BLK / (fade_in * AUD_RATE) : 1.0f;
+    if (sg->reenter && s_heard[id] && sg->loop_t1 > sg->loop_t0) {
+        p->tick = (double)sg->loop_t0;
+        p->ev = sg->loop_ev;
+    }
+    s_heard[id] = 1;
     // tempo-synced echo for the new song, glided so old repeats don't jump
     float sec = sg->delay_beats * 60.0f / sg->bpm;
     dl_time_t = clampf_(sec * (AUD_RATE / 2), 64.0f, (float)(DL_MAX - 8));
@@ -958,7 +965,7 @@ void aud_init_begin(void) {
 
 // the boot splash needs its sparkle and the ui clicks before anything else
 static const uint8_t k_first[] = {
-    SFX_SPARKLE, SFX_UI_MOVE, SFX_UI_SELECT, SFX_UI_BACK, SFX_UI_ERROR, SFX_UI_TOGGLE, SFX_UI_WHOOSH,
+    SFX_STING, SFX_SPARKLE, SFX_UI_MOVE, SFX_UI_SELECT, SFX_UI_BACK, SFX_UI_ERROR, SFX_UI_TOGGLE, SFX_UI_WHOOSH,
     SFX_UI_SLIDE, SFX_UI_CAROUSEL, SFX_UI_TYPE, SFX_UI_TOAST, SFX_UI_CONFIRM,
 };
 
@@ -1188,6 +1195,7 @@ void aud_debug_reset(void) {
     s_duck = 1.0f;
     s_cur_music = MUS_NONE;
     s_pend_mus = -1;
+    memset(s_heard, 0, sizeof s_heard);
     dl_time = dl_time_t = 10800.0f;
     reverb_defaults();
     s_mvol = s_svol = s_mvol_t = s_svol_t = 1.0f;

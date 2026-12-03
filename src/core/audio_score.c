@@ -160,7 +160,7 @@ static const SongDef s_menu = {
         [M_STR] = PR(P_STRINGS, 0.30f, 0.0f, 0.42f, 0.0f, 57, 79),
         [M_BEL] = PL(P_BELL, 0.26f, 0.30f, 0.36f, 0.22f),
     },
-    k_menu, 5, {0, 1, 2, 3, 4, -1}, 1, 0x3e4b,
+    k_menu, 5, {0, 1, 2, 3, 4, -1}, 1, 0x3e4b, 1,
 };
 
 // ============================================================ PAINT (e dorian fusion-funk, 128 bpm)
@@ -605,6 +605,74 @@ static const SongDef s_spot = {
     k_spot, 5, {0, 1, 2, 3, 4, -1}, 1, 0x5907,
 };
 
+// ============================================================ SKIFF (g minor naval march, 126 bpm)
+// a driving tuba ostinato and march snare under a heroic brass tune with a neapolitan turn;
+// the flute and marimba trade cheeky answers in the bridge
+enum { K_TU, K_BR, K_BL, K_FL, K_MAR, K_STR, K_DR, K_TIM };
+
+#define SKIFF_A_CHORDS "Gm | Gm | Eb | D7 | Gm | Cm | Ab D7 | Gm D7"
+#define SKIFF_MEL "o4 d4 g4 a b- a g | b-4 a g d4 r4 | e-4 g4 b-4. a | a4 f+4 d4 r4 |" \
+                  " d4 g4 a b- o5 c d | e-4 d c o4 g4 r4 | a-4 o5 c4 o4 a4 f+4 | g2 r d f+ a |"
+#define SKIFF_DRUMS "k:x.......x.x..... s:..o.x..o.ox.x.oo h:x.x.x.x.x.x.x.x."
+#define SKIFF_TIMP "m:o2 l4 v100 g r r r | r1 | e- r r r | d r d r | g r r r | c r r r | a- r d r | g r d r |"
+
+static const SecDef k_skiff[] = {
+    {"intro", 2, "Gm | D7", {
+        [K_TU]  = "m:o1 l8 v100 q5 g r g r g r g g | a r a r a r f+ a |",
+        [K_BL]  = "p:v90 @8 ........|......X.",
+        [K_DR]  = "d:@16 s:,.,.,.,.o.o.o.o. !s:o.o.o.o.x.x.X.X. k:x...............",
+        [K_TIM] = "m:o2 l4 v96 g r r r | d r d d |",
+    }},
+    {"a", 8, SKIFF_A_CHORDS, {
+        [K_TU]  = "b:v100 @8 11.58.5b",
+        [K_BR]  = "m:v100 q7 l8 " SKIFF_MEL,
+        [K_BL]  = "p:v70 @8 X...x.x.",
+        [K_STR] = "p:v54",
+        [K_DR]  = "d:@16 ^y:X " SKIFF_DRUMS,
+        [K_TIM] = SKIFF_TIMP,
+    }},
+    {"b", 8, "Eb | Bb | Cm | D7 | Eb | Bb/D | Cm6 | D7", {
+        [K_FL]  = "m:v92 q5 l8 o5 g4 b- g e-4 r4 | f4 d f b-4 r4 | e- f g e- c4 r4 | d e- f+ a o6 c4 o5 a4 |"
+                  " b-4 g b- o6 e-4 r4 | o5 b-4 a f d4 r4 | a4 g e- c4 e-4 | f+4 a4 o6 d4 r4 |",
+        [K_MAR] = "a:v58 @16 ........0.1.2.1.",
+        [K_TU]  = "b:v94 @8 1.5.1.5b",
+        [K_BL]  = "p:v84 @8 X...x.x.",
+        [K_STR] = "p:v48",
+        [K_DR]  = "d:@16 k:x.......x....... s:....x.......x.o. h:x.x.x.x.x.x.x.x. !t:........x.x..... !T:............x.x.",
+    }},
+    {"a2", 8, SKIFF_A_CHORDS, {
+        [K_TU]  = "b:v100 @8 11.58.5b",
+        [K_BR]  = "m:v104 q7 l8 " SKIFF_MEL,
+        [K_FL]  = "m:v80 q5 l8 k12 " SKIFF_MEL,
+        [K_MAR] = "a:v52 @16 0.1.2.3.2.1.0.1.",
+        [K_BL]  = "p:v74 @8 X...x.x.",
+        [K_STR] = "p:v58",
+        [K_DR]  = "d:@16 ^y:X " SKIFF_DRUMS,
+        [K_TIM] = SKIFF_TIMP,
+    }},
+    {"break", 4, "Gm | Gm | D7 | D7", {
+        [K_TU]  = "m:o1 l8 v104 q5 g r r r r r r r | g r r r r r r r | a r r r r r r r | a r a r a r a r |",
+        [K_BL]  = "p:v96 @8 X.......|X.......|X.......|X.X.X.X.",
+        [K_MAR] = "m:o5 l16 v80 q5 d g b- o6 d o5 r4 r2 | r1 | d f+ a o6 d o5 r4 r2 | r1 |",
+        [K_DR]  = "d:@16 s:o.o.o.o.o.o.o.o. k:x............... !s:x.x.x.x.xxxxXXXX",
+        [K_TIM] = "m:o2 l4 v104 g r r r | g r r r | d r r r | d d d d |",
+    }},
+};
+
+static const SongDef s_skiff = {
+    "skiff", 126.0f, 0, 0.12f, 0.319f, 0.75f, 0.9f, 8, {
+        [K_TU]  = PR(P_TUBA, 0.95f, 0.0f, 0.04f, 0.0f, 31, 0),
+        [K_BR]  = PL(P_BRASS, 0.70f, 0.12f, 0.14f, 0.06f),
+        [K_BL]  = PR(P_BRASS, 0.50f, -0.22f, 0.12f, 0.0f, 48, 67),
+        [K_FL]  = PM(P_FLUTE, 0.50f, -0.15f, 0.20f, 0.10f, 0.02f),
+        [K_MAR] = PR(P_MARIMBA, 0.55f, 0.28f, 0.10f, 0.05f, 62, 86),
+        [K_STR] = PR(P_STRINGS, 0.30f, 0.0f, 0.40f, 0.0f, 55, 74),
+        [K_DR]  = P(P_DRUMS, 1.25f, 0.0f, 0.07f, 0.0f),
+        [K_TIM] = P(P_TIMPANI, 0.80f, 0.0f, 0.18f, 0.0f),
+    },
+    k_skiff, 5, {0, 1, 2, 3, 4, -1}, 1, 0x5c1ff,
+};
+
 // ============================================================ registry
 
 static const SongDef* const k_songs[MUS_COUNT] = {
@@ -617,6 +685,7 @@ static const SongDef* const k_songs[MUS_COUNT] = {
     [MUS_RESULTS] = &s_results,
     [MUS_FINALE] = &s_finale,
     [MUS_SPOT] = &s_spot,
+    [MUS_SKIFF] = &s_skiff,
 };
 
 static AudSong* s_compiled[MUS_COUNT];

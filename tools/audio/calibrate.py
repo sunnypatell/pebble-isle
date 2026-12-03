@@ -33,6 +33,8 @@ SFX_REL = {
     "foot_sand": -15, "foot_wood": -14, "foot_stone": -15, "foot_grass": -16, "foot_water": -13,
     "gull": -8, "wave_lap": -9, "foghorn": -7, "bell": -8, "splash_small": -8, "rustle": -10,
     "amb_murmur": -12, "amb_cricket": -14, "amb_laugh": -10, "amb_creak": -10, "amb_clink": -11, "amb_knock": -10,
+    "cannon": -4, "skip": -11, "splinter": -7, "hull_scrape": -10, "amb_halyard": -12,
+    "stone_clank": -8, "mine_blast": -5, "arm_beep": -12, "motor_loop": -12, "sting": -6,
 }
 AMB_LUFS = -28.0   # mean ambience level: ~12 lu under the music, it frames the mix and never competes
 MIX = ROOT / "src" / "core" / "audio_mix.c"

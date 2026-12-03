@@ -16,7 +16,7 @@
 #define HN     (AUD_BLOCK / 2)                       // bed samples per block (24 khz)
 #define XFADE  2.0f                                  // seconds
 
-enum { L_NONE, L_SURF_NEAR, L_SURF_FAR, L_WIND, L_WATER, L_SWELL, L_FOUNTAIN, L_SKY };
+enum { L_NONE, L_SURF_NEAR, L_SURF_FAR, L_WIND, L_WATER, L_SWELL, L_FOUNTAIN, L_SKY, L_ENGINE };
 
 typedef struct { uint8_t kind; float level, width; } LayerDef;
 typedef struct {
@@ -120,6 +120,17 @@ static const AmbDef k_amb[AMB_COUNT][2] = {
         {{{L_SURF_FAR, 0.92f, 0.9f}, {L_WIND, 0.24f, 0.8f}},
          {EV(AMBX_CRICKET, 1.0f, 0.7f, 0.08f, 0.18f, 0.92f, 1.08f, 1.0f, 1), EV(SFX_FOGHORN, 80, 30, 0.15f, 0.25f, 0.95f, 1.0f, 0.6f, 0)}, 0},
     },
+    [AMB_HARBOR] = {
+        {{{L_WATER, 0.75f, 0.7f}, {L_ENGINE, 0.6f, 0.4f}, {L_WIND, 0.16f, 0.8f}, {L_SURF_FAR, 0.2f, 0.9f}},
+         {EV(AMBX_HALYARD, 2.8f, 1.6f, 0.15f, 0.35f, 0.95f, 1.06f, 0.9f, 2), EV(AMBX_KNOCK, 7, 4, 0.2f, 0.4f, 0.85f, 1.1f, 0.7f, 1),
+          EV(AMBX_CREAK, 8, 4, 0.15f, 0.35f, 0.85f, 1.1f, 0.9f, 0), EV(SFX_GULL, 9, 5, 0.2f, 0.45f, 0.9f, 1.12f, 0.9f, 1),
+          EV(SFX_WAVE_LAP, 4, 2, 0.2f, 0.45f, 0.9f, 1.1f, 0.8f, 0), EV(SFX_BELL, 40, 15, 0.1f, 0.18f, 1.25f, 1.35f, 0.7f, 0),
+          EV(AMBX_LAUGH, 30, 12, 0.08f, 0.15f, 0.9f, 1.15f, 0.8f, 0)}, 0},
+        {{{L_WATER, 0.65f, 0.7f}, {L_ENGINE, 0.3f, 0.4f}, {L_WIND, 0.12f, 0.8f}},
+         {EV(AMBX_HALYARD, 3.5f, 2.0f, 0.12f, 0.28f, 0.95f, 1.06f, 0.9f, 2), EV(AMBX_KNOCK, 8, 4, 0.15f, 0.3f, 0.85f, 1.1f, 0.7f, 1),
+          EV(AMBX_CREAK, 9, 4, 0.12f, 0.3f, 0.85f, 1.1f, 0.9f, 0), EV(SFX_FOGHORN, 45, 20, 0.35f, 0.5f, 0.95f, 1.0f, 0.6f, 0),
+          EV(AMBX_CRICKET, 1.8f, 1.0f, 0.06f, 0.14f, 0.92f, 1.08f, 1.0f, 1), EV(SFX_WAVE_LAP, 5, 2, 0.15f, 0.35f, 0.9f, 1.1f, 0.8f, 0)}, 0},
+    },
 };
 
 // ---------------------------------------------------------------- bed behaviours (block rate)
@@ -174,6 +185,19 @@ static void behave(Layer* l) {
             break;
         }
         case L_FOUNTAIN: { float w = walk(l, 0.07f, 0.03f); amp = 0.62f + 0.3f * w; hi = 7200; lo = 950; break; }
+        case L_ENGINE: {
+            // a far-off boat engine: a low chug pulsing 7-9 times a second, drifting nearer and further
+            float w = walk(l, 9.0f, 4.0f);
+            float rate = 7.5f + 1.5f * dsp_sinp(l->t * 0.031f - (float)(int)(l->t * 0.031f));
+            l->st_t += BLKS * rate;
+            l->st_t -= (float)(int)l->st_t;
+            float p = dsp_sinp(l->st_t);
+            p = p > 0 ? p * p : 0;
+            amp = (0.2f + 0.8f * w) * (0.25f + 0.75f * p);
+            l->amp = amp;   // the chug must not be eased away
+            hi = 240 + 120 * w; lo = 40;
+            break;
+        }
         default: break;
     }
     // ease every control so stage changes never step

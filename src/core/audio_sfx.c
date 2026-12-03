@@ -1334,6 +1334,7 @@ static int s_creak(float* o, float sr) {
         float e = sinf(u * DSP_PI);
         if (ph >= 1.0f) { ph -= 1.0f; s_ex[i] += e * (0.7f + 0.3f * dsp_rand01(&s)); }
         s_ex[i] += 0.02f * e * dsp_noise(&s);
+        if (i > 0) s_ex[i] = s_ex[i - 1] + (s_ex[i] - s_ex[i - 1]) * 0.45f;
     }
     const float f[3] = {320.0f * (1.0f + a * 0.2f), 760.0f, 1500.0f};
     const float q[3] = {6.0f, 8.0f, 6.0f};
@@ -1375,6 +1376,206 @@ static int s_knock(float* o, float sr) {
 
 // ---------------------------------------------------------------- table
 
+// ---------------------------------------------------------------- harbour and naval
+
+static int s_cannon(float* o, float sr) {
+    int n = (int)(0.9f * sr);
+    uint32_t s = SEED(0x7001);
+    DspBiquad lp; bq_lp(&lp, 900.0f * VARF(0.1f), 0.7f, sr);
+    DspBiquad rl; bq_lp(&rl, 180.0f, 0.7f, sr);
+    float ph = 0, t = -1.0f / sr;
+    for (int i = 0; i < n; i++) {
+        t += 1.0f / sr;
+        // body: a pitch-dropping sine through soft saturation
+        float f = 36.0f * VARF(0.05f) + 90.0f * dsp_exp(-t / 0.035f);
+        ph += f / sr;
+        if (ph >= 1) ph -= 1;
+        float body = dsp_sin(ph) * dsp_exp(-t / 0.22f) * 1.4f;
+        body = tanhf(1.8f * body) / tanhf(1.8f);
+        float nz = dsp_noise(&s);
+        float blast = bq_run(&lp, nz) * dsp_exp(-t / 0.06f) * 1.6f;
+        // the rumble rolling back off the harbour walls
+        float rum = bq_run(&rl, nz) * (1.0f - dsp_exp(-t / 0.05f)) * dsp_exp(-t / 0.35f) * 2.2f;
+        o[i] = body + blast + rum;
+    }
+    add_noise(o, n, sr, 0.0f, 0.7f, 0.0002f, 0.004f, 1800.0f * VARF(0.1f), 0.9f, 0, SEED(0x7002));
+    dsp_room(o, n, sr, 1.6f, 0.25f);
+    dsp_fade(o, n, 0, (int)(0.15f * sr));
+    return n;
+}
+
+static int s_skip(float* o, float sr) {
+    int n = (int)(0.3f * sr);
+    // a slap on the surface, a bright plip as the ball leaves it, then a short spray
+    add_noise(o, n, sr, 0.0f, 1.0f, 0.0004f, 0.012f, 1100.0f * VARF(0.15f), 1.4f, 0, SEED(0x7011));
+    add_noise(o, n, sr, 0.0f, 0.5f, 0.0003f, 0.006f, 3200.0f, 1.0f, 0, SEED(0x7012));
+    add_chirp(o, n, sr, 0.012f, 0.05f, 700.0f * VARF(0.12f), 1700.0f * VARF(0.1f), 0.45f, 0.002f, 0.018f, 0.1f);
+    add_noise(o, n, sr, 0.02f, 0.35f, 0.01f, 0.05f, 4500.0f, 0.7f, 1, SEED(0x7013));
+    add_grains(o, n, sr, 0.03f, 0.22f, 10, 1800.0f, 5200.0f, 0.12f, 0.004f, SEED(0x7014));
+    dsp_fade(o, n, 0, (int)(0.06f * sr));
+    return n;
+}
+
+static int s_splinter(float* o, float sr) {
+    int n = (int)(0.5f * sr);
+    uint32_t s = SEED(0x7021);
+    memset(s_ex, 0, sizeof(float) * (size_t)n);
+    float t = -1.0f / sr;
+    for (int i = 0; i < n; i++) { t += 1.0f / sr; s_ex[i] = dsp_noise(&s) * dsp_exp(-t / 0.003f); }
+    // fibres letting go one after another, thinning out
+    for (int c = 0; c < 22; c++) {
+        float t0 = 0.01f + 0.3f * dsp_rand01(&s) * dsp_rand01(&s);
+        int i0 = (int)(t0 * sr), len = (int)(0.0015f * sr);
+        float a = 0.5f * (1.0f - t0 * 2.5f);
+        for (int i = 0; i < len && i0 + i < n; i++) s_ex[i0 + i] += dsp_noise(&s) * a * dsp_sinp((float)i / (float)(2 * len));
+    }
+    const float f[4] = {210.0f * VARF(0.08f), 540.0f * VARF(0.08f), 1180.0f, 2600.0f};
+    const float q[4] = {5.0f, 7.0f, 8.0f, 6.0f};
+    const float g[4] = {1.0f, 0.8f, 0.55f, 0.35f};
+    resonate(o, s_ex, n, sr, f, q, g, 4);
+    // the dull thud of the plank behind it
+    add_chirp(o, n, sr, 0.0f, 0.12f, 140.0f, 70.0f, 0.5f, 0.001f, 0.04f, 0.2f);
+    dsp_fade(o, n, 0, (int)(0.1f * sr));
+    return n;
+}
+
+static int s_hull_scrape(float* o, float sr) {
+    int n = (int)(0.8f * sr);
+    uint32_t s = SEED(0x7031);
+    memset(s_ex, 0, sizeof(float) * (size_t)n);
+    // grinding friction: noise kicked by stick-slip events whose rate wanders
+    float ph = 0, t = 0, kick = 0;
+    float kd = dsp_exp(-1.0f / (0.012f * sr));
+    for (int i = 0; i < n; i++, t += 1.0f / sr) {
+        float u = t / 0.8f;
+        float env = sinf(fminf(u * 4.0f, 1.0f) * DSP_PI * 0.5f) * (1.0f - u * u);
+        float rate = (55.0f + 40.0f * sinf(u * 5.0f)) * (1.0f + 0.3f * dsp_noise(&s));
+        ph += rate / sr;
+        if (ph >= 1.0f) { ph -= 1.0f; kick = 1.0f; }
+        kick *= kd;
+        s_ex[i] = dsp_noise(&s) * env * (0.35f + 0.9f * kick);
+    }
+    const float f[4] = {140.0f * VARF(0.1f), 330.0f * VARF(0.1f), 560.0f, 1250.0f};
+    const float q[4] = {4.0f, 5.0f, 6.0f, 3.0f};
+    const float g[4] = {1.0f, 0.8f, 0.5f, 0.3f};
+    resonate(o, s_ex, n, sr, f, q, g, 4);
+    for (int i = 0; i < n; i++) o[i] += s_ex[i] * 0.12f;
+    dsp_fade(o, n, (int)(0.01f * sr), (int)(0.15f * sr));
+    return n;
+}
+
+static int s_halyard(float* o, float sr) {
+    int n = (int)(0.35f * sr);
+    float f0 = s_var ? 1480.0f : 1260.0f;
+    // a shackle on a hollow aluminium mast: inharmonic ring, a tick and a soft rope slap
+    add_bell(o, n, sr, 0.0f, f0, 0.6f, 0.12f, 0.5f);
+    add_bell(o, n, sr, 0.0f, f0 * 2.31f, 0.25f, 0.06f, 0.3f);
+    add_noise(o, n, sr, 0.0f, 0.35f, 0.0003f, 0.003f, 3800.0f, 1.0f, 0, SEED(0x7041));
+    add_noise(o, n, sr, 0.0f, 0.2f, 0.001f, 0.01f, 600.0f, 1.0f, 0, SEED(0x7042));
+    dsp_fade(o, n, 0, (int)(0.08f * sr));
+    return n;
+}
+
+static int s_stone_clank(float* o, float sr) {
+    int n = (int)(0.45f * sr);
+    // an iron ball off dressed stone: a hard crack, the ball's own short ring, a dense low knock
+    add_noise(o, n, sr, 0.0f, 1.0f, 0.0001f, 0.0025f, 3000.0f * VARF(0.1f), 0.8f, 0, SEED(0x7061));
+    add_bell(o, n, sr, 0.0f, 930.0f * VARF(0.06f), 0.45f, 0.05f, 0.7f);
+    add_bell(o, n, sr, 0.0f, 2470.0f * VARF(0.05f), 0.25f, 0.03f, 0.5f);
+    add_chirp(o, n, sr, 0.0f, 0.1f, 210.0f, 120.0f, 0.8f, 0.0005f, 0.025f, 0.3f);
+    add_grains(o, n, sr, 0.005f, 0.12f, 8, 2500.0f, 7000.0f, 0.12f, 0.003f, SEED(0x7062));
+    dsp_room(o, n, sr, 0.8f, 0.2f);
+    dsp_fade(o, n, 0, (int)(0.1f * sr));
+    return n;
+}
+
+static int s_mine_blast(float* o, float sr) {
+    int n = (int)(1.5f * sr);
+    uint32_t s = SEED(0x7071);
+    DspBiquad lp; bq_lp(&lp, 260.0f, 0.8f, sr);
+    DspBiquad sp; bq_bp(&sp, 1400.0f, 0.6f, sr);
+    float ph = 0, t = -1.0f / sr;
+    for (int i = 0; i < n; i++) {
+        t += 1.0f / sr;
+        // the pressure wave through water: a deep, muffled thud with no crack
+        float f = 28.0f + 60.0f * dsp_exp(-t / 0.05f);
+        ph += f / sr;
+        if (ph >= 1) ph -= 1;
+        float thud = tanhf(1.6f * dsp_sin(ph) * dsp_exp(-t / 0.3f) * 1.2f);
+        float nz = dsp_noise(&s);
+        float boom = bq_run(&lp, nz) * dsp_exp(-t / 0.18f) * 1.8f;
+        // then the column of water breaking the surface and raining back down
+        float up = t > 0.12f ? (1.0f - dsp_exp(-(t - 0.12f) / 0.08f)) * dsp_exp(-(t - 0.12f) / 0.45f) : 0;
+        o[i] = thud + boom + bq_run(&sp, nz) * up * 0.9f;
+    }
+    add_grains(o, n, sr, 0.35f, 1.3f, 40, 900.0f, 4500.0f, 0.12f, 0.01f, SEED(0x7072));
+    dsp_fade(o, n, 0, (int)(0.3f * sr));
+    return n;
+}
+
+static int s_arm_beep(float* o, float sr) {
+    int n = (int)(0.3f * sr);
+    // a terse two-step chirp, square-ish so it cuts through, with soft edges so it never stings
+    add_chirp(o, n, sr, 0.0f, 0.12f, 1320.0f, 1320.0f, 0.5f, 0.002f, 0.025f, 0.3f);
+    add_chirp(o, n, sr, 0.11f, 0.15f, 1760.0f, 1760.0f, 0.5f, 0.002f, 0.03f, 0.3f);
+    return n;
+}
+
+// loopable outboard: firings complete whole cycles over the loop and the noise seam is crossfaded
+static int s_motor_loop(float* o, float sr) {
+    const float L = 0.5f, fire = 40.0f;
+    int n = (int)(L * sr), x = (int)(0.08f * sr);
+    uint32_t s = SEED(0x7051), sj = 0x7052;
+    static float tail[4000];
+    if (x > 4000) x = 4000;
+    float jit[20];
+    for (int k = 0; k < 20; k++) jit[k] = 0.8f + 0.4f * dsp_rand01(&sj);
+    DspBiquad r1, r2, r3, wash;
+    bq_bp(&r1, 170.0f, 2.5f, sr); bq_bp(&r2, 430.0f, 3.0f, sr); bq_bp(&r3, 1150.0f, 2.0f, sr);
+    bq_bp(&wash, 700.0f, 0.8f, sr);
+    for (int i = 0; i < n + x; i++) {
+        float ph = (float)i / sr * fire;
+        int cyc = (int)ph;
+        float pulse = dsp_exp(-(ph - (float)cyc) * 7.0f) * jit[cyc % 20];
+        float nz = dsp_noise(&s);
+        float src = pulse * (0.7f + 0.6f * nz);
+        float y = tanhf(2.2f * (bq_run(&r1, src) + bq_run(&r2, src) * 0.7f + bq_run(&r3, src) * 0.35f));
+        y += bq_run(&wash, nz) * (0.25f + 0.15f * pulse);
+        if (i < n) o[i] = y; else tail[i - n] = y;
+    }
+    for (int i = 0; i < x; i++) {
+        float u = (float)i / (float)x;
+        o[i] = o[i] * sinf(u * DSP_PI * 0.5f) + tail[i] * cosf(u * DSP_PI * 0.5f);
+    }
+    return n;
+}
+
+// the boot logo sting: the theme's pickup (5-1-2-3) on bells over a swelling f major 9 pad
+static int s_sting(float* o, float sr) {
+    int n = (int)(2.8f * sr);
+    const float ka = dsp_exp(-1.0f / (0.35f * sr)), kd = dsp_exp(-1.0f / (1.1f * sr));
+    // five chord tones; the middle two are detuned pairs for a slow shimmer
+    const float pad[7] = {87.31f, 174.61f * 1.0015f, 174.61f * 0.9985f, 220.0f, 261.63f * 1.0015f, 261.63f * 0.9985f, 329.63f};
+    const float pa[7] = {0.20f, 0.16f, 0.16f, 0.24f, 0.13f, 0.13f, 0.20f};
+    for (int k = 0; k < 7; k++) {
+        float p1 = 0, f1 = pad[k] / sr, ra = 1.0f, rd = pa[k];
+        for (int i = 0; i < n; i++) {
+            p1 += f1; if (p1 >= 1) p1 -= 1;
+            o[i] += (1.0f - ra) * rd * dsp_sin(p1);
+            ra *= ka; rd *= kd;
+        }
+    }
+    const float mot[4] = {523.25f, 698.46f, 783.99f, 880.0f};   // C5 F5 G5 A5
+    for (int k = 0; k < 4; k++) add_bell(o, n, sr, 0.13f * (float)k, mot[k], 0.34f, 0.35f, 0.5f);
+    add_bell(o, n, sr, 0.62f, 698.46f, 0.3f, 0.8f, 0.45f);
+    add_bell(o, n, sr, 0.62f, 1046.5f, 0.22f, 0.7f, 0.4f);
+    add_bell(o, n, sr, 0.66f, 1760.0f, 0.12f, 0.5f, 0.3f);
+    add_grains(o, n, sr, 0.62f, 1.9f, 26, 4500.0f, 9000.0f, 0.05f, 0.012f, SEED(0x7081));
+    dsp_room(o, n, sr, 1.8f, 0.35f);
+    dsp_fade(o, n, (int)(0.004f * sr), (int)(0.6f * sr));
+    return n;
+}
+
 typedef struct { SfxFn fn; float sr, gain, rev, duck; uint8_t max_inst, loop, nvar; float vary; } SfxDef;
 
 static const SfxDef k_defs[AUD_SFX_TOTAL] = {
@@ -1391,22 +1592,22 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_TIMEUP]     = {s_timeup,     24000, 0.383f, 0.14f, 0.50f, 1, 0, 1, 0.00f},
     [SFX_FANFARE]    = {s_fanfare,    24000, 0.344f, 0.18f, 0.55f, 1, 0, 1, 0.00f},
     [SFX_SPARKLE]    = {s_sparkle,    32000, 0.097f, 0.28f, 0,     3, 0, 1, 0.03f},
-    [SFX_CHEER]      = {s_cheer,      24000, 0.308f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
-    [SFX_AWW]        = {s_aww,        24000, 0.211f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
+    [SFX_CHEER]      = {s_cheer,      16000, 0.276f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
+    [SFX_AWW]        = {s_aww,        16000, 0.306f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
     [SFX_POP]        = {s_pop,        32000, 0.388f, 0.08f, 0,     4, 0, 3, 0.05f},
     [SFX_SPLAT]      = {s_splat,      32000, 0.904f, 0.08f, 0,     4, 0, 2, 0.05f},
     [SFX_THROW]      = {s_throw,      32000, 0.282f, 0.05f, 0,     4, 0, 2, 0.05f},
     [SFX_HIT]        = {s_hit,        32000, 0.585f, 0.06f, 0,     4, 0, 2, 0.04f},
     [SFX_BOING]      = {s_boing,      32000, 0.425f, 0.08f, 0,     3, 0, 1, 0.03f},
     [SFX_SPLASH]     = {s_splash,     32000, 0.486f, 0.12f, 0,     3, 0, 1, 0.05f},
-    [SFX_DASH]       = {s_dash,       32000, 0.485f, 0.05f, 0,     4, 0, 2, 0.04f},
+    [SFX_DASH]       = {s_dash,       32000, 0.484f, 0.05f, 0,     4, 0, 2, 0.04f},
     [SFX_BUMP]       = {s_bump,       24000, 0.534f, 0.06f, 0,     4, 0, 3, 0.05f},
     [SFX_COIN]       = {s_coin,       32000, 0.178f, 0.12f, 0,     3, 0, 1, 0.01f},
     [SFX_COMBO]      = {s_combo,      32000, 0.174f, 0.18f, 0,     2, 0, 1, 0.00f},
     [SFX_RING]       = {s_ring,       32000, 0.215f, 0.28f, 0,     3, 0, 1, 0.00f},
     [SFX_BOOST]      = {s_boost,      24000, 0.261f, 0.10f, 0,     3, 0, 1, 0.00f},
     [SFX_FALL]       = {s_fall,       24000, 0.068f, 0.10f, 0,     3, 0, 1, 0.00f},
-    [SFX_STEP]       = {s_step,       24000, 0.437f, 0.02f, 0,     4, 0, 3, 0.06f},
+    [SFX_STEP]       = {s_step,       24000, 0.436f, 0.02f, 0,     4, 0, 3, 0.06f},
     [SFX_JUMP]       = {s_jump,       32000, 0.287f, 0.05f, 0,     4, 0, 2, 0.03f},
     [SFX_LAND]       = {s_land,       24000, 0.513f, 0.04f, 0,     4, 0, 3, 0.05f},
     [SFX_BREAK]      = {s_break,      32000, 1.012f, 0.10f, 0,     3, 0, 1, 0.05f},
@@ -1414,7 +1615,7 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_VOICE_YAY]  = {s_v_yay,      24000, 0.267f, 0.08f, 0,     4, 0, 1, 0.02f},
     [SFX_VOICE_OOF]  = {s_v_oof,      24000, 0.366f, 0.06f, 0,     4, 0, 1, 0.02f},
     [SFX_VOICE_HUH]  = {s_v_huh,      24000, 0.226f, 0.08f, 0,     4, 0, 1, 0.02f},
-    [SFX_VOICE_HMM]  = {s_v_hmm,      24000, 0.163f, 0.08f, 0,     4, 0, 1, 0.02f},
+    [SFX_VOICE_HMM]  = {s_v_hmm,      24000, 0.164f, 0.08f, 0,     4, 0, 1, 0.02f},
     // pass 2: ui texture, footsteps, world, private ambience samples
     [SFX_UI_WHOOSH]    = {s_ui_whoosh,    32000, 0.112f, 0.12f, 0,     2, 0, 1, 0.03f},
     [SFX_UI_SLIDE]     = {s_ui_slide,     48000, 0.271f, 0.02f, 0,     3, 0, 2, 0.03f},
@@ -1424,7 +1625,7 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_UI_CONFIRM]   = {s_ui_confirm,   32000, 0.236f, 0.14f, 0.15f, 2, 0, 1, 0.00f},
     [SFX_FOOT_SAND]    = {s_foot_sand,    24000, 0.245f, 0.02f, 0,     4, 0, 3, 0.07f},
     [SFX_FOOT_WOOD]    = {s_foot_wood,    24000, 0.642f, 0.04f, 0,     4, 0, 3, 0.06f},
-    [SFX_FOOT_STONE]   = {s_foot_stone,   32000, 0.468f, 0.04f, 0,     4, 0, 3, 0.06f},
+    [SFX_FOOT_STONE]   = {s_foot_stone,   32000, 0.467f, 0.04f, 0,     4, 0, 3, 0.06f},
     [SFX_FOOT_GRASS]   = {s_foot_grass,   24000, 0.138f, 0.02f, 0,     4, 0, 3, 0.07f},
     [SFX_FOOT_WATER]   = {s_foot_water,   24000, 0.154f, 0.05f, 0,     4, 0, 3, 0.07f},
     [SFX_GULL]         = {s_gull,         16000, 0.079f, 0.15f, 0,     3, 0, 2, 0.05f},
@@ -1433,12 +1634,22 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_BELL]         = {s_bell,         12000, 0.136f, 0.15f, 0,     2, 0, 1, 0.00f},
     [SFX_SPLASH_SMALL] = {s_splash_small, 24000, 0.351f, 0.10f, 0,     3, 0, 2, 0.06f},
     [SFX_RUSTLE]       = {s_rustle,       16000, 0.175f, 0.06f, 0,     3, 0, 2, 0.05f},
-    [AMBX_MURMUR]      = {s_murmur,       12000, 0.398f, 0.10f, 0,     1, 1, 1, 0.00f},
-    [AMBX_CRICKET]     = {s_cricket,      16000, 0.433f, 0.12f, 0,     4, 0, 2, 0.03f},
-    [AMBX_LAUGH]       = {s_laugh,        16000, 0.592f, 0.12f, 0,     2, 0, 2, 0.06f},
-    [AMBX_CREAK]       = {s_creak,        16000, 0.682f, 0.10f, 0,     2, 0, 2, 0.06f},
-    [AMBX_CLINK]       = {s_clink,        24000, 0.346f, 0.10f, 0,     3, 0, 2, 0.05f},
-    [AMBX_KNOCK]       = {s_knock,        16000, 0.851f, 0.08f, 0,     2, 0, 2, 0.06f},
+    [AMBX_MURMUR]      = {s_murmur,       12000, 0.389f, 0.10f, 0,     1, 1, 1, 0.00f},
+    [AMBX_CRICKET]     = {s_cricket,      16000, 0.423f, 0.12f, 0,     4, 0, 2, 0.03f},
+    [AMBX_LAUGH]       = {s_laugh,        16000, 0.579f, 0.12f, 0,     2, 0, 2, 0.06f},
+    [AMBX_CREAK]       = {s_creak,        16000, 0.544f, 0.10f, 0,     2, 0, 2, 0.06f},
+    [AMBX_CLINK]       = {s_clink,        24000, 0.338f, 0.10f, 0,     3, 0, 2, 0.05f},
+    [AMBX_KNOCK]       = {s_knock,        16000, 0.831f, 0.08f, 0,     2, 0, 2, 0.06f},
+    [SFX_CANNON]       = {s_cannon,       16000, 0.443f, 0.12f, 0.20f, 2, 0, 2, 0.04f},
+    [SFX_SKIP]         = {s_skip,         24000, 0.243f, 0.10f, 0,     3, 0, 3, 0.08f},
+    [SFX_SPLINTER]     = {s_splinter,     24000, 0.532f, 0.12f, 0.08f, 2, 0, 2, 0.06f},
+    [SFX_HULL_SCRAPE]  = {s_hull_scrape,  16000, 0.120f, 0.10f, 0,     2, 0, 2, 0.06f},
+    [SFX_STONE_CLANK]  = {s_stone_clank,  24000, 0.454f, 0.12f, 0,     3, 0, 2, 0.06f},
+    [SFX_MINE_BLAST]   = {s_mine_blast,   16000, 0.282f, 0.10f, 0.25f, 2, 0, 1, 0.05f},
+    [SFX_ARM_BEEP]     = {s_arm_beep,     24000, 0.075f, 0.04f, 0,     2, 0, 1, 0.00f},
+    [SFX_MOTOR_LOOP]   = {s_motor_loop,   16000, 0.173f, 0.02f, 0,     4, 1, 1, 0.00f},
+    [SFX_STING]        = {s_sting,        22050, 0.156f, 0.10f, 0,     1, 0, 1, 0.00f},
+    [AMBX_HALYARD]     = {s_halyard,      24000, 0.342f, 0.15f, 0,     3, 0, 2, 0.05f},
 };
 
 static AudSfx s_sfx[AUD_SFX_TOTAL];

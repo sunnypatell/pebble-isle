@@ -688,6 +688,7 @@ AudSong* aud_compile(const SongDef* def) {
     sg->loop_t1 = (uint32_t)loop_t1;
     sg->name = def->name;
     sg->bpm = def->bpm;
+    sg->reenter = def->reenter;
     sg->gain = def->gain;
     sg->delay_beats = def->delay_beats > 0 ? def->delay_beats : 0.75f;
     sg->rev_size = def->rev_size > 0 ? def->rev_size : 1.0f;

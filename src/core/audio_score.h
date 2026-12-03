@@ -49,6 +49,7 @@ typedef struct {
     int order[48];           // section indices, terminated by -1
     int loop_from;           // index into order where the loop starts
     uint32_t seed;
+    uint8_t reenter;         // after its first play the track enters at loop_from (skips a quiet intro)
 } SongDef;
 
 AudSong* aud_compile(const SongDef* def);

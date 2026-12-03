@@ -130,7 +130,7 @@ int main(void) {
     // incremental init the way a boot splash drives it: one step per frame, sounds requested
     // while later ones are still rendering (the title music has to wait for its instruments)
     u64 step_first = 0, step_max = 0, at_splash = 0, at_music = 0;
-    int steps = 0, splash_step = -1, music_step = -1;
+    int steps = 0, splash_step = -1, music_step = -1, sting_step = -1;
     for (;;) {
         u64 a = gettime();
         int done = audio_init_step();
@@ -141,6 +141,7 @@ int main(void) {
             music_play(MUS_TITLE);
             audio_ambience(AMB_PLAZA, false);
         } else if (d > step_max) step_max = d;
+        if (sting_step < 0 && aud_sfx_ready(SFX_STING)) sting_step = steps;
         if (splash_step < 0 && aud_sfx_ready(SFX_SPARKLE) && aud_sfx_ready(SFX_UI_CONFIRM)) { splash_step = steps; at_splash = gettime() - t0; }
         if (music_step < 0 && aud_stats()->music_voices > 0) { music_step = steps; at_music = gettime() - t0; }
         if (steps % 5 == 0) { sfx_play(SFX_SPARKLE, 0.6f, 1, 0); sfx_play((SfxId)(steps % SFX_COUNT), 0.4f, 1, 0); }
@@ -153,11 +154,11 @@ int main(void) {
     for (int f = 0; f < 60; f++) VIDEO_WaitVSync();
     float lvl_after = audio_level();
     int music_after = aud_stats()->music_voices;
-    logf_("init steps: %d calls, first %.1f ms (starts asnd), then max %.1f ms per call; splash sounds after %d calls "
+    logf_("init steps: %d calls, first %.1f ms (starts asnd), then max %.1f ms per call; logo sting after %d calls, splash sounds after %d calls "
           "(%.0f ms), title music playing after %d calls (%.0f ms); 1 s later level %.3f, %d music voices\n",
-          steps, ticks_to_microsecs(step_first) / 1000.0, ticks_to_microsecs(step_max) / 1000.0, splash_step,
+          steps, ticks_to_microsecs(step_first) / 1000.0, ticks_to_microsecs(step_max) / 1000.0, sting_step, splash_step,
           ticks_to_microsecs(at_splash) / 1000.0, music_step, ticks_to_microsecs(at_music) / 1000.0, lvl_after, music_after);
-    int init_ok = ticks_to_microsecs(step_max) < 12000 && splash_step > 0 && splash_step <= 8 && music_step > 0
+    int init_ok = ticks_to_microsecs(step_max) < 12000 && sting_step > 0 && sting_step <= 5 && splash_step > 0 && splash_step <= 10 && music_step > 0
                   && lvl_after > 0.005f && music_after > 0;
     music_stop(0);
     audio_ambience(AMB_NONE, false);
