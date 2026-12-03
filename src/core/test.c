@@ -145,8 +145,17 @@ void test_expect(bool cond, const char* fmt, ...) {
     test_log("EXPECT FAILED: %s", buf);
 }
 
+// each shot is close to a megabyte on a 256 mb card that also has to hold the log: past the cap a
+// run fails loudly instead of filling the card and losing its own result line
+#define MAX_SHOTS 240
+
 void test_shot(const char* name) {
     if (!s_active || s_npending >= MAX_PENDING) return;
+    if (s_shots >= MAX_SHOTS) {
+        if (s_shots == MAX_SHOTS) test_expect(false, "more than %d screenshots in one run; split the scenario", MAX_SHOTS);
+        s_shots++;
+        return;
+    }
     snprintf(s_pending[s_npending++], sizeof s_pending[0], "%03d_%s", s_shots++, name);
 }
 

@@ -307,7 +307,7 @@ def main():
         "Core": {"GFXBackend": "Vulkan", "EmulationSpeed": a.speed, "WiiSDCard": "True",
                  "WiiSDCardEnableFolderSync": "True", "WiiSDCardAllowWrites": "True", "SkipIPL": "True",
                  # explicit size: unset, dolphin pads every run's sd image to 512 mb, which thrashed the disk
-                 "WiiSDCardFilesize": str(128 * 1024 * 1024)},
+                 "WiiSDCardFilesize": str(256 * 1024 * 1024)},
         "General": {"WiiSDCardSyncFolder": str(sd)},
         # no modal panic dialogs: they block headless runs. faults go to the log and fail the test
         "Interface": {"ConfirmStop": "False", "PauseOnFocusLost": "False", "UsePanicHandlers": "False"},
