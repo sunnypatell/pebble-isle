@@ -102,12 +102,14 @@ static void enter(void) {
     mii_selftest();
 
     size_t before = pi_heap_used();
-    s_n = mii_read_wii(s_rec, MII_DB_SLOTS, &s_st);
+    // mii_src=card reads the database a player put on the sd card or usb drive instead of the console's
+    bool card = !strcmp(test_get("mii_src", "wii"), "card");
+    s_n = card ? mii_read_card(s_rec, MII_DB_SLOTS, &s_st) : mii_read_wii(s_rec, MII_DB_SLOTS, &s_st);
     // the studio reimports whenever it opens: same answer, no bytes kept
     for (int k = 0; k < 3; k++) {
         static MiiRecord again[MII_DB_SLOTS];
         MiiDbStatus st2;
-        int n2 = mii_read_wii(again, MII_DB_SLOTS, &st2);
+        int n2 = card ? mii_read_card(again, MII_DB_SLOTS, &st2) : mii_read_wii(again, MII_DB_SLOTS, &st2);
         test_expect(n2 == s_n && st2 == s_st && !memcmp(again, s_rec, sizeof again), "miitest: reimport %d matches", k);
     }
     test_expect(pi_heap_used() == before, "miitest: import leaked %d bytes", (int)(pi_heap_used() - before));

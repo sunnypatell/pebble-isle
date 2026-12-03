@@ -349,11 +349,39 @@ done:
     return n;
 }
 
+// a player-exported database dropped on the sd card or usb drive: the supported path on every
+// console, and the only one on a wii mini (no sd slot, usb only). storage_read handles sd:/usb:
+int mii_read_card(MiiRecord* out, int max, MiiDbStatus* status) {
+    MiiDbStatus st = MII_DB_MISSING;
+    int n = 0;
+    u8* buf = pi_alloc(READ_BYTES, 32, "mii db card");
+    int got = storage_read("RFL_DB.dat", buf, READ_BYTES);
+    if (got > 0) {
+        st = mii_check_db(buf, got);
+        if (st == MII_DB_OK) n = mii_parse_db(buf, got, out, max);
+    }
+    pi_free(buf);
+    if (status) *status = st;
+    test_log("mii: card %s, %d miis (%d bytes)", mii_status_name(st), n, got);
+    return n;
+}
+
+// imports the owner's miis: a database the player placed on the card takes priority, then the
+// console's own copy. either way every record is validated before it becomes a peb
 int mii_import_from_wii(Peb* out, int max) {
     if (max > MII_DB_SLOTS) max = MII_DB_SLOTS;
     if (max <= 0) return 0;
     MiiRecord* rec = pi_alloc(sizeof(MiiRecord) * max, 32, "mii records");
-    int n = mii_read_wii(rec, max, NULL);
+    MiiDbStatus card_st = MII_DB_MISSING;
+    int n = mii_read_card(rec, max, &card_st);
+    if (n == 0) {
+        MiiDbStatus wii_st;
+        n = mii_read_wii(rec, max, &wii_st);
+        // report the card status only when there was no console copy to fall back to either
+        s_status = (n == 0 && card_st != MII_DB_MISSING) ? card_st : wii_st;
+    } else {
+        s_status = card_st;
+    }
     for (int i = 0; i < n; i++) mii_to_peb(&rec[i], &out[i]);
     pi_free(rec);
     return n;

@@ -89,6 +89,8 @@ int  mii_parse_db(const u8* data, int len, MiiRecord* out, int max);   // 0 unle
 
 // reads MII_DB_PATH through isfs (no sd card involved). status is optional
 int  mii_read_wii(MiiRecord* out, int max, MiiDbStatus* status);
+// reads a database the player exported to the card: storage path RFL_DB.dat (sd: or usb:)
+int  mii_read_card(MiiRecord* out, int max, MiiDbStatus* status);
 // studio entry point: pebs from the console's miis, in slot order. 0 when there are none
 int  mii_import_from_wii(Peb* out, int max);
 MiiDbStatus mii_last_status(void);                 // why the last import found what it found

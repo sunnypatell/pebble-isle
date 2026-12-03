@@ -47,6 +47,10 @@ SCENARIOS = [
     # the console's mii database through the real isfs path, from a normal one to hostile files
     *[(f"mii_{d}", ["mode=miitest"], 240, ["--mii-db", str(ROOT / f"build/mii/{d}.dat")]) for d in MII_DBS],
     ("mii_none", ["mode=miitest", "mii_status=missing", "mii_count=0"], 240, []),
+    # the same databases brought on the sd card, the way a player with an exported file does it
+    ("mii_card", ["mode=miitest", "mii_src=card"], 240, ["--mii-card", str(ROOT / "build/mii/normal.dat")]),
+    ("mii_card_hostile", ["mode=miitest", "mii_src=card"], 240, ["--mii-card", str(ROOT / "build/mii/hostile.dat")]),
+    ("mii_card_none", ["mode=miitest", "mii_src=card", "mii_status=missing", "mii_count=0"], 240, []),
     # consoles from every region and tv setting dolphin can play (pal 50 hz is above); miitest checks
     # what the game detected and imports kana names, the picture shows each video mode
     *[(f"mii_{n}", ["mode=miitest", *expect], 240, ["--mii-db", str(ROOT / "build/mii/normal.dat"),

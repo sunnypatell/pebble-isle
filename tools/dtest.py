@@ -203,7 +203,7 @@ def repeat_runs(a, name):
     for k in range(1, a.repeat + 1):
         args = [sys.executable, __file__, a.dol, *a.script, "--name", f"{name}_r{k}", "--timeout", str(a.timeout),
                 "--aspect", a.aspect, "--out-root", a.out_root, *[x for c in a.config for x in ("--config", c)],
-                *(["--mii-db", a.mii_db] if a.mii_db else [])]
+                *(["--mii-db", a.mii_db] if a.mii_db else []), *(["--mii-card", a.mii_card] if a.mii_card else [])]
         r = subprocess.run(args, capture_output=True, text=True)
         log = (Path(a.out_root) / f"{name}_r{k}" / "log.txt")
         text = log.read_text(errors="replace") if log.exists() else ""
@@ -279,6 +279,8 @@ def main():
                     help="extra dolphin config override, e.g. SYSCONF.IPL.E60=False for pal 50 hz")
     ap.add_argument("--mii-db", metavar="FILE", help="copied to the throwaway nand as /shared2/menu/FaceLib/RFL_DB.dat "
                     "before boot; a FILE.expect.json beside it (tools/mii/mkdb.py) is checked against the log")
+    ap.add_argument("--mii-card", metavar="FILE", help="copied to the sd card as pebble/RFL_DB.dat, the way a player "
+                    "brings an exported database; checked against FILE.expect.json like --mii-db")
     a = ap.parse_args()
 
     kv = dict(s.split("=", 1) for s in a.script if "=" in s)
@@ -293,6 +295,8 @@ def main():
     (sd / "pebble").mkdir(parents=True)
     (sd / "pebble" / "autotest.txt").write_text("\n".join(a.script) + "\n")
 
+    if a.mii_card:
+        shutil.copyfile(a.mii_card, sd / "pebble" / "RFL_DB.dat")
     if a.mii_db:
         # dolphin's nand root is <user>/Wii; only ever the throwaway profile, never the user's own
         facelib = user / "Wii" / "shared2" / "menu" / "FaceLib"
@@ -365,7 +369,8 @@ def main():
     # dolphin occasionally ignores the power-off under heavy host load. if the game itself logged
     # its result, the run is valid; only the emulator was slow to exit
     slow_exit = timed_out and "RESULT " in log_text
-    mii_errs = check_miis(log_text, Path(a.mii_db)) if a.mii_db else []
+    mii_src = a.mii_card or a.mii_db
+    mii_errs = check_miis(log_text, Path(mii_src)) if mii_src else []
     passed = "RESULT PASS" in log_text and (not timed_out or slow_exit) and not faults and not mii_errs
     if not a.keep_profile:
         # results are extracted; the profile (with its sd image) and raw tga shots are disposable
