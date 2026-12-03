@@ -59,5 +59,7 @@ void d2_button_glyph(int glyph, float cx, float cy, float size);
 void d2_button_glyph_ex(int glyph, float cx, float cy, float size, bool on_dark);
 // player pointer: a chunky hand-drawn style arrow in the player's color. press 0..1 squashes it
 void d2_pointer(float x, float y, int player, float press, float alpha);
+// text drawn while this is on is not reported as outside the title-safe area (slide-in banners)
+void d2_safe_exempt(bool on);
 
 #endif

@@ -350,8 +350,6 @@ static void init(const MatchSetup* s) {
         if (G.bot[i] && !sk) skill = clampi(bot_skill, 0, 2);
         G.skill[i] = skill;
         G.arch[i] = s->human[i] ? ARCH_COUNT : order[ncpu++ % ARCH_COUNT];
-        // dev and test runs: cpus wear the sample cast like they do in the real menus
-        if (!s->human[i] && test_active()) G.setup.peb[i] = *peb_sample((int)(s->seed % 40) + i * 3);
         if (G.bot[i]) sim_connect(s->pad[i], true);
     }
     G.match_time = MATCH_TIME;

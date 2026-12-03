@@ -2379,12 +2379,6 @@ static void peb_update(int i, const int* place) {
     if (fabsf(P->shown - P->score) < 0.5f) P->shown = (float)P->score;
 }
 
-static bool is_sample(const Peb* p) {
-    for (int k = 0; k < peb_sample_count(); k++)
-        if (!memcmp(peb_sample(k), p, sizeof *p)) return true;
-    return false;
-}
-
 static void fans_init(int base) {
     s_nfans = 0;
     // spectators on the side grandstands, and a crowd on the boardwalk behind the players
@@ -2530,17 +2524,6 @@ static void init(const MatchSetup* setup) {
         P->pad = setup->pad[i];
         P->mult = 1;
         P->style = P->human ? ST_STEADY : (deal + used++) % ST_COUNT;
-        if (!P->human && !is_sample(&s_set.peb[i])) {
-            // skip cast members whose name is already at the counter
-            for (int tries = 0; tries < 16; tries++) {
-                const Peb* c = peb_sample(base + i * 5 + tries * 7);
-                bool taken = false;
-                for (int j = 0; j < s_n; j++)
-                    if (j != i && (j < i || setup->human[j]) && !strncmp(s_set.peb[j].name, c->name, sizeof c->name)) taken = true;
-                s_set.peb[i] = *c;
-                if (!taken) break;
-            }
-        }
         float cx = chip_cx(i, s_n);
         V3 d = view_ray(&s_vplay, cx, 330);
         float t = (PEB_Z - s_vplay.eye.z) / d.z;

@@ -102,7 +102,7 @@ void hud_timer(float sec) {
     // a short kick as each second turns over in the last ten
     float beat = hurry && sec > 0 ? saturate((frac - 0.84f) / 0.16f) : 0;
     float kick = 1 + 0.07f * sinf(beat * PI_F);
-    float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f, y = 14 - (kick - 1) * 14;
+    float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f, y = 18 - (kick - 1) * 14;
     GXColor box = hurry ? HUD_RED : HUD_DARK;
     d2_skew_rect(x + 2, y + 3, w, h, 12, rgba(0, 16, 40, 34));
     d2_skew_rect(x + 4, y + 7, w, h, 12, rgba(0, 16, 40, 22));
@@ -135,10 +135,10 @@ static void crown(float cx, float cy, float s, GXColor c) {
 
 void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int lead_mask) {
     int n = clampi(s->count, 1, MAX_PLAYERS);
-    float gap = 12, ch = 50;
+    float gap = 12, ch = HUD_CHIPS_H;
     float cw = minf(184, (UI_W - 32 - gap * (n - 1)) / n);
     float total = n * cw + (n - 1) * gap;
-    float x0 = UI_W * 0.5f - total * 0.5f, y = UI_H - ch - 16;
+    float x0 = UI_W * 0.5f - total * 0.5f, y = HUD_CHIPS_TOP;
     float now = app_time();
     for (int i = 0; i < n; i++) {
         const char* lab = labels[i] ? labels[i] : "";
@@ -185,6 +185,7 @@ bool hud_banner(const char* text, float t, GXColor color) {
     float in = ease_out_cubic(saturate(t / 0.24f)), out = ease_in_cubic(saturate((t - 1.75f) / 0.4f));
     float y = UI_H * 0.42f, h = 112;
     float x = (1 - in) * -UI_W * 1.1f + out * UI_W * 1.1f;
+    d2_safe_exempt(in < 0.999f || out > 0.001f);   // sliding in or out across the edge is the point
     d2_shadow(x - 40, y - h * 0.5f + 6, UI_W + 80, h, 2, 24, HUD_SHADOW);
     d2_skew_rect_grad(x - 40, y - h * 0.5f, UI_W + 80, h, 24, fade(lighter(color, 0.06f), 0.95f), fade(darker(color, 0.2f), 0.95f));
     d2_rect(x - 40, y - h * 0.5f + 7, UI_W + 80, 2, rgba(255, 255, 255, 140));
@@ -193,6 +194,7 @@ bool hud_banner(const char* text, float t, GXColor color) {
     float s = 96;
     display(text, tx + 5, y + 5, s, ALIGN_CENTER, rgba(0, 10, 30, 90), NO_OUTLINE);
     display(text, tx, y, s, ALIGN_CENTER, WHITE, darker(color, 0.5f));
+    d2_safe_exempt(false);
     return true;
 }
 
@@ -273,7 +275,8 @@ void hud_hint(const char* line, float alpha) {
     float s = 18;
     float tw = hud_glyph_text_width(line, s);
     float h = 36, w = tw + 44;
-    float x = UI_W * 0.5f - w * 0.5f, y = UI_H - 46;
+    // sits just above the score chips, inside the title-safe area
+    float x = UI_W * 0.5f - w * 0.5f, y = HUD_CHIPS_TOP - h - 10;
     d2_skew_rect(x + 2, y + 3, w, h, 8, rgba(0, 16, 40, (u8)(40 * alpha)));
     d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(240 * alpha)));
     d2_skew_rect(x - 9, y, 6, h, 8, fade(HUD_ACCENT, alpha));

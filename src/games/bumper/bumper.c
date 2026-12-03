@@ -85,13 +85,6 @@ static void upper(char* dst, int n, const char* s) {
 
 // ---------------------------------------------------------------- setup
 
-static bool use_sample_cast(void) {
-#ifdef ONLY_GAME
-    return true;
-#else
-    return test_active();
-#endif
-}
 
 static void setup_ladder_stage(void) {
     const BbStage* st = &BB_STAGES[clampi(bb.stage_idx, 0, BB_STAGE_COUNT - 1)];
@@ -186,11 +179,6 @@ static void init(const MatchSetup* setup) {
     int stage = test_active() ? test_get_int("stage", 0) : 0;
     bb.mode = (setup->count <= 1 || stage > 0) ? MODE_LADDER : MODE_VERSUS;
     int bot = test_active() ? test_get_int("botskill", setup->cpu_skill) : setup->cpu_skill;
-    if (use_sample_cast()) {
-        int base = (int)(setup->seed % 23);
-        for (int i = 0; i < MAX_PLAYERS; i++)
-            if (!setup->human[i]) bb.setup.peb[i] = *peb_sample(base + i * 5);
-    }
     if (bb.mode == MODE_LADDER) {
         bb.setup.count = 1;
         bb.stage_idx = clampi(stage > 0 ? stage - 1 : 0, 0, BB_STAGE_COUNT - 1);

@@ -13,7 +13,7 @@ static const Targets TARGETS[] = {
     {"paint",  {-1, -1, -1, 13}},        // solo ladder stages cleared, of 15
     {"bumper", {-1, -1, -1, 3000}},
     {"toss",   {4000, 8000, 12000, 15000}},   // solo ladder run total
-    {"glide",  {-1, -1, -1, 520000}},    // 600000 - finish ms
+    {"glide",  {-1, -1, -1, 530000}},    // 600000 - finish ms: platinum is a 70 s solo run
     {"spot",   {5, 10, 16, 25}},         // solo levels cleared
 };
 

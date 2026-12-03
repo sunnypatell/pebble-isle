@@ -10,7 +10,9 @@
 #define MAXP 160
 static const Texture* s_bound;
 static int s_text_mode = -1;
-static bool s_safe_exempt;       // the pointer may go anywhere on screen, its badge with it     // -1 shapes/images, 0 text outline pass, 1 text fill pass
+static bool s_safe_exempt;       // the pointer may go anywhere on screen, its badge with it
+
+void d2_safe_exempt(bool on) { s_safe_exempt = on; }     // -1 shapes/images, 0 text outline pass, 1 text fill pass
 
 static float fx(void) { return UI_W / 640.0f; }   // ui units per efb pixel, horizontally
 
