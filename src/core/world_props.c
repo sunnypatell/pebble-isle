@@ -122,7 +122,7 @@ static void wb_boulder(Mtx xf, u32 seed, GXColor base, int su, int sv, bool uv) 
 
 // a boulder with a smaller companion or two leaning on it, all part buried at their own angles
 static void rock_cluster(V3 pos, float yaw, float s, float stretch, float squash, u32 seed, GXColor base, bool stack) {
-    int su = s_rock_lod ? 6 : s < 0.7f ? 7 : 9, sv = s_rock_lod ? 4 : s < 0.7f ? 5 : 6;
+    int su = s_rock_lod ? 5 : s < 0.7f ? 7 : 9, sv = s_rock_lod ? 3 : s < 0.7f ? 5 : 6;
     bool uv = s_rock_uv;
     Mtx xf;
     float tx = (h01(seed >> 4) - 0.5f) * (stack ? 0.15f : 0.5f), tz = (h01(seed >> 8) - 0.5f) * (stack ? 0.15f : 0.5f);
@@ -298,17 +298,34 @@ static const GXColor FROND_A = {58, 104, 56, 255}, FROND_B = {104, 144, 70, 255}
 
 // slender ringed trunk curving along local +x; returns the top point
 static V3 palm_trunk(Mtx xf, float height, float bend, bool lod) {
-    const int segs = s_emit_xfar ? 2 : lod ? 4 : 8;
-    V3 prev = mtx_apply(xf, v3(0, 0, 0));
-    for (int k = 0; k < segs; k++) {
-        float t1 = (float)(k + 1) / segs;
-        V3 nxt = mtx_apply(xf, v3(bend * height * t1 * t1, height * t1, 0));
-        float ra = 0.25f * (1.0f - 0.36f * k / segs), rb = ra * 0.9f;
-        GXColor c0 = (k & 1) ? BARK_A : color_scale(BARK_A, 0.94f);
-        wb_pole(v3_lerp(prev, nxt, -0.03f), nxt, ra * 1.06f, rb, s_emit_xfar ? 4 : lod ? 5 : 6, c0, BARK_B, k == segs - 1 && !s_emit_xfar);
-        prev = nxt;
+    // one continuous tube along the bend; the leaf-scar rings are colour bands, not steps
+    const int rows = s_emit_xfar ? 2 : lod ? 3 : 9, sides = s_emit_xfar ? 4 : lod ? 5 : 6;
+    Mtx it, inv;
+    guMtxInverse(xf, inv);
+    guMtxTranspose(inv, it);
+    u16 b0 = mb_count();
+    V3 top = v3(0, 0, 0);
+    for (int k = 0; k <= rows; k++) {
+        float t = (float)k / rows;
+        V3 c = v3(bend * height * t * t, height * t - (k == 0 ? 0.2f : 0), 0);
+        V3 tg = v3_norm(v3(2 * bend * height * t, height, 0));
+        V3 sx = v3_norm(v3_cross(tg, v3(0, 0, 1))), sz = v3(0, 0, 1);
+        float r = 0.25f * (1.0f - 0.36f * t) * (k == 0 ? 1.15f : 1.0f);
+        GXColor rc = (k & 1) ? BARK_A : color_lerp(BARK_A, BARK_B, 0.6f);
+        if (!lod) rc = color_scale(rc, 0.92f + 0.08f * (k & 1));
+        for (int i = 0; i <= sides; i++) {
+            float a2 = TAU_F * i / sides;
+            V3 d = v3_add(v3_scale(sx, cosf(a2)), v3_scale(sz, sinf(a2)));
+            mb_vert(mtx_apply(xf, v3_add(c, v3_scale(d, r))), v3_norm(mtx_apply_dir(it, d)), rc);
+        }
+        top = c;
     }
-    return prev;
+    for (int k = 0; k < rows; k++)
+        for (int i = 0; i < sides; i++) {
+            u16 a2 = b0 + k * (sides + 1) + i, b2 = a2 + sides + 1;
+            mb_quad(a2, b2, b2 + 1, a2 + 1);
+        }
+    return mtx_apply(xf, top);
 }
 
 static Texture s_tex_frond, s_tex_leaf;
@@ -572,6 +589,17 @@ static void palapa(V3 p, float yaw) {
     wb_frustum(m, 1.0f, 0.86f, 12, straw2, straw, false);
     mtx_trs(m, v3_add(p, v3(0, 2.18f, 0)), yaw, v3(1.55f, 0.85f, 1.55f));
     mb_cone(m, 12, true, straw);
+    // ragged fringe: uneven straw tufts hanging from the eave
+    for (int i = 0; i < 16; i++) {
+        float a0 = yaw + TAU_F * i / 16, a1 = yaw + TAU_F * (i + 1) / 16, len = 0.22f + 0.16f * h01(wt_hash(i, 515));
+        V3 t0 = v3_add(p, v3(sinf(a0) * 1.76f, 1.94f, cosf(a0) * 1.76f)), t1 = v3_add(p, v3(sinf(a1) * 1.76f, 1.94f, cosf(a1) * 1.76f));
+        V3 b0 = v3_add(p, v3(sinf(a0) * 1.84f, 1.94f - len, cosf(a0) * 1.84f)), b1 = v3_add(p, v3(sinf(a1) * 1.84f, 1.94f - len * 0.8f, cosf(a1) * 1.84f));
+        GXColor fc = wb_vary(straw2, wt_hash(i, 77), 0.07f);
+        wb_flat_tri(t0, b0, b1, fc);
+        wb_flat_tri(t0, b1, t1, fc);
+        wb_flat_tri(t0, b1, b0, color_scale(fc, 0.75f));
+        wb_flat_tri(t0, t1, b1, color_scale(fc, 0.75f));
+    }
 }
 
 static void lounger(V3 p, float yaw, GXColor cushion) {
@@ -788,26 +816,41 @@ static void add_prop(PropKind k, float x, float z, float yaw, float s, u32 seed,
 static void pine_geo(V3 p, float yaw, float s, u32 seed, bool lod) {
     GXColor g = wb_vary(rgb(46, 84, 52), seed, 0.12f);
     if (lod) {
-        Mtx m;
-        mtx_trs(m, v3_add(p, v3(0, 0.6f * s, 0)), yaw, v3(1.5f * s, 4.4f * s, 1.5f * s));
-        mb_cone(m, s_emit_xfar ? 4 : 6, false, g);
+        // far: three stacked smooth cones, lighter toward the tip
+        int tiers = s_emit_xfar ? 1 : 2, sides = s_emit_xfar ? 4 : 5;
+        for (int k = 0; k < tiers; k++) {
+            float f = tiers == 1 ? 0 : (float)k / tiers;
+            float y0 = (0.7f + f * 2.2f) * s, r = (1.6f - f * 0.75f) * s, h = tiers == 1 ? 4.3f * s : (2.4f - f * 0.4f) * s;
+            Mtx m;
+            mtx_trs(m, v3_add(p, v3(0, y0, 0)), yaw + k * 0.7f, v3(r, h, r));
+            mb_cone(m, sides, false, color_scale(g, 0.9f + 0.12f * f));
+        }
         return;
     }
     wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0, 1.6f * s, 0)), 0.18f * s, 0.11f * s, 6, rgb(98, 76, 58), rgb(110, 86, 64), false);
-    int tiers = 4;
-    for (int k = 0; k < tiers; k++) {
+    // four drooping tiers with jagged rims, smooth-shaded: light tips, dark heart and underside
+    const int N = 12;
+    for (int k = 0; k < 4; k++) {
         float y0 = (0.85f + k * 1.0f) * s, r = (1.75f - 0.36f * k) * s, hgt = (1.55f - 0.12f * k) * s;
-        V3 apex = v3_add(p, v3(0, y0 + hgt, 0));
-        const int N = 12;
-        V3 rim[N];
-        for (int i = 0; i < N; i++) {
-            float a = yaw + k * 0.4f + TAU_F * i / N, rr = (i & 1) ? r * 0.72f : r;
-            rim[i] = v3_add(p, v3(sinf(a) * rr, y0 - ((i & 1) ? 0 : 0.22f * s), cosf(a) * rr));
-        }
         GXColor tc = wb_vary(color_scale(g, 0.92f + 0.05f * k), wt_hash(k, (int)seed), 0.05f);
+        u16 apex = mb_vert(v3_add(p, v3(0, y0 + hgt, 0)), v3(0, 1, 0), color_lerp(tc, rgb(120, 150, 90), 0.18f));
+        u16 rim0 = mb_count();
         for (int i = 0; i < N; i++) {
-            wb_flat_tri(apex, rim[i], rim[(i + 1) % N], (i & 1) ? color_scale(tc, 0.94f) : tc);
-            wb_flat_tri(v3_add(p, v3(0, y0 + 0.15f * s, 0)), rim[(i + 1) % N], rim[i], color_scale(tc, 0.7f));
+            float a2 = yaw + k * 0.4f + TAU_F * i / N, rr = (i & 1) ? r * 0.72f : r;
+            V3 d = v3(sinf(a2), 0, cosf(a2));
+            V3 pos = v3_add(p, v3(d.x * rr, y0 - ((i & 1) ? 0 : 0.22f * s), d.z * rr));
+            V3 nrm = v3_norm(v3_add(v3_scale(d, 0.75f), v3(0, 0.65f, 0)));
+            mb_vert(pos, nrm, (i & 1) ? color_scale(tc, 0.82f) : color_lerp(tc, rgb(112, 140, 84), 0.25f));
+        }
+        u16 under = mb_vert(v3_add(p, v3(0, y0 + 0.15f * s, 0)), v3(0, -1, 0), color_scale(tc, 0.55f));
+        u16 urim = mb_count();
+        for (int i = 0; i < N; i++) {
+            float a2 = yaw + k * 0.4f + TAU_F * i / N, rr = (i & 1) ? r * 0.72f : r;
+            mb_vert(v3_add(p, v3(sinf(a2) * rr, y0 - ((i & 1) ? 0 : 0.22f * s), cosf(a2) * rr)), v3(0, -1, 0), color_scale(tc, 0.62f));
+        }
+        for (int i = 0; i < N; i++) {
+            mb_tri(apex, rim0 + i, rim0 + (i + 1) % N);
+            mb_tri(under, urim + (i + 1) % N, urim + i);
         }
     }
 }
@@ -825,9 +868,12 @@ static void tree_trunk(V3 p, float yaw, float s, bool lod) {
     }
     wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0.1f * s, 2.2f * s, 0)), 0.24f * s, 0.13f * s, lod ? 5 : 7, bark, bark2, false);
     if (lod) {
+        // two overlapping soft lumps, the lower one darker
         Mtx m;
-        mtx_trs(m, v3_add(p, v3(0, 2.9f * s, 0)), yaw, v3(1.8f * s, 1.45f * s, 1.8f * s));
-        mb_sphere(m, 4, 3, rgb(78, 116, 56));
+        mtx_trs(m, v3_add(p, v3(0.35f * s * sinf(yaw), 2.6f * s, 0.35f * s * cosf(yaw))), yaw, v3(1.7f * s, 1.2f * s, 1.6f * s));
+        mb_sphere(m, 5, 3, rgb(70, 106, 52));
+        mtx_trs(m, v3_add(p, v3(-0.4f * s * sinf(yaw), 3.2f * s, -0.3f * s * cosf(yaw))), yaw + 1, v3(1.4f * s, 1.15f * s, 1.45f * s));
+        mb_sphere(m, 5, 3, rgb(86, 124, 60));
         return;
     }
     for (int b = 0; b < 2; b++) {
@@ -906,13 +952,26 @@ static void umbrella_geo(V3 p, float yaw, u32 seed) {
         return;
     }
     wb_pole(v3_add(p, v3(0, -0.3f, 0)), top, 0.04f, 0.035f, 5, w, w, false);
-    for (int i = 0; i < 8; i++) {
-        float a0 = yaw + TAU_F * i / 8, a1 = yaw + TAU_F * (i + 1) / 8;
-        V3 r0 = v3_add(top, v3(sinf(a0) * 1.25f, -0.5f, cosf(a0) * 1.25f)), r1 = v3_add(top, v3(sinf(a1) * 1.25f, -0.5f, cosf(a1) * 1.25f));
-        V3 apex = v3_add(top, v3(0, 0.06f, 0));
+    // eight panels, each a shallow curve: crown, shoulder, then a rim that dips between the ribs
+    const int N = 8;
+    for (int i = 0; i < N; i++) {
+        float a0 = yaw + TAU_F * i / N, a1 = yaw + TAU_F * (i + 1) / N, am = (a0 + a1) * 0.5f;
         GXColor col = (i & 1) ? w : c;
-        wb_flat_tri(apex, r0, r1, col);
-        wb_flat_tri(apex, r1, r0, color_scale(col, 0.78f));
+        V3 apex = v3_add(top, v3(0, 0.08f, 0));
+        V3 s0 = v3_add(top, v3(sinf(a0) * 0.7f, -0.12f, cosf(a0) * 0.7f)), s1 = v3_add(top, v3(sinf(a1) * 0.7f, -0.12f, cosf(a1) * 0.7f));
+        V3 r0 = v3_add(top, v3(sinf(a0) * 1.3f, -0.5f, cosf(a0) * 1.3f)), r1 = v3_add(top, v3(sinf(a1) * 1.3f, -0.5f, cosf(a1) * 1.3f));
+        V3 rm = v3_add(top, v3(sinf(am) * 1.2f, -0.42f, cosf(am) * 1.2f)), sm = v3_add(top, v3(sinf(am) * 0.66f, -0.1f, cosf(am) * 0.66f));
+        V3 n0 = v3_norm(v3(sinf(am) * 0.35f, 1, cosf(am) * 0.35f)), n1 = v3_norm(v3(sinf(am) * 0.7f, 1, cosf(am) * 0.7f));
+        u16 q = mb_vert(apex, v3(0, 1, 0), col);
+        u16 a_ = mb_vert(s0, n0, col), b_ = mb_vert(sm, n0, col), c_ = mb_vert(s1, n0, col);
+        u16 d_ = mb_vert(r0, n1, color_scale(col, 0.95f)), e_ = mb_vert(rm, n1, color_scale(col, 0.95f)), f_ = mb_vert(r1, n1, color_scale(col, 0.95f));
+        mb_tri(q, a_, b_); mb_tri(q, b_, c_);
+        mb_tri(a_, d_, e_); mb_tri(a_, e_, b_); mb_tri(b_, e_, f_); mb_tri(b_, f_, c_);
+        // underside, darker, the same shape
+        GXColor uc = color_scale(col, 0.7f);
+        u16 uq = mb_vert(apex, v3(0, -1, 0), uc);
+        u16 ud = mb_vert(r0, v3(0, -1, 0), uc), ue = mb_vert(rm, v3(0, -1, 0), uc), uf = mb_vert(r1, v3(0, -1, 0), uc);
+        mb_tri(uq, ue, ud); mb_tri(uq, uf, ue);
     }
 }
 
@@ -1223,6 +1282,7 @@ static void scatter_0(void) {
         if (rng_f(r) > 0.12f + shore * 0.6f) continue;
         if (!ok_ground(x, z, 0.45f, 9, 0.5f, 1.8f) || !off_buildings(x, z)) continue;
         if (!spaced(x, z, h < 2 ? 4.5f : 9.0f, 1u << P_PALM)) continue;
+        if (!spaced(x, z, 3.4f, (1u << P_PALAPA) | (1u << P_UMBRELLA) | (1u << P_LOUNGER) | (1u << P_LIFEGUARD) | (1u << P_CAFE))) continue;
         add_prop(P_PALM, x, z, rng_range(r, 0, TAU_F), rng_range(r, 0.9f, 1.1f), rng_u32(r), rng_f(r));
     }
 }
@@ -1898,7 +1958,7 @@ void wp_draw(void) {
         if (b->ntris && wr_visible(b->center, b->radius)) {
             float rd = wr_dist(b->center) - b->radius, lk = wr_lod();
             bool far = rd > 22 * lk;
-            Mesh* pm = !far ? rg->big : rd > (wr_detail() >= 2 ? 60 : 90) * lk ? rg->xfar : rg->far;
+            Mesh* pm = !far ? rg->big : rd > (wr_detail() >= 1 ? 60 : 90) * lk ? rg->xfar : rg->far;
             if (pm->ntris) {
                 gfx_draw_unlit(pm, id, WHITE);
                 wr_stat(far ? WS_PROPS_FAR : WS_PROPS, pm);

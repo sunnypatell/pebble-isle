@@ -653,33 +653,7 @@ void wb_build_pier(void) {
 
 // ---------------------------------------------------------------- boats
 
-void wb_build_sailboat(void) {
-    GXColor hull = rgb(244, 244, 240), trim = rgb(42, 74, 112), deck = rgb(180, 150, 112), mast = rgb(230, 230, 226);
-    for (int i = 0; i < 8; i++) {
-        float t = i / 7.0f, z = lerpf(-2.2f, 2.3f, t), w = 0.95f * sinf(PI_F * (0.18f + 0.78f * t));
-        float bot = -0.35f + 0.2f * fabsf(t - 0.45f);
-        wb_box(v3(0, bot * 0.5f + 0.15f, z), v3(w * 2, 0.6f - bot, 0.6f), 0, hull);
-        wb_box(v3(0, 0.42f, z), v3(w * 2 + 0.04f, 0.08f, 0.6f), 0, trim);
-        wb_box(v3(0, 0.36f, z), v3(w * 1.7f, 0.04f, 0.62f), 0, deck);
-    }
-    wb_box(v3(0, 0.62f, -0.4f), v3(0.9f, 0.4f, 1.3f), 0, hull);
-    wb_pole(v3(0, 0.3f, 0.5f), v3(0, 6.2f, 0.5f), 0.06f, 0.045f, 6, mast, mast, true);
-    wb_pole(v3(0, 1.2f, 0.5f), v3(0, 1.2f, -2.0f), 0.05f, 0.05f, 6, mast, mast, true);
-    // furled sail along the boom
-    wb_pole(v3(0, 1.3f, 0.45f), v3(0, 1.3f, -1.9f), 0.13f, 0.08f, 6, rgb(238, 236, 228), rgb(238, 236, 228), true);
-    wb_box(v3(0, 1.32f, -0.7f), v3(0.3f, 0.26f, 2.2f), 0, rgb(42, 74, 112));
-}
 
-void wb_build_rowboat(void) {
-    GXColor hull = rgb(236, 232, 224), stripe = rgb(176, 72, 60), wood = rgb(164, 128, 92);
-    for (int i = 0; i < 6; i++) {
-        float t = i / 5.0f, z = lerpf(-1.25f, 1.35f, t), w = 0.62f * sinf(PI_F * (0.12f + 0.8f * t));
-        wb_box(v3(0, 0.12f, z), v3(w * 2, 0.26f, 0.5f), 0, hull);
-        wb_box(v3(0, 0.3f, z), v3(w * 2 + 0.04f, 0.1f, 0.5f), 0, stripe);
-    }
-    wb_box(v3(0, 0.26f, 0.15f), v3(1.0f, 0.06f, 0.28f), 0, wood);
-    wb_box(v3(0, 0.26f, -0.75f), v3(0.95f, 0.06f, 0.28f), 0, wood);
-}
 
 // ---------------------------------------------------------------- bridge
 
@@ -908,16 +882,138 @@ void wb_build_marina(void) {
         for (int s = -1; s <= 1; s += 2) wb_pole(v3(-28 + s * 1.1f, -2.0f, z), v3(-28 + s * 1.1f, 1.3f, z), 0.12f, 0.11f, 6, post, post, true);
 }
 
-void wb_build_motorboat(void) {
-    GXColor hull = rgb(240, 240, 236), stripe = rgb(176, 72, 60), deck = rgb(184, 156, 120), glass = rgb(80, 100, 118);
-    for (int i = 0; i < 7; i++) {
-        float t = i / 6.0f, z = lerpf(-1.9f, 2.0f, t), w = 0.85f * sinf(PI_F * (0.2f + 0.75f * t));
-        wb_box(v3(0, 0.2f, z), v3(w * 2, 0.55f, 0.6f), 0, hull);
-        wb_box(v3(0, 0.46f, z), v3(w * 2 + 0.04f, 0.08f, 0.6f), 0, stripe);
-        wb_box(v3(0, 0.5f, z), v3(w * 1.7f, 0.04f, 0.62f), 0, deck);
-    }
-    wb_box(v3(0, 0.9f, -0.2f), v3(1.3f, 0.7f, 1.4f), 0, hull);
-    wb_box(v3(0, 1.0f, 0.52f), v3(1.2f, 0.45f, 0.06f), 0, glass);
-    wb_box(v3(0, 1.3f, -0.3f), v3(1.4f, 0.08f, 1.7f), 0, rgb(58, 96, 140));
+// a lofted hull: stations along the length (z, stern to bow), each a full round-bilged section
+// that narrows to a raised, pointed bow. painted in horizontal bands with their own vertices so
+// the stripes stay crisp: gunwale band, topsides, a waterline boot stripe, bottom paint
+typedef struct { float len, beam, depth, free, wl; GXColor band, hull, stripe, bottom, deck; bool open; } Hull;
+
+static float hull_w(const Hull* h, float t) {
+    float w = t < 0.42f ? lerpf(0.8f, 1.0f, sinf(PI_F * 0.5f * t / 0.42f)) : powf(cosf((t - 0.42f) / 0.58f * PI_F * 0.5f), 0.75f);
+    return h->beam * 0.5f * w;
+}
+static float hull_top(const Hull* h, float t) { return h->free + 0.22f * h->free * smoothstep(0.55f, 1.0f, t); }
+static float hull_keel(const Hull* h, float t) { return -h->depth * (t < 0.75f ? 1.0f : lerpf(1.0f, 0.35f, (t - 0.75f) / 0.25f)); }
+
+// point on the hull skin: station t, height y, side +-1
+static V3 hull_pt(const Hull* h, float t, float y, float side, V3* nrm) {
+    float top = hull_top(h, t), keel = hull_keel(h, t), w = hull_w(h, t);
+    float u = saturate((top - y) / maxf(top - keel, 0.01f));
+    float f = powf(maxf(1 - powf(u, 2.4f), 0), 0.5f);
+    float z = lerpf(-h->len * 0.5f, h->len * 0.5f, t);
+    if (nrm) *nrm = v3_norm(v3(side * f, -u * 0.9f, t > 0.6f ? (t - 0.6f) * 1.6f : -0.1f * (t < 0.05f)));
+    return v3(side * w * f, y, z);
 }
 
+static void hull_quad(V3 a, V3 b, V3 c, V3 d, V3 na, V3 nb, V3 nc, V3 nd, GXColor col, V3 outward) {
+    V3 fn = v3_cross(v3_sub(b, a), v3_sub(c, a));
+    u16 ia = mb_vert(a, na, col), ib = mb_vert(b, nb, col), ic = mb_vert(c, nc, col), id = mb_vert(d, nd, col);
+    if (v3_dot(fn, outward) >= 0) mb_quad(ia, ib, ic, id);
+    else mb_quad(ia, id, ic, ib);
+}
+
+static void wb_hull(const Hull* h) {
+    enum { NS = 9 };
+    // band edges as fractions between the waterline and the gunwale / keel
+    for (int side = -1; side <= 1; side += 2)
+        for (int i = 0; i < NS; i++) {
+            float t0 = (float)i / NS, t1 = (float)(i + 1) / NS;
+            float lv0[6], lv1[6];
+            float tops[2] = {hull_top(h, t0), hull_top(h, t1)}, keels[2] = {hull_keel(h, t0), hull_keel(h, t1)};
+            for (int k = 0; k < 2; k++) {
+                float* lv = k ? lv1 : lv0;
+                lv[0] = tops[k];
+                lv[1] = tops[k] - 0.07f;
+                lv[2] = h->wl + 0.12f;
+                lv[3] = h->wl;
+                lv[4] = lerpf(h->wl, keels[k], 0.55f);
+                lv[5] = keels[k];
+            }
+            static const int BAND[5] = {0, 1, 2, 3, 3};
+            for (int q = 0; q < 5; q++) {
+                GXColor col = BAND[q] == 0 ? h->band : BAND[q] == 1 ? h->hull : BAND[q] == 2 ? h->stripe : h->bottom;
+                if (q == 1) col = color_lerp(h->hull, h->band, 0.0f);
+                V3 na, nb, nc, nd;
+                V3 a = hull_pt(h, t0, lv0[q], side, &na), b = hull_pt(h, t0, lv0[q + 1], side, &nb);
+                V3 c = hull_pt(h, t1, lv1[q + 1], side, &nc), d = hull_pt(h, t1, lv1[q], side, &nd);
+                V3 out = v3_add(v3((float)side, 0, 0), v3_scale(na, 0.5f));
+                hull_quad(a, b, c, d, na, nb, nc, nd, col, out);
+            }
+        }
+    // flat transom at the stern
+    u16 c0 = mb_vert(v3(0, (hull_top(h, 0) + hull_keel(h, 0)) * 0.5f, -h->len * 0.5f), v3(0, 0, -1), h->hull);
+    const int TS = 8;
+    u16 r0 = mb_count();
+    for (int k = 0; k <= TS; k++) {
+        float a2 = PI_F * k / TS, y = lerpf(hull_top(h, 0), hull_keel(h, 0), sinf(a2 * 0.5f) * sinf(a2 * 0.5f));
+        float side = k <= TS / 2 ? -1.0f : 1.0f;
+        float yy = k <= TS / 2 ? lerpf(hull_top(h, 0), hull_keel(h, 0), (float)k / (TS / 2)) : lerpf(hull_keel(h, 0), hull_top(h, 0), (float)(k - TS / 2) / (TS / 2));
+        (void)y;
+        V3 p = hull_pt(h, 0, yy, side, NULL);
+        GXColor col = yy > hull_top(h, 0) - 0.07f ? h->band : yy > h->wl + 0.12f ? h->hull : yy > h->wl ? h->stripe : h->bottom;
+        mb_vert(p, v3(0, 0, -1), col);
+    }
+    for (int k = 0; k < TS; k++) mb_tri(c0, r0 + k + 1, r0 + k);
+    if (h->open) {
+        // open boat: a darker inner skin and a floor of boards
+        for (int side = -1; side <= 1; side += 2)
+            for (int i = 0; i < NS; i++) {
+                float t0 = (float)i / NS, t1 = (float)(i + 1) / NS;
+                V3 na, nb, nc, nd;
+                V3 a = hull_pt(h, t0, hull_top(h, t0), side * 0.92f, &na), b = hull_pt(h, t0, h->wl - 0.05f, side * 0.92f, &nb);
+                V3 c = hull_pt(h, t1, h->wl - 0.05f, side * 0.92f, &nc), d = hull_pt(h, t1, hull_top(h, t1), side * 0.92f, &nd);
+                V3 in = v3((float)-side, 0.2f, 0);
+                hull_quad(a, b, c, d, v3_scale(na, -1), v3_scale(nb, -1), v3_scale(nc, -1), v3_scale(nd, -1), color_scale(h->deck, 0.85f), in);
+            }
+        for (int i = 0; i < NS; i++) {
+            float t0 = (float)i / NS, t1 = (float)(i + 1) / NS;
+            V3 a = hull_pt(h, t0, h->wl - 0.05f, -0.92f, NULL), b = hull_pt(h, t1, h->wl - 0.05f, -0.92f, NULL);
+            V3 c = hull_pt(h, t1, h->wl - 0.05f, 0.92f, NULL), d = hull_pt(h, t0, h->wl - 0.05f, 0.92f, NULL);
+            V3 up = v3(0, 1, 0);
+            hull_quad(a, b, c, d, up, up, up, up, h->deck, up);
+        }
+        return;
+    }
+    // deck, set a little under the gunwale with a darker margin
+    for (int i = 0; i < NS; i++) {
+        float t0 = (float)i / NS, t1 = (float)(i + 1) / NS;
+        float y0 = hull_top(h, t0) - 0.05f, y1 = hull_top(h, t1) - 0.05f;
+        V3 a = hull_pt(h, t0, y0, -0.96f, NULL), b = hull_pt(h, t1, y1, -0.96f, NULL);
+        V3 c = hull_pt(h, t1, y1, 0.96f, NULL), d = hull_pt(h, t0, y0, 0.96f, NULL);
+        V3 up = v3(0, 1, 0);
+        hull_quad(a, b, c, d, up, up, up, up, h->deck, up);
+    }
+}
+
+void wb_build_sailboat(void) {
+    GXColor mast = rgb(230, 230, 226);
+    Hull h = {4.6f, 1.95f, 0.42f, 0.42f, 0.02f, rgb(42, 74, 112), rgb(244, 244, 240), rgb(42, 74, 112), rgb(120, 56, 52), rgb(184, 154, 116), false};
+    wb_hull(&h);
+    // cabin with rounded edges and dark ports
+    Mtx m;
+    (void)m;
+    wb_box(v3(0, 0.62f, -0.35f), v3(0.95f, 0.42f, 1.35f), 0, rgb(244, 244, 240));
+    for (int sd = -1; sd <= 1; sd += 2)
+        for (int k = 0; k < 2; k++) wb_box(v3(sd * 0.48f, 0.66f, -0.65f + k * 0.55f), v3(0.02f, 0.1f, 0.28f), 0, rgb(56, 70, 84));
+    wb_pole(v3(0, 0.3f, 0.5f), v3(0, 6.2f, 0.5f), 0.06f, 0.045f, 6, mast, mast, true);
+    wb_pole(v3(0, 1.2f, 0.5f), v3(0, 1.2f, -2.0f), 0.05f, 0.05f, 6, mast, mast, true);
+    // furled sail along the boom under its cover
+    wb_pole(v3(0, 1.3f, 0.45f), v3(0, 1.3f, -1.9f), 0.13f, 0.08f, 6, rgb(238, 236, 228), rgb(238, 236, 228), true);
+    wb_pole(v3(0, 1.34f, 0.3f), v3(0, 1.34f, -1.7f), 0.15f, 0.1f, 6, rgb(42, 74, 112), rgb(42, 74, 112), true);
+}
+void wb_build_rowboat(void) {
+    Hull h = {2.7f, 1.2f, 0.2f, 0.34f, 0.04f, rgb(150, 112, 80), rgb(236, 232, 224), rgb(176, 72, 60), rgb(176, 72, 60), rgb(164, 128, 92), true};
+    wb_hull(&h);
+    GXColor wood = rgb(164, 128, 92);
+    wb_box(v3(0, 0.24f, 0.15f), v3(0.95f, 0.05f, 0.26f), 0, wood);
+    wb_box(v3(0, 0.24f, -0.7f), v3(0.9f, 0.05f, 0.26f), 0, wood);
+}
+void wb_build_motorboat(void) {
+    GXColor glass = rgb(80, 100, 118);
+    Hull h = {4.0f, 1.75f, 0.38f, 0.55f, 0.04f, rgb(176, 72, 60), rgb(240, 240, 236), rgb(176, 72, 60), rgb(52, 60, 74), rgb(184, 156, 120), false};
+    wb_hull(&h);
+    Mtx m;
+    wb_box(v3(0, 0.88f, -0.25f), v3(1.25f, 0.62f, 1.35f), 0, rgb(240, 240, 236));
+    mtx_trs_local(m, v3(0, 1.08f, 0.5f), v3(-0.45f, 0, 0), v3(1.15f, 0.42f, 0.05f));
+    mb_box(m, glass);
+    wb_box(v3(0, 1.3f, -0.35f), v3(1.4f, 0.07f, 1.7f), 0, rgb(58, 96, 140));
+}
