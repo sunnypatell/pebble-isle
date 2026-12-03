@@ -144,7 +144,7 @@ static void build_curb(void) {
     outline(0.1f, pl, nl);
     outline(0.55f, po, no);
     float h = 0.26f, bottom = -1.6f;
-    GXColor top = rgb(66, 80, 100), side = rgb(52, 64, 82), line = rgb(246, 246, 242);
+    GXColor top = rgb(176, 168, 154), side = rgb(138, 130, 118), line = rgb(198, 190, 176);
     mb_begin(0);
     for (int i = 0; i < OUT_N; i++) {
         int j = (i + 1) % OUT_N;
@@ -619,6 +619,47 @@ void art_ground_reticle(V3 c, float r, float spin, GXColor col) {
         art_ground_ring(c, r * 1.08f, r * 1.32f, a - 0.22f, a + 0.22f, col);
     }
     art_ground_disc(c, r * 0.3f, with_alpha(col, col.a / 255.0f * 0.8f));
+}
+
+// soft rounded-rect shadow on the ground: an inner block fading to nothing over `f`
+static void soft_box(V3 org, float cx, float cz, float hx, float hz, float f, float y, GXColor col) {
+    GXColor e = with_alpha(col, 0);
+    float ix[4] = {-1, 1, 1, -1}, iz[4] = {-1, -1, 1, 1};
+    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+    for (int k = 0; k < 4; k++) dv(arena_to_world(org, cx + ix[k] * hx, y, cz + iz[k] * hz), col);
+    GX_End();
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, 10);
+    for (int k = 0; k <= 4; k++) {
+        int q = k & 3;
+        dv(arena_to_world(org, cx + ix[q] * hx, y, cz + iz[q] * hz), col);
+        dv(arena_to_world(org, cx + ix[q] * (hx + f), y, cz + iz[q] * (hz + f)), e);
+    }
+    GX_End();
+}
+
+void art_prop_shadows(V3 org, const Obstacle* obs, int n) {
+    V3 sun;
+    gfx_sun_get(&sun, NULL, NULL);
+    if (sun.y > -0.1f) sun.y = -0.1f;
+    // the sun's ground direction in the arena frame, per unit of prop height
+    float wx = sun.x / -sun.y, wz = sun.z / -sun.y;
+    float lx = g_arena_c * wx - g_arena_s * wz, lz = g_arena_s * wx + g_arena_c * wz;
+    art_decal_begin();
+    for (int i = 0; i < n; i++) {
+        const Obstacle* o = &obs[i];
+        float h = o->kind == OB_FOUNTAIN ? 1.2f : o->kind == OB_PLANTER ? 1.2f : o->kind == OB_CRATE ? 1.1f : 0.8f;
+        float sx = lx * h * 0.5f, sz = lz * h * 0.5f;
+        GXColor col = rgba(20, 26, 52, 70);
+        if (o->kind == OB_FOUNTAIN) {
+            art_ground_disc(arena_to_world(org, o->x + sx, 0.02f, o->z + sz), o->r + 0.9f, col);
+            art_ground_disc(arena_to_world(org, o->x, 0.02f, o->z), o->r + 0.4f, col);
+        } else {
+            float hx = o->hx + o->r, hz = o->hz + o->r;
+            soft_box(org, o->x + sx, o->z + sz, hx + fabsf(sx) * 0.5f, hz + fabsf(sz) * 0.5f, 0.35f, 0.02f, col);
+            soft_box(org, o->x, o->z, hx, hz, 0.18f, 0.021f, rgba(20, 26, 52, 60));
+        }
+    }
+    art_decal_end();
 }
 
 // ---------------------------------------------------------------- menu emblem

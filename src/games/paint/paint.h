@@ -24,15 +24,15 @@
 #define NAVC          (2.0f * ARENA_HALF / NAV)
 
 // ---- tuning ----
-#define PEB_R         0.38f
-#define PEB_SCALE     1.25f
+#define PEB_R         0.42f
+#define PEB_SCALE     1.7f
 #define RUN_SPEED     4.6f
 #define BOMB_RANGE    7.0f
 #define BOMB_COST     0.34f
 #define INK_REFILL    0.2f
 #define SPLAT_R       1.6f
 #define MEGA_R        2.6f
-#define BURST_R       3.3f
+#define BURST_R       2.8f
 #define BURST_STUN_R  1.9f
 #define TRAIL_R       0.3f
 #define ROLLER_R      0.95f
@@ -41,7 +41,7 @@
 #define MATCH_TIME    75.0f
 #define FINAL_TIME    10.0f
 #define PICKUP_TIME   6.0f
-#define MAX_POCKET    260          // largest enclosed area (cells) one encircle can claim
+#define MAX_POCKET    200          // largest enclosed area (cells) one encircle can claim
 
 // the arena frame sits in the plaza at world_spot and turns with the clearing's natural facing
 extern float g_arena_yaw, g_arena_c, g_arena_s;
@@ -86,7 +86,7 @@ typedef struct {
     float fleck_t, voice_t, empty_t, step_t;
     float aim_x, aim_z;
     float ptr_x, ptr_y; bool ptr_ok; float press;
-    bool outside; float loop_cd, loop_delay, loop_sweep; bool loop_req;
+    bool outside; float loop_cd, loop_delay, loop_sweep, loop_x, loop_z; bool loop_req;
     u32 held_prev;
     int bombs, hits, got_hit, supers, pickups, cells, steals, pockets, pocket_cells, thefts;
 } Player;
@@ -144,7 +144,8 @@ typedef struct {
     // challenge ladder (exactly one participant)
     bool ladder;
     int stage, lives, cleared, best_stage, stages_left;
-    bool stage_won;
+    bool stage_won, curve;
+    int stage_tries;
     // remotes that dropped mid-match: a cpu drives the slot until they come back
     bool dc[MAX_PLAYERS];
     // autotest robustness: fuzzed inputs over back-to-back matches, and monotonic timer checks
@@ -158,7 +159,7 @@ typedef struct {
     // pause probe: the bot pauses the match mid-throw, draw() (which keeps running) resumes it
     int pause_at, pause_state, paused_draws, pause_bombs;
     // fun metrics (autotest)
-    int lead_changes, lead_now;
+    int lead_changes, lead_now, lead60;
     float lead_time[MAX_PLAYERS], lead_sample_t;
     Rng rng;
 } PaintGame;
@@ -202,6 +203,7 @@ void art_init(void);
 void art_free(void);
 void art_draw_arena(V3 org, float t);
 void art_draw_obstacles(V3 org, const Obstacle* obs, int n, float t, GXColor water);
+void art_prop_shadows(V3 org, const Obstacle* obs, int n);
 void art_draw_bomb(V3 pos, int slot, float spin, float scale, float stretch, bool mega);
 void art_draw_pickup(V3 pos, int kind, float t, float scale);
 void art_draw_roller(V3 pos, float yaw, int slot, float spin);

@@ -48,10 +48,10 @@ typedef struct {
 
 #define ARCH_ALLROUND ARCH_COUNT   // the test bot: a bit of everything so every verb gets exercised
 static const Arch AR[ARCH_COUNT + 1] = {
-    {"Painter", 1.0f, 0.7f, 30, 2.2f, 6.5f, 0.7f, 0.0f, 0.0f, 0.0f, 1.6f, 330},
-    {"Brawler", 1.5f, 1.3f, 130, 1.8f, 6.0f, 0.9f, 0.0f, 0.45f, 0.0f, 1.0f, 250},
-    {"Sniper", 1.35f, 0.85f, 100, 4.2f, 7.0f, 1.1f, 4.5f, 0.0f, 0.0f, 1.0f, 360},
-    {"Lasso", 1.2f, 0.8f, 50, 2.2f, 6.0f, 0.7f, 0.0f, 0.0f, 0.65f, 1.2f, 320},
+    {"Painter", 1.0f, 0.9f, 30, 2.4f, 6.5f, 0.7f, 0.0f, 0.0f, 0.0f, 1.0f, 330},
+    {"Brawler", 1.3f, 1.0f, 90, 1.8f, 6.0f, 0.9f, 0.0f, 0.35f, 0.0f, 1.0f, 250},
+    {"Sniper", 1.15f, 1.0f, 60, 4.0f, 7.0f, 0.8f, 2.2f, 0.0f, 0.0f, 1.0f, 380},
+    {"Lasso", 1.05f, 0.75f, 40, 2.2f, 6.5f, 0.8f, 0.0f, 0.0f, 0.4f, 1.4f, 300},
     {"Allround", 1.2f, 0.85f, 70, 2.0f, 6.8f, 1.0f, 0.0f, 0.05f, 0.2f, 1.4f, 300},
 };
 
@@ -132,7 +132,7 @@ static bool plan_loop(int slot, Brain* b, const Player* p) {
         float v = grid_splat_value(cx, cz, r, slot, AR[b->arch].w_enemy, g_pg.leader);
         if (v > best) { best = v; bx = cx; bz = cz; br = r; }
     }
-    if (best < 90) return false;
+    if (best < 70) return false;
     // start on the ring point nearest to us, go all the way round and close the loop
     float a0 = atan2f(p->z - bz, p->x - bx), dir = rng_f(&b->rng) < 0.5f ? 1.0f : -1.0f;
     b->np = 0;
@@ -178,7 +178,7 @@ static void choose_goal(int slot, Brain* b, const Player* p) {
     float nearest = 1e9f;
     for (int j = 0; j < g_pg.n; j++)
         if (j != slot) nearest = minf(nearest, d2(g_pg.pl[j].x, g_pg.pl[j].z, p->x, p->z));
-    if (ar->loop > 0 && b->goal != GOAL_LOOP && nearest > 4.5f * 4.5f && rng_f(&b->rng) < ar->loop * sk->loop_skill && plan_loop(slot, b, p)) return;
+    if (ar->loop > 0 && b->goal != GOAL_LOOP && nearest > 3.0f * 3.0f && rng_f(&b->rng) < ar->loop * sk->loop_skill && plan_loop(slot, b, p)) return;
 
     float best = -1, bx = p->x, bz = p->z;
     int best_pk = -1, best_reg = -1;
@@ -205,7 +205,7 @@ static void choose_goal(int slot, Brain* b, const Player* p) {
         for (int j = 0; j < g_pg.n; j++) if (j != leader) second = maxf(second, g_pg.pct[j]);
         lead_gap = g_pg.pct[leader] - second;
     }
-    float lw = 0.6f + 0.8f * saturate(lead_gap / 10.0f);
+    float lw = 0.1f + 0.1f * saturate(lead_gap / 10.0f);
     static float v[REGN * REGN];
     static u8 lead_heavy[REGN * REGN];
     for (int rz = 0; rz < REGN; rz++)
@@ -230,7 +230,7 @@ static void choose_goal(int slot, Brain* b, const Player* p) {
             val += 0.4f * nb;
             float cx = -ARENA_HALF + (rx + 0.5f) * rs, cz = -ARENA_HALF + (rz + 0.5f) * rs;
             float d = sqrtf(d2(cx, cz, p->x, p->z));
-            float sc = val / (1 + d / (lead_heavy[rz * REGN + rx] ? 7.0f : 4.5f));
+            float sc = val / (1 + d / (lead_heavy[rz * REGN + rx] ? 5.0f : 4.5f));
             sc *= 1 + sk->noise * (rng_f(&b->rng) - 0.5f) * 2;
             if (rz * REGN + rx == b->goal_reg) sc *= 1.2f;
             for (int j = 0; j < g_pg.n; j++) {
@@ -457,7 +457,7 @@ void ai_update(int slot, VPad* out) {
             float val = grid_splat_value(p->x, p->z, BURST_R, slot, ar->w_enemy, g_pg.leader) * 0.5f + near * (70 + 0.4f * ar->hit_bonus) + close * 120;
             float wait = b->skill == 0 ? 1.5f : b->skill == 1 ? 4.0f : 7.0f;
             float need = b->skill == 0 ? 0 : ar->burst_need * (b->skill == 1 ? 0.85f : 1.0f);
-            if (val > need || p->super_full_t > wait || g_pg.time_left < 4) {
+            if (val > need || p->super_full_t > wait) {
                 b->want_super = true;
                 b->super_t = sk->react * rng_range(&b->rng, 0.8f, 1.5f) + (b->skill == 0 ? rng_range(&b->rng, 0.5f, 2.0f) : 0);
             }

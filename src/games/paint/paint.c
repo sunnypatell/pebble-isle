@@ -27,8 +27,8 @@ void prof_add(int k, u64 t0) { g_prof[k] += ticks_to_microsecs(gettime() - t0) /
 #define G g_pg
 
 #define CHARGE_CELLS 9000.0f
-#define TALLY_RISE   1.6f
-#define TALLY_BARS   1.7f
+#define TALLY_RISE   0.5f
+#define TALLY_BARS   0.7f
 #define NAVY         rgb(22, 30, 50)
 #define CORAL        rgb(255, 94, 87)
 
@@ -46,19 +46,19 @@ enum { L_OPEN, L_PLAZA, L_MARKET, L_GARDEN };
 const Stage LADDER[LADDER_LEN] = {
     {"First Coat", "Run to paint. Your trail claims the floor.", 30, 22, false, L_OPEN, 0, {0}, {0}, 0, 1.0f},
     {"Long Throw", "Lob paint bombs with A to cover ground fast.", 30, 28, false, L_PLAZA, 0, {0}, {0}, 0, 1.0f},
-    {"Lasso", "Run a loop: everything inside it turns your color.", 30, 42, false, L_OPEN, 0, {0}, {0}, 0, 1.0f},
+    {"Lasso", "Run a loop: everything inside it turns your color.", 35, 33, false, L_OPEN, 0, {0}, {0}, 0, 1.0f},
     {"Rush Hour", "Pickups everywhere. Make them count.", 25, 40, false, L_MARKET, 0, {0}, {0}, 0, 0.35f},
     {"Rookie", "Your first rival. Out-paint them.", 45, 30, true, L_PLAZA, 1, {ARCH_PAINTER}, {0}, 0, 1.0f},
     {"Brawler", "Dash through a rival to steal what they carry.", 45, 30, true, L_OPEN, 1, {ARCH_BRAWLER}, {0}, 0, 0.8f},
     {"Long Shots", "A sniper picks you off from range. Keep moving.", 45, 30, true, L_MARKET, 1, {ARCH_SNIPER}, {0}, 0, 1.0f},
     {"Lasso Duel", "Cut through their loops before they close.", 45, 30, true, L_OPEN, 1, {ARCH_LASSO}, {1}, 0, 1.0f},
     {"Two on One", "Two rivals, one plaza.", 60, 28, true, L_PLAZA, 2, {ARCH_PAINTER, ARCH_BRAWLER}, {0, 0}, 0, 1.0f},
-    {"Head Start", "They got here first. Take it back.", 60, 26, true, L_GARDEN, 2, {ARCH_PAINTER, ARCH_SNIPER}, {1, 0}, 3, 1.0f},
-    {"Mega Rain", "Mega Bombs keep falling. So do your rivals.", 60, 26, true, L_PLAZA, 2, {ARCH_BRAWLER, ARCH_LASSO}, {1, 1}, 0, 0.4f},
-    {"Full House", "Three rivals, three styles.", 75, 24, true, L_PLAZA, 3, {ARCH_PAINTER, ARCH_BRAWLER, ARCH_SNIPER}, {1, 1, 1}, 0, 1.0f},
-    {"Short Fuse", "Forty seconds against two pros.", 40, 26, true, L_MARKET, 2, {ARCH_BRAWLER, ARCH_SNIPER}, {2, 2}, 0, 1.0f},
-    {"Comeback", "Way behind from the whistle. Turn it around.", 60, 28, true, L_GARDEN, 2, {ARCH_LASSO, ARCH_PAINTER}, {2, 2}, 5, 1.0f},
-    {"Champion", "Every style, every trick. Win it.", 75, 26, true, L_PLAZA, 3, {ARCH_BRAWLER, ARCH_SNIPER, ARCH_LASSO}, {2, 2, 2}, 0, 1.0f},
+    {"Head Start", "They got here first. Take it back.", 60, 22, true, L_GARDEN, 2, {ARCH_PAINTER, ARCH_SNIPER}, {0, 0}, 2, 1.0f},
+    {"Mega Rain", "Mega Bombs keep falling. So do your rivals.", 60, 22, true, L_PLAZA, 2, {ARCH_BRAWLER, ARCH_LASSO}, {0, 1}, 0, 0.4f},
+    {"Full House", "Three rivals, three styles.", 75, 20, true, L_PLAZA, 3, {ARCH_PAINTER, ARCH_BRAWLER, ARCH_SNIPER}, {0, 1, 0}, 0, 1.0f},
+    {"Short Fuse", "Forty seconds, two sharp rivals.", 40, 20, true, L_MARKET, 2, {ARCH_BRAWLER, ARCH_SNIPER}, {1, 0}, 0, 1.0f},
+    {"Comeback", "Way behind from the whistle. Turn it around.", 60, 20, true, L_GARDEN, 2, {ARCH_LASSO, ARCH_PAINTER}, {1, 1}, 2, 1.0f},
+    {"Champion", "Every style, every trick. Win it.", 75, 18, true, L_PLAZA, 3, {ARCH_BRAWLER, ARCH_SNIPER, ARCH_LASSO}, {1, 0, 1}, 0, 1.0f},
 };
 
 // ---------------------------------------------------------------- helpers
@@ -73,7 +73,6 @@ static float voice_pitch(int i) { return 1.22f - G.setup.peb[i].height / 255.0f 
 static bool is_human(int i) { return G.setup.human[i]; }
 static void rumble(int i, int frames) { if (is_human(i)) input_rumble(G.setup.pad[i], frames); }
 static void face(Player* p, PebFace f, float t) { p->face = f; p->face_t = t; }
-static bool in_final(void) { return G.phase == PH_PLAY && G.time_left <= FINAL_TIME && G.match_time > 25; }
 
 enum { POP_GAIN, POP_EVENT };
 typedef struct { int owner, kind; float value; } PopMeta;
@@ -177,10 +176,10 @@ static void layout(int which) {
 static void play_camera(Camera* c) {
     float k = UI_W / UI_H < 1.5f ? 1.18f : 1.0f;
     // solved so the far curb sits just under the timer and the near curb just above the score chips
-    c->target = W(0, 0, 3.0f);
-    c->eye = W(0, 24.0f * k, 3.0f + 14.0f * k);
+    c->target = W(0, 0, 2.5f);
+    c->eye = W(0, 30.0f * k, 2.5f + 16.0f * k);
     c->up = v3(0, 1, 0);
-    c->fovy = 44;
+    c->fovy = 42;
     c->znear = 0.5f;
     c->zfar = 400;
 }
@@ -197,10 +196,12 @@ static void current_camera(Camera* out) {
         c.eye = v3_lerp(eye0, c.eye, u);
         c.target = v3_lerp(tgt0, c.target, u);
     } else if (G.phase == PH_TALLY || G.phase == PH_RESULT) {
-        float u = ease_in_out(saturate(G.phase_t / TALLY_RISE));
+        // the tally centers the whole floor; ladder results leave room for the card on the right
+        float u = ease_in_out(saturate(G.phase_t / (G.phase == PH_TALLY ? TALLY_RISE : 1.2f)));
         bool narrow = UI_W / UI_H < 1.5f;
-        float h = narrow ? 42.0f : 32.0f, off = narrow ? 8.4f : 9.0f;
-        V3 tgt = W(off, 0, 0.3f), eye = W(off, h, 0.3f + h * 0.1f);
+        float h = G.phase == PH_TALLY ? 43.0f : narrow ? 49.0f : 36.0f;
+        float off = G.phase == PH_TALLY ? 0 : narrow ? 10.9f : 10.5f, oz = G.phase == PH_TALLY ? 1.4f : 0.3f;
+        V3 tgt = W(off, 0, oz), eye = W(off, h, oz + h * 0.08f);
         c.eye = v3_lerp(c.eye, eye, u);
         c.target = v3_lerp(c.target, tgt, u);
         c.fovy = lerpf(c.fovy, 40, u);
@@ -222,8 +223,8 @@ static void reset_players(void) {
     for (int i = 0; i < G.n; i++) {
         Player* p = &G.pl[i];
         memset(p, 0, sizeof *p);
-        p->x = START[i][0] * 7.6f;
-        p->z = START[i][1] * 7.6f;
+        p->x = START[i][0] * 6.8f;
+        p->z = START[i][1] * 6.8f;
         p->yaw = atan2f(-p->x, -p->z);
         p->ink = 1;
         p->loop_sweep = 0.25f * i + 0.5f;
@@ -235,6 +236,7 @@ static void reset_players(void) {
     memset(G.lead_time, 0, sizeof G.lead_time);
     G.lead_changes = 0;
     G.lead_now = -1;
+    G.lead60 = -1;
     G.leader = -1;
     G.play_frames = 0;
     G.final_t = -1;
@@ -325,6 +327,8 @@ static void init(const MatchSetup* s) {
         G.stages_left = test_active() ? test_get_int("ladder_len", LADDER_LEN) : LADDER_LEN;
         G.lives = 3;
         G.best_stage = G.stage;
+        // autotest: walk the whole ladder, three tries per stage, to prove every stage is reachable
+        G.curve = test_active() && test_get_int("ladder_curve", 0);
         if (G.bot[0]) sim_connect(s->pad[0], true);
         start_stage();
         return;
@@ -402,9 +406,9 @@ static void credit(int i, const PaintResult* r, float x, float z, bool show) {
     refresh_pct();
     // super charge: stealing pays more, stealing from the leader most, and trailing players charge faster
     float bounty = (G.leader >= 0 && G.leader != i) ? r->from[G.leader] : 0;
-    float units = (r->gained - r->stolen) + r->stolen * 1.35f + bounty * 0.6f;
+    float units = (r->gained - r->stolen) + r->stolen * 1.35f + bounty * 0.25f;
     float behind = G.leader >= 0 ? G.pct[G.leader] - G.pct[i] : 0;
-    float catchup = 1 + clampf(behind / 20.0f, 0, 0.6f);
+    float catchup = 1 + clampf(behind / 40.0f, 0, 0.1f);
     bool was = p->super >= 1;
     p->super = minf(1, p->super + units / CHARGE_CELLS * catchup);
     if (!was && p->super >= 1) {
@@ -456,12 +460,14 @@ static void stun(int v, int by, float t) {
 static void land(Bomb* b) {
     b->alive = false;
     int o = b->owner;
-    float r = (b->mega ? MEGA_R : SPLAT_R) * (in_final() ? 1.12f : 1.0f);
+    float r = b->mega ? MEGA_R : SPLAT_R;
     PaintResult res = {0};
     float dir = atan2f(b->z1 - b->z0, b->x1 - b->x0);
     grid_splat(b->x1, b->z1, r, o, rng_u32(&G.rng), dir, true, &res);
     credit(o, &res, b->x1, b->z1, true);
     G.pl[o].loop_req = true;
+    G.pl[o].loop_x = b->x1;
+    G.pl[o].loop_z = b->z1;
     float hit_r = b->mega ? 1.9f : 1.0f;
     for (int j = 0; j < G.n; j++) {
         if (j == o) continue;
@@ -550,7 +556,7 @@ static void bump(int i, int j) {
         float take = minf(o->super, 0.25f);
         o->super -= take;
         p->super = minf(1, p->super + take);
-        what = "Stole charge";
+        what = "Stole Charge";
     }
     if (what) {
         p->thefts++;
@@ -579,6 +585,8 @@ static void burst(int i) {
     }
     credit(i, &res, p->x, p->z, false);
     p->loop_req = true;
+    p->loop_x = p->x;
+    p->loop_z = p->z;
     // rivals caught close are stunned, the rest are blown back: timing it is the skill
     for (int j = 0; j < G.n; j++) {
         if (j == i) continue;
@@ -634,7 +642,7 @@ static void process_loops(void) {
         for (int j = 0; j < G.n; j++)
             if (j != i) { riv[nr * 2] = G.pl[j].x; riv[nr * 2 + 1] = G.pl[j].z; nr++; }
         PaintResult res = {0};
-        float cx = p->x, cz = p->z;
+        float cx = p->loop_x, cz = p->loop_z;
         int got = grid_encircle(i, riv, nr, MAX_POCKET, &res, &cx, &cz);
         if (got <= 0) return;
         if (got >= 60) p->loop_cd = 2.5f;
@@ -675,7 +683,7 @@ static void spawn_pickup(int kind, bool neutral) {
         if (dmin < 2.5f) continue;
         float sc;
         if (neutral || G.n == 1 || G.leader < 0) sc = dmin;
-        else sc = sqrtf(dist2(x, z, G.pl[G.leader].x, G.pl[G.leader].z)) - sqrtf(dist2(x, z, G.pl[last].x, G.pl[last].z)) * 0.8f;
+        else sc = sqrtf(dist2(x, z, G.pl[G.leader].x, G.pl[G.leader].z)) - sqrtf(dist2(x, z, G.pl[last].x, G.pl[last].z)) * 0.1f;
         sc += rng_range(&G.rng, 0, 1.5f);
         if (sc > best) { best = sc; bx = x; bz = z; }
     }
@@ -760,7 +768,6 @@ static void read_pointer(int i, float px, float py, bool valid) {
 
 static void step_player(int i, bool act, bool rb, bool rd, bool rs) {
     Player* p = &G.pl[i];
-    bool final = in_final();
     p->bomb_cd = maxf(0, p->bomb_cd - DT);
     p->dash_cd = maxf(0, p->dash_cd - DT);
     p->immune_t = maxf(0, p->immune_t - DT);
@@ -772,12 +779,12 @@ static void step_player(int i, bool act, bool rb, bool rd, bool rs) {
     p->throw_anim = maxf(0, p->throw_anim - DT);
     p->voice_t = maxf(0, p->voice_t - DT);
     p->loop_cd = maxf(0, p->loop_cd - DT);
-    if (p->loop_delay > 0 && (p->loop_delay -= DT) <= 0) p->loop_req = true;
+    if (p->loop_delay > 0 && (p->loop_delay -= DT) <= 0) { p->loop_req = true; p->loop_x = p->x; p->loop_z = p->z; }
     // a slow sweep catches pockets closed any other way (bombs, rivals painting around us)
-    if ((p->loop_sweep -= DT) <= 0) { p->loop_sweep = 1.0f; p->loop_req = true; }
+    if ((p->loop_sweep -= DT) <= 0) { p->loop_sweep = 1.0f; p->loop_req = true; p->loop_x = p->x; p->loop_z = p->z; }
     if (p->stun_t > 0) p->stun_t = maxf(0, p->stun_t - DT);
     else p->tint_a = approach(p->tint_a, 0, 1.8f);
-    if (act) p->ink = minf(1, p->ink + INK_REFILL * (final ? 1.6f : 1.0f) * DT);
+    if (act) p->ink = minf(1, p->ink + INK_REFILL * DT);
     p->super_full_t = p->super >= 1 ? p->super_full_t + DT : 0;
     bool free = act && p->stun_t <= 0 && p->stagger_t <= 0;
 
@@ -1048,13 +1055,7 @@ static void fun_metrics(void) {
     if (G.lead_now < 0) G.lead_now = best;
     else if (best != G.lead_now && G.pct[best] > G.pct[G.lead_now] + 0.25f) { G.lead_now = best; G.lead_changes++; }
     G.lead_time[G.lead_now] += 0.25f;
-}
-
-static void final_drop(void) {
-    G.final_drop = true;
-    for (int k = 0; k < MAX_PICKUPS; k++) if (!G.pk[k].alive) { spawn_pickup(PK_MEGA, true); return; }
-    G.pk[0].alive = false;
-    spawn_pickup(PK_MEGA, true);
+    if (G.lead60 < 0 && G.play_frames >= 60 * 60) G.lead60 = G.lead_now;
 }
 
 static void log_match(void) {
@@ -1079,8 +1080,8 @@ static void log_match(void) {
     test_log("%s", pl);
     if (G.n > 1) {
         float margin = G.pct[order[0]] - G.pct[order[1]];
-        test_log("fun: lead_changes=%d margin=%.1f winner_led=%.0f%% winner=%d players=%d", G.lead_changes, margin,
-                 100.0f * G.lead_time[order[0]] / maxf(G.match_time, 1), order[0], G.n);
+        test_log("fun: lead_changes=%d margin=%.1f winner_led=%.0f%% winner=%d players=%d lead60=%d lead60_won=%d", G.lead_changes, margin,
+                 100.0f * G.lead_time[order[0]] / maxf(G.match_time, 1), order[0], G.n, G.lead60, G.lead60 == order[0]);
     }
     test_expect(sum <= 100.01f, "territory sums to %.2f%%", sum);
     if (G.pause_at >= 0) test_expect(G.pause_state == 5, "pause probe did not complete (state %d)", G.pause_state);
@@ -1161,7 +1162,14 @@ static void check_invariants(void) {
     }
 }
 
-static float tally_reveal_time(void) { return TALLY_RISE + TALLY_BARS + 0.45f; }
+static float tally_reveal_time(void) { return TALLY_RISE + TALLY_BARS + 0.1f; }
+
+// a human pressed A to skip the outro
+static bool skip_pressed(void) {
+    for (int i = 0; i < G.n; i++)
+        if (is_human(i) && !G.bot[i] && (g_pad[G.setup.pad[i]].down & BTN_A)) return true;
+    return false;
+}
 
 static void next_fuzz_match(void) {
     log_match();
@@ -1248,15 +1256,12 @@ static bool update(void) {
             check_invariants();
             if (G.final_t < 0 && G.time_left <= FINAL_TIME && G.match_time > 25) {
                 G.final_t = 0;
-                music_set_tempo(1.12f);
-                sfx_play(SFX_WHISTLE, 0.7f, 1.15f, 0);
-                final_drop();
             }
             if (G.final_t >= 0) G.final_t += DT;
             if (test_active()) {
                 if (G.play_frames == 6 * 60) test_shot("early");
                 if (!G.ladder && G.play_frames == 37 * 60 + 30) test_shot("mid");
-                if (G.final_t >= 0.75f && G.final_t < 0.75f + DT && !G.ladder) test_shot("final_splash");
+                if (G.final_t >= 0.75f && G.final_t < 0.75f + DT && !G.ladder) test_shot("final_ten");
             }
             if (G.play_frames >= (int)(G.match_time * 60 + 0.5f)) {
                 G.time_left = 0;
@@ -1264,7 +1269,6 @@ static bool update(void) {
                 G.phase_t = 0;
                 sfx_play(SFX_WHISTLE, 0.9f, 1.0f, 0);
                 sfx_play(SFX_TIMEUP, 0.9f, 1.0f, 0);
-                music_set_tempo(1.0f);
                 if (!G.ladder) music_stop(1.2f);
                 for (int i = 0; i < G.n; i++) { G.pl[i].dash_t = 0; G.pl[i].throw_t = 0; }
             }
@@ -1277,7 +1281,7 @@ static bool update(void) {
             process_loops();
             refresh_pct();
             if (test_active() && G.phase_t >= 0.6f && G.phase_t < 0.6f + DT && !G.ladder) test_shot("timeup");
-            if (G.phase_t > 2.3f && !flying) end_of_play();
+            if ((G.phase_t > 1.5f || (G.phase_t > 0.4f && skip_pressed())) && !flying) end_of_play();
             break;
         }
         case PH_TALLY: {
@@ -1314,14 +1318,23 @@ static bool update(void) {
                     if ((G.winner_mask >> i) & 1)
                         fx_burst(FX_CONFETTI, W(G.pl[i].x + rng_range(&G.rng, -2, 2), 6.0f, G.pl[i].z + rng_range(&G.rng, -2, 2)), 8, 2.0f, WHITE, 0.26f);
             if (test_active() && t >= TALLY_RISE + TALLY_BARS * 0.55f && t < TALLY_RISE + TALLY_BARS * 0.55f + DT) test_shot("tally");
-            if (test_active() && t >= rv + 1.0f && t < rv + 1.0f + DT) test_shot("winner");
-            if (t >= rv + 3.2f) G.finished = true;
+            if (test_active() && t >= rv + 0.6f && t < rv + 0.6f + DT) test_shot("winner");
+            if (t >= rv + 1.0f || (t > 0.3f && skip_pressed())) G.finished = true;
             break;
         }
         case PH_RESULT:
             for (int i = 0; i < G.n; i++) G.pl[i].yaw = approach_angle(G.pl[i].yaw, 0, 5);
             if (test_active() && G.phase_t >= 1.4f && G.phase_t < 1.4f + DT) test_shot("stage_result");
-            if (G.phase_t > 3.2f) {
+            if (G.phase_t > 3.2f || (G.phase_t > 0.6f && skip_pressed())) {
+                if (G.curve && !G.stage_won && ++G.stage_tries < 3) { fx_clear(); start_stage(); break; }
+                if (G.curve && !G.stage_won) test_log("ladder: stage %d not cleared in 3 tries, moving on", G.stage + 1);
+                if (G.curve) {
+                    G.stage_tries = 0;
+                    if (++G.stage >= LADDER_LEN || --G.stages_left <= 0) { G.phase = PH_LADDER_END; G.phase_t = 0; break; }
+                    fx_clear();
+                    start_stage();
+                    break;
+                }
                 if (G.stage_won) {
                     G.cleared++;
                     G.best_stage = G.stage + 1;
@@ -1392,9 +1405,9 @@ static void draw_decals(void) {
         Player* p = &G.pl[i];
         V3 c = W(p->x, 0.03f, p->z);
         GXColor col = PLAYER_COLORS[i];
-        float r0 = 0.6f, r1 = 0.72f;
-        // the burst meter lives in the ring under each peb
-        art_ground_ring(c, r0, r1, 0, TAU_F, rgba(255, 255, 255, 140));
+        float r0 = 0.72f, r1 = 0.86f;
+        // a crisp white ring keeps each peb readable on its own color; it fills as the burst charges
+        art_ground_ring(c, r0, r1, 0, TAU_F, rgba(255, 255, 255, 235));
         if (p->super >= 1) {
             float pulse = 0.5f + 0.5f * sinf(G.phase_t * 9);
             art_ground_disc(c, 1.1f, with_alpha(col, 0.2f + 0.15f * pulse));
@@ -1404,7 +1417,7 @@ static void draw_decals(void) {
                 art_ground_ring(c, r1 + 0.14f, r1 + 0.26f, a - 0.3f, a + 0.3f, with_alpha(WHITE, 0.6f + 0.4f * pulse));
             }
         } else if (p->super > 0.01f) {
-            art_ground_ring(c, r0, r1, 0, p->super * TAU_F, col);
+            art_ground_ring(c, r0 + 0.03f, r1 - 0.03f, 0, p->super * TAU_F, col);
         }
     }
     for (int k = 0; k < MAX_PICKUPS; k++) {
@@ -1445,6 +1458,21 @@ static void draw_world(void) {
     Camera cam;
     current_camera(&cam);
     G.cam = cam;
+    // real silhouettes for the characters, rendered before the scene camera
+    int sh[MAX_PLAYERS];
+    Mtx pm[MAX_PLAYERS];
+    for (int i = 0; i < G.n; i++) {
+        Player* p = &G.pl[i];
+        float s = PEB_SCALE;
+        if (G.phase == PH_TALLY && G.revealed && ((G.winner_mask >> i) & 1)) s *= 1 + 0.3f * ease_out_cubic((G.phase_t - tally_reveal_time()) * 2.5f);
+        mtx_trs(pm[i], W(p->x, 0, p->z), p->yaw + g_arena_yaw, v3(s, s, s));
+        sh[i] = gfx_shadow_begin(W(p->x, s * 0.55f, p->z), s * 0.7f);
+        if (sh[i] >= 0) {
+            // a silhouette needs no detail: the far lod keeps the triangle budget
+            peb_draw_lod(&G.setup.peb[i], &p->pose, pm[i], 2);
+            gfx_shadow_end();
+        }
+    }
     gfx_viewport_full();
     gfx_camera(&cam);
     world_draw_sky();
@@ -1452,8 +1480,12 @@ static void draw_world(void) {
     art_draw_arena(G.org, G.phase_t + G.count_t);
     grid_draw(G.org);
     draw_decals();
+    art_prop_shadows(G.org, G.obs, G.nobs);
     art_draw_obstacles(G.org, G.obs, G.nobs, G.phase_t, G.water_col);
-    for (int i = 0; i < G.n; i++) gfx_shadow_blob(W(G.pl[i].x, 0.02f, G.pl[i].z), 0.48f * PEB_SCALE, 0.6f);
+    for (int i = 0; i < G.n; i++) {
+        if (sh[i] >= 0) gfx_shadow_cast(sh[i], G.org.y + 0.016f, 0.5f);
+        gfx_shadow_blob(W(G.pl[i].x, 0.02f, G.pl[i].z), 0.3f * PEB_SCALE, 0.45f);
+    }
     for (int k = 0; k < MAX_BOMBS; k++) {
         const Bomb* b = &G.bombs[k];
         if (!b->alive) continue;
@@ -1466,15 +1498,11 @@ static void draw_world(void) {
 
     for (int i = 0; i < G.n; i++) {
         Player* p = &G.pl[i];
-        float s = PEB_SCALE;
-        if (G.phase == PH_TALLY && G.revealed && ((G.winner_mask >> i) & 1)) s *= 1 + 0.3f * ease_out_cubic((G.phase_t - tally_reveal_time()) * 2.5f);
-        Mtx m;
-        mtx_trs(m, W(p->x, 0, p->z), p->yaw + g_arena_yaw, v3(s, s, s));
-        peb_draw_lod(&G.setup.peb[i], &p->pose, m, 0);
+        peb_draw(&G.setup.peb[i], &p->pose, pm[i]);
         if (p->roller_t > 0 && G.phase == PH_PLAY) art_draw_roller(W(p->x, 0, p->z), p->yaw + g_arena_yaw, i, 0);
         if (p->mega > 0) {
             float bob = sinf(G.phase_t * 5 + i) * 0.06f;
-            art_draw_bomb(W(p->x, s * 1.45f + 0.45f + bob, p->z), i, G.phase_t * 2, 1.45f, 0, true);
+            art_draw_bomb(W(p->x, PEB_SCALE * 1.45f + 0.45f + bob, p->z), i, G.phase_t * 2, 1.45f, 0, true);
         }
     }
     for (int k = 0; k < MAX_BOMBS; k++) {
@@ -1502,92 +1530,33 @@ static void skew_bar(float x, float y, float w, float h, GXColor c, float a) {
     d2_skew_rect(x, y, w, h, h * 0.28f, with_alpha(c, a));
 }
 
-static void draw_final_banner(float t) {
-    if (t < 0 || t > 2.6f) return;
-    float in = ease_out_cubic(t / 0.28f), out = ease_in_cubic(saturate((t - 2.2f) / 0.4f));
-    float a = in * (1 - out);
-    float w = 360, h = 46, y = 74, x = UI_W * 0.5f - w * 0.5f + (1 - in) * -50 + out * 50;
-    d2_shadow(x, y + 4, w, h, 4, 10, rgba(0, 10, 30, (u8)(80 * a)));
-    skew_bar(x, y, w, h, NAVY, a * 0.94f);
-    skew_bar(x - 14, y, 22, h, CORAL, a);
-    skew_bar(x + w - 8, y, 22, h, CORAL, a);
-    text_font(FONT_DISPLAY);
-    text_draw("FINAL SPLASH", UI_W * 0.5f - 28, y + h * 0.5f, 34, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
-    skew_bar(UI_W * 0.5f + 100, y + 9, 58, h - 18, CORAL, a);
-    text_draw("10s", UI_W * 0.5f + 132, y + h * 0.5f, 22, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
-    text_font(FONT_UI);
-}
-
-static void draw_crown(float cx, float cy, float s, GXColor c) {
-    d2_rect(cx - 14 * s, cy, 28 * s, 9 * s, c);
-    d2_tri(cx - 14 * s, cy - 8 * s, cx - 14 * s, cy + 1, cx - 3 * s, cy + 1, c);
-    d2_tri(cx, cy - 11 * s, cx - 7 * s, cy + 1, cx + 7 * s, cy + 1, c);
-    d2_tri(cx + 14 * s, cy - 8 * s, cx + 3 * s, cy + 1, cx + 14 * s, cy + 1, c);
-}
-
 static void draw_tally(void) {
-    float t = G.phase_t;
-    if (t < 0.8f) return;
-    float in = ease_out_cubic(saturate((t - 0.8f) / 0.4f));
-    int n = G.n;
-    float pw = minf(380, UI_W * 0.43f), rh = 62, ph = 70 + n * rh;
-    float x = UI_W - pw - 32 + (1 - in) * 60, y = UI_H * 0.5f - ph * 0.5f - 6;
-    GXColor ink = rgb(40, 46, 64);
-    d2_shadow(x, y + 6, pw, ph, 6, 18, rgba(0, 10, 40, (u8)(90 * in)));
-    d2_rrect(x, y, pw, ph, 6, rgba(250, 251, 253, (u8)(250 * in)));
-    d2_rrect(x, y, pw, 48, 6, with_alpha(NAVY, in));
-    d2_rect(x, y + 40, pw, 8, with_alpha(NAVY, in));
-    skew_bar(x + 18, y + 14, 8, 20, CORAL, in);
+    float t = G.phase_t, rv = tally_reveal_time();
+    char lbl[MAX_PLAYERS][12];
+    const char* labels[MAX_PLAYERS] = {0};
+    for (int i = 0; i < G.n; i++) {
+        snprintf(lbl[i], sizeof lbl[i], "%.1f%%", G.shown[i]);
+        labels[i] = lbl[i];
+    }
+    hud_scores(&G.setup, labels, G.revealed ? G.winner_mask : 0);
+    if (!G.revealed) return;
+    float a = ease_out_cubic(saturate((t - rv) / 0.25f));
+    char buf[40];
+    int nw = 0, w = 0;
+    for (int i = 0; i < G.n; i++) if ((G.winner_mask >> i) & 1) { nw++; w = i; }
+    if (nw > 1) snprintf(buf, sizeof buf, "TIE GAME");
+    else {
+        snprintf(buf, sizeof buf, "%s WINS", G.setup.peb[w].name);
+        for (char* c = buf; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+    }
+    GXColor c = nw > 1 ? rgb(230, 160, 20) : PLAYER_COLORS_DARK[w];
     text_font(FONT_DISPLAY);
-    text_draw("TERRITORY", x + 36, y + 24, 30, ALIGN_LEFT, with_alpha(WHITE, in), NO_OUTLINE);
+    float tw = text_width(buf, 44) + 64, bx = UI_W * 0.5f - tw * 0.5f, by = UI_SAFE_Y + 4 - (1 - a) * 20;
+    d2_shadow(bx, by + 5, tw, 54, 4, 12, rgba(0, 10, 30, (u8)(90 * a)));
+    skew_bar(bx, by, tw, 54, c, a);
+    skew_bar(bx + tw - 6, by, 14, 54, WHITE, a * 0.9f);
+    text_draw(buf, UI_W * 0.5f, by + 27, 44, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
     text_font(FONT_UI);
-    int order[MAX_PLAYERS];
-    for (int i = 0; i < n; i++) order[i] = i;
-    float best = 0;
-    for (int i = 0; i < n; i++) best = maxf(best, G.pct[i]);
-    float rv = tally_reveal_time();
-    for (int r = 0; r < n; r++) {
-        int i = order[r];
-        float ry = y + 60 + r * rh;
-        bool win = G.revealed && ((G.winner_mask >> i) & 1);
-        if (r) d2_rect(x + 16, ry - 2, pw - 32, 1, rgba(40, 46, 64, (u8)(30 * in)));
-        if (win) d2_rect(x, ry, 5, rh - 4, PLAYER_COLORS[i]);
-        skew_bar(x + 18, ry + 12, 10, 34, PLAYER_COLORS[i], in);
-        text_draw(G.setup.peb[i].name, x + 40, ry + 18, 19, ALIGN_LEFT, with_alpha(ink, in), NO_OUTLINE);
-        char tag[16];
-        snprintf(tag, sizeof tag, "%s", is_human(i) ? "" : ai_arch_name(G.arch[i]));
-        if (is_human(i)) snprintf(tag, sizeof tag, "P%d", i + 1);
-        text_draw(tag, x + 40 + text_width(G.setup.peb[i].name, 19) + 10, ry + 19, 14, ALIGN_LEFT, rgba(40, 46, 64, (u8)(120 * in)), NO_OUTLINE);
-        float bx = x + 40, bw = pw - 40 - 104, by = ry + 34, bh = 10;
-        d2_rect(bx, by, bw, bh, rgba(40, 46, 64, (u8)(22 * in)));
-        float f = best > 0 ? G.shown[i] / best : 0;
-        if (f > 0.005f) d2_rect(bx, by, bw * f, bh, PLAYER_COLORS[i]);
-        char pct[16];
-        snprintf(pct, sizeof pct, "%.1f%%", G.shown[i]);
-        text_font(FONT_DISPLAY);
-        text_draw(pct, x + pw - 20, ry + 28, win ? 34 : 30, ALIGN_RIGHT, with_alpha(win ? PLAYER_COLORS_DARK[i] : ink, in), NO_OUTLINE);
-        text_font(FONT_UI);
-        if (win) draw_crown(x + pw - 20 - text_width(pct, 30) * 1.1f - 26, ry + 22, 0.9f * ease_out_cubic(saturate((t - rv) / 0.3f)), rgb(255, 196, 41));
-    }
-    if (G.revealed) {
-        float a = ease_out_cubic(saturate((t - rv) / 0.35f));
-        char buf[40];
-        int nw = 0, w = 0;
-        for (int i = 0; i < n; i++) if ((G.winner_mask >> i) & 1) { nw++; w = i; }
-        if (nw > 1) snprintf(buf, sizeof buf, "TIE GAME");
-        else {
-            snprintf(buf, sizeof buf, "%s WINS", G.setup.peb[w].name);
-            for (char* c = buf; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
-        }
-        GXColor c = nw > 1 ? rgb(230, 160, 20) : PLAYER_COLORS_DARK[w];
-        text_font(FONT_DISPLAY);
-        float tw = text_width(buf, 46) + 70, bx = 34 - (1 - a) * 40, by = UI_H - 92;
-        d2_shadow(bx, by + 5, tw, 58, 4, 12, rgba(0, 10, 30, (u8)(90 * a)));
-        skew_bar(bx, by, tw, 58, c, a);
-        skew_bar(bx + tw - 6, by, 16, 58, WHITE, a * 0.9f);
-        text_draw(buf, bx + 30, by + 29, 46, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
-        text_font(FONT_UI);
-    }
 }
 
 // ladder cards: stage intro, stage result and the ladder summary
@@ -1655,7 +1624,7 @@ static void draw_stage_result(void) {
     if (st->nrivals) snprintf(buf, sizeof buf, "Target %.0f%%   Best rival %.1f%%", st->target, rival);
     else snprintf(buf, sizeof buf, "Target %.0f%%", st->target);
     text_draw(buf, x + 28, y + 96, 19, ALIGN_LEFT, rgba(40, 46, 64, (u8)(200 * a)), NO_OUTLINE);
-    if (!G.stage_won) snprintf(buf, sizeof buf, G.lives > 1 ? "%d tries left" : "Last try used", G.lives - 1);
+    if (!G.stage_won) snprintf(buf, sizeof buf, G.lives > 2 ? "%d tries left" : G.lives == 2 ? "1 try left" : "Last try used", G.lives - 1);
     else snprintf(buf, sizeof buf, G.stage + 1 < LADDER_LEN ? "Next: %s" : "Ladder complete", G.stage + 1 < LADDER_LEN ? LADDER[G.stage + 1].name : "");
     text_draw(buf, x + 28, y + 128, 19, ALIGN_LEFT, with_alpha(ink, a), NO_OUTLINE);
 }
@@ -1705,19 +1674,18 @@ static void draw_ladder_hud(void) {
 // hud_hint sits on top of the score chips, so paint draws its coaching line just above them
 static void draw_hint(const char* line, float alpha) {
     if (alpha <= 0.01f) return;
-    static const char* toks[] = {"[A]", "[B]", "[PTR]", "[SHAKE]"};
-    static const int glyphs[] = {BTN_GLYPH_A, BTN_GLYPH_B, BTN_GLYPH_POINTER, BTN_GLYPH_SHAKE};
-    int g = -1;
-    const char* txt = line;
-    for (int k = 0; k < 4; k++)
-        if (!strncmp(line, toks[k], strlen(toks[k]))) { g = glyphs[k]; txt = line + strlen(toks[k]); }
-    while (*txt == ' ') txt++;
-    float tw = text_width(txt, 19) + (g >= 0 ? 32 : 0), h = 32;
-    float x = UI_W * 0.5f - tw * 0.5f - 14, y = UI_H - 118 + (1 - alpha) * 6;
+    float tw = hud_glyph_text_width(line, 19), h = 32;
+    float x = UI_W * 0.5f - tw * 0.5f - 14, y = HUD_CHIPS_TOP - h - 10 + (1 - alpha) * 6;
     d2_shadow(x, y + 3, tw + 28, h, 4, 8, rgba(0, 10, 30, (u8)(60 * alpha)));
     d2_rrect(x, y, tw + 28, h, 4, rgba(22, 30, 50, (u8)(225 * alpha)));
-    if (g >= 0) d2_button_glyph(g, x + 26, y + h * 0.5f, 22);
-    text_draw(txt, x + 14 + (g >= 0 ? 32 : 0), y + h * 0.5f, 19, ALIGN_LEFT, with_alpha(WHITE, alpha), NO_OUTLINE);
+    hud_glyph_text(line, x + 14, y + h * 0.5f, 19, ALIGN_LEFT, with_alpha(WHITE, alpha), NO_OUTLINE);
+}
+
+// tags above top-center pebs slide sideways off the match clock instead of hiding under it
+static float tag_clear_of_clock(float ax, float ay, const char* text) {
+    float hw = (text_width(text, 15) + 18) * 0.5f, cx = UI_W * 0.5f, cw = 86;
+    if (ay - 30 > 74 || ax + hw < cx - cw || ax - hw > cx + cw) return ax;
+    return ax < cx ? cx - cw - hw : cx + cw + hw;
 }
 
 static void draw_hud(void) {
@@ -1731,12 +1699,11 @@ static void draw_hud(void) {
         for (int i = 0; i < G.n; i++) {
             Player* p = &G.pl[i];
             float ux, uy;
-            if (!gfx_project(W(p->x, PEB_SCALE * 1.25f + 0.2f, p->z), &ux, &uy)) continue;
-            uy = maxf(uy, 96);
+            if (!gfx_project(W(p->x, PEB_SCALE * 1.3f + 0.45f, p->z), &ux, &uy)) continue;
             char tag[24];
-            if (is_human(i)) snprintf(tag, sizeof tag, p->super >= 1 && G.phase == PH_PLAY ? "P%d  SHAKE: BURST" : "P%d", i + 1);
-            else snprintf(tag, sizeof tag, "%s", ai_arch_name(G.arch[i]));
-            labels_add(i, ux, uy, tag, PLAYER_COLORS_DARK[i], WHITE, is_human(i) ? 3 : 2, 0.95f);
+            if (is_human(i)) snprintf(tag, sizeof tag, p->super >= 1 && G.phase == PH_PLAY ? "P%d  Burst ready" : "P%d", i + 1);
+            else snprintf(tag, sizeof tag, "%s", G.setup.peb[i].name);
+            labels_add(i, tag_clear_of_clock(ux, uy, tag), uy, tag, PLAYER_COLORS_DARK[i], WHITE, is_human(i) ? 3 : 2, 0.95f);
         }
         for (int k = 0; k < MAX_POPUPS; k++) {
             const Popup* pp = &G.pops[k];
@@ -1764,7 +1731,6 @@ static void draw_hud(void) {
         hud_timer(G.phase == PH_COUNT ? G.match_time : G.time_left);
         if (G.ladder) draw_ladder_hud();
         if (G.count_t < 4.2f) hud_countdown(G.count_t);
-        if (G.final_t >= 0) draw_final_banner(G.final_t);
         bool any_human = false;
         for (int i = 0; i < G.n; i++) any_human |= is_human(i);
         if (any_human && G.phase == PH_PLAY && (!G.ladder || G.stage < 3)) {
@@ -1773,6 +1739,9 @@ static void draw_hud(void) {
             else if (pt > 5.2f && pt < 9.0f) draw_hint("[B] Dash through rivals to steal", smoothstep(5.2f, 5.5f, pt) * (1 - smoothstep(8.6f, 9.0f, pt)));
             else if (pt > 9.2f && pt < 13.0f) draw_hint("[PTR] Run a loop to claim the inside", smoothstep(9.2f, 9.5f, pt) * (1 - smoothstep(12.6f, 13.0f, pt)));
         }
+        bool burst_ready = false;
+        for (int i = 0; i < G.n; i++) burst_ready |= is_human(i) && G.pl[i].super >= 1 && G.phase == PH_PLAY;
+        if (burst_ready && G.play_frames * DT >= 13.0f) draw_hint("[SHAKE] or [1] Splash Burst", 0.8f + 0.2f * sinf(G.phase_t * 6));
         if (G.phase == PH_TIMEUP) hud_banner("TIME UP", G.phase_t, CORAL);
         for (int i = 0; i < G.n; i++) {
             Player* p = &G.pl[i];
@@ -1843,6 +1812,6 @@ static void icon(float cx, float cy, float size, float t) { art_icon(cx, cy, siz
 
 const GameDef game_paint = {
     "paint", "Paint Panic", "Own the plaza. Splat, loop and steal your way to the most floor.",
-    {"[PTR] Point to run and paint", "[A] Lob a paint bomb", "[B] Dash, through rivals to steal", "[SHAKE] Splash Burst when charged"},
+    {"[PTR] Point to run and paint", "[A] Lob a paint bomb", "[B] Dash through rivals to steal", "[SHAKE] or [1] Splash Burst when charged"},
     {255, 94, 87, 255}, MUS_PAINT, 1, 4,
     init, update, draw, results, shutdown, icon, format_score};

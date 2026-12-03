@@ -498,13 +498,18 @@ int grid_encircle(int owner, const float* rivals_xz, int nrivals, int max_cells,
         int cz = clampi((int)floorf((rivals_xz[k * 2 + 1] + ARENA_HALF) / CELL), 0, GRID - 1);
         rcell[nr++] = cz * GRID + cx;
     }
-    memset(seen, 0, sizeof seen);
+    // search a window around the closure: pockets that reach its edge are open, not enclosed
+    const int WIN = 22;
+    int wx = clampi((int)floorf((*ocx + ARENA_HALF) / CELL), 0, GRID - 1), wz = clampi((int)floorf((*ocz + ARENA_HALF) / CELL), 0, GRID - 1);
+    int x0 = maxf(0, wx - WIN), x1 = minf(GRID - 1, wx + WIN), z0 = maxf(0, wz - WIN), z1 = minf(GRID - 1, wz + WIN);
+    for (int z = z0; z <= z1; z++) memset(seen + z * GRID + x0, 0, x1 - x0 + 1);
     int claimed = 0, best = 0;
-    for (int start = 0; start < GRID * GRID; start++) {
+    for (int start = z0 * GRID + x0; start <= z1 * GRID + x1; start++) {
+        if (start % GRID < x0 || start % GRID > x1) continue;
         u8 c0 = s_cell[start];
         if (seen[start] || c0 == code || IS_SOLID(c0)) continue;
         int head = 0, tail = 0, own = 0, wall = 0;
-        bool rival = false;
+        bool rival = false, open = false;
         seen[start] = 1;
         q[tail++] = (u16)start;
         while (head < tail) {
@@ -521,12 +526,13 @@ int grid_encircle(int owner, const float* rivals_xz, int nrivals, int max_cells,
                 // only the curb counts against a loop: props inside or along it are fine
                 if (c == CELL_SOLID) { wall++; continue; }
                 if (c == CELL_PROP) continue;
+                if (x < x0 || x > x1 || z < z0 || z > z1) { open = true; continue; }
                 if (!seen[j]) { seen[j] = 1; q[tail++] = (u16)j; }
             }
         }
         // a real loop: mostly walled by our own paint (curb and props alone don't count) and
         // capped per check so claims can't cascade across the plaza
-        if (tail > max_cells || rival || own < 6 || own < wall * 3 || claimed + tail > max_cells + 40) continue;
+        if (open || tail > max_cells || rival || own < 6 || own < wall * 3 || claimed + tail > max_cells + 40) continue;
         float sx = 0, sz = 0;
         for (int k = 0; k < tail; k++) {
             int i = q[k];
@@ -615,7 +621,7 @@ static void upload(int budget) {
     if (done) GX_InvalidateTexAll();
 }
 
-void grid_upload(void) { upload(10); }
+void grid_upload(void) { upload(8); }
 
 // one quad per owner: tev sharpens that owner's filtered coverage into a smooth contour (no cell
 // staircase), darkens the rim, adds a wet sheen and stays a hair translucent so grout reads through
