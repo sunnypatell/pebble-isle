@@ -287,10 +287,14 @@ def main():
         overrides = [*a.config, f"SYSCONF.IPL.AR={'True' if a.aspect == '16:9' else 'False'}"]
         cmd = [a.dolphin, "-u", str(user), "-b", *[x for o in overrides for x in ("-C", o)], "-e", dol]
         timed_out = run_dolphin(cmd, a.timeout, a.visible)
+        res = sd / "pebble" / "test"
+        log = res / "log.txt"
+        # now and then dolphin stalls before the game starts and leaves no log at all: launch once more
+        if timed_out and (not log.exists() or log.stat().st_size == 0):
+            print(f"--- {name}: no log after {a.timeout:.0f}s, emulator never started the game; retrying once", flush=True)
+            timed_out = run_dolphin(cmd, a.timeout, a.visible)
         elapsed = time.time() - t0
 
-    res = sd / "pebble" / "test"
-    log = res / "log.txt"
     log_text = log.read_text(errors="replace") if log.exists() else ""
     (out / "log.txt").write_text(log_text)
 
