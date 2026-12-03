@@ -6,7 +6,7 @@
 
 static float h01(u32 h) { return (h & 0xffff) / 65535.0f; }
 
-bool g_wb_lod;
+int g_wb_lod;
 
 // ---------------------------------------------------------------- primitives
 
@@ -40,6 +40,28 @@ void wb_beam(V3 a, V3 b, float w, float d, GXColor col) {
     V3 c = v3_lerp(a, b, 0.5f);
     Mtx m = {{x.x * w, y.x * len, z.x * d, c.x}, {x.y * w, y.y * len, z.y * d, c.y}, {x.z * w, y.z * len, z.z * d, c.z}};
     mb_box(m, col);
+}
+
+// an upward-facing rectangle at height y
+void wb_top_quad(float x0, float z0, float x1, float z1, float y, GXColor c) {
+    u16 a = mb_count();
+    mb_vert(v3(x0, y, z0), v3(0, 1, 0), c);
+    mb_vert(v3(x0, y, z1), v3(0, 1, 0), c);
+    mb_vert(v3(x1, y, z1), v3(0, 1, 0), c);
+    mb_vert(v3(x1, y, z0), v3(0, 1, 0), c);
+    mb_quad(a, a + 1, a + 2, a + 3);
+}
+
+// one flat quad on a box face in xf space; n is the face's local outward axis
+static void face_quad(Mtx xf, V3 c, V3 n, float w, float h, GXColor col) {
+    V3 r = v3_scale(v3_cross(v3(0, 1, 0), n), w * 0.5f), u = v3(0, h * 0.5f, 0);
+    V3 nw = v3_norm(mtx_apply_dir(xf, n));
+    u16 a = mb_count();
+    mb_vert(mtx_apply(xf, v3_sub(v3_sub(c, r), u)), nw, col);
+    mb_vert(mtx_apply(xf, v3_sub(v3_add(c, r), u)), nw, col);
+    mb_vert(mtx_apply(xf, v3_add(v3_add(c, r), u)), nw, col);
+    mb_vert(mtx_apply(xf, v3_add(v3_sub(c, r), u)), nw, col);
+    mb_quad(a, a + 1, a + 2, a + 3);
 }
 
 void wb_pole(V3 a, V3 b, float r0, float r1, int seg, GXColor c0, GXColor c1, bool cap) {
@@ -109,7 +131,7 @@ static void hip_roof(Mtx xf, float W, float D, float y0, float rise, float over,
     }
     // white fascia band under the eaves
     wb_box_xf(xf, v3(0, y0 - 0.07f, 0), v3(2 * w, 0.16f, 2 * d), 0, rgb(238, 234, 226));
-    wb_box_xf(xf, v3(0, y0 + rise + 0.02f, 0), v3(2 * rl + 0.1f, 0.1f, 0.18f), 0, color_scale(c, 0.85f));
+    if (g_wb_lod < 2) wb_box_xf(xf, v3(0, y0 + rise + 0.02f, 0), v3(2 * rl + 0.1f, 0.1f, 0.18f), 0, color_scale(c, 0.85f));
 }
 
 // ---------------------------------------------------------------- town
@@ -180,6 +202,28 @@ static void villa(V3 p, float yaw, float W, float D, int floors, int style) {
     GXColor wall = STUCCO[style % 6], sh = SHUTTER[style % 3];
     float fh = 2.45f, H = fh * floors;
     float foot = fy - low + 0.4f;
+    if (g_wb_lod >= 2) {
+        // very far: the massing, flat window panes with shutters, door and roof
+        GXColor glass = rgb(66, 80, 94);
+        wb_box_xf(xf, v3(0, -foot * 0.5f + 0.06f, 0), v3(W + 0.3f, foot + 0.12f, D + 0.3f), 0, STONE_B);
+        wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, 0), v3(W, H, D), 0, wall);
+        for (int f = 0; f < floors; f++) {
+            float y = f * fh + 1.35f, z = D * 0.5f + 0.02f;
+            int nw = f == 0 ? 2 : 3;
+            for (int k = 0; k < nw; k++) {
+                float x = nw == 2 ? (k ? 0.3f : -0.3f) * W : (k - 1) * W * 0.3f;
+                face_quad(xf, v3(x, y, z), v3(0, 0, 1), 0.62f, 0.78f, glass);
+                if (nw == 2 || k != 1)
+                    for (int s = -1; s <= 1; s += 2) face_quad(xf, v3(x + s * 0.63f, y, z), v3(0, 0, 1), 0.44f, 0.84f, sh);
+            }
+            if (f > 0) wb_box_xf(xf, v3(0, f * fh + 0.12f, D * 0.5f + 0.45f), v3(W * 0.62f, 0.12f, 0.9f), 0, rgb(236, 232, 224));
+            face_quad(xf, v3(W * 0.5f + 0.02f, y, 0), v3(1, 0, 0), 0.56f, 0.72f, glass);
+            face_quad(xf, v3(-W * 0.5f - 0.02f, y, 0), v3(-1, 0, 0), 0.56f, 0.72f, glass);
+        }
+        face_quad(xf, v3(0, 0.85f, D * 0.5f + 0.02f), v3(0, 0, 1), 0.82f, 1.46f, style & 1 ? rgb(70, 104, 120) : WOOD_D);
+        hip_roof(xf, W, D, H + 0.08f, minf(W, D) * 0.36f, 0.38f, wb_vary(ROOFS[(style / 2) % 3], (u32)style * 77, 0.05f));
+        return;
+    }
     wb_box_xf(xf, v3(0, -foot * 0.5f + 0.06f, 0), v3(W + 0.3f, foot + 0.12f, D + 0.3f), 0, STONE_B);
     wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, 0), v3(W, H, D), 0, wall);
     wb_box_xf(xf, v3(0, 0.2f, 0), v3(W + 0.06f, 0.28f, D + 0.06f), 0, color_scale(wall, 0.86f));
@@ -262,6 +306,15 @@ static void cafe(V3 p, float yaw) {
     mtx_trs(xf, v3(p.x, fy, p.z), yaw, v3(1, 1, 1));
     float W = 5.2f, D = 3.4f, H = 2.6f;
     float foot = fy - low + 0.4f;
+    if (g_wb_lod >= 2) {
+        wb_box_xf(xf, v3(0, -foot * 0.5f + 0.06f, 0.3f), v3(W + 0.4f, foot + 0.12f, D + 1.0f), 0, STONE_B);
+        wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, -0.2f), v3(W, H, D), 0, STUCCO[1]);
+        face_quad(xf, v3(-0.7f, 1.62f, D * 0.5f - 0.18f), v3(0, 0, 1), 2.4f, 1.0f, rgb(66, 80, 94));
+        face_quad(xf, v3(1.7f, 0.85f, D * 0.5f - 0.18f), v3(0, 0, 1), 0.82f, 1.46f, WOOD_D);
+        wb_box_xf(xf, v3(0, H - 0.25f, D * 0.5f + 0.4f), v3(W - 0.3f, 0.06f, 1.2f), 0, rgb(58, 96, 140));
+        hip_roof(xf, W, D, H + 0.08f, 1.1f, 0.35f, TERRACOTTA);
+        return;
+    }
     wb_box_xf(xf, v3(0, -foot * 0.5f + 0.06f, 0.3f), v3(W + 0.4f, foot + 0.12f, D + 1.0f), 0, STONE_B);
     wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, -0.2f), v3(W, H, D), 0, STUCCO[1]);
     wb_box_xf(xf, v3(0, 0.2f, -0.2f), v3(W + 0.06f, 0.28f, D + 0.06f), 0, color_scale(STUCCO[1], 0.86f));
@@ -290,6 +343,16 @@ static void market_stall(V3 p, float yaw) {
     float y = ground_max(p.x, p.z, 1.8f), low = ground_min(p.x, p.z, 1.9f);
     Mtx xf;
     mtx_trs(xf, v3(p.x, y, p.z), yaw, v3(1, 1, 1));
+    if (g_wb_lod >= 2) {
+        wb_box_xf(xf, v3(0, -(y - low) * 0.5f + 0.02f, 0), v3(3.3f, y - low + 0.25f, 2.3f), 0, rgb(176, 168, 156));
+        for (int sx = -1; sx <= 1; sx += 2) wb_box_xf(xf, v3(sx * 1.35f, 1.3f, 0), v3(0.11f, 2.6f, 1.8f), 0, rgb(168, 126, 88));
+        wb_box_xf(xf, v3(0, 0.5f, 0.7f), v3(2.9f, 0.95f, 0.5f), 0, rgb(196, 156, 110));
+        Mtx l, m;
+        mtx_trs_euler(l, v3(0, 2.6f, 0), v3(-0.24f, 0, 0), v3(3.5f, 0.05f, 2.3f));
+        mtx_mul(m, xf, l);
+        mb_box(m, rgb(196, 92, 72));
+        return;
+    }
     GXColor wood = rgb(168, 126, 88);
     // a stone pad levels the stall on the slope; posts stand on it
     wb_box_xf(xf, v3(0, -(y - low) * 0.5f + 0.02f, 0), v3(3.3f, y - low + 0.25f, 2.3f), 0, rgb(176, 168, 156));
@@ -326,6 +389,13 @@ static void kiosk(V3 p, float yaw) {
     float y = ground_max(p.x, p.z, 1.8f) + 0.1f, low = ground_min(p.x, p.z, 2.0f);
     Mtx xf;
     mtx_trs(xf, v3(p.x, y, p.z), yaw, v3(1, 1, 1));
+    if (g_wb_lod >= 2) {
+        wb_box_xf(xf, v3(0, -(y - low) * 0.5f, 0), v3(3.2f, y - low + 0.3f, 2.6f), 0, rgb(176, 168, 156));
+        wb_box_xf(xf, v3(0, 1.2f, 0), v3(3.0f, 2.4f, 2.4f), 0, STUCCO[4]);
+        face_quad(xf, v3(0, 1.6f, 1.22f), v3(0, 0, 1), 2.0f, 0.9f, rgb(66, 80, 94));
+        hip_roof(xf, 3.0f, 2.4f, 2.48f, 0.9f, 0.25f, ROOFS[0]);
+        return;
+    }
     wb_box_xf(xf, v3(0, -(y - low) * 0.5f, 0), v3(3.2f, y - low + 0.3f, 2.6f), 0, rgb(176, 168, 156));
     wb_box_xf(xf, v3(0, 1.2f, 0), v3(3.0f, 2.4f, 2.4f), 0, STUCCO[4]);
     wb_box_xf(xf, v3(0, 1.0f, 1.25f), v3(2.2f, 0.1f, 0.4f), 0, rgb(150, 110, 78));
@@ -346,6 +416,13 @@ static void boathouse(V3 p, float yaw) {
     float y = ground_max(p.x, p.z, 2.4f) + 0.1f, low = ground_min(p.x, p.z, 2.6f);
     Mtx xf;
     mtx_trs(xf, v3(p.x, y, p.z), yaw, v3(1, 1, 1));
+    if (g_wb_lod >= 2) {
+        wb_box_xf(xf, v3(0, -(y - low) * 0.5f, 0), v3(4.6f, y - low + 0.3f, 4.0f), 0, rgb(176, 168, 156));
+        wb_box_xf(xf, v3(0, 1.4f, 0), v3(4.4f, 2.7f, 3.8f), 0, rgb(150, 112, 80));
+        face_quad(xf, v3(0, 1.25f, 1.92f), v3(0, 0, 1), 2.4f, 2.3f, rgb(70, 96, 110));
+        hip_roof(xf, 4.4f, 3.8f, 2.8f, 1.2f, 0.35f, ROOFS[2]);
+        return;
+    }
     GXColor plank = rgb(150, 112, 80);
     wb_box_xf(xf, v3(0, -(y - low) * 0.5f, 0), v3(4.6f, y - low + 0.3f, 4.0f), 0, rgb(176, 168, 156));
     for (int i = 0; i < 9; i++) wb_box_xf(xf, v3(0, 0.15f + i * 0.3f, 0), v3(4.4f, 0.28f, 3.8f), 0, wb_vary(plank, wt_hash(i, 64), 0.06f));
@@ -376,22 +453,39 @@ void wb_build_town(void) {
     for (int i = 0; i < wb_town_count(); i++) wb_build_town_one(i);
 }
 
-int wb_town_occluders(float* o, int max) {
+int wb_town_casters(WCaster* o, int max, const u16* site) {
     V3 c = g_spot[SPOT_PLAZA];
     int n = 0;
     for (int i = 0; i < ARRAY_LEN(B) && n < max; i++) {
-        float x = c.x + sinf(B[i].a) * B[i].r, z = c.z + cosf(B[i].a) * B[i].r, g = world_island_height(x, z);
-        float h = B[i].kind == 0 ? 2.45f * B[i].floors + 1.4f : B[i].kind == 1 ? 3.6f : 2.8f;
-        float* q = o + n * 7;
-        q[0] = x; q[1] = g; q[2] = z; q[3] = B[i].kind == 2 ? 1.6f : 2.4f; q[4] = g - 1; q[5] = g + h; q[6] = 1;
-        n++;
+        float x = c.x + sinf(B[i].a) * B[i].r, z = c.z + cosf(B[i].a) * B[i].r, yaw = B[i].a + PI_F;
+        float W, D, top, zoff = 0, y0;
+        if (B[i].kind == 0) {
+            W = B[i].w; D = B[i].d;
+            float fy = ground_max(x, z, maxf(W, D) * 0.55f) + 0.12f;
+            top = fy + 2.45f * B[i].floors + minf(W, D) * 0.36f * 0.6f;
+            y0 = fy - 1;
+        } else if (B[i].kind == 1) {
+            W = 5.2f; D = 3.4f; zoff = -0.2f;
+            float fy = ground_max(x, z, 3.0f) + 0.12f;
+            top = fy + 2.6f + 0.6f;
+            y0 = fy - 1;
+        } else {
+            // market stall: the striped canopy and the counter
+            float y = ground_max(x, z, 1.8f);
+            o[n++] = (WCaster){v3(x, 0, z), 0, 0, y + 2.3f, y + 2.75f, 1.75f, 1.2f, yaw, 0.9f, WC_BOX, site[i]};
+            if (n < max) o[n++] = (WCaster){v3(x + sinf(yaw) * 0.7f, 0, z + cosf(yaw) * 0.7f), 0, 0, y, y + 1.0f, 1.45f, 0.25f, yaw, 1.0f, WC_BOX, site[i]};
+            continue;
+        }
+        float ox = sinf(yaw) * zoff, oz = cosf(yaw) * zoff;
+        o[n++] = (WCaster){v3(x + ox, 0, z + oz), 0, 0, y0, top, W * 0.5f + 0.1f, D * 0.5f + 0.1f, yaw, 1.0f, WC_BOX, site[i]};
     }
-    static const float EX[2][3] = {{-16.0f, 22.0f, 1.6f}, {-17.5f, 34.0f, 2.3f}};
+    // kiosk and boathouse
+    static const float EX[2][5] = {{-16.0f, 22.0f, 1.5f, 1.2f, 3.1f}, {-17.5f, 34.0f, 2.2f, 1.9f, 3.6f}};
+    float yaws[2] = {atan2f(2.0f + 16.0f, 24.0f - 22.0f), -PI_F * 0.5f};
     for (int i = 0; i < 2 && n < max; i++) {
-        float g = world_island_height(EX[i][0], EX[i][1]);
-        float* q = o + n * 7;
-        q[0] = EX[i][0]; q[1] = g; q[2] = EX[i][1]; q[3] = EX[i][2]; q[4] = g - 1; q[5] = g + 3.6f; q[6] = 1;
-        n++;
+        float g = ground_max(EX[i][0], EX[i][1], 2.0f) + 0.1f;
+        o[n++] = (WCaster){v3(EX[i][0], 0, EX[i][1]), 0, 0, g - 1, g + EX[i][4], EX[i][2], EX[i][3], yaws[i], 1.0f, WC_BOX,
+                           site[ARRAY_LEN(B) + i]};
     }
     return n;
 }
@@ -403,6 +497,20 @@ void wb_build_lighthouse(V3* lamp_pos) {
     Mtx xf, l, m;
     mtx_trs(xf, b, 0, v3(1, 1, 1));
     GXColor white = rgb(244, 242, 236), red = rgb(176, 62, 54), stone = rgb(186, 178, 166), dark = rgb(58, 64, 72);
+    if (g_wb_lod >= 2) {
+        mtx_trs(l, v3(0, 0.6f, 0), 0, v3(1, 9.8f, 1)); mtx_mul(m, xf, l);
+        wb_frustum(m, 2.0f, 1.45f, 8, white, white, false);
+        mtx_trs(l, v3(0, 10.4f, 0), 0, v3(1, 1.2f, 1)); mtx_mul(m, xf, l);
+        wb_frustum(m, 1.45f, 1.35f, 8, red, red, false);
+        mtx_trs(l, v3(0, 11.6f, 0), 0, v3(1.9f, 0.2f, 1.9f)); mtx_mul(m, xf, l);
+        mb_cylinder(m, 8, true, dark);
+        mtx_trs(l, v3(0, 11.8f, 0), 0, v3(1.0f, 1.5f, 1.0f)); mtx_mul(m, xf, l);
+        mb_cylinder(m, 8, false, rgb(230, 226, 200));
+        mtx_trs(l, v3(0, 13.3f, 0), 0, v3(1.15f, 1.0f, 1.15f)); mtx_mul(m, xf, l);
+        mb_cone(m, 8, false, red);
+        *lamp_pos = mtx_apply(xf, v3(0, 12.9f, 0));
+        return;
+    }
     mtx_trs(l, v3(0, -0.4f, 0), 0, v3(2.6f, 1.0f, 2.6f)); mtx_mul(m, xf, l);
     wb_frustum(m, 1.04f, 1.0f, 18, color_scale(stone, 0.9f), stone, true);
     float h0 = 0.6f, H = 11.0f, rb = 2.0f, rt = 1.35f;
@@ -456,23 +564,36 @@ void wb_build_lighthouse(V3* lamp_pos) {
 void wb_build_pier(void) {
     V3 s = g_pier_start, e = g_spot[SPOT_PIER_END];
     float x0 = s.x, x1 = e.x - PIER_END_X * 0.5f, z0 = s.z;
+    if (g_wb_lod >= 2) {
+        wb_box(v3((x0 + x1) * 0.5f, PIER_Y - 0.25f, z0), v3(x1 - x0, 0.5f, PIER_W), 0, rgb(170, 144, 110));
+        wb_box(v3(e.x, PIER_Y - 0.25f, e.z), v3(PIER_END_X, 0.5f, PIER_END_Z), 0, rgb(176, 150, 116));
+        return;
+    }
     GXColor post = rgb(112, 90, 72), beamc = rgb(128, 104, 82), rail = rgb(214, 204, 188);
     if (g_wb_lod) {
         wb_box(v3((x0 + x1) * 0.5f, PIER_Y - 0.05f, z0), v3(x1 - x0, 0.1f, PIER_W), 0, rgb(180, 152, 116));
         wb_box(v3(e.x, PIER_Y - 0.05f, e.z), v3(PIER_END_X, 0.1f, PIER_END_Z), 0, rgb(184, 156, 120));
+    }
+    // a dark deck slab carries the sides; each plank is just its top face, the joints between
+    // them are the slab showing through
+    if (!g_wb_lod) {
+        GXColor joint = rgb(112, 92, 72);
+        wb_box(v3((x0 + x1) * 0.5f, PIER_Y - 0.09f, z0), v3(x1 - x0, 0.1f, PIER_W), 0, joint);
+        wb_box(v3(e.x, PIER_Y - 0.09f, e.z), v3(PIER_END_X, 0.1f, PIER_END_Z), 0, joint);
     }
     int n = g_wb_lod ? 0 : (int)((x1 - x0) / 0.34f);
     for (int i = 0; i < n; i++) {
         float x = x0 + (i + 0.5f) * (x1 - x0) / n;
         u32 h = wt_hash(i, 4242);
         GXColor c = wb_vary(rgb(184, 156, 120), h, 0.07f);
-        wb_box(v3(x, PIER_Y - 0.05f, z0 + (h01(h) - 0.5f) * 0.04f), v3(0.3f, 0.1f, PIER_W + (h01(h >> 8) - 0.5f) * 0.08f), 0, c);
+        float hw = PIER_W * 0.5f + (h01(h >> 8) - 0.5f) * 0.04f, zo = (h01(h) - 0.5f) * 0.04f;
+        wb_top_quad(x - 0.15f, z0 + zo - hw, x + 0.15f, z0 + zo + hw, PIER_Y, c);
     }
     int nd = g_wb_lod ? 0 : (int)(PIER_END_X / 0.34f);
     for (int i = 0; i < nd; i++) {
         float x = e.x - PIER_END_X * 0.5f + (i + 0.5f) * PIER_END_X / nd;
         u32 h = wt_hash(i, 777);
-        wb_box(v3(x, PIER_Y - 0.05f, e.z), v3(0.3f, 0.1f, PIER_END_Z), 0, wb_vary(rgb(188, 160, 124), h, 0.06f));
+        wb_top_quad(x - 0.15f, e.z - PIER_END_Z * 0.5f, x + 0.15f, e.z + PIER_END_Z * 0.5f, PIER_Y, wb_vary(rgb(188, 160, 124), h, 0.06f));
     }
     for (int k = -1; k <= 1; k += 2) {
         float zz = z0 + k * (PIER_W * 0.5f - 0.2f);
@@ -596,7 +717,7 @@ void wb_build_bridge(void) {
     float top = maxf(maxf(y0, y1), wt_river_level(bt) + 1.4f);
     float yaw = atan2f(dir.x, dir.z);
     GXColor plank = rgb(170, 140, 104), beam = rgb(120, 96, 74), rail = rgb(200, 184, 156);
-    const int N = 14;
+    const int N = g_wb_lod >= 2 ? 4 : 14;
     V3 prevL = v3(0, 0, 0), prevR = v3(0, 0, 0);
     V3 side = v3(flow.x, 0, flow.z);
     for (int k = 0; k <= N; k++) {
@@ -605,6 +726,11 @@ void wb_build_bridge(void) {
         float y = (s < 0.2f ? lerpf(y0, top, s / 0.2f) : s > 0.8f ? lerpf(top, y1, (s - 0.8f) / 0.2f) : top) + arch;
         V3 p = v3_lerp(e0, e1, s);
         p.y = y;
+        if (g_wb_lod >= 2) {
+            if (k > 0) wb_beam(prevL, p, 2.0f, 0.3f, plank);
+            prevL = p;
+            continue;
+        }
         if (k < N) wb_box(v3_add(p, v3_scale(dir, half / N)), v3(1.9f, 0.1f, 0.34f), yaw + PI_F * 0.5f, wb_vary(plank, wt_hash(k, 61), 0.06f));
         V3 L = v3_add(p, v3_scale(side, 0.95f)), R = v3_sub(p, v3_scale(side, 0.95f));
         if (k % 2 == 0) {
@@ -632,6 +758,22 @@ void wb_build_hotel(void) {
     Mtx xf;
     mtx_trs(xf, p, PI_F * 0.5f, v3(1, 1, 1));
     GXColor wall = rgb(242, 238, 228), trim = rgb(200, 196, 188), rail = rgb(70, 76, 84);
+    if (g_wb_lod >= 2) {
+        GXColor glass = rgb(66, 80, 94);
+        wb_box_xf(xf, v3(0, -0.6f, 0), v3(W + 0.6f, 1.4f, D + 0.6f), 0, rgb(176, 168, 156));
+        wb_box_xf(xf, v3(0, fh * floors * 0.5f, 0), v3(W, fh * floors, D), 0, wall);
+        face_quad(xf, v3(0, 1.15f, D * 0.5f + 0.02f), v3(0, 0, 1), 5.0f, 1.8f, glass);
+        for (int f = 0; f < floors; f++) {
+            if (f > 0) {
+                face_quad(xf, v3(0, f * fh + 1.1f, D * 0.5f + 0.02f), v3(0, 0, 1), W - 1.4f, 1.6f, glass);
+                wb_box_xf(xf, v3(0, f * fh + 0.1f, D * 0.5f + 0.5f), v3(W - 0.6f, 0.12f, 1.0f), 0, trim);
+            }
+            face_quad(xf, v3(0, f * fh + 1.3f, -D * 0.5f - 0.02f), v3(0, 0, -1), W - 1.6f, 1.1f, glass);
+            for (int s = -1; s <= 1; s += 2) face_quad(xf, v3(s * (W * 0.5f + 0.02f), f * fh + 1.3f, 0), v3(s, 0, 0), D - 2.0f, 1.0f, glass);
+        }
+        wb_box_xf(xf, v3(0, fh * floors + 0.25f, 0), v3(W + 0.2f, 0.5f, D + 0.2f), 0, trim);
+        return;
+    }
     wb_box_xf(xf, v3(0, -0.6f, 0), v3(W + 0.6f, 1.4f, D + 0.6f), 0, rgb(176, 168, 156));
     wb_box_xf(xf, v3(0, fh * floors * 0.5f, 0), v3(W, fh * floors, D), 0, wall);
     for (int f = 0; f <= floors; f++) wb_box_xf(xf, v3(0, f * fh, 0), v3(W + 0.12f, 0.16f, D + 0.12f), 0, trim);
@@ -733,6 +875,12 @@ void wb_build_roads(void) {
 void wb_build_marina(void) {
     GXColor deck = rgb(176, 150, 118), quay = rgb(186, 178, 164), post = rgb(100, 84, 70);
     float y = 0.45f;
+    if (g_wb_lod >= 2) {
+        wb_box(v3(-28, 0.5f, 32.2f), v3(13, 1.6f, 2.4f), 0, quay);
+        wb_box(v3(-28, y, 40.5f), v3(2.0f, 0.3f, 14.2f), 0, deck);
+        (void)post;
+        return;
+    }
     // stone quay along the north shore
     wb_box(v3(-28, 0.5f, 32.2f), v3(13, 1.6f, 2.4f), 0, quay);
     wb_box(v3(-28, 1.36f, 32.2f), v3(13.2f, 0.12f, 2.6f), 0, rgb(200, 194, 182));
@@ -772,3 +920,4 @@ void wb_build_motorboat(void) {
     wb_box(v3(0, 1.0f, 0.52f), v3(1.2f, 0.45f, 0.06f), 0, glass);
     wb_box(v3(0, 1.3f, -0.3f), v3(1.4f, 0.08f, 1.7f), 0, rgb(58, 96, 140));
 }
+

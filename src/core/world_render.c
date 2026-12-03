@@ -2,11 +2,18 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 // low-level gx helpers for the world: culling, vertex-color hulls, additive passes
 #include "world_internal.h"
+#include <ogc/lwp_watchdog.h>
 
 #include <malloc.h>
 #include <stdlib.h>
 
 static V3 s_eye, s_fwd, s_right, s_up;
+
+int wr_detail(void) { return clampi(world_detail(), 0, 2); }
+float wr_lod(void) {
+    static const float K[3] = {1.0f, 0.6f, 0.4f};
+    return K[wr_detail()];
+}
 static float s_tan_v, s_tan_h, s_zfar;
 static float s_fog_start = 80, s_fog_end = 360;
 
@@ -277,3 +284,16 @@ static u32 s_stats[WS_COUNT];
 void wr_stat(int cat, const Mesh* m) { if (m) s_stats[cat] += m->ntris; }
 void wr_stats_reset(void) { memset(s_stats, 0, sizeof s_stats); }
 const u32* wr_stats(void) { return s_stats; }
+
+float wr_ms_since(u64 t) { return ticks_to_microsecs(gettime() - t) / 1000.0f; }
+
+bool wr_rows(int* next, int n, void (*fn)(int)) {
+    u64 t0 = gettime();
+    while (*next < n) {
+        fn((*next)++);
+        if (wr_ms_since(t0) > 2.0f) break;
+    }
+    if (*next < n) return false;
+    *next = 0;
+    return true;
+}

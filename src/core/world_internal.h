@@ -51,8 +51,22 @@ void  world_time_set_raw(int t);        // switch the palette index only (bake h
 float world_debug_update_ms(void);      // average world_update cost, for the showcase log
 extern float g_wt;                      // world animation clock (s)
 
+// ---- init slicing ----
+float wr_ms_since(u64 t);               // milliseconds since a gettime() stamp
+// calls fn(i) for i = *next .. n-1 until about 2 ms pass; true (and *next reset) once all ran
+bool  wr_rows(int* next, int n, void (*fn)(int));
+bool  wt_build_step(void);              // each returns true once its builder is finished
+bool  ws_build_step(void);
+bool  wk_build_step(void);
+bool  wp_build_step(void);
+bool  wsm_bake_step(void);
+bool  wp_bake_step(void);
+
 // ---- render helpers (world_render.c) ----
 void  wr_begin_view(void);              // caches camera basis + frustum for culling
+// split-screen detail: 0 full, 1 two views, 2 three or four views (world_detail() from main)
+int   wr_detail(void);
+float wr_lod(void);                     // distance multiplier for every lod switch: 1, 0.6, 0.4
 bool  wr_visible(V3 c, float r);        // sphere vs frustum (conservative horizontally)
 float wr_dist(V3 p);                    // distance from the camera eye
 V3    wr_eye(void);
@@ -88,7 +102,6 @@ void  wt_build(void);
 void  wt_bake(void);                    // relights terrain colors for g_wp
 void  wt_draw(void);
 // rows of x, y, z, r, y0, y1, kind (0 sphere, 1 vertical cylinder); bakes every time of day
-void  wt_bake_shadows(const float* occ, int n, int stride);
 u32   wt_hash(int x, int z);
 float wt_noise(float x, float z);       // smooth value noise, ~[-1, 1]
 float wt_path_dist(float x, float z);   // distance to the nearest trail or road centerline
@@ -102,9 +115,27 @@ float wt_river_level(float t);          // water surface height along the river 
 float wt_river_half(float t);
 bool  wt_in_clearing(float x, float z, float margin);
 const Texture* wt_detail_tex(void);
-// baked sun visibility (0 shadowed .. 1 lit) for the current time at a terrain grid vertex
-float wt_shadow_ref(int ref);
 int   wt_grid_ref(float x, float z);
+
+V3    wt_grid_normal(int i, int j);
+void  wt_material(float x, float z, float* sand, float* rock);
+
+// ---- island shadows (world_shadow.c) ----
+enum { WC_ELLIPSOID, WC_CYLINDER, WC_BOX };
+// ellipsoid: c, r (horizontal), ry. cylinder: c.xz, r, y0..y1. box: c.xz, hx, hz, yaw, y0..y1.
+// op is how much sun it blocks; site is the owner, whose own shading ignores it
+typedef struct { V3 c; float r, ry, y0, y1, hx, hz, yaw, op; u8 kind; u16 site; } WCaster;
+void  wsm_init(void);
+int   wsm_site(float x, float z, float base, float h);    // a prop or building to shade; 0xffff when full
+void  wsm_casters(const WCaster* c, int n);
+bool  wsm_terrain_step(void);           // slice of the per-time terrain visibility bake; true when done
+void  wsm_bake(void);                   // map + site samples for the current time of day
+float wsm_ground(float x, float z);     // 0 shadow .. 1 sun, on the ground
+float wsm_site_shade(int site, float y);
+void  wsm_bind(u8 texmap, u8 texcoord, u32 texmtx);
+GXColor wsm_tint(void);                 // tev konst for full shadow
+float wsm_strength(void);               // how far a cast shadow pulls lit toward the shadow tint
+void  wsm_shade_rgb(float sh, float* out);   // per-channel multiplier for sun visibility sh
 
 // ---- sea (world_sea.c) ----
 void  ws_build(void);
@@ -132,7 +163,7 @@ void  wp_add_lamp_small(V3 p, float ground);
 void  wp_add_glass(V3 c, V3 size, float yaw);   // window glass, lit at night
 void  wp_add_core(V3 c, V3 size, float yaw);    // lantern glass
 int   wp_props_in_circle(float x, float z, float r);
-int   wp_occluders(float* out, int max);  // 7 floats per row, see wt_bake_shadows
+int   wp_casters(WCaster* out, int max);
 V3    wp_wake_boat(void);                 // where the circling runabout is now
 
 // ---- builder helpers (world_props.c, world_build.c) ----
@@ -147,12 +178,13 @@ void  wb_beam(V3 a, V3 b, float w, float d, GXColor col);
 void  wb_pole(V3 a, V3 b, float r0, float r1, int seg, GXColor c0, GXColor c1, bool cap);
 
 // ---- landmarks (world_build.c), appended to the current builder ----
-extern bool g_wb_lod;                   // build the cheap far stand-in instead
+void  wb_top_quad(float x0, float z0, float x1, float z1, float y, GXColor c);
+extern int g_wb_lod;                    // 1 far stand-in, 2 very far silhouette
 void  wb_build_town(void);
 int   wb_town_count(void);
 void  wb_build_town_one(int i);
 void  wb_build_roofs(void);             // textured tile roofs recorded by the near town build
-int   wb_town_occluders(float* out, int max);
+int   wb_town_casters(WCaster* o, int max, const u16* site);
 void  wb_build_lighthouse(V3* lamp_pos);
 void  wb_build_pier(void);
 void  wb_build_bridge(void);

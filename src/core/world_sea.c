@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 // the sea: animated near-shore grid, a far ring to the horizon, shoreline foam and sparkles
 #include "world_internal.h"
+#include <ogc/lwp_watchdog.h>
 #include "fx.h"
 #include "test.h"
 
@@ -13,11 +14,12 @@
 #define SCH 4                         // chunks per side
 #define SCC (SN / SCH)
 #define SCV (SCC + 1)
-#define FAR_EXT 5000.0f
+// the far band stops where fog has long since taken it, which keeps texture coordinates small
+#define FAR_EXT 1000.0f
 
-typedef struct { Mesh* m; int i0, j0; u32* base; float* amp; float* depth; bool live, force; u32 seen; } SeaChunk;
+typedef struct { Mesh* m; Mesh* lod; Mesh* lod2; int i0, j0; u32* base; float* amp; float* depth; bool live, force; u32 seen; } SeaChunk;
 static SeaChunk s_ch[SCH * SCH];
-static Mesh* s_far;
+static Mesh *s_far, *s_far_lo;
 
 typedef struct { float kx, kz, a, w; } Wave;
 static const Wave WAVES[3] = {
@@ -62,15 +64,54 @@ static float grid_x(int i) { return -SEA_EXT + i * SCELL; }
 
 // ---------------------------------------------------------------- build
 
-static void build_near(void) {
+// coarse lod over a chunk's vertices: kxk blocks, border blocks keep every edge vertex so
+// neighbours at any lod meet without cracks
+static Mesh* chunk_lod(SeaChunk* c, int k) {
+    mb_begin(0);
+    for (int j = 0; j < SCV; j++)
+        for (int i = 0; i < SCV; i++) mb_vert(v3(0, 0, 0), v3(0, 1, 0), WHITE);
+    const int NB = SCC / k;
+    for (int bj = 0; bj < NB; bj++)
+        for (int bi = 0; bi < NB; bi++) {
+            int i0 = bi * k, j0 = bj * k;
+            float x = grid_x(c->i0 + i0), z = grid_x(c->j0 + j0);
+            float hmin = 1e9f;
+            for (int q = 0; q <= k; q++)
+                for (int r = 0; r <= k; r++) hmin = minf(hmin, wt_height(x + r * SCELL, z + q * SCELL));
+            if (hmin > 0.8f) continue;
+#define SV_(i, j) ((u16)((j0 + (j)) * SCV + i0 + (i)))
+            bool border = bi == 0 || bj == 0 || bi == NB - 1 || bj == NB - 1;
+            if (!border) { mb_tri(SV_(0, 0), SV_(0, k), SV_(k, k)); mb_tri(SV_(0, 0), SV_(k, k), SV_(k, 0)); continue; }
+            u16 per[16];
+            int np = 0;
+            for (int q = 0; q < k; q++) if (q == 0 || bi == 0) per[np++] = SV_(0, q);
+            for (int q = 0; q < k; q++) if (q == 0 || bj == NB - 1) per[np++] = SV_(q, k);
+            for (int q = k; q > 0; q--) if (q == k || bi == NB - 1) per[np++] = SV_(k, q);
+            for (int q = k; q > 0; q--) if (q == k || bj == 0) per[np++] = SV_(q, 0);
+            for (int e = 0; e < np; e++) mb_tri(SV_(k / 2, k / 2), per[e], per[(e + 1) % np]);
+#undef SV_
+        }
+    Mesh* l = mb_end(0);
+    if (l->nverts && c->m->nverts) {
+        free(l->pos); free(l->nrm); free(l->clr);
+        l->pos = c->m->pos; l->nrm = c->m->nrm; l->clr = c->m->clr;
+        l->center = c->m->center; l->radius = c->m->radius;
+    }
+    return l;
+}
+
+static void build_near_tables(void) {
     for (int w = 0; w < 3; w++)
         for (int i = 0; i <= SN; i++) {
             s_sx[w][i] = sinf(WAVES[w].kx * grid_x(i));
             s_cx[w][i] = cosf(WAVES[w].kx * grid_x(i));
         }
-    u32 tris = 0;
-    for (int cj = 0; cj < SCH; cj++)
-        for (int ci = 0; ci < SCH; ci++) {
+}
+
+static u32 s_near_tris;
+static void build_near_chunk(int k) {
+    int ci = k % SCH, cj = k / SCH;
+        {
             SeaChunk* c = &s_ch[cj * SCH + ci];
             c->i0 = ci * SCC; c->j0 = cj * SCC;
             c->base = malloc(sizeof(u32) * SCV * SCV);
@@ -97,10 +138,13 @@ static void build_near(void) {
                 }
             c->m = mb_end(0);
             c->live = c->m->ntris > 0;
-            tris += c->m->ntris;
+            c->lod = chunk_lod(c, 2);
+            c->lod2 = chunk_lod(c, 4);
+            s_near_tris += c->m->ntris;
         }
-    test_log("world: sea near grid %u tris", (unsigned)tris);
 }
+
+static void build_near_log(void) { test_log("world: sea near grid %u tris", (unsigned)s_near_tris); }
 
 static void far_quad(V3 a, V3 b, V3 c, V3 d) {
     V3 n = v3_cross(v3_sub(b, a), v3_sub(c, a));
@@ -126,6 +170,21 @@ static void build_far(void) {
             far_quad(a, b, v3_scale(b, K), v3_scale(a, K));
         }
     s_far = mb_end(0);
+    // split screens draw a ring of a few big quads: the patch edge is flat, so the long edges line up
+    mb_begin(0);
+    for (int side = 0; side < 4; side++)
+        for (int k = 0; k < 4; k++) {
+            float t0 = -SEA_EXT + k * SEA_EXT * 0.5f, t1 = t0 + SEA_EXT * 0.5f;
+            V3 a, b;
+            switch (side) {
+                case 0: a = v3(t0, 0, -SEA_EXT); b = v3(t1, 0, -SEA_EXT); break;
+                case 1: a = v3(SEA_EXT, 0, t0); b = v3(SEA_EXT, 0, t1); break;
+                case 2: a = v3(t0, 0, SEA_EXT); b = v3(t1, 0, SEA_EXT); break;
+                default: a = v3(-SEA_EXT, 0, t0); b = v3(-SEA_EXT, 0, t1); break;
+            }
+            far_quad(a, b, v3_scale(b, K), v3_scale(a, K));
+        }
+    s_far_lo = mb_end(0);
 }
 
 // marching triangles over the terrain grid at sea level: one foam point per crossed edge
@@ -171,14 +230,26 @@ static void tri_cross(int vi[3], int vj[3], int eids[3], Seg* segs, int* nseg) {
 }
 
 #define FOAM_LINES 2
+static bool s_foam_again;
+static int s_foam_row;
+static Seg* s_foam_segs;
+static int s_foam_nseg;
 static void build_foam(void) {
-    int ne = GVN * GVN * 3;
-    s_edge_pt = malloc(sizeof(int) * ne);
-    for (int i = 0; i < ne; i++) s_edge_pt[i] = -1;
-    s_fp = malloc(sizeof(FoamPt) * 8192);
-    Seg* segs = malloc(sizeof(Seg) * 4096);
-    int nseg = 0;
-    for (int j = 0; j < WT_N; j++)
+    if (!s_edge_pt) {
+        int ne = GVN * GVN * 3;
+        s_edge_pt = malloc(sizeof(int) * ne);
+        for (int i = 0; i < ne; i++) s_edge_pt[i] = -1;
+        s_fp = malloc(sizeof(FoamPt) * 8192);
+        s_foam_segs = malloc(sizeof(Seg) * 4096);
+        s_foam_nseg = 0;
+    }
+    Seg* segs = s_foam_segs;
+    int nseg = s_foam_nseg;
+    u64 t0 = gettime();
+    // marching triangles a few rows per call, the meshes once the shoreline is traced
+    for (; s_foam_row < WT_N; s_foam_row++) {
+        if (wr_ms_since(t0) > 4.0f) { s_foam_nseg = nseg; s_foam_again = true; return; }
+        int j = s_foam_row;
         for (int i = 0; i < WT_N && s_nfp < 8000; i++) {
             float h00 = wt_grid(i, j), h10 = wt_grid(i + 1, j), h01 = wt_grid(i, j + 1), h11 = wt_grid(i + 1, j + 1);
             bool any_pos = h00 > 0 || h10 > 0 || h01 > 0 || h11 > 0, any_neg = h00 <= 0 || h10 <= 0 || h01 <= 0 || h11 <= 0;
@@ -195,6 +266,10 @@ static void build_foam(void) {
                 tri_cross(bi, bj, be, segs, &nseg);
             }
         }
+    }
+    if (s_foam_row == WT_N) {
+    s_foam_row++;
+    s_foam_nseg = nseg;
     free(s_edge_pt);
     s_edge_pt = NULL;
     // vertices: per point, per line, inner + outer
@@ -216,9 +291,16 @@ static void build_foam(void) {
         }
     }
     s_foam = mb_end(0);
-    // per-cell display lists over the shared vertex arrays so off-screen shoreline is culled
+    s_foam_again = true;
+    return;
+    }
+    // per-cell display lists over the shared vertex arrays so off-screen shoreline is culled,
+    // a few cells per call
     float cell = -2.0f * WT_X0 / FCH;
-    for (int c = 0; c < FCH * FCH && s_foam->nverts; c++) {
+    static int cdone;
+    for (; cdone < FCH * FCH && s_foam->nverts; cdone++) {
+        if (wr_ms_since(t0) > 4.0f) { s_foam_again = true; return; }
+        int c = cdone;
         float x0 = WT_X0 + (c % FCH) * cell, z0 = WT_X0 + (c / FCH) * cell;
         mb_begin(0);
         for (int v = 0; v < s_foam->nverts; v++) mb_vert_uv(v3(0, 0, 0), v3(0, 1, 0), WHITE, 0.5f, (v & 1) ? 1.0f : 0.0f);
@@ -441,16 +523,25 @@ static void fresnel_stage(u8 st, u8 tc, u8 map) {
     GX_SetTevAlphaOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
-void ws_build(void) {
-    build_fresnel();
+static void build_tables(void) {
     for (int i = 0; i <= 256; i++) s_sin[i] = sinf(TAU_F * i / 256);
-    build_streak();
-    build_glint();
-    build_river();
-    build_near();
-    build_far();
-    build_foam();
     for (int i = 0; i < NSPARK; i++) s_sp[i].life = 0;
+}
+
+static int s_bstep, s_bchunk;
+bool ws_build_step(void) {
+    static void (*const STEPS[])(void) = {build_fresnel, build_tables, build_streak, build_glint, build_river, build_near_tables,
+                                          build_near_log, build_far, build_foam};
+    // the near grid chunks go one at a time, right after their wave tables
+    if (s_bstep == 6 && s_bchunk < SCH * SCH) { build_near_chunk(s_bchunk++); return false; }
+    s_foam_again = false;
+    if (s_bstep < (int)ARRAY_LEN(STEPS)) STEPS[s_bstep]();
+    if (!s_foam_again) s_bstep++;
+    return s_bstep >= (int)ARRAY_LEN(STEPS);
+}
+
+void ws_build(void) {
+    while (!ws_build_step()) {}
 }
 
 // ---------------------------------------------------------------- per time of day
@@ -479,13 +570,15 @@ void ws_bake(void) {
         if (ch->m->nverts) DCFlushRange(ch->m->clr, ch->m->nverts * 4);
         ch->force = true;
     }
-    Mesh* m = s_far;
-    for (int i = 0; i < m->nverts; i++) {
-        u8* p = &m->clr[i * 4];
-        GXColor fc = color_lerp(dp, g_wp.sky_horizon, 0.06f);
-        p[0] = fc.r; p[1] = fc.g; p[2] = fc.b; p[3] = 255;
+    for (int f = 0; f < 2; f++) {
+        Mesh* m = f ? s_far_lo : s_far;
+        GXColor fc = color_lerp(dp, g_wp.sky_horizon, 0.2f);
+        for (int i = 0; i < m->nverts; i++) {
+            u8* p = &m->clr[i * 4];
+            p[0] = fc.r; p[1] = fc.g; p[2] = fc.b; p[3] = 255;
+        }
+        DCFlushRange(m->clr, m->nverts * 4);
     }
-    DCFlushRange(m->clr, m->nverts * 4);
 }
 
 // ---------------------------------------------------------------- animation
@@ -629,7 +722,7 @@ static void draw_foam(Mtx model, float level) {
         Mesh* f = s_foam_ch[c];
         if (!f || !f->ntris) continue;
         V3 ctr = v3_add(f->center, v3(0, level, 0));
-        if (!wr_visible(ctr, f->radius) || wr_dist(ctr) - f->radius > 55) continue;
+        if (!wr_visible(ctr, f->radius) || wr_dist(ctr) - f->radius > 55 * wr_lod()) continue;
         // neighbours too: segments straddling a cell border use points from both
         int cx = c % FCH, cz = c / FCH;
         for (int dz = -1; dz <= 1; dz++)
@@ -862,35 +955,30 @@ void ws_draw(float level) {
     mtx_trs(model, v3(0, level, 0), 0, v3(1, 1, 1));
     gfx_blend(BLEND_OFF);
     gfx_depth(true, true);
-    wr_load_model(model);
-    wr_bind(s_far, s_far->pos, s_far->clr);
-    GX_SetNumChans(1);
-    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetNumTexGens(1);
-    fresnel_texgen(model, GX_TEXCOORD0, GX_TEXMTX3);
-    tex_bind(&s_fresnel, GX_TEXMAP0);
-    GX_SetNumTevStages(2);
-    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
-    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
-    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    fresnel_stage(GX_TEVSTAGE1, GX_TEXCOORD0, GX_TEXMAP0);
-    GX_CallDispList(s_far->dl, s_far->dl_size);
-    wr_count_tris(s_far->ntris);
-    wr_stat(WS_SEA, s_far);
-    gfx_blend(BLEND_ALPHA);
+    // the far band uses the same material as the detailed patch, so no seam is ever visible
     sea_material(level);
+    wr_load_model(model);
+    Mesh* fr = wr_detail() >= 2 ? s_far_lo : s_far;
+    wr_bind(fr, fr->pos, fr->clr);
+    GX_CallDispList(fr->dl, fr->dl_size);
+    wr_count_tris(fr->ntris);
+    wr_stat(WS_SEA, fr);
+    gfx_blend(BLEND_ALPHA);
     wr_load_model(model);
     for (int c = 0; c < SCH * SCH; c++) {
         SeaChunk* ch = &s_ch[c];
-        if (!ch->live || !wr_visible(v3_add(ch->m->center, v3(0, level, 0)), ch->m->radius + 1)) continue;
+        V3 cc = v3_add(ch->m->center, v3(0, level, 0));
+        if (!ch->live || !wr_visible(cc, ch->m->radius + 1)) continue;
         ch->seen = gfx_frame_count();
-        wr_bind(ch->m, ch->m->pos, ch->m->clr);
-        GX_CallDispList(ch->m->dl, ch->m->dl_size);
-        wr_count_tris(ch->m->ntris);
-        wr_stat(WS_SEA, ch->m);
+        float cd = wr_dist(cc) - ch->m->radius;
+        static const float S1[3] = {45, 27, 8}, S2[3] = {1e9f, 1e9f, 26};
+        int dt = wr_detail();
+        Mesh* m = (cd > S1[dt] && ch->lod->ntris) ? ch->lod : ch->m;
+        if (cd > S2[dt] && ch->lod2->ntris) m = ch->lod2;
+        wr_bind(m, m->pos, m->clr);
+        GX_CallDispList(m->dl, m->dl_size);
+        wr_count_tris(m->ntris);
+        wr_stat(WS_SEA, m);
     }
     draw_river();
     gfx_blend(BLEND_ALPHA);
@@ -898,11 +986,11 @@ void ws_draw(float level) {
     draw_glitter(cam, level);
     wr_fog_restore();
     gfx_blend(BLEND_ALPHA);
-    draw_foam(model, level);
+    if (wr_detail() < 2) draw_foam(model, level);
     // sparkles where the sun reflects toward the camera
     wr_additive_begin();
     V3 L = v3_scale(g_wp.sun_dir, -1);
-    for (int i = 0; i < NSPARK; i++) {
+    for (int i = 0; i < NSPARK && wr_detail() == 0; i++) {
         Spark* s = &s_sp[i];
         if (s->age >= s->life) continue;
         V3 p = v3(s->p.x, level + 0.12f + ws_wave(s->p.x, s->p.z), s->p.z);

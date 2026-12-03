@@ -3,6 +3,7 @@
 // pebble isle terrain: analytic shape -> height grid -> smooth chunks with baked light
 // and a mipmapped detail texture projected from above
 #include "world_internal.h"
+#include <ogc/lwp_watchdog.h>
 #include "test.h"
 
 #include <malloc.h>
@@ -256,6 +257,9 @@ bool wt_in_clearing(float x, float z, float margin) {
 
 static inline float gh(int i, int j) { return s_h[clampi(j, 0, WT_N) * GV + clampi(i, 0, WT_N)]; }
 float wt_grid(int i, int j) { return gh(i, j); }
+V3 wt_grid_normal(int i, int j) {
+    return v3_norm(v3(gh(i - 1, j) - gh(i + 1, j), 2 * WT_CELL, gh(i, j - 1) - gh(i, j + 1)));
+}
 
 float wt_height(float x, float z) {
     float gx = (x - WT_X0) / WT_CELL, gz = (z - WT_X0) / WT_CELL;
@@ -344,6 +348,8 @@ static u32 pack(GXColor c, float ao) { return ((u32)c.r << 24) | ((u32)c.g << 16
 #define CHUNK_CELLS (WT_N / CHUNKS)
 #define CV (CHUNK_CELLS + 1)
 #define NV (CV * CV)
+#define NSK (4 * CHUNK_CELLS / 4)      // skirt vertices: the border at 4-cell spacing
+#define NVA (NV + NSK)
 
 typedef struct {
     f32* pos;                 // gpu: position
@@ -351,18 +357,24 @@ typedef struct {
     u8* mat;                  // gpu: alpha = sand weight
     f32* nrm;                 // cpu only, for baking
     u32* base;                // color + ao
-    u8* shadow[TIME_COUNT];   // 255 = in sunlight
-    void* dl[3];
-    u32 dl_size[3], nt[3];
+    void* dl[4];
+    u32 dl_size[4], nt[4];
+    float err3;               // worst height error of lod 3 against the full grid
     V3 center;
     float radius;
 } TChunk;
 
 static TChunk s_tc[CHUNKS * CHUNKS];
 static Texture s_tex_grass, s_tex_sand, s_tex_rock;
+// per-pixel ramp over world height: wet band at the waterline, shallow hue and depth absorption.
+// done in tev so the waterline stays crisp on coarse lods and steep cliffs
+static Texture s_tex_water;
+#define WR_Y0 (-10.0f)
+#define WR_Y1 2.0f
+#define WR_N 64
 
 typedef struct { Mesh* m; u32* base; } WBake;
-static WBake s_pave_plaza, s_pave_lh;
+static WBake s_pave_plaza, s_pave_lh, s_pave_plaza_far, s_pave_lh_far;
 
 static V3 grid_normal(int i, int j) {
     return v3_norm(v3(gh(i - 1, j) - gh(i + 1, j), 2 * WT_CELL, gh(i, j - 1) - gh(i, j + 1)));
@@ -416,11 +428,36 @@ static float horizon_ao(float x, float y, float z) {
     return 1.0f - 0.55f * occ / 8;
 }
 
+// the chunk border at 4-cell spacing, counter-clockwise from above (matches the lod fans)
+static u16 s_sk_src[NSK];
+static void skirt_ring(void) {
+    int n = 0, k = 4, E = CHUNK_CELLS;
+    for (int q = 0; q < E; q += k) s_sk_src[n++] = (u16)(q * CV);
+    for (int q = 0; q < E; q += k) s_sk_src[n++] = (u16)(E * CV + q);
+    for (int q = E; q > 0; q -= k) s_sk_src[n++] = (u16)(q * CV + E);
+    for (int q = E; q > 0; q -= k) s_sk_src[n++] = (u16)q;
+}
+
+// height of the lod 3 fan (centre vertex per 8-cell block) at block coords u, v in [0, 1]
+static float fan_height(float u, float v, float h00, float h10, float h01, float h11, float hc) {
+    float pa[2], pb[2], ha, hb;
+    if (u <= v && u <= 1 - v) { pa[0] = 0; pa[1] = 0; ha = h00; pb[0] = 0; pb[1] = 1; hb = h01; }
+    else if (v >= u && v >= 1 - u) { pa[0] = 0; pa[1] = 1; ha = h01; pb[0] = 1; pb[1] = 1; hb = h11; }
+    else if (u >= v && u >= 1 - v) { pa[0] = 1; pa[1] = 1; ha = h11; pb[0] = 1; pb[1] = 0; hb = h10; }
+    else { pa[0] = 1; pa[1] = 0; ha = h10; pb[0] = 0; pb[1] = 0; hb = h00; }
+    // barycentric in the triangle (centre, a, b)
+    float x0 = pa[0] - 0.5f, y0 = pa[1] - 0.5f, x1 = pb[0] - 0.5f, y1 = pb[1] - 0.5f, px = u - 0.5f, py = v - 0.5f;
+    float det = x0 * y1 - x1 * y0;
+    if (fabsf(det) < 1e-6f) return hc;
+    float wa = (px * y1 - x1 * py) / det, wb = (x0 * py - px * y0) / det;
+    return hc + (ha - hc) * wa + (hb - hc) * wb;
+}
+
 static void build_chunk(int ci, int cj) {
     TChunk* c = &s_tc[cj * CHUNKS + ci];
-    c->pos = alloc32z(NV * 12);
-    c->clr = alloc32z(NV * 4);
-    c->mat = alloc32z(NV * 4);
+    c->pos = alloc32z(NVA * 12);
+    c->clr = alloc32z(NVA * 4);
+    c->mat = alloc32z(NVA * 4);
     c->nrm = malloc(NV * 12);
     c->base = malloc(NV * 4);
     V3 lo = v3(1e9f, 1e9f, 1e9f), hi = v3(-1e9f, -1e9f, -1e9f);
@@ -443,8 +480,28 @@ static void build_chunk(int ci, int cj) {
         }
     c->center = v3_scale(v3_add(lo, hi), 0.5f);
     c->radius = v3_dist(lo, hi) * 0.5f + 0.5f;
-    DCFlushRange(c->pos, NV * 12);
-    DCFlushRange(c->mat, NV * 4);
+    // skirts hang below the coarse border far enough to cover the gap to a finer neighbour
+    float dev = 0;
+    for (int step = 1; step <= 2; step++)
+        for (int s = 0; s < NSK; s += step) {
+            int a = s_sk_src[s], b = s_sk_src[(s + step) % NSK], n = 4 * step;
+            int ai = a % CV, aj = a / CV, bi = b % CV, bj = b / CV;
+            for (int t = 1; t < n; t++) {
+                int vi = ai + (bi - ai) * t / n, vj = aj + (bj - aj) * t / n;
+                float lin = lerpf(c->pos[a * 3 + 1], c->pos[b * 3 + 1], (float)t / n);
+                dev = maxf(dev, lin - c->pos[(vj * CV + vi) * 3 + 1]);
+            }
+        }
+    for (int s = 0; s < NSK; s++) {
+        int v = s_sk_src[s], o = NV + s;
+        c->pos[o * 3] = c->pos[v * 3];
+        c->pos[o * 3 + 1] = c->pos[v * 3 + 1] - dev - 0.4f;
+        c->pos[o * 3 + 2] = c->pos[v * 3 + 2];
+        memcpy(&c->mat[o * 4], &c->mat[v * 4], 4);
+        c->clr[o * 4 + 3] = c->clr[v * 4 + 3];
+    }
+    DCFlushRange(c->pos, NVA * 12);
+    DCFlushRange(c->mat, NVA * 4);
     static u16 idx[CHUNK_CELLS * CHUNK_CELLS * 2 * 3];
     int nt = 0;
     for (int j = 0; j < CHUNK_CELLS; j++)
@@ -461,10 +518,22 @@ static void build_chunk(int ci, int cj) {
         }
     c->nt[0] = nt;
     if (nt) c->dl[0] = make_dl(idx, nt, &c->dl_size[0]);
-    // far lods: kxk-cell blocks over the same vertices; blocks on the chunk border keep every
-    // full-res border vertex so neighbours of any lod meet without cracks
-    for (int lv = 1; lv <= 2; lv++) {
-        int k = lv == 1 ? 2 : 4, NB = CHUNK_CELLS / k;
+    // lod 3 flattens ridges and peaks; it is only allowed where its error stays small for the distance
+    c->err3 = 0;
+    for (int bj = 0; bj < CHUNK_CELLS / 8; bj++)
+        for (int bi = 0; bi < CHUNK_CELLS / 8; bi++) {
+#define HY(i, j) maxf(c->pos[((bj * 8 + (j)) * CV + bi * 8 + (i)) * 3 + 1], -1.0f)
+            float h00 = HY(0, 0), h10 = HY(8, 0), h01 = HY(0, 8), h11 = HY(8, 8), hc = HY(4, 4);
+            for (int v = 0; v <= 8; v++)
+                for (int u = 0; u <= 8; u++)
+                    c->err3 = maxf(c->err3, fabsf(fan_height(u / 8.0f, v / 8.0f, h00, h10, h01, h11, hc) - HY(u, v)));
+#undef HY
+        }
+    // lod 1: 2x2-cell blocks; blocks on the chunk border keep every full-res border vertex so
+    // neighbours meet without cracks. lods 2 and 3 (4- and 8-cell blocks) use a coarse border
+    // and hang a skirt below it instead: they are always the far side of a seam
+    for (int lv = 1; lv <= 3; lv++) {
+        int k = lv == 1 ? 2 : lv == 2 ? 4 : 8, NB = CHUNK_CELLS / k;
         nt = 0;
         for (int bj = 0; bj < NB; bj++)
             for (int bi = 0; bi < NB; bi++) {
@@ -475,7 +544,16 @@ static void build_chunk(int ci, int cj) {
                 if (m < -4.8f) continue;
 #define LV(i, j) ((u16)((j0 + (j)) * CV + i0 + (i)))
 #define TRI(p_, q_, r_) do { idx[nt * 3] = (p_); idx[nt * 3 + 1] = (q_); idx[nt * 3 + 2] = (r_); nt++; } while (0)
-                bool border = bi == 0 || bj == 0 || bi == NB - 1 || bj == NB - 1;
+                bool border = lv == 1 && (bi == 0 || bj == 0 || bi == NB - 1 || bj == NB - 1);
+                if (lv == 3) {
+                    // a centre vertex keeps ridges and peaks from collapsing
+                    u16 cc = LV(k / 2, k / 2);
+                    TRI(cc, LV(0, 0), LV(0, k));
+                    TRI(cc, LV(0, k), LV(k, k));
+                    TRI(cc, LV(k, k), LV(k, 0));
+                    TRI(cc, LV(k, 0), LV(0, 0));
+                    continue;
+                }
                 if (!border) {
                     TRI(LV(0, 0), LV(0, k), LV(k, k));
                     TRI(LV(0, 0), LV(k, k), LV(k, 0));
@@ -488,97 +566,21 @@ static void build_chunk(int ci, int cj) {
                 for (int q = k; q > 0; q--) if (q == k || bi == NB - 1) per[np++] = LV(k, q);
                 for (int q = k; q > 0; q--) if (q == k || bj == 0) per[np++] = LV(q, 0);
                 for (int e = 0; e < np; e++) TRI(LV(k / 2, k / 2), per[e], per[(e + 1) % np]);
+            }
+        if (lv >= 2) {
+            int step = lv == 2 ? 1 : 2;
+            for (int s = 0; s < NSK; s += step) {
+                int s1 = (s + step) % NSK;
+                u16 A = s_sk_src[s], B = s_sk_src[s1], A2 = (u16)(NV + s), B2 = (u16)(NV + s1);
+                if (c->pos[A * 3 + 1] < -3.5f && c->pos[B * 3 + 1] < -3.5f) continue;   // deep water hides it
+                TRI(A2, B2, B);
+                TRI(A2, B, A);
+            }
+        }
 #undef TRI
 #undef LV
-            }
         c->nt[lv] = nt;
         if (nt) c->dl[lv] = make_dl(idx, nt, &c->dl_size[lv]);
-    }
-}
-
-// ---------------------------------------------------------------- sun shadows (baked once per time of day)
-
-#define OCC_CELL 8.0f
-#define OCC_N 22
-typedef struct { V3 c; float r, y0, y1; u8 kind; } Occ;   // kind 0 sphere, 1 vertical cylinder
-static Occ* s_occ;
-static int s_nocc;
-static u16* s_occ_cell[OCC_N * OCC_N];
-static u8 s_occ_cnt[OCC_N * OCC_N];
-
-static int occ_cell(float x, float z) {
-    int cx = (int)((x - WT_X0 - 8) / OCC_CELL), cz = (int)((z - WT_X0 - 8) / OCC_CELL);
-    if (cx < 0 || cz < 0 || cx >= OCC_N || cz >= OCC_N) return -1;
-    return cz * OCC_N + cx;
-}
-
-static bool occ_hit(V3 p) {
-    int c = occ_cell(p.x, p.z);
-    if (c < 0) return false;
-    for (int k = 0; k < s_occ_cnt[c]; k++) {
-        const Occ* o = &s_occ[s_occ_cell[c][k]];
-        if (o->kind == 0) {
-            if (v3_dist(p, o->c) < o->r) return true;
-        } else if (p.y > o->y0 && p.y < o->y1 && v3_dist_xz(p, o->c) < o->r) return true;
-    }
-    return false;
-}
-
-static float sun_visible(V3 p, V3 L) {
-    if (L.y < 0.02f) return 0;
-    float t = 0.6f;
-    for (int i = 0; i < 48 && t < 170; i++) {
-        V3 q = v3_add(p, v3_scale(L, t));
-        if (q.y > 50) break;
-        if (wt_height(q.x, q.z) > q.y) return 0;
-        if (t < 30 && q.y < 22 && occ_hit(q)) return 0;
-        t += 0.9f + t * 0.1f;
-    }
-    return 1;
-}
-
-void wt_bake_shadows(const float* occ, int n, int stride) {
-    // occ rows: x, y, z, r, y0, y1, kind
-    s_occ = malloc(sizeof(Occ) * (n ? n : 1));
-    s_nocc = n;
-    memset(s_occ_cnt, 0, sizeof s_occ_cnt);
-    for (int i = 0; i < n; i++) {
-        const float* o = occ + i * stride;
-        s_occ[i] = (Occ){v3(o[0], o[1], o[2]), o[3], o[4], o[5], (u8)o[6]};
-    }
-    // each occluder is listed in every cell its footprint touches
-    for (int pass = 0; pass < 2; pass++) {
-        if (pass == 1)
-            for (int c = 0; c < OCC_N * OCC_N; c++) {
-                s_occ_cell[c] = s_occ_cnt[c] ? malloc(sizeof(u16) * s_occ_cnt[c]) : NULL;
-                s_occ_cnt[c] = 0;
-            }
-        for (int i = 0; i < n; i++) {
-            Occ* o = &s_occ[i];
-            for (float dz = -o->r; dz <= o->r + 0.01f; dz += OCC_CELL * 0.5f)
-                for (float dx = -o->r; dx <= o->r + 0.01f; dx += OCC_CELL * 0.5f) {
-                    int c = occ_cell(o->c.x + dx, o->c.z + dz);
-                    if (c < 0) continue;
-                    bool dup = false;
-                    if (pass == 1)
-                        for (int k = 0; k < s_occ_cnt[c]; k++) dup |= s_occ_cell[c][k] == i;
-                    else if (s_occ_cnt[c] == 255) dup = true;
-                    if (dup) continue;
-                    if (pass == 1) s_occ_cell[c][s_occ_cnt[c]] = (u16)i;
-                    s_occ_cnt[c]++;
-                }
-        }
-    }
-    for (int tm = 0; tm < TIME_COUNT; tm++) {
-        V3 L = v3_scale(v3_norm(world_palette(tm)->sun_dir), -1);
-        for (int k = 0; k < CHUNKS * CHUNKS; k++) {
-            TChunk* c = &s_tc[k];
-            c->shadow[tm] = malloc(NV);
-            for (int v = 0; v < NV; v++) {
-                V3 p = v3(c->pos[v * 3], c->pos[v * 3 + 1] + 0.2f, c->pos[v * 3 + 2]);
-                c->shadow[tm][v] = p.y < -1.2f ? 255 : (u8)(sun_visible(p, L) * 255);
-            }
-        }
     }
 }
 
@@ -589,34 +591,23 @@ static void relight_chunk(TChunk* c) {
     V3 L = v3_scale(v3_norm(g_wp.sun_dir), -1);
     float tr = g_wp.terr_shadow.r / 255.0f, tg = g_wp.terr_shadow.g / 255.0f, tb = g_wp.terr_shadow.b / 255.0f;
     float lr = g_wp.terr_lit.r / 255.0f, lg = g_wp.terr_lit.g / 255.0f, lb = g_wp.terr_lit.b / 255.0f;
-    GXColor sh = g_wp.sea_shallow, dp = g_wp.sea_deep;
-    float am = maxf(maxf(sh.g, sh.b), 1);
-    float ar = sh.r / am, ag = sh.g / am, ab = sh.b / am;
-    const u8* shadow = c->shadow[world_time()];
-    float sk = g_wp.shadow_k;
     for (int v = 0; v < NV; v++) {
         const f32* n = &c->nrm[v * 3];
         float ndl = n[0] * L.x + n[1] * L.y + n[2] * L.z;
         // soft lambert-like wrap; cast shadows pull lit ground toward the shadow tint
         float k = smoothstep(-0.3f, 0.6f, ndl);
-        if (shadow) k *= 1 - sk * (1 - shadow[v] / 255.0f);
         float hi = 0.95f + 0.07f * smoothstep(0.6f, 0.95f, ndl) * k;
         float mr = lerpf(tr, lr, k) * hi, mg = lerpf(tg, lg, k) * hi, mb = lerpf(tb, lb, k) * hi;
         u32 b = c->base[v];
         float ao = (b & 255) / 255.0f;
         float cr = ((b >> 24) & 255) * mr * ao, cg = ((b >> 16) & 255) * mg * ao, cb = ((b >> 8) & 255) * mb * ao;
-        float y = c->pos[v * 3 + 1];
-        if (y < 0.12f) {
-            float d = 0.12f - y, t1 = smoothstep(0.0f, 1.6f, d), t2 = smoothstep(0.6f, 7.5f, d) * 0.92f;
-            cr *= lerpf(1, ar, t1); cg *= lerpf(1, ag, t1); cb *= lerpf(1, ab, t1);
-            cr = lerpf(cr, dp.r, t2); cg = lerpf(cg, dp.g, t2); cb = lerpf(cb, dp.b, t2);
-        }
         u8* p = &c->clr[v * 4];
         p[0] = (u8)clampf(cr, 0, 255);
         p[1] = (u8)clampf(cg, 0, 255);
         p[2] = (u8)clampf(cb, 0, 255);
     }
-    DCFlushRange(c->clr, NV * 4);
+    for (int s = 0; s < NSK; s++) memcpy(&c->clr[(NV + s) * 4], &c->clr[s_sk_src[s] * 4], 3);
+    DCFlushRange(c->clr, NVA * 4);
 }
 
 static void relight_mesh(WBake* b) {
@@ -639,7 +630,8 @@ static void relight_mesh(WBake* b) {
 }
 
 // circular stone paving: rings of stones with dark joints (the terrain below shows through)
-static void build_paving(WBake* out, V3 c, float r_out, float curb_w, u32 seed) {
+// coarse builds one slab per ring sector (no tile joints) for the far view
+static void build_paving(WBake* out, V3 c, float r_out, float curb_w, u32 seed, bool coarse) {
     static u32 base[8192];
     int nb = 0;
     mb_begin(0);
@@ -661,12 +653,13 @@ static void build_paving(WBake* out, V3 c, float r_out, float curb_w, u32 seed) 
         float w = curb ? r_out - rr : minf(1.25f, r_out - curb_w - rr);
         if (!curb && r_out - curb_w - (rr + w) < 0.6f) w = r_out - curb_w - rr;
         float r_in = rr, r_o = rr + w - gap, mid = (r_in + r_o) * 0.5f;
-        int n = (int)(TAU_F * mid / (curb ? 2.0f : 1.5f)) + 1;
-        float off = hash01(ring, seed) * TAU_F;
+        int n = coarse ? (int)maxf(12, TAU_F * mid / 2.5f) : (int)(TAU_F * mid / (curb ? 2.0f : 1.5f)) + 1;
+        float tg = coarse ? 0 : gap;
+        float off = coarse ? 0 : hash01(ring, seed) * TAU_F;
         for (int i = 0; i < n; i++) {
-            float a0 = off + TAU_F * i / n + gap / mid * 0.5f, a1 = off + TAU_F * (i + 1) / n - gap / mid * 0.5f;
+            float a0 = off + TAU_F * i / n + tg / mid * 0.5f, a1 = off + TAU_F * (i + 1) / n - tg / mid * 0.5f;
             u32 h = wt_hash(i + ring * 131, seed);
-            GXColor col = curb ? rgb(186, 180, 170) : wb_vary(STONE[h & 3], h >> 4, 0.03f);
+            GXColor col = curb ? rgb(186, 180, 170) : coarse ? STONE[(ring + 1) & 3] : wb_vary(STONE[h & 3], h >> 4, 0.03f);
             u16 q = mb_count();
             PV(v3(c.x + sinf(a0) * r_in, y, c.z + cosf(a0) * r_in), col);
             PV(v3(c.x + sinf(a1) * r_in, y, c.z + cosf(a1) * r_in), col);
@@ -720,64 +713,96 @@ static float fbm_tile(float x, float y, int S, int oct0, int octs, float gain) {
     return n / tot;
 }
 
-static void build_textures(void) {
-    const int S = 128;
-    u8* px = malloc(S * S);
-    // generic detail (paving, sea surface)
-    for (int y = 0; y < S; y++)
-        for (int x = 0; x < S; x++) {
+#define TEX_S 128
+static u8* s_tx_px;
+static int s_tx_kind, s_tx_row;
+
+// one row of the procedural ground textures: generic detail, grass, sand, rock
+static void tex_row(int y) {
+    const int S = TEX_S;
+    for (int x = 0; x < S; x++) {
+        float v;
+        if (s_tx_kind == 0) {
             float n = fbm_tile(x, y, S, 8, 4, 0.6f);
             float speck = hash01(x * 3 + 1, y * 5 + 2) > 0.93f ? -0.25f : 0;
-            px[y * S + x] = (u8)clampf(128 + (n * 0.75f + speck) * 34, 0, 255);
-        }
-    wr_tex_mip_i8(&s_detail, S, S, px, 8);
-    // grass: clumps, darker roots between them and bright blade tips
-    for (int y = 0; y < S; y++)
-        for (int x = 0; x < S; x++) {
+            v = 128 + (n * 0.75f + speck) * 34;
+        } else if (s_tx_kind == 1) {
+            // clumps, darker roots between them and bright blade tips
             float clump = fbm_tile(x, y, S, 16, 3, 0.55f), fine = fbm_tile(x + 31, y + 7, S, 64, 1, 0.5f);
             float blade = hash01(x, y + 4000);
-            float v = clump * 0.55f + fine * 0.3f + (blade > 0.82f ? 0.35f : blade < 0.12f ? -0.3f : 0);
-            px[y * S + x] = (u8)clampf(128 + v * 52, 0, 255);
-        }
-    wr_tex_mip_i8(&s_tex_grass, S, S, px, 8);
-    // sand: wind ripples warped by noise, plus grain
-    for (int y = 0; y < S; y++)
-        for (int x = 0; x < S; x++) {
-            float warp = fbm_tile(x, y, S, 4, 2, 0.5f) * 1.3f;
-            float rip = sinf(TAU_F * (y * 6.0f / S + warp));
+            v = 128 + (clump * 0.55f + fine * 0.3f + (blade > 0.82f ? 0.35f : blade < 0.12f ? -0.3f : 0)) * 52;
+        } else if (s_tx_kind == 2) {
+            // fine wind ripples (about 15 cm on the ground), softly warped, with grain
+            float warp = fbm_tile(x, y, S, 4, 2, 0.5f) * 1.1f + fbm_tile(x + 17, y + 5, S, 16, 1, 0.5f) * 0.25f;
+            float rip = sinf(TAU_F * (y * 16.0f / S + x * 2.0f / S + warp));
             float grain = hash01(x + 900, y) - 0.5f;
-            float v = rip * 0.45f + grain * 0.35f + fbm_tile(x + 50, y, S, 16, 2, 0.5f) * 0.3f;
-            px[y * S + x] = (u8)clampf(128 + v * 34, 0, 255);
-        }
-    wr_tex_mip_i8(&s_tex_sand, S, S, px, 8);
-    // rock: horizontal strata with cracks; t runs with height so cliffs show layers
-    for (int y = 0; y < S; y++)
-        for (int x = 0; x < S; x++) {
+            v = 128 + (rip * 0.2f + grain * 0.3f + fbm_tile(x + 50, y, S, 8, 2, 0.5f) * 0.32f) * 34;
+        } else {
+            // horizontal strata with cracks; t runs with height so cliffs show layers
             float wob = fbm_tile(x, y, S, 4, 3, 0.55f) * 0.45f;
             float band = sinf(TAU_F * (y * 3.0f / S + wob)) * 0.5f + sinf(TAU_F * (y * 7.0f / S + wob * 1.7f)) * 0.3f;
             float crack = fabsf(fbm_tile(x + 11, y + 3, S, 8, 2, 0.5f));
-            float v = band * 0.3f + fbm_tile(x + 70, y + 20, S, 16, 3, 0.6f) * 0.6f - smoothstep(0.035f, 0.0f, crack) * 0.3f;
-            px[y * S + x] = (u8)clampf(128 + v * 48, 0, 255);
+            v = 128 + (band * 0.3f + fbm_tile(x + 70, y + 20, S, 16, 3, 0.6f) * 0.6f - smoothstep(0.035f, 0.0f, crack) * 0.3f) * 48;
         }
-    wr_tex_mip_i8(&s_tex_rock, S, S, px, 8);
-    free(px);
+        s_tx_px[y * S + x] = (u8)clampf(v, 0, 255);
+    }
+}
+
+// one texture per finished pass; true after the last
+static bool build_textures_step(void) {
+    static Texture* const OUT[4] = {&s_detail, &s_tex_grass, &s_tex_sand, &s_tex_rock};
+    if (!s_tx_px) s_tx_px = malloc(TEX_S * TEX_S);
+    if (!wr_rows(&s_tx_row, TEX_S, tex_row)) return false;
+    wr_tex_mip_i8(OUT[s_tx_kind], TEX_S, TEX_S, s_tx_px, 8);
+    if (++s_tx_kind < 4) return false;
+    free(s_tx_px);
+    s_tx_px = NULL;
+    return true;
 }
 
 // ---------------------------------------------------------------- build / bake / draw
 
+static int s_bstage, s_bidx;
+
+bool wt_build_step(void) {
+    u64 t0 = gettime();
+    switch (s_bstage) {
+        case 0:
+            while (s_bidx < GV) {
+                int j = s_bidx++;
+                for (int i = 0; i < GV; i++) s_h[j * GV + i] = wt_shape(WT_X0 + i * WT_CELL, WT_X0 + j * WT_CELL);
+                if (wr_ms_since(t0) > 2.5f) return false;
+            }
+            vtxfmt();
+            skirt_ring();
+            s_bstage++;
+            s_bidx = 0;
+            return false;
+        case 1:
+            build_chunk(s_bidx % CHUNKS, s_bidx / CHUNKS);
+            if (++s_bidx == CHUNKS * CHUNKS) s_bstage++;
+            return false;
+        case 2:
+            build_paving(&s_pave_plaza, g_spot[SPOT_PLAZA], PLAZA_PAVE_R, 0.7f, 77, false);
+            build_paving(&s_pave_lh, g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 0.6f, 0.5f, 91, false);
+            build_paving(&s_pave_plaza_far, g_spot[SPOT_PLAZA], PLAZA_PAVE_R, 0.7f, 77, true);
+            build_paving(&s_pave_lh_far, g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 0.6f, 0.5f, 91, true);
+            s_bstage++;
+            return false;
+        case 3:
+            if (build_textures_step()) s_bstage++;
+            return false;
+        default: break;
+    }
+    u32 tris = 0, lod = 0, lod2 = 0, lod3 = 0;
+    for (int i = 0; i < CHUNKS * CHUNKS; i++) { tris += s_tc[i].nt[0]; lod += s_tc[i].nt[1]; lod2 += s_tc[i].nt[2]; lod3 += s_tc[i].nt[3]; }
+    test_log("world: terrain %u tris (lods %u, %u, %u) in %d chunks, plaza paving %u tris (far %u)", (unsigned)tris, (unsigned)lod,
+             (unsigned)lod2, (unsigned)lod3, CHUNKS * CHUNKS, (unsigned)s_pave_plaza.m->ntris, (unsigned)s_pave_plaza_far.m->ntris);
+    return true;
+}
+
 void wt_build(void) {
-    for (int j = 0; j < GV; j++)
-        for (int i = 0; i < GV; i++) s_h[j * GV + i] = wt_shape(WT_X0 + i * WT_CELL, WT_X0 + j * WT_CELL);
-    vtxfmt();
-    for (int cj = 0; cj < CHUNKS; cj++)
-        for (int ci = 0; ci < CHUNKS; ci++) build_chunk(ci, cj);
-    build_paving(&s_pave_plaza, g_spot[SPOT_PLAZA], PLAZA_PAVE_R, 0.7f, 77);
-    build_paving(&s_pave_lh, g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 0.6f, 0.5f, 91);
-    build_textures();
-    u32 tris = 0, lod = 0;
-    for (int i = 0; i < CHUNKS * CHUNKS; i++) { tris += s_tc[i].nt[0]; lod += s_tc[i].nt[1]; }
-    test_log("world: terrain %u tris (far lod %u) in %d chunks, plaza paving %u tris", (unsigned)tris, (unsigned)lod,
-             CHUNKS * CHUNKS, (unsigned)s_pave_plaza.m->ntris);
+    while (!wt_build_step()) {}
 }
 
 const Texture* wt_detail_tex(void) { return &s_detail; }
@@ -787,20 +812,57 @@ int wt_grid_ref(float x, float z) {
     return gj * GV + gi;
 }
 
-float wt_shadow_ref(int ref) {
-    int gi = ref % GV, gj = ref / GV;
-    int ci = gi / CHUNK_CELLS, cj = gj / CHUNK_CELLS;
-    if (ci >= CHUNKS) ci = CHUNKS - 1;
-    if (cj >= CHUNKS) cj = CHUNKS - 1;
-    const u8* sh = s_tc[cj * CHUNKS + ci].shadow[world_time()];
-    if (!sh) return 1;
-    return sh[(gj - cj * CHUNK_CELLS) * CV + gi - ci * CHUNK_CELLS] / 255.0f;
+
+static void water_ramp(void) {
+    static u8 px[WR_N * 4 * 4];
+    GXColor sh = g_wp.sea_shallow, dp = g_wp.sea_deep;
+    float am = maxf(maxf(sh.g, sh.b), 1);
+    float hue[3] = {sh.r / am, sh.g / am, sh.b / am};
+    // the lit deep-sand colour the absorption is measured against
+    float ref[3] = {SAND_DEEP.r * g_wp.terr_lit.r / 255.0f, SAND_DEEP.g * g_wp.terr_lit.g / 255.0f, SAND_DEEP.b * g_wp.terr_lit.b / 255.0f};
+    float deep[3] = {dp.r, dp.g, dp.b};
+    for (int i = 0; i < WR_N; i++) {
+        float y = WR_Y0 + (i + 0.5f) * (WR_Y1 - WR_Y0) / WR_N, m[3] = {1, 1, 1};
+        float wet = lerpf(0.8f, 1.0f, smoothstep(0.08f, 0.55f, y));
+        if (y < 0.12f) {
+            float d = 0.12f - y, t1 = smoothstep(0.0f, 1.6f, d), t2 = smoothstep(0.6f, 7.5f, d) * 0.92f;
+            for (int k = 0; k < 3; k++) m[k] = lerpf(lerpf(1, hue[k], t1), deep[k] / maxf(ref[k], 8), t2);
+        }
+        for (int r = 0; r < 4; r++) {
+            u8* q = px + (r * WR_N + i) * 4;
+            for (int k = 0; k < 3; k++) q[k] = (u8)clampf(m[k] * wet * 127.5f, 0, 255);
+            q[3] = 255;
+        }
+    }
+    if (!s_tex_water.data) tex_create(&s_tex_water, WR_N, 4, px, GX_TF_RGBA8, false, true);
+    else tex_update(&s_tex_water, px);
 }
 
 void wt_bake(void) {
+    water_ramp();
     for (int i = 0; i < CHUNKS * CHUNKS; i++) relight_chunk(&s_tc[i]);
     relight_mesh(&s_pave_plaza);
     relight_mesh(&s_pave_lh);
+    relight_mesh(&s_pave_plaza_far);
+    relight_mesh(&s_pave_lh_far);
+}
+
+// two stages that multiply the island shadow map in: reg1 = lerp(tint, 1, map), prev *= reg1
+static void shadow_stages(u8 st, u8 tc, u8 map) {
+    GX_SetTevKColor(GX_KCOLOR3, wsm_tint());
+    GX_SetTevKColorSel(st, GX_TEV_KCSEL_K3);
+    GX_SetTevOrder(st, tc, map, GX_COLORNULL);
+    GX_SetTevSwapMode(st, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(st, GX_CC_KONST, GX_CC_ONE, GX_CC_TEXC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG1);
+    GX_SetTevAlphaOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevOrder(st + 1, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+    GX_SetTevSwapMode(st + 1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(st + 1, GX_CC_ZERO, GX_CC_CPREV, GX_CC_C1, GX_CC_ZERO);
+    GX_SetTevAlphaIn(st + 1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorOp(st + 1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(st + 1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 // vertex color x detail(7 m) x detail(31 m), each centered on 0.5 and scaled x2
@@ -812,12 +874,14 @@ static void detail_begin(void) {
     GX_SetNumChans(1);
     GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetNumTexGens(2);
+    GX_SetNumTexGens(3);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX0);
     GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX1);
+    wsm_bind(GX_TEXMAP2, GX_TEXCOORD2, GX_TEXMTX2);
     tex_bind(&s_detail, GX_TEXMAP0);
     tex_bind(&s_detail, GX_TEXMAP1);
-    GX_SetNumTevStages(2);
+    GX_SetNumTevStages(4);
+    shadow_stages(GX_TEVSTAGE2, GX_TEXCOORD2, GX_TEXMAP2);
     GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
     GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_RASC, GX_CC_TEXC, GX_CC_ZERO);
@@ -856,24 +920,30 @@ static void tev_lerp_stage(u8 st, u8 tc, u8 map, u8 chan) {
 // then multiplied by the baked light (x2: textures are centered on mid grey)
 static void material_begin(void) {
     Mtx tg = {{1.0f / 5.0f, 0, 0, 0}, {0, 0, 1.0f / 5.0f, 0}, {0, 0, 0, 1}};
-    Mtx ts = {{0.8f / 3.6f, 0, 0.6f / 3.6f, 0.2f}, {-0.6f / 3.6f, 0, 0.8f / 3.6f, 0.7f}, {0, 0, 0, 1}};
+    Mtx ts = {{0.8f / 2.6f, 0, 0.6f / 2.6f, 0.2f}, {-0.6f / 2.6f, 0, 0.8f / 2.6f, 0.7f}, {0, 0, 0, 1}};
     Mtx tr = {{0.6f / 9.0f, 0.0f, 0.8f / 9.0f, 0}, {0.02f, 1.0f / 8.0f, 0.015f, 0}, {0, 0, 0, 1}};
     GX_LoadTexMtxImm(tg, GX_TEXMTX0, GX_MTX2x4);
     GX_LoadTexMtxImm(ts, GX_TEXMTX1, GX_MTX2x4);
     GX_LoadTexMtxImm(tr, GX_TEXMTX2, GX_MTX2x4);
+    Mtx tw = {{0, 1.0f / (WR_Y1 - WR_Y0), 0, -WR_Y0 / (WR_Y1 - WR_Y0)}, {0, 0, 0, 0.5f}, {0, 0, 0, 1}};
+    GX_LoadTexMtxImm(tw, GX_TEXMTX3, GX_MTX2x4);
     GX_SetNumChans(2);
     GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanCtrl(GX_COLOR1, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetNumTexGens(3);
+    GX_SetNumTexGens(5);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX0);
     GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX1);
     GX_SetTexCoordGen(GX_TEXCOORD2, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX2);
+    GX_SetTexCoordGen(GX_TEXCOORD3, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX3);
+    wsm_bind(GX_TEXMAP4, GX_TEXCOORD4, GX_TEXMTX4);
     tex_bind(&s_tex_grass, GX_TEXMAP0);
     tex_bind(&s_tex_sand, GX_TEXMAP1);
     tex_bind(&s_tex_rock, GX_TEXMAP2);
-    GX_SetNumTevStages(4);
+    tex_bind(&s_tex_water, GX_TEXMAP3);
+    GX_SetNumTevStages(7);
+    shadow_stages(GX_TEVSTAGE5, GX_TEXCOORD4, GX_TEXMAP4);
     GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
     GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
@@ -890,6 +960,13 @@ static void material_begin(void) {
     GX_SetTevAlphaIn(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
     GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    // x2 so the ramp (stored halved) can also brighten channels toward the deep-water colour
+    GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORD3, GX_TEXMAP3, GX_COLORNULL);
+    GX_SetTevSwapMode(GX_TEVSTAGE4, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     vtxfmt();
     GX_ClearVtxDesc();
     GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);
@@ -909,7 +986,10 @@ void wt_draw(void) {
         TChunk* c = &s_tc[i];
         if (!c->nt[0] || !wr_visible(c->center, c->radius)) continue;
         float d = wr_dist(c->center) - c->radius;
-        int l = d > 60 && c->nt[2] ? 2 : d > 28 && c->nt[1] ? 1 : 0;
+        static const float L1[3] = {28, 16.8f, 4}, L2[3] = {60, 36, 18};
+        int dt = wr_detail();
+        int l = d > L2[dt] && c->nt[2] ? 2 : d > L1[dt] && c->nt[1] ? 1 : 0;
+        if (dt == 2 && d > 45 && c->nt[3] && c->err3 < d * 0.03f) l = 3;
         GX_SetArray(GX_VA_POS, c->pos, 12);
         GX_SetArray(GX_VA_CLR0, c->clr, 4);
         GX_SetArray(GX_VA_CLR1, c->mat, 4);
@@ -920,6 +1000,18 @@ void wt_draw(void) {
         wr_stat(WS_TERRAIN, &fake);
     }
     detail_begin();
-    if (wr_visible(g_spot[SPOT_PLAZA], PLAZA_PAVE_R)) draw_detail(s_pave_plaza.m);
-    if (wr_visible(g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 1)) draw_detail(s_pave_lh.m);
+    float pk = wr_detail() >= 2 ? 0 : 45 * wr_lod();
+    if (wr_visible(g_spot[SPOT_PLAZA], PLAZA_PAVE_R))
+        draw_detail(wr_dist(g_spot[SPOT_PLAZA]) - PLAZA_PAVE_R > pk ? s_pave_plaza_far.m : s_pave_plaza.m);
+    if (wr_visible(g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 1))
+        draw_detail(wr_dist(g_spot[SPOT_LIGHTHOUSE]) - LH_TERRACE_R > pk ? s_pave_lh_far.m : s_pave_lh.m);
+}
+
+// sand and rock weights of the ground at a point, by the same rules as the vertex colours
+void wt_material(float x, float z, float* sand, float* rock) {
+    float y = wt_height(x, z), e = 0.9f;
+    V3 n = v3_norm(v3(wt_height(x - e, z) - wt_height(x + e, z), 2 * e, wt_height(x, z - e) - wt_height(x, z + e)));
+    Mat m = vert_material(x, y, z, n);
+    *sand = m.sand;
+    *rock = m.rock;
 }

@@ -3,6 +3,7 @@
 // mode=world: a camera tour over every time of day with invariant checks.
 // keys: times=01234 (subset of TimeOfDay digits), views=<comma list of view names>
 #include "world_internal.h"
+#include "audio.h"
 #include "app.h"
 #include "crowd.h"
 #include "test.h"
@@ -110,12 +111,32 @@ static void check_invariants(void) {
         if (c < a - 1e-4f) mism++;
     }
     test_expect(mism == 0, "island height below terrain at %d samples", mism);
+    // ground queries: surfaces at the landmarks, shade in range and dark under a palapa
+    static const struct { int spot, surf; } SURF[] = {{SPOT_BEACH, SURF_SAND}, {SPOT_PLAZA, SURF_STONE}, {SPOT_PIER_END, SURF_WOOD},
+                                                      {SPOT_BAY, SURF_WATER}, {SPOT_LIGHTHOUSE, SURF_STONE}};
+    for (int i = 0; i < (int)ARRAY_LEN(SURF); i++) {
+        V3 q = world_spot(SURF[i].spot);
+        int got = world_surface(q.x, q.z);
+        test_expect(got == SURF[i].surf, "surface at spot %d is %d, expected %d", SURF[i].spot, got, SURF[i].surf);
+    }
+    int counts[5] = {0};
+    float smin = 1, smax = 0;
+    for (int i = 0; i < 900; i++) {
+        float x = -80 + (i % 30) * 5.5f, z = -80 + (i / 30) * 5.5f, sh = world_shade(x, z);
+        counts[clampi(world_surface(x, z), 0, 4)]++;
+        smin = minf(smin, sh);
+        smax = maxf(smax, sh);
+    }
+    test_expect(smin >= 0 && smax <= 1 && smax > 0.9f && smin < 0.6f, "world_shade range %.2f..%.2f", smin, smax);
+    test_log("surfaces sand=%d wood=%d stone=%d grass=%d water=%d, shade %.2f..%.2f", counts[SURF_SAND], counts[SURF_WOOD],
+             counts[SURF_STONE], counts[SURF_GRASS], counts[SURF_WATER], smin, smax);
 }
 
 static void enter(void) {
     parse();
+    world_set_detail(test_get_int("detail", 0));
     s_ti = s_vi = s_phase = s_frame = 0;
-    world_set_time(s_times[0]);
+    world_set_time_now(s_times[0]);
 }
 
 static void crowd_at(V3 c, float r, int n, int seed) {
@@ -150,8 +171,25 @@ static void draw(void) {
         float a = s_frame * 0.01f;
         c.eye = v3(95 * cosf(a), 35, 95 * sinf(a));
     }
-    gfx_camera(&c);
     wr_stats_reset();
+    // split=2/4 renders the tour as glide does: one camera per viewport, world drawn per view
+    int split = test_get_int("split", 1);
+    if (split > 1) {
+        for (int q = 0; q < split; q++) {
+            float w = split == 2 ? UI_W : UI_W * 0.5f, h = UI_H * 0.5f;
+            gfx_viewport(split == 2 ? 0 : (q & 1) * w, (q >> 1 & 1) * h + (split == 2 ? q * h : 0), w, h);
+            const View* vq = &VIEWS[(s_views[s_vi] + q * 3) % NVIEWS];
+            Camera cq = {vq->eye, vq->target, {0, 1, 0}, vq->fov, 0.2f, 600};
+            gfx_camera(&cq);
+            world_draw_sky();
+            world_draw_island();
+            world_draw_sea(0);
+        }
+        gfx_viewport_full();
+        s_frame++;
+        goto shots;
+    }
+    gfx_camera(&c);
     world_draw_sky();
     world_draw_island();
     // crowd=0 measures the world alone (the crowd is only a scale reference)
@@ -167,6 +205,7 @@ static void draw(void) {
     static u32 draw_n;
     if (!v->crowd) { draw_ms += ticks_to_microsecs(gettime() - t_draw0) / 1000.0; draw_n++; }
     s_frame++;
+shots:
     if (!test_active()) return;
     // phase 0..2 settle, 3 shoot, 4 log the tri count of the shot frame
     if (s_phase == 3) {
@@ -197,10 +236,12 @@ static void draw(void) {
             }
             // a time change rebakes the island: on hardware a fade covers it, like a scene load
             test_exempt_frame();
-            world_set_time(s_times[s_ti]);
+            world_set_time_now(s_times[s_ti]);
         }
     }
     s_phase++;
 }
 
-const Scene scene_world_showcase = {"world_showcase", enter, NULL, draw, NULL};
+static void leave(void) { world_set_detail(0); }
+
+const Scene scene_world_showcase = {"world_showcase", enter, NULL, draw, leave};

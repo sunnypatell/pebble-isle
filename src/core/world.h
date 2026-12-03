@@ -86,4 +86,24 @@ void world_life_react(int kind);                 // the onlookers react together
 // props are built at natural scale next to a 1-unit peb: palm ~6.5 tall, rock ~1.1 wide,
 // bush ~1.2, flower ~0.45, crate 0.8, buoy ~1.3 above the waterline, cloud ~5 wide.
 
+// ---- ground queries (scatter, footsteps, shading) ----
+// what the ground is made of at (x, z): a Surface from audio.h (SURF_SAND, SURF_WOOD,
+// SURF_STONE, SURF_GRASS, SURF_WATER). decks and paving win over the terrain under them
+int   world_surface(float x, float z);
+// baked sun visibility on the ground at (x, z) for the current time of day: 0 in full shadow,
+// 1 in full sun (hills, buildings, trees and props all cast into it)
+float world_shade(float x, float z);
+
+// sliced world_init for loading screens: does at most a few ms of work per call and returns
+// true once the island is ready. world_init is a loop over it
+bool  world_init_step(void);
+
+// world_set_time applies the palette at once and rebakes light and shadows over the next frames
+// of world_update (a few ms each). these finish the job in one call, for loading screens and
+// captures, or report when the light has settled
+void  world_set_time_now(TimeOfDay t);
+bool  world_time_settled(void);
+// put the world's fog back after drawing something with its own fog settings
+void  world_fog_restore(void);
+
 #endif

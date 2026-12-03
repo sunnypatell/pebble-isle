@@ -3,6 +3,7 @@
 // pebble isle: the shared world. terrain, sea, sky and props live in world_*.c;
 // this file owns the time-of-day palettes and the public api.
 #include "world_internal.h"
+#include "audio.h"
 #include "test.h"
 
 #include <ogc/lwp_watchdog.h>
@@ -43,7 +44,7 @@ static const WorldPalette PALETTES[TIME_COUNT] = {
         .ramp_shadow = C(140, 128, 172), .ramp_lit = C(255, 230, 190), .ramp_soft = 0.36f,
         .sky_top = C(70, 110, 186), .sky_mid = C(160, 160, 190), .sky_horizon = C(246, 200, 152), .sky_glow = C(255, 178, 100),
         .fog = C(228, 196, 166), .fog_start = 110, .fog_end = 520,
-        .terr_lit = C(255, 226, 176), .terr_shadow = C(150, 136, 172),
+        .terr_lit = C(255, 218, 160), .terr_shadow = C(140, 138, 158),
         .sea_shallow = CA(52, 178, 186, 70), .sea_deep = CA(24, 70, 136, 255), .sea_spec = C(255, 212, 146), .sea_foam = CA(255, 240, 222, 225),
         .cloud_lit = C(255, 236, 206), .cloud_shadow = C(150, 148, 172),
         .sun_disc = C(255, 236, 196), .sun_halo = CA(255, 180, 100, 130), .sun_size = 28, .halo_size = 200,
@@ -54,7 +55,7 @@ static const WorldPalette PALETTES[TIME_COUNT] = {
         .ramp_shadow = C(112, 96, 150), .ramp_lit = C(255, 196, 156), .ramp_soft = 0.36f,
         .sky_top = C(44, 54, 120), .sky_mid = C(138, 104, 146), .sky_horizon = C(240, 150, 112), .sky_glow = C(255, 140, 76),
         .fog = C(186, 128, 130), .fog_start = 100, .fog_end = 480,
-        .terr_lit = C(255, 192, 150), .terr_shadow = C(124, 102, 150),
+        .terr_lit = C(255, 192, 150), .terr_shadow = C(118, 106, 138),
         .sea_shallow = CA(60, 130, 156, 80), .sea_deep = CA(26, 44, 98, 255), .sea_spec = C(255, 176, 108), .sea_foam = CA(255, 220, 206, 215),
         .cloud_lit = C(255, 192, 158), .cloud_shadow = C(112, 100, 140),
         .sun_disc = C(255, 214, 150), .sun_halo = CA(255, 140, 70, 160), .sun_size = 32, .halo_size = 240,
@@ -73,29 +74,83 @@ static const WorldPalette PALETTES[TIME_COUNT] = {
     },
 };
 
-void world_init(void) {
-    u64 t_init = gettime();
+static void apply_palette(TimeOfDay t);
+
+static int s_ncasters;
+static bool st_begin(void) {
     g_wp = PALETTES[TIME_DAY];
-    wt_build();
-    ws_build();
-    wk_build();
-    wp_build();
-    static float occ[7 * 900];
-    int n = wp_occluders(occ, 900);
+    wsm_init();
+    return true;
+}
+static bool st_casters(void) {
+    static WCaster casters[1400];
+    s_ncasters = wp_casters(casters, 1400);
+    wsm_casters(casters, s_ncasters);
+    return true;
+}
+static bool st_palette(void) {
+    apply_palette(TIME_DAY);
+    return true;
+}
+static bool st_relight(void) {
+    wt_bake();
+    ws_bake();
+    wk_bake();
+    return true;
+}
+
+static struct {
+    int job;
+    u64 t_start;
+    float worst, job_worst[16];
+    int worst_job;
+    int calls;
+} s_init;
+
+bool world_init_step(void) {
+    static bool (*const JOBS[])(void) = {st_begin,       wt_build_step, ws_build_step, wk_build_step, wp_build_step,
+                                         st_casters,     wsm_terrain_step, st_palette, wsm_bake_step, st_relight,
+                                         wp_bake_step};
+    static const char* const NAMES[] = {"begin", "terrain", "sea", "sky", "props", "casters", "terrain sun", "palette",
+                                        "shadow map", "relight", "props bake"};
+    if (s_ready) return true;
+    if (!s_init.calls++) s_init.t_start = gettime();
     u64 t0 = gettime();
-    wt_bake_shadows(occ, n, 7);
-    test_log("world: baked sun shadows for %d occluders in %.0fms", n, ticks_to_microsecs(gettime() - t0) / 1000.0f);
+    // start another slice only while there is room for one in this call
+    while (s_init.job < (int)ARRAY_LEN(JOBS) && wr_ms_since(t0) < 3.0f) {
+        u64 tj = gettime();
+        bool done = JOBS[s_init.job]();
+        float ms = wr_ms_since(tj);
+        if (ms > s_init.worst) { s_init.worst = ms; s_init.worst_job = s_init.job; }
+        if (ms > s_init.job_worst[s_init.job]) s_init.job_worst[s_init.job] = ms;
+        if (done) s_init.job++;
+    }
+    if (s_init.job < (int)ARRAY_LEN(JOBS)) return false;
     s_ready = true;
-    world_set_time(TIME_DAY);
-    test_log("world: init %.0fms", ticks_to_microsecs(gettime() - t_init) / 1000.0f);
+    test_log("world: %d shadow casters", s_ncasters);
+    test_log("world: init %.0fms in %d steps, longest slice %.1fms (%s)", wr_ms_since(s_init.t_start), s_init.calls, s_init.worst,
+             NAMES[s_init.worst_job]);
+    for (int i = 0; i < (int)ARRAY_LEN(JOBS); i++)
+        if (s_init.job_worst[i] > 8) test_log("world: init slice over 8ms: %s %.1fms", NAMES[i], s_init.job_worst[i]);
+    return true;
+}
+
+void world_init(void) {
+    while (!world_init_step()) {}
 }
 
 static double s_upd_ms;
 static u32 s_upd_n;
 
+// rebake state for a time change in progress: 0 idle, then map, terrain, sea and sky, props
+static int s_rebake;
+static void rebake_step(float budget_ms);
+
 void world_update(void) {
     g_wt += DT;
     if (!s_ready) return;
+    // a time change in progress finishes a few ms at a time
+    if (s_rebake) rebake_step(2.5f);
     u64 t0 = gettime();
     ws_update();
     wk_update();
@@ -106,7 +161,7 @@ void world_update(void) {
 
 float world_debug_update_ms(void) { return s_upd_n ? (float)(s_upd_ms / s_upd_n) : 0; }
 
-void world_set_time(TimeOfDay t) {
+static void apply_palette(TimeOfDay t) {
     if (t < 0 || t >= TIME_COUNT) t = TIME_DAY;
     s_time = t;
     g_wp = PALETTES[t];
@@ -115,8 +170,40 @@ void world_set_time(TimeOfDay t) {
     gfx_sun(g_wp.sun_dir, g_wp.sun_col, g_wp.amb);
     gfx_toon_ramp(g_wp.ramp_shadow, g_wp.ramp_lit, g_wp.ramp_soft);
     gfx_fog(g_wp.fog, g_wp.fog_start, g_wp.fog_end);
-    if (!s_ready) return;
+    static const float BLOOM[TIME_COUNT] = {0.5f, 0.35f, 0.5f, 0.6f, 0.45f};
+    gfx_bloom(BLOOM[t]);
+}
+
+
+static void rebake_step(float budget_ms) {
     u64 t0 = gettime();
+    while (s_rebake && wr_ms_since(t0) < budget_ms) {
+        if (s_rebake == 1) { if (wsm_bake_step()) s_rebake = 2; }
+        else if (s_rebake == 2) { wt_bake(); s_rebake = 3; }
+        else if (s_rebake == 3) { ws_bake(); wk_bake(); s_rebake = 4; }
+        else if (wp_bake_step()) s_rebake = 0;
+    }
+}
+
+void world_set_time(TimeOfDay t) {
+    if (t < 0 || t >= TIME_COUNT) t = TIME_DAY;
+    apply_palette(t);
+    if (!s_ready) return;
+    // restart cleanly if a previous change is still baking
+    if (s_rebake) world_set_time_now(t);
+    else s_rebake = 1;
+}
+
+bool world_time_settled(void) { return !s_rebake; }
+
+void world_set_time_now(TimeOfDay t) {
+    if (t < 0 || t >= TIME_COUNT) t = TIME_DAY;
+    apply_palette(t);
+    if (!s_ready) return;
+    // an unfinished earlier change completes first (its stages hold state), then this one bakes whole
+    while (s_rebake) rebake_step(1e9f);
+    u64 t0 = gettime();
+    wsm_bake();
     wt_bake();
     u64 t1 = gettime();
     ws_bake();
@@ -161,6 +248,35 @@ void world_draw_sea(float level) {
     wr_fog_restore();
 }
 
+int world_surface(float x, float z) {
+    V3 p = v3(x, 0, z), e = g_spot[SPOT_PIER_END];
+    // decks first: the pier, its end platform and the marina walkways
+    if (fabsf(x - e.x) <= PIER_END_X * 0.5f && fabsf(z - e.z) <= PIER_END_Z * 0.5f) return SURF_WOOD;
+    if (x >= g_pier_start.x - 1.8f && x <= e.x && fabsf(z - g_pier_start.z) <= PIER_W * 0.5f) return SURF_WOOD;
+    if (fabsf(x + 28) <= 1.0f && z >= 33.4f && z <= 47.6f) return SURF_WOOD;
+    if (fabsf(x + 28) <= 6.6f && fabsf(z - 32.2f) <= 1.3f) return SURF_STONE;
+    if (v3_dist_xz(p, g_spot[SPOT_PLAZA]) <= PLAZA_PAVE_R) return SURF_STONE;
+    if (v3_dist_xz(p, g_spot[SPOT_LIGHTHOUSE]) <= LH_TERRACE_R + 0.6f) return SURF_STONE;
+    if (fabsf(x + 62) <= 5.0f && fabsf(z - 8) <= 9.0f) return SURF_STONE;
+    float h = wt_height(x, z);
+    if (h < -0.05f) return SURF_WATER;
+    // the river: below its surface inside the gorge
+    for (int i = 0; i + 1 < WT_RIVER_N; i++) {
+        V3 a = v3(g_river[i].x, 0, g_river[i].z), b = v3(g_river[i + 1].x, 0, g_river[i + 1].z), ab = v3_sub(b, a);
+        float t = saturate(v3_dot(v3_sub(p, a), ab) / maxf(v3_dot(ab, ab), 1e-4f));
+        float tt = (i + t) / (WT_RIVER_N - 1);
+        if (v3_dist_xz(p, v3_add(a, v3_scale(ab, t))) < wt_river_half(tt) && h < wt_river_level(tt)) return SURF_WATER;
+    }
+    if (wt_road_dist(x, z) < 2.0f) return SURF_STONE;
+    float sand, rock;
+    wt_material(x, z, &sand, &rock);
+    if (rock > 0.5f) return SURF_STONE;
+    if (sand > 0.5f || wt_trail_dist(x, z) < 1.1f) return SURF_SAND;
+    return SURF_GRASS;
+}
+
+float world_shade(float x, float z) { return wsm_ground(x, z); }
+
 float world_island_height(float x, float z) {
     float h = wt_height(x, z);
     V3 p = v3(x, 0, z);
@@ -202,3 +318,5 @@ void world_orbit_camera(Camera* c, V3 target, float dist, float height, float an
     c->znear = 0.2f;
     c->zfar = 600;
 }
+
+void world_fog_restore(void) { wr_fog_restore(); }
