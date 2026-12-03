@@ -167,7 +167,11 @@ int sfx_play(SfxId id, float vol, float pitch, float pan) { return aud_sfx_play(
 void sfx_stop(int handle) { aud_sfx_stop(handle); }
 int sfx_loop(SfxId id, float vol, float pitch) { return aud_sfx_loop((int)id, vol, pitch); }
 void sfx_loop_set(int handle, float vol, float pitch, float pan) { aud_sfx_loop_set(handle, vol, pitch, pan); }
-void music_play(MusicId id) { aud_music_play((int)id); }
+void music_play(MusicId id) {
+    // a new track starts at its own tempo, whatever the last match's final seconds did
+    if (id != music_current()) aud_music_set_tempo(1.0f);
+    aud_music_play((int)id);
+}
 void music_stop(float fade_seconds) { aud_music_stop(fade_seconds); }
 void music_set_tempo(float scale) { aud_music_set_tempo(scale); }
 void music_set_layer(float intensity) { aud_music_set_layer(intensity); }

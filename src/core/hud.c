@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "hud.h"
+#include "audio.h"
 #include "app.h"
 #include "draw2d.h"
 
@@ -92,18 +93,29 @@ bool hud_countdown(float t) {
     return t >= 3.0f;
 }
 
+// the clock carries the last ten seconds: it turns red, kicks on every second, the music speeds up,
+// a big number pops under it for the last five with a tick that climbs in pitch, and it shakes
+// for the final three
 void hud_timer(float sec) {
     if (sec < 0) sec = 0;
     int whole = (int)ceilf(sec);
-    bool hurry = sec <= 10.0f;
-    if (hurry && whole != s_tick_last && whole <= 5 && whole > 0) sfx_play(SFX_TICK, 0.7f, 1, 0);
-    s_tick_last = whole;
+    bool hurry = sec <= 10.0f && sec > 0;
+    if (whole != s_tick_last) {
+        if (hurry && whole == 10) { sfx_play(SFX_WHISTLE, 0.45f, 1.25f, 0); music_set_tempo(1.12f); }
+        else if (hurry && whole <= 5) sfx_play(SFX_TICK, 0.55f + 0.08f * (5 - whole), 1.0f + 0.06f * (5 - whole), 0);
+        else if (hurry) sfx_play(SFX_TICK, 0.3f, 0.9f, 0);
+        if (whole > 10 && s_tick_last >= 0 && s_tick_last <= 10) music_set_tempo(1.0f);   // a new round reset the clock
+        s_tick_last = whole;
+    }
     float frac = sec - floorf(sec);
-    // a short kick as each second turns over in the last ten
-    float beat = hurry && sec > 0 ? saturate((frac - 0.84f) / 0.16f) : 0;
-    float kick = 1 + 0.07f * sinf(beat * PI_F);
-    float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f, y = 18 - (kick - 1) * 14;
-    GXColor box = hurry ? HUD_RED : HUD_DARK;
+    float beat = hurry ? saturate((frac - 0.84f) / 0.16f) : 0;
+    float kick = 1 + (whole <= 5 && hurry ? 0.12f : 0.07f) * sinf(beat * PI_F);
+    float now = app_time();
+    float shake = hurry && whole <= 3 ? 2.2f * (1 - frac) : 0;
+    float sx = shake * sinf(now * 71.0f), sy = shake * 0.6f * sinf(now * 53.0f + 1.3f);
+    float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f + sx, y = 18 - (kick - 1) * 14 + sy;
+    // the red flashes brighter on each new second
+    GXColor box = hurry ? color_lerp(HUD_RED, rgb(255, 104, 92), 1 - saturate((1 - frac) * 4)) : HUD_DARK;
     d2_skew_rect(x + 2, y + 3, w, h, 12, rgba(0, 16, 40, 34));
     d2_skew_rect(x + 4, y + 7, w, h, 12, rgba(0, 16, 40, 22));
     d2_skew_rect_grad(x, y, w, h, 12, fade(lighter(box, 0.1f), 0.94f), fade(box, 0.94f));
@@ -117,12 +129,22 @@ void hud_timer(float sec) {
     d2_ring(cx, cy, r - 1, 2.2f, 0, TAU_F, ic);
     float ha = -frac * TAU_F;
     d2_line(cx, cy, cx + sinf(ha) * (r - 4), cy - cosf(ha) * (r - 4), 2, ic);
+    if (hurry && whole <= 5) {
+        // the big number pops in on the second and fades while the next one comes
+        float age = 1 - frac, pop = ease_out_back(saturate(age / 0.18f)), fadeo = 1 - smoothstep(0.55f, 0.95f, age);
+        char n[4];
+        snprintf(n, sizeof n, "%d", whole);
+        float ds = 78 * (0.7f + 0.3f * pop);
+        digits(n, UI_W * 0.5f + 3, y + h + 56 + 3, ds, rgba(0, 10, 30, (u8)(90 * fadeo)));
+        digits(n, UI_W * 0.5f, y + h + 56, ds, fade(whole <= 3 ? rgb(255, 96, 86) : WHITE, 0.92f * fadeo));
+    }
 }
 
 // per-slot label kick + leader state
 static char s_label_last[MAX_PLAYERS][24];
 static float s_label_t[MAX_PLAYERS];
 static int s_lead_last;
+static float s_lead_cue = -10;
 static float s_lead_t[MAX_PLAYERS];
 
 static void crown(float cx, float cy, float s, GXColor c) {
@@ -147,6 +169,12 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
             snprintf(s_label_last[i], sizeof s_label_last[i], "%s", lab);
         }
         if ((lead_mask & (1 << i)) && !(s_lead_last & (1 << i))) s_lead_t[i] = now;
+    }
+    // a new leader gets a short cue; a tie that adds a crown or the first leader of a match does not
+    int gained = lead_mask & ~s_lead_last;
+    if (gained && s_lead_last && !(lead_mask & s_lead_last) && now - s_lead_cue > 0.8f) {
+        sfx_play(SFX_UI_TOAST, 0.3f, 1.12f, 0);
+        s_lead_cue = now;
     }
     s_lead_last = lead_mask;
 

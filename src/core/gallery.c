@@ -48,7 +48,8 @@ static void draw(void) {
         text_draw(p.name, x + 44, y + 96, 18, ALIGN_CENTER, WHITE, NO_OUTLINE);
     }
 
-    hud_timer(83.0f - t * 30);
+    // shot a shows the calm clock, shot b the last seconds (red, kicked, big number popping)
+    hud_timer(t < 1.0f ? 83.0f - t * 30 : 4.95f - (t - 1.0f));
     hud_countdown(fmodf(t * 1.5f, 4.0f));
     static MatchSetup ms;
     if (!ms.count) {
