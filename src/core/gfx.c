@@ -133,10 +133,16 @@ static u32 tex_bytes(int w, int h, u8 fmt) {
 }
 
 // converts linear rgba into the gx tiled layout
+static void encode_level(u8* dst, int w, int h, u8 fmt, const u8* rgba);
+
 static void tex_encode(Texture* t, const u8* rgba) {
-    int w = t->w, h = t->h;
-    u8* dst = t->data;
-    if (t->fmt == GX_TF_RGBA8) {
+    encode_level(t->data, t->w, t->h, t->fmt, rgba);
+    DCFlushRange(t->data, t->size);
+}
+
+// converts linear rgba into the gx tiled layout at dst
+static void encode_level(u8* dst, int w, int h, u8 fmt, const u8* rgba) {
+    if (fmt == GX_TF_RGBA8) {
         for (int by = 0; by < h; by += 4)
             for (int bx = 0; bx < w; bx += 4) {
                 u8* ar = dst; u8* gb = dst + 32;
@@ -148,7 +154,7 @@ static void tex_encode(Texture* t, const u8* rgba) {
                     }
                 dst += 64;
             }
-    } else if (t->fmt == GX_TF_I8) {
+    } else if (fmt == GX_TF_I8) {
         for (int by = 0; by < h; by += 4)
             for (int bx = 0; bx < w; bx += 8)
                 for (int y = 0; y < 4; y++)
@@ -163,9 +169,9 @@ static void tex_encode(Texture* t, const u8* rgba) {
                     for (int x = 0; x < 4; x++) {
                         const u8* s = rgba + ((by + y) * w + (bx + x)) * 4;
                         u16 v;
-                        if (t->fmt == GX_TF_IA8) {
+                        if (fmt == GX_TF_IA8) {
                             v = (s[3] << 8) | s[0];
-                        } else if (t->fmt == GX_TF_RGB565) {
+                        } else if (fmt == GX_TF_RGB565) {
                             v = ((s[0] >> 3) << 11) | ((s[1] >> 2) << 5) | (s[2] >> 3);
                         } else {  // rgb5a3
                             if (s[3] >= 0xe0) v = 0x8000 | ((s[0] >> 3) << 10) | ((s[1] >> 3) << 5) | (s[2] >> 3);
@@ -174,7 +180,6 @@ static void tex_encode(Texture* t, const u8* rgba) {
                         *dst++ = v >> 8; *dst++ = v & 0xff;
                     }
     }
-    DCFlushRange(t->data, t->size);
 }
 
 void tex_create(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repeat, bool bilinear) {
@@ -186,6 +191,43 @@ void tex_create(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repeat, b
     u8 wrap = repeat ? GX_REPEAT : GX_CLAMP;
     GX_InitTexObj(&t->obj, t->data, w, h, fmt, wrap, wrap, GX_FALSE);
     if (!bilinear) GX_InitTexObjFilterMode(&t->obj, GX_NEAR, GX_NEAR);
+}
+
+// box-filters each level from the one above; levels stop at 8 texels so every level fills whole tiles
+void tex_create_mip(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repeat, int levels) {
+    int max_levels = 1;
+    while (max_levels < levels && (w >> max_levels) >= 8 && (h >> max_levels) >= 8) max_levels++;
+    t->w = w; t->h = h; t->fmt = fmt;
+    t->size = GX_GetTexBufferSize(w, h, fmt, max_levels > 1 ? GX_TRUE : GX_FALSE, max_levels);
+    t->data = alloc32(t->size);
+    u8* dst = t->data;
+    u8* a = pi_alloc((size_t)(w / 2) * (h / 2) * 4 + 4, 8, "mip level");
+    u8* b = pi_alloc((size_t)(w / 4) * (h / 4) * 4 + 4, 8, "mip level");
+    const u8* src = rgba;
+    int lw = w, lh = h;
+    for (int lv = 0; lv < max_levels; lv++) {
+        encode_level(dst, lw, lh, fmt, src);
+        dst += GX_GetTexBufferSize(lw, lh, fmt, GX_FALSE, 0);
+        if (lv + 1 == max_levels) break;
+        int nw = lw / 2, nh = lh / 2;
+        u8* out = (lv & 1) ? b : a;
+        if (lv >= 2) out = (lv & 1) ? b : a;
+        for (int y = 0; y < nh; y++)
+            for (int x = 0; x < nw; x++)
+                for (int c = 0; c < 4; c++) {
+                    const u8* p0 = src + ((y * 2) * lw + x * 2) * 4 + c;
+                    out[(y * nw + x) * 4 + c] = (u8)((p0[0] + p0[4] + p0[lw * 4] + p0[lw * 4 + 4] + 2) >> 2);
+                }
+        src = out;
+        lw = nw; lh = nh;
+    }
+    pi_free(a);
+    pi_free(b);
+    DCFlushRange(t->data, t->size);
+    u8 wrap = repeat ? GX_REPEAT : GX_CLAMP;
+    GX_InitTexObj(&t->obj, t->data, w, h, fmt, wrap, wrap, max_levels > 1 ? GX_TRUE : GX_FALSE);
+    if (max_levels > 1)
+        GX_InitTexObjLOD(&t->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, max_levels - 1, 0, GX_FALSE, GX_TRUE, GX_ANISO_1);
 }
 
 void tex_update(Texture* t, const u8* rgba) {

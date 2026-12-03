@@ -22,6 +22,7 @@
 #define MAX_PENDING 8
 
 static bool s_sd, s_active;
+static char s_root[16] = "sd:/pebble";   // where saves live: the sd card, or usb on consoles without one
 static FILE* s_log;
 static char s_key[MAX_KV][160], s_val[MAX_KV][160];
 static int s_nkv;
@@ -62,7 +63,12 @@ static void trim(char* s) {
 void test_init(void) {
     s_sd = fatInitDefault();
     if (!s_sd) return;
-    mkdir("sd:/pebble", 0777);
+    // the wii mini has no sd slot, and some players keep homebrew on a usb drive
+    {
+        struct stat st;
+        if (stat("sd:/", &st) != 0 && stat("usb:/", &st) == 0) snprintf(s_root, sizeof s_root, "usb:/pebble");
+    }
+    mkdir(s_root, 0777);
     FILE* f = fopen("sd:/pebble/autotest.txt", "r");
     if (!f) return;
     char line[160];
@@ -333,7 +339,7 @@ void test_finish_now(bool pass, const char* reason) {
 
 bool storage_available(void) { return s_sd; }
 
-static void storage_path(char* out, int size, const char* name) { snprintf(out, size, "sd:/pebble/%.60s", name); }
+static void storage_path(char* out, int size, const char* name) { snprintf(out, size, "%s/%.60s", s_root, name); }
 
 int storage_read(const char* name, void* buf, int max) {
     if (!s_sd) return 0;

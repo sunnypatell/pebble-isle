@@ -16,7 +16,8 @@
 
 #include <ogc/lwp_watchdog.h>
 
-typedef struct { const char* name; void (*fn)(void); } Stage;
+// a stage is either one call (fn) or a step function called once per frame until it returns true
+typedef struct { const char* name; void (*fn)(void); bool (*step)(void); } Stage;
 
 static void load_save(void) {
     save_load();
@@ -25,8 +26,8 @@ static void load_save(void) {
 }
 
 static const Stage STAGES[] = {
-    {"effects", fx_init}, {"characters", pebs_init}, {"island", world_init},
-    {"ground detail", world_clutter_init}, {"island life", world_life_init}, {"save", load_save},
+    {"effects", fx_init, NULL}, {"characters", pebs_init, NULL}, {"island", NULL, world_init_step},
+    {"ground detail", NULL, world_clutter_init_step}, {"island life", world_life_init, NULL}, {"save", load_save, NULL},
 };
 #define NSTAGES ARRAY_LEN(STAGES)
 
@@ -48,13 +49,25 @@ static void sound_step(void) {
              (unsigned)((pi_heap_used() - s_sound_h0) / 1024));
 }
 
-static void run_stage(int i) {
+static u64 s_stage_ticks;
+static size_t s_stage_h0;
+static int s_stage_calls;
+
+// one call's worth of the stage; true once the stage is complete
+static bool run_stage(int i) {
+    if (s_stage_calls == 0) { s_stage_ticks = 0; s_stage_h0 = pi_heap_used(); }
     u64 t0 = gettime();
-    size_t h0 = pi_heap_used();
     test_exempt_frame();
-    STAGES[i].fn();
-    test_log("boot: %s loaded in %.1f ms, %u KB", STAGES[i].name, ticks_to_microsecs(gettime() - t0) / 1000.0f,
-             (unsigned)((pi_heap_used() - h0) / 1024));
+    bool done = true;
+    if (STAGES[i].step) done = STAGES[i].step();
+    else STAGES[i].fn();
+    s_stage_ticks += gettime() - t0;
+    s_stage_calls++;
+    if (!done) return false;
+    test_log("boot: %s loaded in %.1f ms over %d frame%s, %u KB", STAGES[i].name, ticks_to_microsecs(s_stage_ticks) / 1000.0f,
+             s_stage_calls, s_stage_calls == 1 ? "" : "s", (unsigned)((pi_heap_used() - s_stage_h0) / 1024));
+    s_stage_calls = 0;
+    return true;
 }
 
 static void enter(void) {
@@ -70,7 +83,8 @@ static void update(void) {
     if (s_fast) {
         test_exempt_frame();
         while (!s_sound_ready) sound_step();
-        for (; s_stage < (int)NSTAGES; s_stage++) run_stage(s_stage);
+        while (s_stage < (int)NSTAGES)
+            if (run_stage(s_stage)) s_stage++;
         app_mark_ready();
         app_goto_instant(s_next);
         return;
@@ -78,7 +92,7 @@ static void update(void) {
     sound_step();
     // heavy loading waits for the static hold after the name reveal, so a stall can't stutter motion
     if (s_stage < (int)NSTAGES && t > 1.45f) {
-        run_stage(s_stage++);
+        if (run_stage(s_stage)) s_stage++;
         if (s_stage == (int)NSTAGES) { app_mark_ready(); s_done_t = t; }
     }
     if (t > 1.0f && fabsf(t - 1.0f) < DT * 0.5f) sfx_play(SFX_SPARKLE, 0.35f, 1.0f, 0);

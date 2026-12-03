@@ -171,7 +171,10 @@ void gfx_inset_end(void);
 struct Texture { GXTexObj obj; void* data; u32 size; u16 w, h; u8 fmt; };
 // rgba is linear 8:8:8:8. fmt: GX_TF_RGBA8, GX_TF_RGB5A3, GX_TF_RGB565, GX_TF_I8, GX_TF_IA8
 void tex_create(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repeat, bool bilinear);
-void tex_update(Texture* t, const u8* rgba);       // same size/format re-upload
+// same, with up to `levels` box-filtered mip levels (smallest 8 texels): use it for anything seen at a
+// distance or at an angle, so it stays sharp up close and never shimmers far away. w and h powers of two
+void tex_create_mip(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repeat, int levels);
+void tex_update(Texture* t, const u8* rgba);       // same size/format re-upload (not for mipmapped textures)
 void tex_free(Texture* t);                         // releases the pixels and zeroes t; safe on an empty texture
 void tex_bind(const Texture* t, u8 map);
 extern Texture g_tex_white, g_tex_dot, g_tex_ramp;

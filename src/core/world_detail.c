@@ -9,6 +9,9 @@ int  world_detail(void) { return s_detail; }
 
 // placeholders for the ground-detail and island-life modules: weak, so the real files replace them
 __attribute__((weak)) void world_clutter_init(void) {}
+// modules without a sliced loader yet do all their work in the first slice
+__attribute__((weak)) bool world_init_step(void) { world_init(); return true; }
+__attribute__((weak)) bool world_clutter_init_step(void) { world_clutter_init(); return true; }
 __attribute__((weak)) void world_draw_clutter(void) {}
 __attribute__((weak)) void world_life_init(void) {}
 __attribute__((weak)) void world_life_update(void) {}

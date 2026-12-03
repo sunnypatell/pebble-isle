@@ -11,6 +11,7 @@
 typedef enum { TIME_MORNING, TIME_DAY, TIME_GOLDEN, TIME_SUNSET, TIME_NIGHT, TIME_COUNT } TimeOfDay;
 
 void world_init(void);
+bool world_init_step(void);                  // the same work in slices of a few ms; true when finished
 void world_update(void);                     // advances water/cloud/foliage animation (called by the app loop)
 
 // sets sun, ambient, toon ramp, fog and clear color for a time of day
@@ -65,6 +66,7 @@ int  world_detail(void);
 // ---- ground detail and island life (each lives in its own file; no-ops until it lands) ----
 // small things on the ground: stones, shells, driftwood, grass, flowers. drawn by world_draw_island
 void world_clutter_init(void);
+bool world_clutter_init_step(void);          // slices of a few ms; true when finished
 void world_draw_clutter(void);
 // people, boats and animals going about their day. drawn by world_draw_island
 void world_life_init(void);
