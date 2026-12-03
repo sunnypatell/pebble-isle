@@ -95,7 +95,8 @@ static void update(void) {
         if (run_stage(s_stage)) s_stage++;
         if (s_stage == (int)NSTAGES) { app_mark_ready(); s_done_t = t; }
     }
-    if (t > 1.0f && fabsf(t - 1.0f) < DT * 0.5f) sfx_play(SFX_SPARKLE, 0.35f, 1.0f, 0);
+    // the logo sting is among the first sounds built, so it is ready as the line draws in
+    if (fabsf(t - 0.15f) < DT * 0.5f) sfx_play(SFX_STING, 0.8f, 1.0f, 0);
     bool loaded = s_stage == (int)NSTAGES && s_sound_ready;
     if (loaded && t > 1.2f && input_any_down(BTN_A | BTN_PLUS) >= 0) s_skip = true;
     if (test_active()) {
