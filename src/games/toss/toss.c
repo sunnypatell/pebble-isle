@@ -24,15 +24,15 @@
 #define PLAY_TIME   60.0f
 #define RUSH_AT     50.0f
 #define INTRO_TIME  3.0f
-#define TIMEUP_TIME 2.3f
-#define TALLY_TIME  4.2f
+#define TIMEUP_TIME 1.3f
+#define TALLY_TIME  2.2f
 #define THROW_CD    0.45f
 #define BUFFER_WIN  0.15f
 #define CHARGE_WAIT 0.12f
 #define CHARGE_TIME 0.60f
 #define COCO_R      0.13f
 #define LEAP_G      6.2f
-#define MAX_MULT    4
+#define MAX_MULT    3
 
 #define MAX_TGT  40
 #define MAX_COCO 40
@@ -69,7 +69,7 @@ enum { PTS_TIKI = 10, PTS_TIKI_BACK = 15, PTS_DUCK = 15, PTS_LAMP = 20, PTS_FISH
 #define WAVE_B2_TOP 1.80f
 #define RAIL_Z      2.70f
 #define DUCK_Y      2.02f
-#define FISH_Z      2.95f
+#define FISH_Z      3.12f
 #define FISH_BASE   1.45f
 #define RISER_C_Z0  3.60f
 #define RISER_C_Z1  5.00f
@@ -120,7 +120,7 @@ static const float LAMP_X[N_LAMPS] = {4.75f, 2.85f, -2.85f, -4.75f};
 #define C_ACCENT   rgb(41, 182, 236)
 #define C_INK      rgb(28, 32, 44)
 
-enum { PH_INTRO, PH_PLAY, PH_TIMEUP, PH_CLEAR, PH_TALLY, PH_DONE };
+enum { PH_INTRO, PH_PLAY, PH_TIMEUP, PH_CLEAR, PH_MISS, PH_TALLY, PH_DONE };
 enum { TK_TIKI, TK_STONE, TK_PUFFER, TK_DUCK, TK_FISH, TK_LAMP, TK_COUNT };
 enum { MV_POP, MV_RAIL, MV_LEAP, MV_SWING };
 enum { SURF_TARGET, SURF_WHEEL, SURF_SOLID, SURF_SKY };
@@ -184,7 +184,7 @@ static const Stage STAGES[] = {
 // ---------------------------------------------------------------- state
 
 typedef struct {
-    bool used, gold, dead;
+    bool used, gold, dead, jackpot;
     u8 kind, move;
     s8 slot;
     u16 id;
@@ -252,6 +252,8 @@ typedef struct {
     PebFace mood;
     PebAnim mood_anim;
     bool autop;              // remote lost: the cpu brain covers this human slot
+    bool ptr_ok;
+    float press_t;
     float lost_t, auto_time;
 } Player;
 
@@ -262,9 +264,9 @@ typedef struct {
 
 // easy must lose to a kid, hard should push an adult
 static const Skill SKILLS[3] = {
-    {0.62f, 7.5f, 0.50f, 15.0f, 0.17f, 0.62f, 0.30f, 0.55f, 1.2f, 0.25f, 0.30f, 3.0f, 900.0f, 0.35f, 0.6f, 1.0f},
+    {0.48f, 8.5f, 0.53f, 12.0f, 0.11f, 0.72f, 0.23f, 0.28f, 0.7f, 0.35f, 0.2f, 2.4f, 1150.0f, 0.5f, 0.9f, 0.85f},
     {0.40f, 10.5f, 0.58f, 9.0f, 0.09f, 0.86f, 0.16f, 0.20f, 0.55f, 0.75f, 0.05f, 2.0f, 1300.0f, 0.70f, 1.4f, 0.55f},
-    {0.26f, 14.0f, 0.66f, 6.0f, 0.045f, 0.97f, 0.07f, 0.04f, 0.22f, 1.00f, 0.00f, 1.1f, 1800.0f, 0.95f, 3.0f, 0.25f},
+    {0.36f, 11.5f, 0.61f, 8.0f, 0.085f, 0.88f, 0.12f, 0.18f, 0.45f, 0.8f, 0.03f, 1.6f, 1350.0f, 0.78f, 1.8f, 0.45f},
 };
 
 typedef struct {
@@ -293,7 +295,8 @@ static float s_pt, s_clock, s_len, s_time_total;
 static int s_play_frames;
 static bool s_ladder;
 static int s_stage, s_stage0, s_cleared, s_run_total, s_bonus;
-static bool s_stage_won, s_stage_failed;
+static bool s_stage_won, s_stage_failed, s_jackpot_done;
+static int s_tries, s_duck_dir;
 static Pace s_pace;
 static Target s_tgt[MAX_TGT];
 static u16 s_next_id = 1;
@@ -348,7 +351,7 @@ static bool s_disc_auto_seen;
 static int s_spawned[TK_COUNT];
 
 // meshes
-static Mesh *s_m_floor, *s_m_wood, *s_m_paint, *s_m_canvas, *s_m_ao, *s_m_lights, *s_m_wave[2];
+static Mesh *s_m_floor, *s_m_wood, *s_m_frame, *s_m_paint, *s_m_canvas, *s_m_ao, *s_m_lights, *s_m_wave[2];
 static Mesh *s_m_tiki[3], *s_m_crack[2], *s_m_stick, *s_m_duck[2], *s_m_fish[2], *s_m_puffer, *s_m_lamp, *s_m_string;
 static Mesh *s_m_wedge, *s_m_star, *s_m_hub, *s_m_rim;
 static Mesh *s_m_coco, *s_m_band, *s_m_half, *s_m_chunk, *s_m_splinter, *s_m_mat, *s_m_basket;
@@ -779,13 +782,20 @@ static void build_booth(void) {
     box(V(0, RISER_C_TOP * 0.5f, (RISER_C_Z0 + RISER_C_Z1) * 0.5f), V(BOOTH_HW * 2, RISER_C_TOP, RISER_C_Z1 - RISER_C_Z0), C_TEAK);
     box(V(0, (RISER_C_TOP + LIP_C_TOP) * 0.5f, RISER_C_Z0 + 0.1f), V(BOOTH_HW * 2, LIP_C_TOP - RISER_C_TOP + 0.02f, 0.08f), C_WALNUT);
     for (int s = -1; s <= 1; s += 2) {
-        float px = s * (BOOTH_HW + 0.16f);
-        box(V(px, POST_H * 0.5f, FRONT_Z), V(0.26f, POST_H, 0.26f), C_WALNUT);
-        box(V(px, POST_H * 0.5f, LAMP_Z), V(0.17f, POST_H, 0.17f), C_WALNUT);
         box(V(s * BOOTH_HW, SIDE_H * 0.5f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.1f, SIDE_H, BOARD_Z - FRONT_Z), C_TEAK2);
         box(V(s * BOOTH_HW, SIDE_H + 0.04f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.2f, 0.08f, BOARD_Z - FRONT_Z + 0.1f), C_WALNUT);
         for (int t = 0; t < 2; t++)
             box(V(s * (6.75f + t * 0.75f), 0.5f + t * 0.4f, 3.6f), V(0.75f, 1.0f + t * 0.8f, 4.2f), t ? C_TEAK2 : C_TEAK3);
+    }
+    mb_cylinder(XF(V(-4.9f, COUNTER_H, COUNTER_Z), ZERO, V(0.13f, 0.03f, 0.13f)), 10, true, C_WALNUT);
+    s_m_wood = mb_end(0);
+
+    // posts, beams and poles: plain walnut, the grain only reads on broad faces
+    mb_begin(MB_FLAT);
+    for (int s = -1; s <= 1; s += 2) {
+        float px = s * (BOOTH_HW + 0.16f);
+        box(V(px, POST_H * 0.5f, FRONT_Z), V(0.26f, POST_H, 0.26f), C_WALNUT);
+        box(V(px, POST_H * 0.5f, LAMP_Z), V(0.17f, POST_H, 0.17f), C_WALNUT);
         seg_box(V(s * 0.6f, FLOOR_Y, WHEEL_Z + 0.4f), V(0, WHEEL_Y, WHEEL_Z + 0.2f), 0.14f, C_WALNUT);
         float x = s * (BOOTH_HW - 0.45f), z = BOARD_Z - 0.35f;
         for (int k = 0; k < 3; k++) mb_cylinder(XF(V(x, k * 1.0f, z), ZERO, V(0.06f, 0.98f, 0.06f)), 6, false, (k & 1) ? C_TEAK : C_TEAK3);
@@ -794,8 +804,7 @@ static void build_booth(void) {
     box(V(0, WHEEL_Y * 0.5f, WHEEL_Z + 0.24f), V(0.18f, WHEEL_Y, 0.14f), C_WALNUT);
     box(V(0, BEAM_Y, LAMP_Z), V(BOOTH_HW * 2 + 0.5f, 0.18f, 0.18f), C_WALNUT);
     box(V(0, VAL_TOP + 0.12f, FRONT_Z), V(BOOTH_HW * 2 + 0.6f, 0.26f, 0.28f), C_WALNUT);
-    mb_cylinder(XF(V(-4.9f, COUNTER_H, COUNTER_Z), ZERO, V(0.13f, 0.03f, 0.13f)), 10, true, C_WALNUT);
-    s_m_wood = mb_end(0);
+    s_m_frame = mb_end(0);
 
     // canvas valance: navy and cream stripes
     mb_begin(0);
@@ -961,7 +970,7 @@ static void build_meshes(void) {
 }
 
 static void free_meshes(void) {
-    Mesh** all[] = {&s_m_floor, &s_m_wood, &s_m_paint, &s_m_canvas, &s_m_ao, &s_m_lights, &s_m_wave[0], &s_m_wave[1], &s_m_tiki[0],
+    Mesh** all[] = {&s_m_floor, &s_m_wood, &s_m_frame, &s_m_paint, &s_m_canvas, &s_m_ao, &s_m_lights, &s_m_wave[0], &s_m_wave[1], &s_m_tiki[0],
                     &s_m_tiki[1], &s_m_tiki[2], &s_m_crack[0], &s_m_crack[1], &s_m_stick, &s_m_duck[0], &s_m_duck[1], &s_m_fish[0],
                     &s_m_fish[1], &s_m_puffer, &s_m_lamp, &s_m_string, &s_m_wedge, &s_m_star, &s_m_hub, &s_m_rim, &s_m_coco,
                     &s_m_band, &s_m_half, &s_m_chunk, &s_m_splinter, &s_m_mat, &s_m_basket};
@@ -1125,8 +1134,9 @@ static void spawn_rail(int kind, bool gold, float speed) {
     if (!t) return;
     t->gold = gold;
     t->r = tgt_radius(kind);
-    t->p0 = V(6.5f, DUCK_Y, RAIL_Z);
-    t->a = -speed;
+    s_duck_dir = -s_duck_dir;
+    t->p0 = V(6.5f * s_duck_dir, DUCK_Y, RAIL_Z + (s_duck_dir > 0 ? -0.22f : 0.2f));
+    t->a = -speed * s_duck_dir;
     t->c = rf(0, TAU_F);
     t->pos = t->p0;
 }
@@ -1137,8 +1147,10 @@ static void spawn_leap(int kind, bool gold, float k) {
     t->gold = gold;
     t->r = tgt_radius(kind);
     float vx = rf(1.0f, 1.6f) * (1 + 0.4f * k), vy = rf(5.0f, 5.5f), air = 2 * vy / LEAP_G;
-    t->p0 = V(rf(-4.8f, 4.8f - vx * air), FISH_BASE, FISH_Z);
-    t->a = vx;
+    // either direction, mirrored spawn range: no side of the counter sees the fish first
+    float dir = rng_f(&s_rng) < 0.5f ? 1.0f : -1.0f, x0 = rf(-4.8f, 4.8f - vx * air);
+    t->p0 = V(x0 * dir, FISH_BASE, FISH_Z);
+    t->a = vx * dir;
     t->b = vy;
     t->pos = t->p0;
 }
@@ -1189,7 +1201,7 @@ static float tgt_remaining(const Target* t) {
             float typical = t->gold ? 0.9f : (t->kind == TK_STONE ? s_pace.up_time * 1.5f + 0.5f : s_pace.up_time) * 0.85f;
             return maxf(0.0f, typical - (t->age - t->peek));
         }
-        case MV_RAIL: return (t->pos.x + BOOTH_HW - 0.3f) / maxf(0.1f, -t->a);
+        case MV_RAIL: return (t->a < 0 ? t->pos.x + BOOTH_HW - 0.3f : BOOTH_HW - 0.3f - t->pos.x) / maxf(0.1f, fabsf(t->a));
         case MV_LEAP: {
             // time until it drops back below the crest
             float a = 0.5f * LEAP_G, b = -t->b, c = (WAVE_B2_TOP - 0.05f) - t->p0.y;
@@ -1202,6 +1214,7 @@ static float tgt_remaining(const Target* t) {
 }
 
 static int tgt_points(const Target* t) {
+    if (t->jackpot) return 300;
     if (t->gold) return PTS_GOLD;
     switch (t->kind) {
         case TK_TIKI: return t->slot >= 0 && SLOTS[t->slot].row ? PTS_TIKI_BACK : PTS_TIKI;
@@ -1248,7 +1261,7 @@ static void update_targets(void) {
             case MV_RAIL:
                 t->pos = tgt_future(t, 0);
                 t->rock = sinf(t->age * 5.0f + t->c) * 0.08f;
-                if (t->pos.x < -6.6f) {
+                if (fabsf(t->pos.x) > 6.6f) {
                     tgt_free(t);
                     continue;
                 }
@@ -1256,7 +1269,7 @@ static void update_targets(void) {
             case MV_LEAP: {
                 t->pos = tgt_future(t, 0);
                 float vy = t->b - LEAP_G * t->age;
-                t->rock = atan2f(vy, t->a) * 0.8f;
+                t->rock = atan2f(vy, fabsf(t->a)) * 0.8f;
                 if (t->age > 0.1f && t->pos.y < t->p0.y) {
                     tgt_free(t);
                     continue;
@@ -1441,7 +1454,7 @@ static Aim aim_pick(float ux, float uy) {
 
 // ---------------------------------------------------------------- scoring
 
-static int mult_for(int streak) { return streak < 4 ? 1 : streak < 8 ? 2 : streak < 12 ? 3 : MAX_MULT; }
+static int mult_for(int streak) { return streak < 4 ? 1 : streak < 9 ? 2 : MAX_MULT; }
 
 static void combo_record(int len) {
     if (len <= 0) return;
@@ -1469,7 +1482,7 @@ static void count_event(int pl, int ck) {
 
 static void award(int pl, int base, V3 at, bool big) {
     Player* P = &s_pl[pl];
-    int m = P->mult * s_pace.pts_mult;
+    int m = base >= 300 ? 1 : P->mult * s_pace.pts_mult;
     int pts = base * m;
     P->score += pts;
     P->hits++;
@@ -1516,6 +1529,10 @@ static void penalize(int pl, V3 at) {
 
 static float flight_time(float dist, bool power) { return (0.3f + 0.032f * dist) * (power ? 0.62f : 1.0f); }
 
+// flight time and arc height are measured from the middle of the counter so no seat lands
+// its coconuts sooner just because it stands closer to the action
+static V3 neutral_hand(void) { return V(0, 1.0f, PEB_Z + 0.2f); }
+
 static V3 hand_pos(int pl) {
     Player* P = &s_pl[pl];
     float up = P->charge * 0.25f;
@@ -1553,7 +1570,7 @@ static void do_throw(int pl, bool power) {
     c->intent = P->human && !P->bot ? TK_COUNT + 1 : s_ai[pl].last_kind;
     c->aim_kind = c->aim_tgt >= 0 ? s_tgt[c->aim_tgt].kind : a.surf == SURF_WHEEL ? TK_COUNT : -1;
     if (c->aim_kind >= 0) P->kind_throws[c->aim_kind]++;
-    float dist = minf(v3_dist(c->h, c->p), 14.0f);
+    float dist = minf(v3_dist(neutral_hand(), c->p), 14.0f);
     c->dur = flight_time(dist, power);
     c->aim_seg = -1;
     if (a.surf == SURF_WHEEL) {
@@ -1620,10 +1637,10 @@ static void coco_hit_target(Coco* c, Target* t, V3 at) {
     }
     P->kind_hits[t->kind]++;
     int dmg = c->power ? 3 : 1;
-    if (t->kind == TK_STONE && t->hp > dmg) {
+    if ((t->kind == TK_STONE || t->jackpot) && t->hp > dmg) {
         t->hp -= dmg;
         t->hit_t = 0;
-        award(pl, PTS_CHIP, tp, false);
+        award(pl, t->jackpot ? 10 : PTS_CHIP, tp, t->jackpot);
         sfx_play(SFX_HIT, 0.9f, 0.7f, pan);
         sfx_play(SFX_BUMP, 0.5f, 1.4f, pan);
         chunks(at, 4, rgb(150, 156, 164), rgb(110, 116, 126), 2.4f, false);
@@ -1659,7 +1676,7 @@ static void coco_hit_target(Coco* c, Target* t, V3 at) {
         Debris* d = deb_spawn(t->kind == TK_DUCK ? s_m_duck[t->gold] : s_m_fish[t->gold], tp, V(c->vel.x * 0.12f, rf(2.4f, 3.2f), rf(1.2f, 2.0f)),
                               1.0f, WHITE, 0.95f);
         if (d) {
-            d->rot = V(0, t->kind == TK_DUCK ? PI_F : 0, 0);
+            d->rot = V(0, t->a < 0 ? PI_F : 0, 0);
             d->spin = V(rf(8, 12), rf(-2, 2), rf(-2, 2));
             d->floor = -3;
         }
@@ -1758,7 +1775,17 @@ static bool coco_collide(Coco* c, V3 p) {
 }
 
 static void update_cocos(void) {
-    for (int i = 0; i < MAX_COCO; i++) {
+    // a fixed slot order would always let the same coconut win a same-frame tie
+    static u8 order[MAX_COCO];
+    for (int k = 0; k < MAX_COCO; k++) order[k] = (u8)k;
+    for (int k = MAX_COCO - 1; k > 0; k--) {
+        int j = rng_int(&s_rng, k + 1);
+        u8 tmp = order[k];
+        order[k] = order[j];
+        order[j] = tmp;
+    }
+    for (int k = 0; k < MAX_COCO; k++) {
+        int i = order[k];
         Coco* c = &s_coco[i];
         if (!c->used) continue;
         float t0 = c->t;
@@ -1859,7 +1886,7 @@ static void pace_versus(Pace* p) {
     p->p_fish_gold = w == 4 ? 0.22f : 0.02f;
     p->lamp_amp = 0.22f + 0.3f * k;
     p->lamp_freq = 1.7f + 0.9f * k;
-    p->wheel_spd = s_rush ? 2.0f : lerpf(0.55f, 1.6f, k) * (w == 2 ? -1.0f : 1.0f);
+    p->wheel_spd = (s_rush ? 2.0f : lerpf(0.55f, 1.6f, k)) * ((w & 1) ? -1.0f : 1.0f);
     p->pts_mult = s_rush ? 2 : 1;
     float dens = 0.7f + 0.15f * s_n;
     p->pop_max += s_n > 2 ? s_n - 2 : 0;
@@ -1882,6 +1909,7 @@ static void versus_waves(void) {
         announce("Picking up speed", false);
     } else if (wave == 4) {
         s_rush = true;
+        s_jackpot_done = false;
         announce("Golden Rush  \xb7  double points", true);
         sfx_play(SFX_FANFARE, 1.0f, 1.0f, 0);
         sfx_play(SFX_CHEER, 0.7f, 1.0f, 0);
@@ -1889,8 +1917,27 @@ static void versus_waves(void) {
     }
 }
 
+static void spawn_jackpot(void) {
+    int slot = 2;
+    if (s_slot_tgt[slot] >= 0) tgt_free(&s_tgt[s_slot_tgt[slot]]);
+    spawn_pop(slot, TK_TIKI, true, 4.5f);
+    if (s_slot_tgt[slot] < 0) return;
+    Target* t = &s_tgt[s_slot_tgt[slot]];
+    t->jackpot = true;
+    t->hp = 3;
+    t->r = 0.5f;
+    t->peek = 0;
+    t->stage = 1;
+    announce("Jackpot tiki: 300 to whoever cracks it", true);
+    sfx_play(SFX_FANFARE, 0.8f, 1.1f, 0);
+}
+
 static void director(void) {
     const Pace* p = &s_pace;
+    if (!s_ladder && s_rush && !s_jackpot_done && s_clock >= 53.5f) {
+        s_jackpot_done = true;
+        spawn_jackpot();
+    }
     float k = s_ladder ? 0.5f : s_clock / PLAY_TIME;
     for (int i = 0; i < N_SLOTS; i++) s_slot_cd[i] -= DT;
     s_pop_t -= DT;
@@ -2044,11 +2091,13 @@ static void brain_init(int i, int skill, int style, u32 seed) {
     b->react = b->k->react + br(b, 0, 0.18f);
     // personalities change how they play, not just how well
     b->tol_k = b->err_k = b->think_k = 1;
+    if (s_pl[i].human) style = -1;
     switch (style) {
         case ST_SHARP: b->tol_k = 0.7f; b->err_k = 0.62f; b->think_k = 0.9f; break;
         case ST_RAPID: b->tol_k = 1.2f; b->err_k = 0.92f; b->think_k = 0.55f; break;
         case ST_GOLD: b->think_k = 1.1f; b->err_k = 1.25f; break;
-        default: b->err_k = 0.95f; b->think_k = 1.15f; break;
+        case ST_STEADY: b->err_k = 0.95f; b->think_k = 1.15f; break;
+        default: break;
     }
 }
 
@@ -2096,7 +2145,6 @@ static void brain_choose(int i) {
     Brain* b = &s_ai[i];
     const Skill* k = b->k;
     Player* P = &s_pl[i];
-    V3 hand = hand_pos(i);
     bool charged = b->press && b->power;
     bool blunder = rng_f(&b->rng) < k->puff_p * (b->style == ST_RAPID ? 1.5f : 1.0f);
     float best = 0, base_t = b->style == ST_RAPID ? 0.15f : 0.35f;
@@ -2118,7 +2166,7 @@ static void brain_choose(int i) {
         value = style_value(b, P, value, t->gold, t->move != MV_POP, t->kind == TK_STONE);
         float dpx = sqrtf((sx - b->x) * (sx - b->x) + (sy - b->y) * (sy - b->y));
         float t_aim = 0.1f + maxf(dpx / k->travel, P->cd) + (power && !charged ? CHARGE_WAIT + CHARGE_TIME : 0.05f);
-        if (tgt_remaining(t) < t_aim + flight_time(v3_dist(hand, t->pos), power) + 0.1f) continue;
+        if (tgt_remaining(t) < t_aim + flight_time(v3_dist(neutral_hand(), t->pos), power) + 0.1f) continue;
         int contested = 0;
         for (int c = 0; c < MAX_COCO; c++)
             if (s_coco[c].used && s_coco[c].aim_tgt == j && s_coco[c].aim_id == t->id && !s_coco[c].ballistic) contested++;
@@ -2177,11 +2225,11 @@ static void brain_update(int i) {
     }
     float gx = b->gx, gy = b->gy;
     if (!active) {
-        gx = UI_W * 0.5f + (i - (s_n - 1) * 0.5f) * 110 + sinf(b->ph * 0.6f) * 40;
-        gy = 190 + sinf(b->ph * 0.8f + i) * 30;
+        gx = UI_W * 0.5f + sinf(b->ph * 0.6f) * 90;
+        gy = 190 + sinf(b->ph * 0.8f) * 30;
     } else if (b->tgt != -1 && brain_track(b, 0, &now, &fut, &vel)) {
         float to_release = b->press ? (b->power ? maxf(0, CHARGE_WAIT + CHARGE_TIME - P->hold_t) : 0.04f) : 0.12f;
-        float T = flight_time(v3_dist(hand_pos(i), now), b->power) + to_release;
+        float T = flight_time(v3_dist(neutral_hand(), now), b->power) + to_release;
         brain_track(b, T, &now, &fut, &vel);
         V3 pred = v3_lerp(v3_add(now, v3_scale(vel, T)), fut, k->quality);
         V3 aim = v3_add(now, v3_scale(v3_sub(pred, now), b->lead));
@@ -2251,9 +2299,11 @@ static void brain_update(int i) {
 
 // ---------------------------------------------------------------- players
 
+// mirrors hud_scores' chip row so each peb stands over its own chip
+static float chip_w(int n) { return minf(184, (UI_W - 32 - 12 * (n - 1)) / n); }
 static float chip_cx(int i, int n) {
-    float cw = 178, gap = 14, total = n * cw + (n - 1) * gap;
-    return UI_W * 0.5f - total * 0.5f + i * (cw + gap) + cw * 0.5f;
+    float cw = chip_w(n), total = n * cw + (n - 1) * 12;
+    return UI_W * 0.5f - total * 0.5f + i * (cw + 12) + cw * 0.5f;
 }
 
 // a human whose remote drops out is covered by the cpu brain until it reconnects
@@ -2291,15 +2341,23 @@ static void player_update(int i) {
         x = pad->px;
         y = pad->py;
         held = (pad->held & BTN_A) != 0;
+        P->ptr_ok = pad->ptr_valid;
     } else {
         x = s_ai[i].ox;
         y = s_ai[i].oy;
         held = s_ai[i].press;
+        P->ptr_ok = true;
     }
     P->x = clampf(x, 0, UI_W);
     P->y = clampf(y, 0, UI_H);
-    bool up = !held && P->held;
+    bool up = !held && P->held, down = held && !P->held;
     P->held = held;
+    P->press_t += DT;
+    if (down && s_phase == PH_PLAY && P->ptr_ok) {
+        // the press answers at once: wind-up pose, a grip tick and a cursor pulse
+        P->press_t = 0;
+        sfx_play(SFX_UI_SLIDE, 0.32f, 1.25f, P->x / UI_W * 2 - 1);
+    }
     P->cd -= DT;
     P->mult_pop = approach(P->mult_pop, 0, 6.0f);
     P->break_t += DT;
@@ -2315,6 +2373,10 @@ static void player_update(int i) {
         if (c >= 1 && P->charge < 1) sfx_play(SFX_RING, 0.4f, 1.6f, P->x / UI_W * 2 - 1);
         P->charge = c;
     }
+    if (up && !P->ptr_ok) {
+        P->hold_t = P->charge = 0;
+        up = false;
+    }
     if (up) {
         bool power = P->charge >= 1;
         if (P->cd <= 0) do_throw(i, power);
@@ -2326,7 +2388,7 @@ static void player_update(int i) {
     }
     if (P->buffered && P->cd <= 0) {
         P->buffered = false;
-        do_throw(i, P->buf_power);
+        if (P->ptr_ok) do_throw(i, P->buf_power);
     }
 }
 
@@ -2347,7 +2409,7 @@ static void peb_update(int i, const int* place) {
         face = win ? FACE_GRIN : last ? FACE_SAD : FACE_HAPPY;
     } else if (P->held && s_phase == PH_PLAY) {
         anim = PEB_THROW;
-        charge = maxf(P->charge, 0.35f * smoothstep(0, 0.08f, P->hold_t));
+        charge = maxf(P->charge, 0.35f);
         face = FACE_DETERMINED;
     } else if (P->throw_t < 0.45f) {
         anim = PEB_THROW;
@@ -2451,6 +2513,9 @@ static void init(const MatchSetup* setup) {
     s_stage0 = clampi(test_get_int("stage", 1) - 1, 0, N_STAGES - 1);
     s_cleared = 0;
     s_run_total = 0;
+    s_tries = 3;
+    s_duck_dir = 1;
+    s_jackpot_done = false;
     s_phase = PH_INTRO;
     s_pt = s_clock = s_time_total = 0;
     s_len = PLAY_TIME;
@@ -2524,13 +2589,16 @@ static void init(const MatchSetup* setup) {
         P->pad = setup->pad[i];
         P->mult = 1;
         P->style = P->human ? ST_STEADY : (deal + used++) % ST_COUNT;
+        if (!P->human && test_get_int("cpu_style", -1) >= 0) P->style = clampi(test_get_int("cpu_style", 0), 0, ST_COUNT - 1);
         float cx = chip_cx(i, s_n);
-        V3 d = view_ray(&s_vplay, cx, 330);
-        float t = (PEB_Z - s_vplay.eye.z) / d.z;
-        P->at = V(clampf(s_vplay.eye.x + d.x * t, -4.2f, 4.2f), FLOOR_Y, PEB_Z);
-        P->x = cx;
-        P->y = 220;
-        P->throw_t = P->break_t = 9;
+        V3 d = view_ray(&s_vplay, cx, HUD_CHIPS_TOP - 60), edge = view_ray(&s_vplay, 0, HUD_CHIPS_TOP - 60);
+        float t = (PEB_Z - s_vplay.eye.z) / d.z, te = (PEB_Z - s_vplay.eye.z) / edge.z;
+        float half = fabsf(s_vplay.eye.x + edge.x * te) - 0.45f;
+        P->at = V(clampf(s_vplay.eye.x + d.x * t, -half, half), FLOOR_Y, PEB_Z);
+        P->x = UI_W * 0.5f + rf(-30, 30);
+        P->y = 200 + rf(-20, 20);
+        P->throw_t = P->break_t = P->press_t = 9;
+        P->ptr_ok = true;
         pose_reset(&P->pose);
         brain_init(i, P->human ? bot_skill : setup->cpu_skill, P->style, setup->seed + 101);
         if (P->bot) {
@@ -2547,11 +2615,10 @@ static void init(const MatchSetup* setup) {
              s_ladder ? "ladder" : "versus");
 }
 
+// records are ladder run totals only, so a versus score never lands in the same table
 static int record_of(void) {
-    int r = -1;
-    for (int i = 0; i < s_n; i++)
-        if (s_set.human[i] && s_pl[i].auto_time < 3.0f && s_pl[i].score > r) r = s_pl[i].score;
-    return r;
+    if (!s_ladder || !s_set.human[0] || s_pl[0].auto_time >= 3.0f) return -1;
+    return s_pl[0].score;
 }
 
 static void log_summary(void) {
@@ -2822,7 +2889,7 @@ static void test_hooks(void) {
     }
     if (s_phase == PH_CLEAR && s_pt > 0.7f && s_pt <= 0.7f + DT && s_stage <= s_stage0 + 1) test_shot("stage_clear");
     if (s_phase == PH_TIMEUP && s_pt > 0.6f && s_pt <= 0.6f + DT) test_shot("timeup");
-    if (s_phase == PH_TALLY && s_pt > 2.8f && s_pt <= 2.8f + DT) test_shot("tally");
+    if (s_phase == PH_TALLY && s_pt > 1.6f && s_pt <= 1.6f + DT) test_shot("tally");
     for (int i = 0; i < s_n; i++) {
         test_expect(s_pl[i].score >= 0, "slot %d score negative (%d)", i, s_pl[i].score);
         test_expect(!bad_f(s_pl[i].x) && !bad_f(s_pl[i].y), "slot %d cursor is nan", i);
@@ -2869,6 +2936,13 @@ static void end_play(bool won) {
         s_cheer_t = 2.0f;
         return;
     }
+    if (s_ladder && --s_tries > 0) {
+        // a missed stage costs one of the run's three tries and is played again
+        s_phase = PH_MISS;
+        sfx_play(SFX_TIMEUP, 0.8f, 1.0f, 0);
+        sfx_play(SFX_AWW, 0.5f, 1.0f, 0);
+        return;
+    }
     s_phase = PH_TIMEUP;
     sfx_play(SFX_TIMEUP, 1.0f, 1.0f, 0);
     sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
@@ -2879,14 +2953,21 @@ static bool update(void) {
     s_pt += DT;
     s_time_total += DT;
     s_upd_frame = gfx_frame_count();
-    for (int i = 0; i < s_n; i++) {
+    int first = (int)(s_time_total / DT + 0.5f) % s_n;
+    for (int k = 0; k < s_n; k++) {
+        int i = (first + k) % s_n;
         Player* P = &s_pl[i];
         if (!P->human || P->bot || P->autop) brain_update(i);
         if (P->bot) bot_drive(i);
     }
     scripts_update();
-    for (int i = 0; i < s_n; i++) player_update(i);
+    for (int k = 0; k < s_n; k++) player_update((first + k) % s_n);
     float intro_len = (s_ladder && s_stage != s_stage0) ? 1.8f : INTRO_TIME;
+    // A skips the end-of-stage and end-of-match beats once they have registered
+    bool skip = false;
+    if (s_pt > 0.35f)
+        for (int i = 0; i < s_n; i++)
+            if (s_pl[i].human && !s_pl[i].bot && (g_pad[s_pl[i].pad].down & BTN_A)) skip = true;
     bool frozen = false;
     switch (s_phase) {
         case PH_INTRO:
@@ -2903,16 +2984,10 @@ static bool update(void) {
         case PH_PLAY:
             s_clock += DT;
             s_play_frames++;
+            // the match clock lifts the music tempo for the final ten seconds itself
             if (!s_ladder) {
                 versus_waves();
                 pace_versus(&s_pace);
-                if (s_rush && !s_rush_tempo) {
-                    s_rush_tempo = true;
-                    music_set_tempo(1.12f);
-                }
-            } else if (s_len - s_clock < 10 && !s_rush_tempo) {
-                s_rush_tempo = true;
-                music_set_tempo(1.12f);
             }
             if (s_freeze > 0) {
                 s_freeze--;
@@ -2926,18 +3001,24 @@ static bool update(void) {
                 end_play(false);
             }
             break;
+        case PH_MISS:
+            if (s_pt >= 1.8f || skip) {
+                s_rush_tempo = false;
+                stage_begin(s_stage);
+            }
+            break;
         case PH_CLEAR:
-            if (s_pt >= 2.4f) {
+            if (s_pt >= 2.4f || skip) {
                 s_rush_tempo = false;
                 if (s_stage + 1 < (int)N_STAGES) stage_begin(s_stage + 1);
                 else enter_tally();
             }
             break;
         case PH_TIMEUP:
-            if (s_pt >= TIMEUP_TIME && count_alive_cocos() == 0) enter_tally();
+            if ((s_pt >= TIMEUP_TIME || skip) && count_alive_cocos() == 0) enter_tally();
             break;
         case PH_TALLY:
-            if (s_pt >= TALLY_TIME) {
+            if (s_pt >= TALLY_TIME || skip) {
                 s_phase = PH_DONE;
                 if (test_active()) {
                     test_expect(count_alive_cocos() == 0, "coconuts still alive at the end");
@@ -3000,10 +3081,10 @@ static void draw_target(const Target* t) {
         case TK_TIKI:
         case TK_STONE: {
             const Mesh* m = t->gold ? s_m_tiki[2] : t->kind == TK_STONE ? s_m_tiki[1] : s_m_tiki[0];
-            float s = t->kind == TK_STONE ? 1.08f : 1.0f;
+            float s = t->jackpot ? 1.35f : t->kind == TK_STONE ? 1.08f : 1.0f;
             V3 rot = V(0, 0, t->rock + wob);
             draw_tx(m, t->pos, rot, V(s, s, s), t->kind == TK_STONE ? &s_tx_stone : &s_tx_wood, 3, WHITE, true);
-            if (t->kind == TK_STONE && t->hp < 3) draw_unlit(s_m_crack[t->hp == 1], t->pos, rot, V(s, s, s), WHITE);
+            if ((t->kind == TK_STONE || t->jackpot) && t->hp < 3) draw_unlit(s_m_crack[t->hp == 1], t->pos, rot, V(s, s, s), WHITE);
             draw_m(s_m_stick, t->pos, rot, ONE, WHITE);
             break;
         }
@@ -3016,7 +3097,7 @@ static void draw_target(const Target* t) {
             break;
         }
         case TK_DUCK:
-            draw_tx(s_m_duck[t->gold], t->pos, V(0, PI_F, t->rock), ONE, &s_tx_wood, 3, WHITE, true);
+            draw_tx(s_m_duck[t->gold], t->pos, V(0, t->a < 0 ? PI_F : 0, t->rock), ONE, &s_tx_wood, 3, WHITE, true);
             draw_m(s_m_stick, t->pos, ZERO, ONE, WHITE);
             break;
         case TK_FISH: draw_m(s_m_fish[t->gold], t->pos, V(0, t->a < 0 ? PI_F : 0, t->rock), ONE, WHITE); break;
@@ -3031,6 +3112,7 @@ static void draw_world(void) {
     float tt = s_time_total;
     draw_tx(s_m_floor, ZERO, ZERO, ONE, &s_tx_wood, 5, WHITE, true);
     draw_tx(s_m_wood, ZERO, ZERO, ONE, &s_tx_wood, 5, WHITE, true);
+    draw_m(s_m_frame, ZERO, ZERO, ONE, WHITE);
     draw_tx(s_m_canvas, ZERO, ZERO, ONE, &s_tx_canvas, 6, WHITE, true);
     draw_tx(s_m_paint, ZERO, ZERO, ONE, &s_tx_paint, 6, WHITE, true);
     for (int k = 0; k < 2; k++) draw_tx(s_m_wave[k], V(sinf(tt * 0.8f + k * 2.1f) * 0.12f, 0, 0), ZERO, ONE, &s_tx_paint, 4, WHITE, true);
@@ -3170,7 +3252,8 @@ static void draw_cursors(void) {
             if ((pass == 0) == P->human) continue;
             float x = P->x, y = P->y;
             GXColor col = PLAYER_COLORS[i];
-            float alpha = s_phase == PH_TALLY || s_phase == PH_CLEAR ? 0 : s_phase == PH_TIMEUP ? 1 - saturate(s_pt * 2) : 1;
+            float alpha = s_phase == PH_INTRO || s_phase == PH_TALLY || s_phase == PH_CLEAR || s_phase == PH_MISS ? 0
+                          : s_phase == PH_TIMEUP ? 1 - saturate(s_pt * 2) : saturate(s_pt / 0.25f);
             if (alpha <= 0) continue;
             if (play && P->held && P->charge > 0) {
                 d2_ring(x, y, 18, 3.5f, 0, TAU_F, rgba(16, 20, 32, (u8)(110 * alpha)));
@@ -3183,7 +3266,11 @@ static void draw_cursors(void) {
             } else if (play && P->cd > 0) {
                 d2_ring(x, y, 9, 2, 0, TAU_F * (1 - P->cd / THROW_CD), with_alpha(WHITE, 0.5f * alpha));
             }
-            d2_pointer(x, y, i, P->held ? 1.0f : 0.0f, alpha);
+            if (play && P->press_t < 0.18f) {
+                float u = P->press_t / 0.18f;
+                d2_ring(x, y, 8 + 14 * ease_out_cubic(u), 3 * (1 - u) + 0.5f, 0, TAU_F, with_alpha(col, alpha * (1 - u)));
+            }
+            d2_pointer(x, y, i, P->held ? 1.0f : 0.0f, alpha * (P->ptr_ok ? 1.0f : 0.35f));
             text_font(FONT_DISPLAY);
             if (P->mult >= 2 && play) {
                 float k = 1 + 0.15f * P->mult_pop;
@@ -3239,17 +3326,14 @@ static void draw_labels(void) {
     text_font(FONT_UI);
 }
 
+// who is who: a tag on each chip during the countdown, clear of the digits and the booth
 static void draw_tags(void) {
-    float a = s_ladder ? 0 : saturate(s_pt * 2) * (1 - smoothstep(2.4f, 3.0f, s_pt));
+    float a = s_ladder ? 0 : saturate(s_pt * 3) * (1 - smoothstep(2.3f, 2.9f, s_pt));
     if (s_phase != PH_INTRO || a <= 0) return;
     labels_begin();
     for (int i = 0; i < s_n; i++) {
-        float x, y;
-        char tag[40];
-        if (s_pl[i].human) snprintf(tag, sizeof tag, "P%d  %s", i + 1, s_set.peb[i].name);
-        else snprintf(tag, sizeof tag, "%s  \x7c  %s", s_set.peb[i].name, STYLE_NAME[s_pl[i].style]);
-        if (view_project(&s_vdraw, v3_add(s_pl[i].at, V(0, peb_height(&s_set.peb[i]) + 0.15f, 0)), &x, &y))
-            labels_add(i, x, y, tag, PLAYER_COLORS_DARK[i], WHITE, 2, a);
+        if (s_pl[i].human) continue;
+        labels_add(i, chip_cx(i, s_n), HUD_CHIPS_TOP + 2, STYLE_NAME[s_pl[i].style], PLAYER_COLORS_DARK[i], WHITE, 2, a);
     }
     labels_draw();
 }
@@ -3268,10 +3352,11 @@ static void draw_ladder_hud(void) {
     d2_skew_rect(x, y, 96, 24, 6, C_NAVY);
     text_font(FONT_DISPLAY);
     char buf[48];
-    snprintf(buf, sizeof buf, "STAGE %d/%d", s_stage + 1, (int)N_STAGES);
-    text_draw(buf, x + 50, y + 12, 16, ALIGN_CENTER, WHITE, NO_OUTLINE);
+    snprintf(buf, sizeof buf, "STAGE %d / %d", s_stage + 1, (int)N_STAGES);
+    text_draw(buf, x + 50, y + 12, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
+    for (int k = 0; k < 3; k++) d2_circle(x + w - 40 + k * 13, y + 12, 4.5f, k < s_tries ? C_ORANGE : rgba(40, 46, 64, 50));
     text_font(FONT_UI);
-    text_draw(st->name, x + 104, y + 12, 15, ALIGN_LEFT, rgb(60, 66, 84), NO_OUTLINE);
+    text_draw(st->name, x + 104, y + 12, 14, ALIGN_LEFT, rgb(60, 66, 84), NO_OUTLINE);
     int need, have = stage_progress(&need);
     float k;
     if (st->kind == G_ACC) {
@@ -3303,6 +3388,8 @@ static void draw_stage_card(void) {
     text_draw(buf, x + 76, y + 15, 21, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
     text_draw(st->name, x + w * 0.5f, y + 52, 30, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
     text_font(FONT_UI);
+    if (s_stage == s_stage0 && s_tries == 3)
+        text_draw("Three tries for the whole ladder", x + w * 0.5f, y + h + 14, 15, ALIGN_CENTER, with_alpha(WHITE, a), with_alpha(C_INK, a * 0.7f));
     text_draw(st->goal, x + w * 0.5f, y + 82, 18, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
 }
 
@@ -3314,21 +3401,21 @@ static void draw_tally(void) {
         Player* P = &s_pl[i];
         float sx, sy;
         if (!view_project(&s_vdraw, v3_add(P->at, V(0, peb_height(&s_set.peb[i]) + 0.2f, 0)), &sx, &sy)) continue;
-        float a = saturate((s_pt - 0.5f - i * 0.1f) / 0.25f);
+        float a = saturate((s_pt - 0.15f - i * 0.06f) / 0.2f);
         if (a <= 0) continue;
-        // an even row that always fits: 4 cards on 4:3 shrink rather than overlap
-        float gap = 10, w = minf(s_ladder ? 230 : 168, (UI_W - 32 - (s_n - 1) * gap) / s_n), h = 100;
-        float row = s_n * w + (s_n - 1) * gap, x = UI_W * 0.5f - row * 0.5f + i * (w + gap);
-        float y = maxf(sy - h - 14, 64) + (1 - a) * 10;
-        (void)sx;
+        // each card sits over its own peb, never wider than the chip spacing
+        float w = minf(s_ladder ? 230 : 168, chip_w(s_n) + 4), h = 100;
+        // columns follow the chips, so cards never collide whatever the tally camera does
+        float x = clampf((s_n > 1 ? chip_cx(i, s_n) : sx) - w * 0.5f, UI_SAFE_X * 0.5f, UI_W - UI_SAFE_X * 0.5f - w);
+        float y = clampf(sy - h - 12, 64, HUD_CHIPS_TOP - h - 40) + (1 - a) * 10;
         panel(x, y, w, h, a);
         d2_skew_rect(x, y, w * 0.55f, 26, 7, with_alpha(PLAYER_COLORS_DARK[i], a));
         text_font(FONT_DISPLAY);
         char head[32];
-        if (s_ladder) snprintf(head, sizeof head, s_cleared >= (int)N_STAGES ? "ALL CLEAR" : "STAGE %d", s_stage + 1);
+        if (s_ladder) snprintf(head, sizeof head, s_cleared >= (int)N_STAGES ? "COMPLETE" : "STAGE %d", s_stage + 1);
         else snprintf(head, sizeof head, "%s", ORD[clampi(place[i], 1, 4)]);
         text_draw(head, x + 12, y + 13, 18, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
-        float k = ease_out_cubic(saturate((s_pt - 0.7f) / 1.3f));
+        float k = ease_out_cubic(saturate((s_pt - 0.3f) / 0.7f));
         char pts[16];
         fmt_points(pts, sizeof pts, (int)(P->score * k + 0.5f));
         text_draw(pts, x + w * 0.5f, y + 54, 36, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
@@ -3351,11 +3438,7 @@ static void draw_hud(void) {
         d2_rect_grad(0, 0, UI_W, 80, rgba(255, 190, 70, a), rgba(255, 190, 70, 0));
         d2_rect_grad(0, UI_H - 110, UI_W, 110, rgba(255, 190, 70, 0), rgba(255, 170, 50, a));
     }
-    draw_labels();
     draw_announce();
-    draw_cursors();
-    draw_tags();
-    if (s_phase != PH_TALLY) hud_timer(s_phase == PH_INTRO ? s_len : s_len - s_clock);
     char lab[MAX_PLAYERS][16];
     const char* labels[MAX_PLAYERS] = {0};
     int top = 0, mask = 0;
@@ -3368,11 +3451,25 @@ static void draw_hud(void) {
     hud_scores(&s_set, labels, mask);
     draw_ladder_hud();
     draw_stage_card();
+    draw_labels();
+    if (s_phase != PH_TALLY) hud_timer(s_phase == PH_INTRO ? s_len : s_len - s_clock);
+    draw_cursors();
+    draw_tags();
     if (s_phase == PH_INTRO && (!s_ladder || s_stage == s_stage0)) hud_countdown(s_pt);
     else if (s_phase == PH_PLAY && s_pt < 1.2f) hud_countdown(INTRO_TIME + s_pt);
-    if (s_phase == PH_TIMEUP) hud_banner(s_ladder && s_stage_failed ? "PUFFERFISH" : "TIME UP", s_pt, rgb(214, 104, 46));
+    if (s_phase == PH_TIMEUP) hud_banner(s_ladder ? "CHALLENGE OVER" : "TIME UP", s_pt, rgb(214, 104, 46));
+    if (s_phase == PH_MISS) {
+        hud_banner(s_stage_failed ? "PUFFERFISH" : "STAGE MISSED", s_pt, rgb(214, 104, 46));
+        if (s_pt > 0.3f) {
+            float a = saturate((s_pt - 0.3f) / 0.2f) * (1 - smoothstep(1.5f, 1.8f, s_pt));
+            text_font(FONT_DISPLAY);
+            text_draw(s_tries > 1 ? (s_tries == 2 ? "2 tries left" : "3 tries left") : "Last try", UI_W * 0.5f, UI_H * 0.42f + 78, 26, ALIGN_CENTER,
+                      with_alpha(WHITE, a), with_alpha(C_INK, a * 0.6f));
+            text_font(FONT_UI);
+        }
+    }
     if (s_phase == PH_CLEAR) {
-        hud_banner(s_stage + 1 >= (int)N_STAGES ? "LADDER CLEAR" : "STAGE CLEAR", s_pt, C_TEAL);
+        hud_banner(s_stage + 1 >= (int)N_STAGES ? "LADDER COMPLETE" : "STAGE CLEAR", s_pt, C_TEAL);
         if (s_pt > 0.4f && s_pt < 2.1f) {
             float a = saturate((s_pt - 0.4f) / 0.2f) * (1 - smoothstep(1.8f, 2.1f, s_pt));
             char b[32];
@@ -3460,7 +3557,7 @@ const GameDef game_toss = {
     "toss",
     "Tiki Toss",
     "A boardwalk shooting gallery. Lead the movers, crack the stone, chase the gold.",
-    {"[PTR] Aim at the targets", "[A] Throw a coconut", "[A] Hold for a power throw", "Leave the pufferfish alone"},
+    {"[PTR] Aim, and lead anything that moves", "[A] Release to throw a coconut", "[A] Hold longer for a power throw", "[PTR] Steer clear of the pufferfish"},
     {214, 104, 46, 255},
     MUS_TOSS,
     1,
