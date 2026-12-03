@@ -40,6 +40,8 @@ static void defaults(void) {
     // a small starter roster so the game is playable straight away
     g_save.roster_count = 4;
     for (int i = 0; i < 4; i++) peb_random(&g_save.roster[i], 101 + i * 7);
+    // the author's own character leads a fresh roster
+    g_save.roster[0] = *peb_owner();
     for (int i = 0; i < RECORD_MAX; i++) g_save.record[i] = -1;
 }
 
