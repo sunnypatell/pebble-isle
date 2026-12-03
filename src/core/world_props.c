@@ -53,34 +53,95 @@ void wb_frustum(Mtx xf, float r0, float r1, int seg, GXColor c0, GXColor c1, boo
 
 // faceted boulder: jittered lattice sphere with a flattened base and per-face color
 static bool s_rock_lod;
+static bool s_rock_uv;      // emitting the textured near version
 
-void wb_rock(Mtx xf, int variant, u32 seed, GXColor base) {
-    enum { MSU = 7, MSV = 5 };
-    const int SU = s_rock_lod ? 5 : MSU, SV = s_rock_lod ? 3 : MSV;
-    V3 p[MSV + 1][MSU];
-    for (int j = 0; j <= SV; j++)
-        for (int i = 0; i < SU; i++) {
-            float th = PI_F * j / SV, ph = TAU_F * (i + (j & 1) * 0.5f) / SU;
-            u32 h = wt_hash(j == 0 ? 0 : j == SV ? 99 : i + j * 17, (int)seed + variant * 31);
-            float r = 0.8f + 0.36f * h01(h);
-            V3 d = v3(sinf(th) * sinf(ph) * r, cosf(th) * r * (0.92f + 0.14f * (variant & 1)), sinf(th) * cosf(ph) * r);
-            if (d.y < -0.45f) d.y = -0.45f - (d.y + 0.45f) * 0.15f;
-            p[j][i] = mtx_apply(xf, d);
+// smooth boulder: a lat-long sphere pushed about by low-frequency noise, cut by a couple of
+// cleavage planes (broad flat faces), flattened underneath, with shared smoothed normals.
+// colour carries mottling, moss on the tops and a damp darker foot; the near version gets uvs
+// for the rock detail texture
+static void wb_boulder(Mtx xf, u32 seed, GXColor base, int su, int sv, bool uv) {
+    enum { MU = 13, MV = 9 };
+    V3 p[MV + 1][MU + 1], n[MV + 1][MU + 1];
+    float ox = h01(seed) * 40, oz = h01(seed >> 7) * 40;
+    V3 cut[2];
+    float cut_d[2];
+    for (int c = 0; c < 2; c++) {
+        float a = TAU_F * h01(seed >> (9 + c * 5)), e = 0.2f + 0.9f * h01(seed >> (13 + c * 3));
+        cut[c] = v3(cosf(e) * sinf(a), sinf(e) * 0.6f, cosf(e) * cosf(a));
+        cut[c] = v3_norm(cut[c]);
+        cut_d[c] = 0.62f + 0.18f * h01(seed >> (17 + c));
+    }
+    for (int j = 0; j <= sv; j++)
+        for (int i = 0; i <= su; i++) {
+            float th = PI_F * j / sv, ph = TAU_F * (i % su) / su;
+            V3 d = v3(sinf(th) * sinf(ph), cosf(th), sinf(th) * cosf(ph));
+            float r = 1 + 0.2f * wt_noise(d.x * 1.5f + ox, d.z * 1.5f + oz) + 0.1f * wt_noise(d.y * 2.6f + oz, (d.x - d.z) * 2.6f + ox);
+            V3 q = v3_scale(d, r);
+            for (int c = 0; c < 2; c++) {
+                float k = v3_dot(q, cut[c]) - cut_d[c];
+                if (k > 0) q = v3_sub(q, v3_scale(cut[c], k * 0.85f));
+            }
+            q.y *= 0.78f;
+            if (q.y < -0.32f) q.y = -0.32f - (q.y + 0.32f) * 0.2f;
+            p[j][i] = q;
         }
-    float moss = (variant == 1 || variant == 3) ? 0.5f : 0.28f;
-    for (int j = 0; j < SV; j++)
-        for (int i = 0; i < SU; i++) {
-            int i1 = (i + 1) % SU;
-            V3 a = p[j][i], b = p[j + 1][i], c = p[j + 1][i1], d = p[j][i1];
-            GXColor col = wb_vary(base, wt_hash(i * 7 + j, (int)seed), 0.06f);
-            V3 n = v3_norm(v3_cross(v3_sub(b, a), v3_sub(c, a)));
-            // weathered: lichen on the tops, damp darker undersides
-            if (n.y > 0.5f) col = color_lerp(col, rgb(112, 140, 86), moss * smoothstep(0.5f, 0.9f, n.y));
-            if (n.y < -0.1f) col = color_scale(col, 0.82f);
-            if (j != 0) wb_flat_tri(a, b, c, col);
-            if (j != SV - 1) wb_flat_tri(a, c, d, col);
+    // smooth normals from the neighbouring grid points
+    for (int j = 0; j <= sv; j++)
+        for (int i = 0; i <= su; i++) {
+            int jn = j == 0 ? 1 : j == sv ? sv - 1 : j + 1, jp = j == 0 ? 0 : j == sv ? sv : j - 1;
+            V3 du = v3_sub(p[j][(i + 1) % su], p[j][(i + su - 1) % su]);
+            V3 dv = v3_sub(p[jn][i % su], p[jp][i % su]);
+            V3 nn = v3_cross(dv, du);
+            if (j == 0) nn = v3(0, 1, 0);
+            if (j == sv) nn = v3(0, -1, 0);
+            n[j][i] = v3_norm(nn);
+        }
+    Mtx it, inv;
+    guMtxInverse(xf, inv);
+    guMtxTranspose(inv, it);
+    float moss = 0.25f + 0.35f * h01(seed >> 3);
+    u16 b0 = mb_count();
+    for (int j = 0; j <= sv; j++)
+        for (int i = 0; i <= su; i++) {
+            V3 q = p[j][i], wn = v3_norm(mtx_apply_dir(it, n[j][i])), w = mtx_apply(xf, q);
+            float mott = 0.93f + 0.12f * wt_noise(w.x * 0.9f + ox, w.z * 0.9f + w.y * 0.7f);
+            GXColor col = color_scale(base, mott);
+            col = color_lerp(col, rgb(112, 138, 84), moss * smoothstep(0.55f, 0.95f, wn.y) * (0.6f + 0.4f * wt_noise(w.x * 1.7f, w.z * 1.7f)));
+            // damp foot and shaded creases where the rock meets the ground
+            col = color_scale(col, lerpf(0.7f, 1.0f, smoothstep(-0.3f, 0.15f, q.y)));
+            if (uv) mb_vert_uv(w, wn, col, (float)i / su * 3.0f, q.y * 1.6f + (float)j * 0.02f);
+            else mb_vert(w, wn, col);
+        }
+    for (int j = 0; j < sv; j++)
+        for (int i = 0; i < su; i++) {
+            u16 a = b0 + j * (su + 1) + i, b = a + su + 1;
+            if (j != 0) mb_tri(a, b, a + 1);
+            if (j != sv - 1) mb_tri(a + 1, b, b + 1);
         }
 }
+
+// a boulder with a smaller companion or two leaning on it, all part buried at their own angles
+static void rock_cluster(V3 pos, float yaw, float s, float stretch, float squash, u32 seed, GXColor base, bool stack) {
+    int su = s_rock_lod ? 6 : s < 0.7f ? 7 : 9, sv = s_rock_lod ? 4 : s < 0.7f ? 5 : 6;
+    bool uv = s_rock_uv;
+    Mtx xf;
+    float tx = (h01(seed >> 4) - 0.5f) * (stack ? 0.15f : 0.5f), tz = (h01(seed >> 8) - 0.5f) * (stack ? 0.15f : 0.5f);
+    float sink = stack ? 0.2f : -0.3f;
+    mtx_trs_local(xf, v3_add(pos, v3(0, s * sink, 0)), v3(tx, yaw, tz), v3(s * stretch, s * squash, s * (0.85f + 0.3f * h01(seed >> 5))));
+    wb_boulder(xf, seed, base, su, sv, uv);
+    if (stack || s < 0.6f || s_rock_lod) return;
+    int extra = 1 + (int)(h01(seed >> 11) * 2.2f);
+    for (int k = 0; k < extra; k++) {
+        u32 h = wt_hash(k, (int)seed);
+        float a = yaw + TAU_F * h01(h), d = s * (0.75f + 0.35f * h01(h >> 6)), cs = s * (0.3f + 0.25f * h01(h >> 12));
+        V3 c = v3(pos.x + sinf(a) * d, 0, pos.z + cosf(a) * d);
+        c.y = wt_height(c.x, c.z) - cs * 0.3f;
+        mtx_trs_local(xf, c, v3((h01(h >> 3) - 0.5f) * 0.8f, TAU_F * h01(h >> 9), (h01(h >> 15) - 0.5f) * 0.8f),
+                      v3(cs * (1 + 0.3f * h01(h >> 18)), cs * 0.8f, cs));
+        wb_boulder(xf, h, wb_vary(base, h, 0.05f), 7, 5, uv);
+    }
+}
+
 
 // ---------------------------------------------------------------- baked lighting for static props
 
@@ -138,7 +199,21 @@ static void site_assign(const Mesh* m, u16 site) {
             for (int v = 0; v < m->nverts; v++) s_baked[i].site[v] = site;
 }
 
-static void bake_mesh(Baked* b) {
+// relight state for one pass over every baked mesh
+static struct {
+    V3 L;
+    float tr, tg, tb, lr, lg, lb;
+    float tab[33][3];   // shadow multipliers in 33 steps, so the per-vertex work is a lookup
+} s_bk;
+
+static void bake_begin(void) {
+    s_bk.L = v3_scale(v3_norm(g_wp.sun_dir), -1);
+    s_bk.tr = g_wp.terr_shadow.r / 255.0f; s_bk.tg = g_wp.terr_shadow.g / 255.0f; s_bk.tb = g_wp.terr_shadow.b / 255.0f;
+    s_bk.lr = g_wp.terr_lit.r / 255.0f; s_bk.lg = g_wp.terr_lit.g / 255.0f; s_bk.lb = g_wp.terr_lit.b / 255.0f;
+    for (int q = 0; q <= 32; q++) wsm_shade_rgb(q / 32.0f, s_bk.tab[q]);
+}
+
+static void bake_range(Baked* b, int v0, int v1) {
     Mesh* m = b->m;
     // first bake: cache the contact darkening; the grid refs are not needed after that
     if (!b->ao) {
@@ -151,28 +226,21 @@ static void bake_mesh(Baked* b) {
         free(b->ref);
         b->ref = NULL;
     }
-    V3 L = v3_scale(v3_norm(g_wp.sun_dir), -1);
-    float tr = g_wp.terr_shadow.r / 255.0f, tg = g_wp.terr_shadow.g / 255.0f, tb = g_wp.terr_shadow.b / 255.0f;
-    float lr = g_wp.terr_lit.r / 255.0f, lg = g_wp.terr_lit.g / 255.0f, lb = g_wp.terr_lit.b / 255.0f;
-    // shadow multipliers in 33 steps, so the per-vertex work is a lookup
-    float tab[33][3];
-    for (int q = 0; q <= 32; q++) wsm_shade_rgb(q / 32.0f, tab[q]);
-    for (int v = 0; v < m->nverts; v++) {
+    V3 L = s_bk.L;
+    for (int v = v0; v < v1; v++) {
         const f32* n = &m->nrm[v * 3];
         float ndl = n[0] * L.x + n[1] * L.y + n[2] * L.z;
         u16 st = b->site[v];
         float sh = st != 0xffff ? wsm_site_shade(st, m->pos[v * 3 + 1]) : wsm_ground(m->pos[v * 3], m->pos[v * 3 + 2]);
         float k = smoothstep(-0.3f, 0.6f, ndl);
-        const float* sm = tab[(int)(sh * 32 + 0.5f)];
-        float ao = b->ao[v] * (1.0f / 255);
-        float hi = (0.96f + 0.06f * k) * ao;
+        const float* sm = s_bk.tab[(int)(sh * 32 + 0.5f)];
+        float hi = (0.96f + 0.06f * k) * b->ao[v] * (1.0f / 255);
         u32 c = b->base[v];
         u8* p = &m->clr[v * 4];
-        p[0] = (u8)minf(((c >> 24) & 255) * lerpf(tr, lr, k) * hi * sm[0], 255);
-        p[1] = (u8)minf(((c >> 16) & 255) * lerpf(tg, lg, k) * hi * sm[1], 255);
-        p[2] = (u8)minf(((c >> 8) & 255) * lerpf(tb, lb, k) * hi * sm[2], 255);
+        p[0] = (u8)minf(((c >> 24) & 255) * lerpf(s_bk.tr, s_bk.lr, k) * hi * sm[0], 255);
+        p[1] = (u8)minf(((c >> 16) & 255) * lerpf(s_bk.tg, s_bk.lg, k) * hi * sm[1], 255);
+        p[2] = (u8)minf(((c >> 8) & 255) * lerpf(s_bk.tb, s_bk.lb, k) * hi * sm[2], 255);
     }
-    DCFlushRange(m->clr, m->nverts * 4);
 }
 
 // tint for instanced foliage: how an upward-facing leaf is lit, dimmed by shadow at the crown
@@ -263,6 +331,34 @@ static void build_foliage_textures(void) {
             q[3] = (rib || leaf) ? 255 : 0;
         }
     wr_tex_mip_ia8(&s_tex_frond, FW, FH, px, 5);
+}
+
+// granite-ish detail for the near rocks: soft blotches, speckle and a few fine cracks around a
+// bright mean (about 0.8) so it textures without darkening
+static Texture s_tex_rockd;
+static float rd_noise(float x, float y, int period) {
+    int ix = (int)floorf(x), iy = (int)floorf(y);
+    float fx = x - ix, fy = y - iy;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+#define RH(a, b) ((wt_hash(((a) % period + period) % period, ((b) % period + period) % period + 4321) & 1023) / 511.5f - 1)
+    float v = lerpf(lerpf(RH(ix, iy), RH(ix + 1, iy), fx), lerpf(RH(ix, iy + 1), RH(ix + 1, iy + 1), fx), fy);
+#undef RH
+    return v;
+}
+static void build_rock_texture(void) {
+    enum { S = 64 };
+    u8 px[S * S];
+    for (int y = 0; y < S; y++)
+        for (int x = 0; x < S; x++) {
+            float u = (float)x / S, v = (float)y / S;
+            float blot = rd_noise(u * 4, v * 4, 4) * 0.55f + rd_noise(u * 8, v * 8, 8) * 0.3f;
+            float speck = (wt_hash(x, y + 77) & 255) / 255.0f - 0.5f;
+            float crack = fabsf(rd_noise(u * 6 + 3, v * 6, 6));
+            float val = 0.8f + blot * 0.1f + speck * 0.12f - smoothstep(0.06f, 0.0f, crack) * 0.22f;
+            px[y * S + x] = (u8)clampf(val * 255, 0, 255);
+        }
+    wr_tex_mip_i8(&s_tex_rockd, S, S, px, 7);
 }
 
 static void build_leaf_texture(void) {
@@ -606,7 +702,7 @@ static void build_standalone(void) {
     for (int v = 0; v < 4; v++) {
         Mtx m;
         mtx_trs(m, v3(0, 0.3f, 0), 0, v3(0.55f + 0.08f * (v & 1), 0.55f, 0.5f));
-        mb_begin(0); wb_rock(m, v, 7 + v * 13, ROCKC[v]); s_rock[v] = mb_end(0);
+        mb_begin(0); wb_boulder(m, 7 + v * 13, ROCKC[v], 9, 6, false); s_rock[v] = mb_end(0);
     }
     for (int v = 0; v < 3; v++) { mb_begin(0); bush_geo(id, v, 3 + v, false); s_bush[v] = mb_end(0); }
     mb_begin(0); flower_base_geo(id); s_flower_base = mb_end(0);
@@ -646,7 +742,7 @@ void world_draw_buoy(Mtx xf, float bob) {
 
 #define REG 8
 #define REG_SIZE (-2.0f * WT_X0 / REG)
-typedef struct { Mesh* big; Mesh* far; Mesh* xfar; Mesh* small; Mesh* grass; Mesh* canopy; f32* cbase; float* cw; float* cph; u32 seen; } Region;
+typedef struct { Mesh* big; Mesh* far; Mesh* xfar; Mesh* small; Mesh* grass; Mesh* canopy; Mesh* rocks; f32* cbase; float* cw; float* cph; u32 seen; } Region;
 static Texture s_tex_grass_card;
 static Region s_reg[REG * REG];
 
@@ -929,13 +1025,15 @@ static void emit_prop(const Prop* p, bool lod) {
             if (!lod) add_crown(top, p->yaw + p->p0 * 5, p->s, p->seed & 1, p->p0 * 9, p->x, p->z);
             break;
         }
-        case P_ROCK: case P_STACK:
+        case P_ROCK: case P_STACK: {
             s_rock_lod = lod;
-            mtx_trs(xf, v3_add(pos, v3(0, p->s * (p->kind == P_STACK ? 0.2f : -0.22f), 0)), p->yaw,
-                    v3(p->s * (1 + 0.35f * p->p0), p->s * (p->kind == P_STACK ? 1.8f : 1.0f + 0.25f * h01(p->seed >> 9)), p->s * (0.8f + 0.4f * h01(p->seed >> 5))));
-            wb_rock(xf, p->seed & 3, p->seed, p->p0 > 0.6f ? rgb(158, 150, 142) : rgb(172, 162, 146));
+            static const GXColor RC[4] = {{176, 168, 158, 255}, {164, 158, 150, 255}, {182, 170, 152, 255}, {158, 156, 154, 255}};
+            bool stack = p->kind == P_STACK;
+            float squash = stack ? 2.3f : 0.95f + 0.3f * h01(p->seed >> 9);
+            rock_cluster(pos, p->yaw, p->s, 1 + 0.35f * p->p0, squash, p->seed, RC[p->seed & 3], stack);
             s_rock_lod = false;
             break;
+        }
         case P_BUSH:
             mtx_trs(xf, v3_add(pos, v3(0, -0.12f, 0)), p->yaw, v3(p->s, p->s, p->s));
             bush_geo(xf, (int)(p->seed % 3), p->seed, lod);
@@ -1325,13 +1423,16 @@ static void build_region(int r) {
             float x0 = WT_X0 + ri * REG_SIZE, z0 = WT_X0 + rj * REG_SIZE;
             // layer 0 = near big props, 1 = small ground cover, 2 = far stand-in for layer 0,
             // 3 = very far: only the silhouettes that read from across the island
-            for (int layer = 0; layer < 4; layer++) {
+            // layer 4 = the near rocks, textured, drawn with the near big props
+            for (int layer = 0; layer < 5; layer++) {
                 mb_begin(0);
                 V3 h = g_spot[SPOT_HILLTOP];
                 if (layer == 0 && h.x >= x0 && h.x < x0 + REG_SIZE && h.z >= z0 && h.z < z0 + REG_SIZE) fence_arc(h, 9.6f, -2.5f, -0.75f, 1.7f);
                 for (int i = 0; i < s_nprops; i++) {
                     Prop* p = &s_props[i];
                     if (p->small != (layer == 1)) continue;
+                    bool rock = p->kind == P_ROCK || p->kind == P_STACK;
+                    if ((layer == 0 && rock) || (layer == 4 && !rock)) continue;
                     if (layer == 3 && p->kind != P_PALM && p->kind != P_PINE && p->kind != P_TREE && p->kind != P_STACK &&
                         p->kind != P_UMBRELLA && p->kind != P_PALAPA && p->kind != P_LIFEGUARD &&
                         !(p->kind == P_ROCK && p->s > 2.2f)) continue;
@@ -1341,7 +1442,9 @@ static void build_region(int r) {
                     u16 v0 = mb_count();
                     s_emit_xfar = layer == 3;
                     s_emit_site = p->site;
-                    emit_prop(p, layer >= 2);
+                    s_rock_uv = layer == 4;
+                    emit_prop(p, layer == 2 || layer == 3);
+                    s_rock_uv = false;
                     s_emit_xfar = false;
                     vref_mark(v0, mb_count(), p->x, p->z, p->site);
                 }
@@ -1350,7 +1453,8 @@ static void build_region(int r) {
                 if (layer == 1) { rg->small = m; s_small_tris += m->ntris; }
                 else if (layer == 0) { rg->big = m; s_big_tris += m->ntris; }
                 else if (layer == 2) rg->far = m;
-                else rg->xfar = m;
+                else if (layer == 3) rg->xfar = m;
+                else rg->rocks = m;
             }
             // broadleaf canopies: cutout leaf cards, swayed per vertex while near the camera
             static float sw[65536], sp[65536];
@@ -1675,7 +1779,7 @@ static void build_end(void) {
 
 static int s_bstep, s_breg, s_bgrass;
 bool wp_build_step(void) {
-    static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_leaf_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6};
+    static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_leaf_texture, build_rock_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6};
     static void (*const POST[])(void) = {log_regions, build_grass_card_tex, log_grass, build_emissive, build_flags, build_tile_tex, build_buoyline, build_prints, build_end};
     int npre = ARRAY_LEN(PRE), npost = ARRAY_LEN(POST);
     s_step_t0 = gettime();
@@ -1696,16 +1800,27 @@ void wp_build(void) {
     while (!wp_build_step()) {}
 }
 
-static int s_bake_i;
+static int s_bake_i, s_bake_v;
 bool wp_bake_step(void) {
     u64 t0 = gettime();
+    if (s_bake_i == 0 && s_bake_v == 0) bake_begin();
     while (s_bake_i < s_nbaked) {
-        bake_mesh(&s_baked[s_bake_i++]);
-        if (wr_ms_since(t0) > 2.0f) return false;
+        Baked* b = &s_baked[s_bake_i];
+        int n = b->m->nverts, v1 = n < s_bake_v + 96 ? n : s_bake_v + 96;
+        bake_range(b, s_bake_v, v1);
+        s_bake_v = v1;
+        if (v1 >= n) {
+            DCFlushRange(b->m->clr, n * 4);
+            s_bake_i++;
+            s_bake_v = 0;
+        }
+        if (wr_ms_since(t0) > g_slice_ms) return false;
     }
     s_bake_i = 0;
     return true;
 }
+
+void wp_bake_reset(void) { s_bake_i = s_bake_v = 0; }
 
 void wp_bake(void) {
     while (!wp_bake_step()) {}
@@ -1778,12 +1893,20 @@ void wp_draw(void) {
     for (int i = 0; i < REG * REG; i++) {
         Region* rg = &s_reg[i];
         Mesh* b = rg->big;
+        // a region of only rocks keeps them out of the big layer: judge distance by the rocks then
+        if (!b->ntris && rg->rocks && rg->rocks->ntris) b = rg->rocks;
         if (b->ntris && wr_visible(b->center, b->radius)) {
             float rd = wr_dist(b->center) - b->radius, lk = wr_lod();
             bool far = rd > 22 * lk;
-            Mesh* pm = !far ? b : rd > (wr_detail() >= 2 ? 60 : 90) * lk ? rg->xfar : rg->far;
-            gfx_draw_unlit(pm, id, WHITE);
-            wr_stat(far ? WS_PROPS_FAR : WS_PROPS, pm);
+            Mesh* pm = !far ? rg->big : rd > (wr_detail() >= 2 ? 60 : 90) * lk ? rg->xfar : rg->far;
+            if (pm->ntris) {
+                gfx_draw_unlit(pm, id, WHITE);
+                wr_stat(far ? WS_PROPS_FAR : WS_PROPS, pm);
+            }
+            if (!far && rg->rocks && rg->rocks->ntris) {
+                gfx_draw_tex(rg->rocks, id, &s_tex_rockd, WHITE, false);
+                wr_stat(WS_PROPS, rg->rocks);
+            }
             Mesh* c = rg->canopy;
             if (!far && c && c->ntris && wr_visible(c->center, c->radius + 1)) {
                 rg->seen = gfx_frame_count();

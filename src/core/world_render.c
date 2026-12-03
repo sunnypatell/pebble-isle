@@ -287,6 +287,8 @@ const u32* wr_stats(void) { return s_stats; }
 
 float wr_ms_since(u64 t) { return ticks_to_microsecs(gettime() - t) / 1000.0f; }
 
+float g_slice_ms = 2.0f;
+
 bool wr_rows(int* next, int n, void (*fn)(int)) {
     u64 t0 = gettime();
     while (*next < n) {

@@ -238,11 +238,19 @@ static void upsample_row(const u8* g, int j, u8* out) {
     }
 }
 
+// splats draw only map rows inside this window, so one big shadow can be spread over slices;
+// the full row span of the last splat is kept for the caller
+static int s_win_lo = 0, s_win_hi = SM_N - 1, s_full_j0, s_full_j1;
+
 static void texel_range(float x0, float z0, float x1, float z1, int* i0, int* j0, int* i1, int* j1) {
     *i0 = clampi((int)((x0 - WT_X0) / SM_CELL), 0, SM_N - 1);
     *i1 = clampi((int)((x1 - WT_X0) / SM_CELL) + 1, 0, SM_N - 1);
     *j0 = clampi((int)((z0 - WT_X0) / SM_CELL), 0, SM_N - 1);
     *j1 = clampi((int)((z1 - WT_X0) / SM_CELL) + 1, 0, SM_N - 1);
+    s_full_j0 = *j0;
+    s_full_j1 = *j1;
+    if (*j0 < s_win_lo) *j0 = s_win_lo;
+    if (*j1 > s_win_hi) *j1 = s_win_hi;
 }
 
 static inline void put(u8* buf, int i, int j, float cov, float op) {
@@ -365,7 +373,7 @@ static void splat_caster(u8* buf, const WCaster* o, V3 L, float ly) {
 }
 
 static struct {
-    int stage, idx, pass;
+    int stage, idx, pass, sub, subend;
     u8* buf;
     u64 t_start;
     float ms[5];
@@ -381,7 +389,7 @@ bool wsm_bake_step(void) {
     static const float HK[3] = {0.12f, 0.55f, 1.0f};
     static u8 line[SM_N], prev[SM_N], cur[SM_N], wr[SM_N];
     static u8 wrap[GV * GV];
-#define SLICE_DONE() (wr_ms_since(t0) > 2.0f)
+#define SLICE_DONE() (wr_ms_since(t0) > g_slice_ms)
     u64 ts = gettime();
     switch (s_bk.stage) {
         case 0:
@@ -403,12 +411,28 @@ bool wsm_bake_step(void) {
             if (s_bk.idx < SM_N) return false;
             s_bk.stage = 2;
             s_bk.idx = 0;
+            s_bk.sub = -1;
             return false;
         case 2:
+            // each caster in bands of 24 map rows: first an empty window to learn its span
             while (s_bk.idx < s_ncast) {
-                splat_caster(s_bk.buf, &s_cast[s_bk.idx++], L, ly);
+                const WCaster* o = &s_cast[s_bk.idx];
+                if (s_bk.sub < 0) {
+                    s_win_lo = 1; s_win_hi = 0;
+                    s_full_j0 = 1; s_full_j1 = 0;
+                    splat_caster(s_bk.buf, o, L, ly);
+                    s_bk.sub = s_full_j0;
+                    s_bk.subend = s_full_j1;
+                }
+                if (s_bk.sub > s_bk.subend) { s_bk.idx++; s_bk.sub = -1; continue; }
+                s_win_lo = s_bk.sub;
+                s_win_hi = s_bk.sub + 23;
+                splat_caster(s_bk.buf, o, L, ly);
+                s_bk.sub += 24;
                 if (SLICE_DONE()) break;
             }
+            s_win_lo = 0;
+            s_win_hi = SM_N - 1;
             s_bk.ms[1] += wr_ms_since(ts);
             if (s_bk.idx < s_ncast) return false;
             s_bk.stage = 3;
@@ -449,9 +473,18 @@ bool wsm_bake_step(void) {
                 return false;
             }
             s_bk.pass = 0;
-            // the vertex lighting already darkens slopes turned from the sun: only shadow what it lights
-            for (int j = 0; j < GV; j++)
+            s_bk.stage = 7;
+            s_bk.idx = 0;
+            return false;
+        case 7:
+            // the vertex lighting already darkens slopes turned from the sun: only shadow what it
+            // lights. a few grid rows at a time
+            while (s_bk.idx < GV) {
+                int j = s_bk.idx++;
                 for (int i = 0; i < GV; i++) wrap[j * GV + i] = (u8)(smoothstep(-0.3f, 0.6f, v3_dot(wt_grid_normal(i, j), L)) * 255);
+                if (SLICE_DONE()) break;
+            }
+            if (s_bk.idx < GV) return false;
             s_bk.stage = 5;
             s_bk.idx = 0;
             return false;
@@ -467,13 +500,14 @@ bool wsm_bake_step(void) {
                     int v = edge || i == 0 || i == SM_N - 1 ? 255 : row[i];
                     px[sm_tile(i, j)] = (u8)(255 - ((wr[i] * (255 - v) + 127) / 255));
                 }
+                // a finished band of tiles goes out to memory now rather than in one big flush
+                if ((j & 3) == 3) DCFlushRange(px + (j >> 2) * SM_N * 4, SM_N * 4);
                 if (SLICE_DONE()) break;
             }
             s_bk.ms[3] += wr_ms_since(ts);
             if (s_bk.idx < SM_N) return false;
             free(s_bk.buf);
             s_bk.buf = NULL;
-            DCFlushRange(px, SM_N * SM_N);
             GX_InvalidateTexAll();
             s_bk.stage = 6;
             s_bk.idx = 0;
@@ -569,4 +603,12 @@ void wsm_shade_rgb(float sh, float* out) {
     float k[3];
     shade_ratio(k);
     for (int c = 0; c < 3; c++) out[c] = lerpf(k[c], 1, sh);
+}
+
+void wsm_bake_reset(void) {
+    free(s_bk.buf);
+    s_bk.buf = NULL;
+    s_bk.stage = 0;
+    s_bk.idx = 0;
+    s_bk.pass = 0;
 }

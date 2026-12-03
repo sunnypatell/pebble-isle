@@ -237,7 +237,8 @@ shots:
             }
             // a time change rebakes the island: on hardware a fade covers it, like a scene load
             test_exempt_frame();
-            world_set_time_now(s_times[s_ti]);
+            if (test_get_int("incr", 0)) world_set_time(s_times[s_ti]);
+            else world_set_time_now(s_times[s_ti]);
         }
     }
     s_phase++;

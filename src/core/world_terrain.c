@@ -840,13 +840,27 @@ static void water_ramp(void) {
     else tex_update(&s_tex_water, px);
 }
 
-void wt_bake(void) {
-    water_ramp();
-    for (int i = 0; i < CHUNKS * CHUNKS; i++) relight_chunk(&s_tc[i]);
-    relight_mesh(&s_pave_plaza);
-    relight_mesh(&s_pave_lh);
+static int s_wtb;
+
+bool wt_bake_step(void) {
+    u64 t0 = gettime();
+    if (s_wtb == 0) { water_ramp(); s_wtb = 1; }
+    while (s_wtb <= CHUNKS * CHUNKS) {
+        relight_chunk(&s_tc[s_wtb - 1]);
+        s_wtb++;
+        if (wr_ms_since(t0) > g_slice_ms) return false;
+    }
+    if (s_wtb == CHUNKS * CHUNKS + 1) { relight_mesh(&s_pave_plaza); relight_mesh(&s_pave_lh); s_wtb++; return false; }
     relight_mesh(&s_pave_plaza_far);
     relight_mesh(&s_pave_lh_far);
+    s_wtb = 0;
+    return true;
+}
+
+void wt_bake_reset(void) { s_wtb = 0; }
+
+void wt_bake(void) {
+    while (!wt_bake_step()) {}
 }
 
 // two stages that multiply the island shadow map in: reg1 = lerp(tint, 1, map), prev *= reg1

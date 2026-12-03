@@ -386,12 +386,15 @@ static float tnoise(float x, float y, int period) {
     return v;
 }
 
-static void build_ripple(void) {
-    enum { S = 128 };
-    float* f = malloc(S * S * sizeof(float));
-    float sum = 0, lo = 1e9f, hi = -1e9f;
-    for (int y = 0; y < S; y++)
-        for (int x = 0; x < S; x++) {
+enum { RIP = 128 };
+static float s_rip[RIP * RIP];
+static int s_rip_row;
+static bool s_rip_done;
+
+static void ripple_row(int y) {
+    const int S = RIP;
+    float* f = s_rip;
+    for (int x = 0; x < S; x++) {
             float u = (float)x / S, v = (float)y / S;
             float a = sinf(TAU_F * (3 * u + 1 * v) + 0.9f * sinf(TAU_F * (1 * u - 2 * v)));
             float b = sinf(TAU_F * (-2 * u + 3 * v) + 0.8f * sinf(TAU_F * (2 * u + 1 * v)));
@@ -401,16 +404,19 @@ static void build_ripple(void) {
             float val = (a * 0.5f + b * 0.38f + c * 0.22f) * (0.65f + 0.35f * n) + n * 0.45f;
             val = val - 0.25f * val * val * val;
             f[y * S + x] = val;
-            sum += val;
-            lo = minf(lo, val);
-            hi = maxf(hi, val);
         }
+}
+
+static void build_ripple(void) {
+    enum { S = RIP };
+    const float* f = s_rip;
+    float sum = 0, lo = 1e9f, hi = -1e9f;
+    for (int i = 0; i < S * S; i++) { sum += f[i]; lo = minf(lo, f[i]); hi = maxf(hi, f[i]); }
     float mean = sum / (S * S), span = maxf(hi - mean, mean - lo);
     u8* img = malloc(S * S);
     for (int i = 0; i < S * S; i++) img[i] = (u8)clampf(128 + (f[i] - mean) / span * 24, 0, 255);
     wr_tex_mip_i8(&s_ripple, S, S, img, 8);
     free(img);
-    free(f);
     // sparse pin-points of sun on ripple facets
     enum { P = 64 };
     img = malloc(P * P);
@@ -594,6 +600,8 @@ static int s_bstep, s_bchunk;
 bool ws_build_step(void) {
     static void (*const STEPS[])(void) = {build_fresnel, build_tables, build_streak, build_glint, build_ripple, build_river, build_near_tables,
                                           build_near_log, build_far, build_foam};
+    // the ripple tile is computed a few rows per call before its finishing step
+    if (s_bstep == 4 && !s_rip_done && !(s_rip_done = wr_rows(&s_rip_row, RIP, ripple_row))) return false;
     // the near grid chunks go one at a time, right after their wave tables
     if (s_bstep == 7 && s_bchunk < SCH * SCH) { build_near_chunk(s_bchunk++); return false; }
     s_foam_again = false;

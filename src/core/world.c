@@ -149,8 +149,8 @@ static void rebake_step(float budget_ms);
 void world_update(void) {
     g_wt += DT;
     if (!s_ready) return;
-    // a time change in progress finishes a few ms at a time
-    if (s_rebake) rebake_step(2.5f);
+    // a time change in progress finishes a little at a time
+    if (s_rebake) rebake_step(1.5f);
     u64 t0 = gettime();
     ws_update();
     wk_update();
@@ -175,23 +175,52 @@ static void apply_palette(TimeOfDay t) {
 }
 
 
+static int s_rebake_frames;
+static float s_rebake_worst;
+
+static int s_rebake_worst_at;
 static void rebake_step(float budget_ms) {
     u64 t0 = gettime();
-    while (s_rebake && wr_ms_since(t0) < budget_ms) {
+    int stage0 = s_rebake;
+    float saved = g_slice_ms;
+    while (s_rebake) {
+        // each slice gets what is left of the frame's budget
+        g_slice_ms = budget_ms - wr_ms_since(t0) - 0.5f;
+        if (g_slice_ms < 0.1f) break;
         if (s_rebake == 1) { if (wsm_bake_step()) s_rebake = 2; }
-        else if (s_rebake == 2) { wt_bake(); s_rebake = 3; }
-        else if (s_rebake == 3) { ws_bake(); wk_bake(); s_rebake = 4; }
+        else if (s_rebake == 2) { if (wt_bake_step()) s_rebake = 3; }
+        // sea and sky are single sub-millisecond passes: start one only with room left for it
+        else if (s_rebake == 3) { if (g_slice_ms < 0.8f) break; ws_bake(); s_rebake = 4; }
+        else if (s_rebake == 4) { if (g_slice_ms < 0.8f) break; wk_bake(); s_rebake = 5; }
         else if (wp_bake_step()) s_rebake = 0;
     }
+    g_slice_ms = saved;
+    float ms = wr_ms_since(t0);
+    if (budget_ms < 1e8f) {
+        s_rebake_frames++;
+        if (ms > s_rebake_worst) { s_rebake_worst = ms; s_rebake_worst_at = stage0; }
+        if (!s_rebake) test_log("world: time change settled over %d frames, at most %.2fms a frame (stage %d)", s_rebake_frames, s_rebake_worst, s_rebake_worst_at);
+    }
+}
+
+static void rebake_restart(void) {
+    if (s_rebake) test_log("world: time change replaced after %d frames, at most %.2fms a frame (stage %d)", s_rebake_frames, s_rebake_worst, s_rebake_worst_at);
+    wsm_bake_reset();
+    wt_bake_reset();
+    wp_bake_reset();
+    s_rebake = 1;
+    s_rebake_frames = 0;
+    s_rebake_worst = 0;
 }
 
 void world_set_time(TimeOfDay t) {
     if (t < 0 || t >= TIME_COUNT) t = TIME_DAY;
+    // already there and settled: nothing to redo
+    if (s_ready && t == s_time && !s_rebake) return;
     apply_palette(t);
     if (!s_ready) return;
-    // restart cleanly if a previous change is still baking
-    if (s_rebake) world_set_time_now(t);
-    else s_rebake = 1;
+    // a change still in progress starts over for the new time
+    rebake_restart();
 }
 
 bool world_time_settled(void) { return !s_rebake; }

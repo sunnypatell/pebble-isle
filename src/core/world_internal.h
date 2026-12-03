@@ -61,6 +61,11 @@ bool  wk_build_step(void);
 bool  wp_build_step(void);
 bool  wsm_bake_step(void);
 bool  wp_bake_step(void);
+bool  wt_bake_step(void);
+void  wsm_bake_reset(void);             // drop a bake in progress (a newer time change replaces it)
+void  wt_bake_reset(void);
+void  wp_bake_reset(void);
+extern float g_slice_ms;                // how long one *_step slice may run before yielding
 
 // ---- render helpers (world_render.c) ----
 void  wr_begin_view(void);              // caches camera basis + frustum for culling
@@ -175,7 +180,6 @@ V3    wp_wake_boat(void);                 // where the circling runabout is now
 
 // ---- builder helpers (world_props.c, world_build.c) ----
 void  wb_frustum(Mtx xf, float r0, float r1, int seg, GXColor c0, GXColor c1, bool cap);
-void  wb_rock(Mtx xf, int variant, u32 seed, GXColor base);
 void  wb_flat_tri(V3 a, V3 b, V3 c, GXColor col);
 void  wb_flat_quad(V3 a, V3 b, V3 c, V3 d, GXColor col);
 GXColor wb_vary(GXColor c, u32 h, float amount);
