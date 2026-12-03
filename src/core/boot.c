@@ -21,6 +21,7 @@ typedef struct { const char* name; void (*fn)(void); } Stage;
 static void load_save(void) {
     save_load();
     input_rumble_enable(g_save.rumble);
+    audio_set_volume(g_save.music_vol / 10.0f, g_save.sfx_vol / 10.0f);
 }
 
 static const Stage STAGES[] = {

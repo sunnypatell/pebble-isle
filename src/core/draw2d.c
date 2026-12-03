@@ -9,7 +9,8 @@
 
 #define MAXP 160
 static const Texture* s_bound;
-static int s_text_mode = -1;     // -1 shapes/images, 0 text outline pass, 1 text fill pass
+static int s_text_mode = -1;
+static bool s_safe_exempt;       // the pointer may go anywhere on screen, its badge with it     // -1 shapes/images, 0 text outline pass, 1 text fill pass
 
 static float fx(void) { return UI_W / 640.0f; }   // ui units per efb pixel, horizontally
 
@@ -388,7 +389,8 @@ void text_draw(const char* s, float x, float y, float size, int align, GXColor f
         // a tv crops the edge of the picture: readable text has to stay inside the title-safe area
         float w = text_width(s, size), x0 = align == ALIGN_CENTER ? x - w * 0.5f : align == ALIGN_RIGHT ? x - w : x;
         float h = text_cap_height(size) * 0.5f;
-        if (x0 < UI_SAFE_X - 1 || x0 + w > UI_W - UI_SAFE_X + 1 || y - h < UI_SAFE_Y - 1 || y + h > UI_H - UI_SAFE_Y + 1)
+        bool offscreen = x0 + w < 0 || x0 > UI_W || y + h < 0 || y - h > UI_H;   // carousels parked off screen
+        if (!s_safe_exempt && !offscreen && (x0 < UI_SAFE_X - 1 || x0 + w > UI_W - UI_SAFE_X + 1 || y - h < UI_SAFE_Y - 1 || y + h > UI_H - UI_SAFE_Y + 1))
             test_unsafe_text(s, x0, y, w);
     }
     font_ready(s_cur);
@@ -531,5 +533,7 @@ void d2_pointer(float x, float y, int player, float press, float alpha) {
     d2_circle(bx, by, 9.5f, white);
     d2_circle(bx, by, 7.5f, dark);
     char n[2] = {(char)('1' + (player & 3)), 0};
+    s_safe_exempt = true;
     text_draw(n, bx, by, 15, ALIGN_CENTER, white, NO_OUTLINE);
+    s_safe_exempt = false;
 }

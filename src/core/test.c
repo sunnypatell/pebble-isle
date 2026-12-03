@@ -44,7 +44,7 @@ static int s_exempt_frames;
 static double s_tris_sum;
 static int s_over_tris, s_over_draws;
 static char s_finish_reason[160];
-static u32 s_unsafe_hash[48];
+static u32 s_unsafe_hash[160];
 static int s_unsafe_n, s_unsafe_frames;
 static bool s_unsafe_this_frame;
 static int s_quiet, s_quiet_max;
