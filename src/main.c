@@ -25,6 +25,7 @@ extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase
 extern const Scene scene_clutter_lab __attribute__((weak));
 extern const Scene scene_life_lab __attribute__((weak));
 extern const Scene scene_render_lab __attribute__((weak));
+extern const Scene scene_miitest;
 
 static const Scene* lab(const Scene* s, const char* name) {
     if (!s) test_finish_now(false, name);
@@ -65,6 +66,8 @@ int main(void) {
         first = &scene_studio;
     } else if (!strcmp(mode, "savetest")) {
         first = &scene_savetest;
+    } else if (!strcmp(mode, "miitest")) {
+        first = &scene_miitest;
     } else if (!strcmp(mode, "clutter")) {
         first = lab(&scene_clutter_lab, "mode=clutter is not in this build");
     } else if (!strcmp(mode, "life")) {

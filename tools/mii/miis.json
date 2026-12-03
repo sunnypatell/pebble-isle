@@ -1,0 +1,107 @@
+{
+ "_about": "test miis for tools/mii/mkdb.py. fields left out take mii.DEFAULTS (the mii channel's fresh male mii). slot is the RFL_DB.dat slot (0..99); expect_name is what the game must show when the name is not plain ascii. ids are synthetic: system_id 0x5e1a1e00 is a made-up console.",
+ "miis": [
+  {"slot": 0, "file": "sunny.mii", "note": "the owner, from his portrait",
+   "name": "Sunny", "favorite": 1, "fav_color": 11, "height": 72, "weight": 50,
+   "mii_id": 2312437899, "system_id": 1578769920,
+   "face_shape": 0, "skin": 1, "facial_feature": 0,
+   "hair_type": 62, "hair_color": 1, "hair_part": 0,
+   "brow_type": 20, "brow_rot": 4, "brow_color": 0, "brow_size": 5, "brow_y": 12, "brow_x": 2,
+   "eye_type": 31, "eye_rot": 4, "eye_y": 12, "eye_color": 2, "eye_size": 4, "eye_x": 2,
+   "nose_type": 6, "nose_size": 3, "nose_y": 9,
+   "lip_type": 0, "lip_color": 0, "lip_size": 4, "lip_y": 13,
+   "mustache": 0, "beard": 1, "facial_hair_color": 0, "mustache_size": 4, "mustache_y": 10},
+
+  {"slot": 1, "note": "every field at its minimum, one-letter name",
+   "name": "A", "mii_id": 2312437761, "system_id": 1578769920,
+   "female": 0, "birth_month": 0, "birth_day": 0, "fav_color": 0, "favorite": 0, "height": 0, "weight": 0,
+   "face_shape": 0, "skin": 0, "facial_feature": 0, "hair_type": 0, "hair_color": 0, "hair_part": 0,
+   "brow_type": 0, "brow_rot": 0, "brow_color": 0, "brow_size": 0, "brow_y": 3, "brow_x": 0,
+   "eye_type": 0, "eye_rot": 0, "eye_y": 0, "eye_color": 0, "eye_size": 0, "eye_x": 0,
+   "nose_type": 0, "nose_size": 0, "nose_y": 0, "lip_type": 0, "lip_color": 0, "lip_size": 0, "lip_y": 0,
+   "glasses_type": 0, "glasses_color": 0, "glasses_size": 0, "glasses_y": 0,
+   "mustache": 0, "beard": 0, "facial_hair_color": 0, "mustache_size": 0, "mustache_y": 0,
+   "mole": 0, "mole_size": 0, "mole_y": 0, "mole_x": 0},
+
+  {"slot": 3, "note": "every field at its middle",
+   "name": "Mid", "mii_id": 2312437763, "system_id": 1578769920,
+   "female": 0, "birth_month": 6, "birth_day": 15, "fav_color": 5, "favorite": 0, "height": 63, "weight": 63,
+   "face_shape": 3, "skin": 2, "facial_feature": 5, "hair_type": 35, "hair_color": 3, "hair_part": 1,
+   "brow_type": 11, "brow_rot": 5, "brow_color": 3, "brow_size": 4, "brow_y": 10, "brow_x": 6,
+   "eye_type": 23, "eye_rot": 3, "eye_y": 9, "eye_color": 2, "eye_size": 3, "eye_x": 6,
+   "nose_type": 5, "nose_size": 4, "nose_y": 9, "lip_type": 11, "lip_color": 1, "lip_size": 4, "lip_y": 9,
+   "glasses_type": 4, "glasses_color": 2, "glasses_size": 3, "glasses_y": 10,
+   "mustache": 1, "beard": 1, "facial_hair_color": 3, "mustache_size": 4, "mustache_y": 8,
+   "mole": 1, "mole_size": 4, "mole_y": 15, "mole_x": 8},
+
+  {"slot": 4, "note": "every field at its maximum, a 10-character name",
+   "name": "Maximilian", "mii_id": 2312437764, "system_id": 1578769920,
+   "female": 1, "birth_month": 12, "birth_day": 31, "fav_color": 11, "favorite": 1, "height": 127, "weight": 127,
+   "face_shape": 7, "skin": 5, "facial_feature": 11, "mingle_off": 1, "downloaded": 1,
+   "hair_type": 71, "hair_color": 7, "hair_part": 1,
+   "brow_type": 23, "brow_rot": 11, "brow_color": 7, "brow_size": 8, "brow_y": 18, "brow_x": 12,
+   "eye_type": 47, "eye_rot": 7, "eye_y": 18, "eye_color": 5, "eye_size": 7, "eye_x": 12,
+   "nose_type": 11, "nose_size": 8, "nose_y": 18, "lip_type": 23, "lip_color": 2, "lip_size": 8, "lip_y": 18,
+   "glasses_type": 8, "glasses_color": 5, "glasses_size": 7, "glasses_y": 20,
+   "mustache": 3, "beard": 3, "facial_hair_color": 7, "mustache_size": 8, "mustache_y": 16,
+   "mole": 1, "mole_size": 8, "mole_y": 30, "mole_x": 16},
+
+  {"slot": 7, "note": "female, favourite, long hair",
+   "name": "Lena", "female": 1, "favorite": 1, "fav_color": 7, "height": 58, "weight": 52,
+   "mii_id": 2312437767, "system_id": 1578769920, "skin": 0, "face_shape": 4,
+   "hair_type": 4, "hair_color": 6, "brow_type": 19, "brow_color": 6, "brow_size": 3,
+   "eye_type": 24, "eye_color": 4, "lip_type": 1, "lip_color": 2, "nose_type": 10, "nose_size": 3},
+
+  {"slot": 8, "note": "latin-1 accents, exactly 10 characters", "expect_name": "Zoe Bronte",
+   "name": "Zoë Brontë", "female": 1, "fav_color": 6, "mii_id": 2312437768, "system_id": 1578769920,
+   "hair_type": 13, "hair_color": 2, "eye_type": 29, "lip_type": 5, "skin": 3, "facial_feature": 3},
+
+  {"slot": 9, "note": "japanese hiragana", "expect_name": "Sakura",
+   "name": "さくら", "female": 1, "fav_color": 7, "favorite": 1, "mii_id": 2312437769, "system_id": 1578769920,
+   "hair_type": 19, "hair_color": 0, "eye_type": 4, "lip_type": 1, "lip_color": 2},
+
+  {"slot": 10, "note": "japanese katakana", "expect_name": "Kenta",
+   "name": "ケンタ", "fav_color": 5, "mii_id": 2312437770, "system_id": 1578769920,
+   "hair_type": 38, "hair_color": 0, "eye_type": 11, "brow_type": 2, "brow_color": 0},
+
+  {"slot": 11, "note": "kana with a small tsu and a small ya", "expect_name": "Matcha",
+   "name": "マッチャ", "fav_color": 3, "mii_id": 2312437771, "system_id": 1578769920,
+   "hair_type": 40, "hair_color": 0, "eye_type": 32},
+
+  {"slot": 12, "note": "kanji only: the font has no kanji, falls back to the slot", "expect_name": "Mii 13",
+   "name": "山田", "fav_color": 9, "mii_id": 2312437772, "system_id": 1578769920,
+   "hair_type": 33, "hair_color": 0, "glasses_type": 1},
+
+  {"slot": 13, "note": "full-width latin from a japanese keyboard", "expect_name": "AKI",
+   "name": "ＡＫＩ", "female": 1, "fav_color": 8, "mii_id": 2312437773, "system_id": 1578769920,
+   "hair_type": 46, "hair_color": 0},
+
+  {"slot": 20, "note": "older man: grey hair, moustache, mole, glasses",
+   "name": "Walter", "fav_color": 9, "height": 70, "weight": 90, "mii_id": 2312437780, "system_id": 1578769920,
+   "face_shape": 3, "facial_feature": 10, "hair_type": 41, "hair_color": 4, "brow_type": 18, "brow_color": 4,
+   "eye_type": 16, "glasses_type": 3, "glasses_color": 5, "mustache": 3, "facial_hair_color": 4, "mole": 1,
+   "nose_type": 8, "lip_type": 23},
+
+  {"slot": 21, "note": "dark skin, big round hair, favourite",
+   "name": "Amara", "female": 1, "favorite": 1, "fav_color": 2, "height": 80, "weight": 60,
+   "mii_id": 2312437781, "system_id": 1578769920, "skin": 5, "face_shape": 5,
+   "hair_type": 54, "hair_color": 0, "eye_type": 42, "eye_color": 0, "lip_type": 4, "lip_color": 1, "nose_type": 3},
+
+  {"slot": 30, "note": "full beard and a knit cap (a hair style that is headwear)",
+   "name": "Bjorn", "fav_color": 4, "weight": 100, "mii_id": 2312437790, "system_id": 1578769920,
+   "skin": 3, "hair_type": 34, "hair_color": 3, "beard": 3, "mustache": 1, "facial_hair_color": 3, "brow_type": 4},
+
+  {"slot": 31, "note": "baseball cap, smirk",
+   "name": "Casey", "fav_color": 5, "mii_id": 2312437791, "system_id": 1578769920,
+   "skin": 2, "hair_type": 57, "hair_color": 1, "lip_type": 15, "eye_type": 37},
+
+  {"slot": 40, "note": "special mii (id bit 31 clear, gold pants)",
+   "name": "Gold", "mii_id": 17355600, "system_id": 1578769920, "hair_type": 9, "fav_color": 2},
+
+  {"slot": 41, "note": "foreign mii (id bit 30 set, blue pants)",
+   "name": "Visitor", "mii_id": 3238581072, "system_id": 305419896, "hair_type": 23, "fav_color": 6},
+
+  {"slot": 99, "note": "the last slot must be read too",
+   "name": "Last", "fav_color": 10, "mii_id": 2312437859, "system_id": 1578769920, "hair_type": 30}
+ ]
+}

@@ -20,6 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GAMES = ["paint", "bumper", "toss", "glide", "spot"]
+# test mii databases from tools/mii/mkdb.py; dtest checks each run against <db>.expect.json
+MII_DBS = ["normal", "full", "hostile", "empty", "badcrc", "short", "long", "ff"]
 
 # (name, autotest script, timeout seconds, extra dtest flags)
 SCENARIOS = [
@@ -42,6 +44,24 @@ SCENARIOS = [
     ("gallery_pal50", ["mode=gallery"], 90, ["--config", "Dolphin.Core.FallbackRegion=2", "--config", "SYSCONF.IPL.E60=False"]),
     ("toss_pal50", ["mode=game", "game=toss", "players=4", "humans=1", "seed=3"], 420,
      ["--config", "Dolphin.Core.FallbackRegion=2", "--config", "SYSCONF.IPL.E60=False"]),
+    # the console's mii database through the real isfs path, from a normal one to hostile files
+    *[(f"mii_{d}", ["mode=miitest"], 240, ["--mii-db", str(ROOT / f"build/mii/{d}.dat")]) for d in MII_DBS],
+    ("mii_none", ["mode=miitest", "mii_status=missing", "mii_count=0"], 240, []),
+    # consoles from every region and tv setting dolphin can play (pal 50 hz is above); miitest checks
+    # what the game detected and imports kana names, the picture shows each video mode
+    *[(f"mii_{n}", ["mode=miitest", *expect], 240, ["--mii-db", str(ROOT / "build/mii/normal.dat"),
+                                                    *[x for c in cfg for x in ("--config", c)]])
+      for n, expect, cfg in [
+          ("ntscj", ["expect_region=jp", "expect_tv=ntsc"], ["Dolphin.Core.FallbackRegion=0", "SYSCONF.IPL.LNG=0"]),
+          ("ntsck", ["expect_region=kr", "expect_tv=ntsc"], ["Dolphin.Core.FallbackRegion=4", "SYSCONF.IPL.LNG=9"]),
+          ("pal50", ["expect_region=eu", "expect_tv=pal", "expect_hz=50"],
+           ["Dolphin.Core.FallbackRegion=2", "SYSCONF.IPL.E60=False"]),
+          ("eurgb60", ["expect_region=eu", "expect_tv=eurgb60", "expect_hz=60"],
+           ["Dolphin.Core.FallbackRegion=2", "SYSCONF.IPL.E60=True"]),
+          ("480i", ["expect_scan=i"], ["SYSCONF.IPL.PGS=False"]),
+          ("480p", ["expect_scan=p"], ["SYSCONF.IPL.PGS=True"]),
+      ]],
+    ("gallery_480i", ["mode=gallery"], 90, ["--config", "SYSCONF.IPL.PGS=False"]),
     ("flow", ["mode=flow"], 900, []),
     ("flow_4x3", ["mode=flow"], 900, ["--aspect", "4:3"]),
 ]
@@ -76,6 +96,9 @@ def main():
             print(b.stdout[-3000:] + b.stderr[-3000:])
             sys.exit("build failed")
     picked = [s for s in SCENARIOS if a.k in s[0]]
+    if any(s[0].startswith("mii_") for s in picked):
+        subprocess.run([sys.executable, str(ROOT / "tools/mii/mkdb.py"), "--out", str(ROOT / "build/mii")], cwd=ROOT,
+                       check=True, capture_output=True)
     results = []
     with cf.ThreadPoolExecutor(max_workers=a.j) as ex:
         for res in ex.map(lambda s: run(*s), picked):

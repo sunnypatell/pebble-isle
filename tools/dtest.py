@@ -11,7 +11,7 @@ results into build/test/<name>/ (shots/*.png, contact.png, log.txt).
   python tools/dtest.py build/pebble-isle.dol mode=game game=paint
   python tools/dtest.py build/pebble-isle.dol mode=flow --name flow --timeout 400
 """
-import argparse, os, re, shutil, subprocess, sys, time
+import argparse, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 try:
@@ -202,7 +202,8 @@ def repeat_runs(a, name):
     digests, ok = [], True
     for k in range(1, a.repeat + 1):
         args = [sys.executable, __file__, a.dol, *a.script, "--name", f"{name}_r{k}", "--timeout", str(a.timeout),
-                "--aspect", a.aspect, "--out-root", a.out_root, *[x for c in a.config for x in ("--config", c)]]
+                "--aspect", a.aspect, "--out-root", a.out_root, *[x for c in a.config for x in ("--config", c)],
+                *(["--mii-db", a.mii_db] if a.mii_db else [])]
         r = subprocess.run(args, capture_output=True, text=True)
         log = (Path(a.out_root) / f"{name}_r{k}" / "log.txt")
         text = log.read_text(errors="replace") if log.exists() else ""
@@ -213,6 +214,37 @@ def repeat_runs(a, name):
     same = len(set(digests)) == 1 and digests[0] is not None
     print(f"--- {name}: {'PASS' if ok and same else 'FAIL'} ({'deterministic' if same else 'DIGESTS DIFFER'} over {a.repeat} runs)")
     return 0 if ok and same else 1
+
+
+MII_LINE = re.compile(r"mii slot=(\d+) id=[0-9a-f]+ name=(.*?) f=([\d,]+)\s*$", re.M)
+MII_DONE = re.compile(r"miitest: status=(\w+) count=(\d+)")
+
+
+def check_miis(log_text: str, db: Path):
+    """compares what mode=miitest logged with the database's .expect.json (tools/mii/mkdb.py)."""
+    exp_path = db.with_suffix(".expect.json")
+    if not exp_path.exists():
+        return []
+    exp = json.loads(exp_path.read_text(encoding="utf-8"))
+    done = MII_DONE.search(log_text)
+    if not done:
+        return ["miitest never reported its status"]
+    errs = []
+    if (done.group(1), int(done.group(2))) != (exp["status"], exp["count"]):
+        errs.append(f"status {done.group(1)} count {done.group(2)}, want {exp['status']} {exp['count']}")
+    got = {m.group(1): (m.group(2), [int(v) for v in m.group(3).split(",")]) for m in MII_LINE.finditer(log_text)}
+    for slot in sorted(set(got) | set(exp["slots"]), key=int):
+        if slot not in got or slot not in exp["slots"]:
+            errs.append(f"slot {slot}: {'not imported' if slot not in got else 'imported but should not be'}")
+            continue
+        name, f = got[slot]
+        want = exp["slots"][slot]
+        if name != want["name"]:
+            errs.append(f"slot {slot}: name {name!r}, want {want['name']!r}")
+        if f != want["f"]:
+            diff = [i for i, (x, y) in enumerate(zip(f, want["f"])) if x != y]
+            errs.append(f"slot {slot}: fields differ at {diff[:6]} (len {len(f)} vs {len(want['f'])})")
+    return errs
 
 
 def contact_sheet(pngs, dest: Path, cols=3, tw=427, th=240):
@@ -245,6 +277,8 @@ def main():
     ap.add_argument("--aspect", choices=["16:9", "4:3"], default="16:9", help="console tv aspect setting")
     ap.add_argument("--config", action="append", default=[], metavar="SYSTEM.SECTION.KEY=VALUE",
                     help="extra dolphin config override, e.g. SYSCONF.IPL.E60=False for pal 50 hz")
+    ap.add_argument("--mii-db", metavar="FILE", help="copied to the throwaway nand as /shared2/menu/FaceLib/RFL_DB.dat "
+                    "before boot; a FILE.expect.json beside it (tools/mii/mkdb.py) is checked against the log")
     a = ap.parse_args()
 
     kv = dict(s.split("=", 1) for s in a.script if "=" in s)
@@ -258,6 +292,12 @@ def main():
     (user / "Config").mkdir(parents=True)
     (sd / "pebble").mkdir(parents=True)
     (sd / "pebble" / "autotest.txt").write_text("\n".join(a.script) + "\n")
+
+    if a.mii_db:
+        # dolphin's nand root is <user>/Wii; only ever the throwaway profile, never the user's own
+        facelib = user / "Wii" / "shared2" / "menu" / "FaceLib"
+        facelib.mkdir(parents=True)
+        shutil.copyfile(a.mii_db, facelib / "RFL_DB.dat")
 
     write_ini(user / "Config" / "Dolphin.ini", {
         "Core": {"GFXBackend": "Vulkan", "EmulationSpeed": a.speed, "WiiSDCard": "True",
@@ -325,7 +365,8 @@ def main():
     # dolphin occasionally ignores the power-off under heavy host load. if the game itself logged
     # its result, the run is valid; only the emulator was slow to exit
     slow_exit = timed_out and "RESULT " in log_text
-    passed = "RESULT PASS" in log_text and (not timed_out or slow_exit) and not faults
+    mii_errs = check_miis(log_text, Path(a.mii_db)) if a.mii_db else []
+    passed = "RESULT PASS" in log_text and (not timed_out or slow_exit) and not faults and not mii_errs
     if not a.keep_profile:
         # results are extracted; the profile (with its sd image) and raw tga shots are disposable
         for heavy in (user, sd):
@@ -334,6 +375,8 @@ def main():
     print(log_text[-4000:] if log_text else "(no log written: game never reached test_finish or sd sync failed)")
     for f in faults:
         print("CPU FAULT:", f)
+    for e in mii_errs:
+        print("MII MISMATCH:", e)
     note = " (dolphin slow to exit after the game finished)" if slow_exit else " (TIMEOUT)" if timed_out else ""
     print(f"--- {name}: {'PASS' if passed else 'FAIL'}{note} in {elapsed:.1f}s, "
           f"{len(pngs)} shots -> {out}")
