@@ -158,3 +158,19 @@ const Peb* peb_guest(int i) {
     i = ((i % n) + n) % n;
     return i < s_nguests ? &s_guests[i] : peb_sample(i - s_nguests);
 }
+
+// ------------------------------------------------------------------ the owner
+// sunny: tousled dark waves with a messy fringe, thick straight brows set low, calm dark eyes,
+// full lips, a chin goatee over a faint moustache shadow, studs in both ears, a black zip
+// jacket open over a heather grey tee
+static const Peb OWNER = {
+    "Sunny", 3, 12, 3, 4, 6, 6, 12, 0, 0, 160, 120, 0,
+    2, 0, 6, 0, 1,
+    0, -1, 0, 0,
+    1, -2, 0, 0,
+    1, 0,
+    1, 0,
+    PEB_FLAG_EARRINGS,
+};
+
+const Peb* peb_owner(void) { return &OWNER; }

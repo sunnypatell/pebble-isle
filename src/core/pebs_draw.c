@@ -273,6 +273,20 @@ static void* copy_dl(u32 n, u32* out_size) {
 }
 
 // re-encodes a mesh in place; it is then only drawable through the lean path
+// display lists gx built are released only after the gpu has drained, a few frames on: freed
+// at once, a late write into the reused memory corrupted whoever allocated it next
+static void* s_dead[1024];
+static int s_ndead;
+static void defer_free(void* p) {
+    if (!p) return;
+    if (s_ndead < 1024) s_dead[s_ndead++] = p;
+}
+void compact_release(void) {
+    GX_DrawDone();
+    for (int i = 0; i < s_ndead; i++) pi_free(s_dead[i]);
+    s_ndead = 0;
+}
+
 void mesh_compact(Mesh* m) {
     if (!m || !m->dl_size || m->hull == (f32*)m) return;   // empty or already done
     compact_scratch(true);
@@ -285,7 +299,7 @@ void mesh_compact(Mesh* m) {
     void* dl = copy_dl(n, &dsz);
     pi_free(m->pos); pi_free(m->nrm); pi_free(m->clr);
     if (m->uv) pi_free(m->uv);
-    pi_free(m->dl);
+    defer_free(m->dl);
     DCFlushRange(o.pos, nv * 6); DCFlushRange(o.nrm, nv * 3); DCFlushRange(o.clr, nv * 2);
     if (o.uv) DCFlushRange(o.uv, nv * 4);
     m->pos = o.pos; m->nrm = o.nrm; m->clr = o.clr; m->uv = o.uv;
@@ -298,7 +312,7 @@ void pmesh_free(Mesh* m) {
     if (m->hull == (f32*)m) return;   // compact meshes stay (shared pointers)
     pi_free(m->pos); pi_free(m->nrm); pi_free(m->clr);
     if (m->uv) pi_free(m->uv);
-    if (m->dl) pi_free(m->dl);
+    defer_free(m->dl);
     m->pos = m->nrm = m->uv = NULL; m->clr = NULL; m->dl = NULL; m->dl_size = 0;
 }
 

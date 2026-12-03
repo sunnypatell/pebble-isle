@@ -379,11 +379,11 @@ static void build_torso(void) {
             } else if (body == 3 && lod < PL_FAR) {
                 // the heather grey tee showing down the open front, and the jacket's two zip edges
                 s_patch_col = rgb(150, 153, 160);
-                torso_patch(0.62f, 1.13f, 0.5f - 0.043f, 0.5f + 0.043f, 0.006f, 4, body, 3, lod < PL_MED ? 6 : 3, false);
+                torso_patch(0.55f, 1.13f, 0.5f - 0.027f, 0.5f + 0.027f, 0.006f, 4, body, 3, lod < PL_MED ? 6 : 3, false);
                 torso_ring(1.1f, 1.135f, 0.012f, rgb(140, 143, 150), lod == PL_HERO ? 24 : 12);
-                s_patch_col = rgb(196, 200, 208);
+                s_patch_col = rgb(120, 122, 130);
                 for (int sd = -1; sd <= 1; sd += 2)
-                    torso_patch(HEM_Y - 0.05f, 1.2f, 0.5f + sd * 0.046f - 0.003f, 0.5f + sd * 0.046f + 0.003f, 0.0085f, 4, body, 1,
+                    torso_patch(HEM_Y - 0.05f, 1.2f, 0.5f + sd * 0.03f - 0.002f, 0.5f + sd * 0.03f + 0.002f, 0.0085f, 4, body, 1,
                                 lod < PL_MED ? 8 : 4, false);
             } else if (body == 2 && lod < PL_FAR) {
                 // zip line and white side stripes
@@ -500,6 +500,7 @@ typedef struct {
     float temple, sideburn;    // hairline recedes at the temples, runs down in front of the ears
     float lump;                // tousled volume
     bool flat;                 // under headwear: a uniform thin layer
+    float comb;                // combed stripes in the shading (slicked, crew)
 } CapStyle;
 
 // hair under hats and bands is pressed into a layer this thick with a swept-back fringe, so
@@ -557,6 +558,7 @@ static GXColor cap_col(float u, float v, V3 p, const void* ud) {
     // darker roots at the hairline, a gentle sheen across the crown
     float k = 0.84f + 0.1f * smoothstep(0.0f, 0.3f, s);
     k += 0.06f * expf(-powf((s - 0.55f) / 0.12f, 2));
+    k *= 1 - c->comb * 0.12f * (0.5f + 0.5f * cosf(u * TAU_F * 38));
     return grey(k * c->shade);
 }
 
@@ -603,11 +605,11 @@ static const CapStyle CAPS[PEB_HAIRS] = {
     // mohawk (unlock): faded sides under a crest
     {0.74f, 0.2f, -0.42f, 0.03f, 0, 0.0f, 0.0f, 0, 1.0f, 0, 0.58f, 0, 0.0f, 0.25f, 0.0f},
     // buzz cut
-    {0.7f, 0.18f, -0.5f, 0.022f, 0, 0, 0, 0, 1.0f, 0, 0.8f, 0, 0.1f, 0.18f, 0},
+    {0.7f, 0.18f, -0.5f, 0.018f, 0, 0, 0, 0, 1.0f, 0, 0.7f, 0, 0.1f, 0.18f, 0, false, 0.6f},
     // crew cut with a short part
-    {0.66f, 0.14f, -0.5f, 0.05f, 0, 0.03f, 0.04f, 3, 0.8f, 0.5f, 1, 0, 0.08f, 0.2f, 0.004f},
+    {0.66f, 0.14f, -0.5f, 0.05f, 0, 0.03f, 0.04f, 3, 0.8f, 0.5f, 1, 0, 0.08f, 0.2f, 0.004f, false, 0.5f},
     // tousled waves with a messy fringe, shorter sides
-    {0.46f, 0.12f, -0.48f, 0.085f, 0, 0.085f, 0.11f, 6, 1.05f, 0.35f, 1, 0, 0.04f, 0.16f, 0.024f},
+    {0.52f, 0.14f, -0.48f, 0.07f, 0, 0.11f, 0.06f, 5, 1.05f, 0.35f, 1, 0, 0.04f, 0.16f, 0.026f},
     // long waves
     {0.58f, -0.6f, -0.75f, 0.075f, 0.05f, 0.04f, 0.03f, 0, 1.0f, 0.9f, 1, 0, 0.05f, 0, 0.02f},
     // pixie
@@ -615,7 +617,7 @@ static const CapStyle CAPS[PEB_HAIRS] = {
     // afro
     {0.62f, -0.2f, -0.55f, 0.27f, 0.25f, 0.12f, 0, 0, 1.0f, 0, 1, 0, 0, 0, 0.018f},
     // slicked back
-    {0.74f, 0.1f, -0.48f, 0.05f, 0, 0.03f, 0, 0, 1.0f, 0, 1, 0, 0.12f, 0.15f, 0.002f},
+    {0.74f, 0.1f, -0.48f, 0.06f, 0, 0.1f, 0, 0, 1.0f, 0.3f, 1, 0, 0.12f, 0.15f, 0.002f, false, 1.0f},
     // receding
     {0.95f, 0.12f, -0.5f, 0.045f, 0, 0.02f, 0, 0, 1.0f, 0.3f, 1, 0, 0.3f, 0.15f, 0.003f},
     // short curls
@@ -778,11 +780,83 @@ static void hair_inline(int style, bool trimmed, int lod) {
                 }
             }
             break;
-        case 21:  // high top: a flat-topped block of hair over the crown
+        case 21:  // high top: a tall, square, flat-topped block over the crown
             if (!trimmed) {
                 Mtx m;
-                mtx_trs(m, v3(0, HY * 1.2f, -0.01f), 0, v3(1, 1, 1));
-                mb_rounded_box(m, v3(0.2f, 0.13f, 0.21f), 0.035f, far ? 2 : 4, grey(0.95f));
+                mtx_trs(m, v3(0, HY * 1.2f, -0.012f), 0, v3(1, 1, 1));
+                mb_rounded_box(m, v3(0.208f, 0.15f, 0.218f), 0.032f, far ? 2 : 4, grey(0.95f));
+            }
+            break;
+        case 15:  // afro: a big round cloud of curl clusters
+        case 18:  // short curls: tight clusters close to the head
+            if (!trimmed) {
+                bool afro = style == 15;
+                int n = far ? 12 : afro ? 46 : 52;
+                for (int i = 0; i < n; i++) {
+                    float t = (i + 0.5f) / n;
+                    float pitch = asinf(lerpf(afro ? -0.3f : 0.05f, 0.985f, t));
+                    float yaw = i * 2.39996f;
+                    if (cosf(yaw) > 0.45f && pitch < (afro ? 0.56f : 0.64f)) pitch = (afro ? 0.56f : 0.64f) + 0.04f * t;
+                    float r = afro ? 0.046f + 0.008f * sinf(i * 1.7f) : 0.021f + 0.004f * sinf(i * 2.3f);
+                    V3 p = skull(yaw, pitch, afro ? 1.24f : 1.055f);
+                    ellipsoid(p, v3(r, r, r), v3(0, 0, 0), far ? 4 : seg, grey(0.84f + 0.14f * t));
+                }
+            }
+            break;
+        case 20:  // locs: rope-like strands hanging round the back and sides, gaps between them
+            {
+                int n = far ? 8 : 20;
+                for (int i = 0; i < n; i++) {
+                    float yaw = lerpf(0.52f * PI_F, 1.48f * PI_F, (i + 0.5f) / n) + 0.04f * sinf(i * 3.1f);
+                    float root = trimmed ? -0.34f : 0.05f;
+                    V3 r0 = skull(yaw, root, 1.05f);
+                    V3 out = v3_norm(v3(r0.x, 0, r0.z));
+                    float len = (trimmed ? 0.2f : 0.3f) + 0.05f * sinf(i * 2.7f);
+                    V3 pts[6];
+                    float rad[6];
+                    for (int k = 0; k < 6; k++) {
+                        float t = k / 5.0f;
+                        pts[k] = v3_add(r0, v3_add(v3_scale(out, 0.025f * sinf(t * 2.0f) + 0.01f), v3(0, -len * t, 0)));
+                        rad[k] = 0.0125f * (1 - 0.25f * t);
+                    }
+                    tube(pts, rad, 6, far ? 3 : (seg > 6 ? 6 : seg), grey(0.9f + 0.08f * sinf(i * 1.3f)));
+                }
+            }
+            break;
+        case 11:  // crew: a short quiff lifted at the front
+            if (!trimmed) ellipsoid(skull(0, 0.8f, 1.06f), v3(0.062f, 0.018f, 0.032f), v3(-0.5f, 0, 0), seg, grey(0.95f));
+            break;
+        case 12:  // tousled: irregular tufts over the crown, a broken fringe falling across the forehead
+            if (!trimmed) {
+                static const float crown[9][3] = {{0.3f, 1.2f, 0.05f}, {-0.4f, 1.1f, 0.06f}, {1.0f, 1.0f, 0.05f}, {-1.1f, 0.95f, 0.045f},
+                                                  {2.2f, 1.05f, 0.05f}, {-2.3f, 1.0f, 0.05f}, {3.0f, 0.95f, 0.045f}, {0.0f, 1.4f, 0.055f},
+                                                  {1.7f, 1.3f, 0.05f}};
+                for (int i = 0; i < (far ? 4 : 9); i++) {
+                    V3 b = skull(crown[i][0], crown[i][1], 1.04f);
+                    V3 out = v3_norm(b);
+                    V3 d = v3_norm(v3_add(v3_scale(out, 0.55f), v3(0.15f * sinf(i * 2.1f), 0.2f, 0.35f)));
+                    V3 pts[4];
+                    float rad[4];
+                    for (int k = 0; k < 4; k++) {
+                        float t = k / 3.0f;
+                        pts[k] = v3_add(b, v3_add(v3_scale(d, crown[i][2] * t), v3(0, -0.02f * t * t, 0)));
+                        rad[k] = 0.026f * (1 - 0.72f * t) + 0.004f;
+                    }
+                    tube(pts, rad, 4, far ? 4 : seg, grey(0.92f + 0.06f * sinf(i * 1.9f)));
+                }
+                static const float fr[7][3] = {{-0.5f, 0.36f, 0.08f}, {-0.33f, 0.3f, -0.05f}, {-0.16f, 0.25f, 0.1f}, {0.0f, 0.33f, -0.08f},
+                                               {0.17f, 0.24f, 0.06f}, {0.34f, 0.31f, -0.04f}, {0.5f, 0.4f, 0.05f}};
+                for (int i = 0; i < (far ? 3 : 7); i++) {
+                    float yaw = fr[i][0];
+                    V3 pts[4];
+                    float rad[4];
+                    pts[0] = skull(yaw, 0.78f, 1.06f);
+                    pts[1] = skull(yaw + fr[i][2] * 0.5f, 0.62f, 1.11f);
+                    pts[2] = skull(yaw + fr[i][2], 0.48f, 1.09f);
+                    pts[3] = skull(yaw + fr[i][2] * 1.3f, fr[i][1], 1.065f);
+                    for (int k = 0; k < 4; k++) rad[k] = 0.024f * (1 - 0.75f * k / 3.0f) + 0.004f;
+                    tube(pts, rad, 4, far ? 4 : seg, grey(0.9f + 0.06f * sinf(i * 2.7f)));
+                }
             }
             break;
         case 9:   // mohawk crest
@@ -865,7 +939,7 @@ static void build_hair_style(int style) {
                 mb_begin(0);
                 Surf s = {cap_fn, &c, cap_col, WHITE, false, true, false};
                 surf_build(&s, SEG_HAIR_U[lod], SEG_HAIR_V[lod] + 1);
-                if (style == 5 || style == 13 || style == 20) hair_curtain(lod, style == 20 ? 0.34f : 0.3f, trimmed, style == 20 ? 0.07f : style == 13 ? 0.045f : 0.025f);
+                if (style == 5 || style == 13) hair_curtain(lod, style == 20 ? 0.34f : 0.3f, trimmed, style == 20 ? 0.07f : style == 13 ? 0.045f : 0.025f);
                 hair_inline(style, trimmed, lod);
                 pm->tint = mb_end(OUTLINE[lod]);
                 hair_separate(style, trimmed, lod, pm);
@@ -1478,6 +1552,20 @@ static void build_glasses(int st) {
     }
 }
 
+static void build_earrings(void) {
+    for (int lod = 0; lod < PL_COUNT; lod++) {
+        g_pm.earrings[lod] = NULL;
+        if (lod >= PL_MED) continue;
+        mb_begin(0);
+        for (int sd = -1; sd <= 1; sd += 2) {
+            V3 c = skull(sd * 1.5f, -0.1f, 0.97f);
+            V3 lobe = v3(c.x + sd * 0.019f, c.y - 0.022f, c.z + 0.004f);
+            ellipsoid(lobe, v3(0.0055f, 0.0055f, 0.0055f), v3(0, 0, 0), lod == PL_HERO ? 8 : 5, rgb(214, 218, 226));
+        }
+        g_pm.earrings[lod] = mb_end(0);
+    }
+}
+
 // one builder per call so boot can be sliced
 static int s_mstep;
 bool pebs_mesh_step(void) {
@@ -1492,7 +1580,7 @@ bool pebs_mesh_step(void) {
     k -= FH_SHELLS;
     if (k < PEB_HATS - 1) { build_hat(k + 1); return false; }
     k -= PEB_HATS - 1;
-    if (k < PEB_GLASSES - 1) { build_glasses(k + 1); return false; }
+    if (k < PEB_GLASSES - 1) { build_glasses(k + 1); if (k == 0) build_earrings(); return false; }
     k -= PEB_GLASSES - 1;
     if (k == 0) {
         for (int lod = 0; lod < PL_COUNT; lod++) {
@@ -1519,6 +1607,7 @@ bool pebs_mesh_step(void) {
             }
             for (int f = 0; f < FH_SHELLS; f++) for (int sh = 0; sh < PEB_FACES; sh++) mesh_compact(g_pm.fhair[f][sh][lod]);
             for (int g = 0; g < PEB_GLASSES; g++) mesh_compact(g_pm.glasses[g][lod]);
+            mesh_compact(g_pm.earrings[lod]);
         }
         return false;
     }

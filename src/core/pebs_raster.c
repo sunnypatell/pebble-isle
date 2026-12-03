@@ -880,13 +880,14 @@ static void mouth(const FaceSpec* f) {
         case 5: mouth_teeth(cx, cy + 0.006f, 0.084f, true); break;                             // dazzle (unlock)
         case 6: {   // full lips, relaxed
             static Ell up, lo;
-            lo = (Ell){cx, cy - 0.013f, 0.07f, 0.024f, 0};
-            up = (Ell){cx, cy + 0.012f, 0.072f, 0.017f, 0};
-            Paint pl = P(col(168, 98, 92, 0.5f)); pl.soft = 0.008f;
+            // closed: soft lip colour above and below a gently curved parting line
+            lo = (Ell){cx, cy - 0.016f, 0.058f, 0.017f, 0};
+            up = (Ell){cx, cy + 0.011f, 0.06f, 0.011f, 0};
+            Paint pl = P(col(190, 122, 112, 0.34f)); pl.soft = 0.01f;
             draw_auto(ell_sdf(&lo), &pl);
-            pl.c.a = 0.4f;
+            pl.c.a = 0.26f;
             draw_auto(ell_sdf(&up), &pl);
-            mouth_line(cx, cy + 0.001f, 0.066f, 0.006f, 0.0072f, 0, &ink);
+            mouth_line(cx, cy + 0.001f, 0.06f, 0.004f, 0.0062f, 0, &ink);
             break;
         }
         case 7: mouth_line(cx, cy + 0.006f, 0.05f, 0.018f, 0.0085f, 0, &ink); break;          // small smile

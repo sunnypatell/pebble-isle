@@ -22,9 +22,18 @@ static const char* ANIM_NAMES[PEB_ANIM_COUNT] = {"idle", "walk", "run", "jump", 
 static const char* FACE_NAMES[FACE_COUNT] = {"auto", "happy", "grin", "surprised", "sad", "determined", "dizzy",
                                              "sleepy", "wink", "shout"};
 
+static void golden_light(void);
+static bool s_golden;
 static void stage_light(void) {
+    if (s_golden) { golden_light(); return; }
     gfx_sun(v3(-0.45f, -0.75f, -0.5f), rgb(255, 250, 240), rgb(112, 116, 128));
     gfx_toon_ramp(rgb(150, 158, 182), rgb(255, 252, 246), 0.42f);
+    gfx_fog_off();
+}
+
+static void golden_light(void) {
+    gfx_sun(v3(-0.85f, -0.32f, -0.42f), rgb(255, 200, 138), rgb(118, 100, 112));
+    gfx_toon_ramp(rgb(168, 138, 150), rgb(255, 238, 214), 0.42f);
     gfx_fog_off();
 }
 
@@ -393,6 +402,56 @@ static const char* HAIR_NAMES[PEB_HAIRS] = {"bald", "short", "bob", "ponytail", 
     "locs", "high top", "bowl", "pigtails"};
 static const char* HAT_NAMES[PEB_HATS] = {"", "cap", "beanie", "sun hat", "headband", "bow", "flower crown", "headphones", "party hat", "crown"};
 static const char* FH_NAMES[PEB_FACIAL_HAIRS] = {"", "moustache", "full beard", "stubble", "goatee", "chin strap", "goatee + shadow", "short beard"};
+static void owner_body(const Peb* p, float x, float y, float w, float h, float yaw, float t) {
+    gfx_inset_begin(x, y, w, h);
+    Camera c = {{0, 0.62f, 3.3f}, {0, 0.5f, 0}, {0, 1, 0}, 26, 0.1f, 30};
+    gfx_camera(&c);
+    stage_light();
+    PebPose pose;
+    pose_reset(&pose);
+    pose.t = t;
+    Mtx m;
+    mtx_trs(m, v3(0, 0, 0), yaw, v3(1, 1, 1));
+    gfx_shadow_blob(v3(0, 0, 0), 0.26f, 0.45f);
+    peb_draw_ex(p, &pose, m, PL_HERO, PL_HERO, DRAW_STATELESS);
+    gfx_inset_end();
+}
+
+// the owner's sheet: arg bit 0 golden hour, bit 1 the lineup
+static void page_owner(float t) {
+    s_golden = s_arg & 1;
+    d2_begin();
+    if (s_golden) d2_rect_grad(0, 0, UI_W, UI_H, rgb(244, 186, 140), rgb(252, 226, 196));
+    else d2_rect_grad(0, 0, UI_W, UI_H, rgb(198, 214, 230), rgb(238, 241, 245));
+    const Peb* o = peb_owner();
+    if (!(s_arg & 2)) {
+        float w = UI_W / 3.0f, h = UI_H - 40;
+        stage_light();
+        peb_portrait_yaw(o, 6, 6, w - 12, h - 12, 0.25f);
+        owner_body(o, w + 6, 6, w - 12, h - 12, 0.0f, t);
+        owner_body(o, 2 * w + 6, 6, w - 12, h - 12, 0.75f, t);
+        caption(s_golden ? "Sunny: close-up, front, three-quarter (golden hour)" : "Sunny: close-up, front, three-quarter (day)");
+    } else {
+        mid_camera(5.2f);
+        stage_light();
+        floor_at(0);
+        static const int who[5] = {0, 1, 4, 12, 22};
+        PebPose pose;
+        pose_reset(&pose);
+        pose.t = t;
+        for (int k = 0; k < 6; k++) {
+            const Peb* p = k == 2 ? o : peb_sample(who[k < 2 ? k : k - 1]);
+            place(p, &pose, (k - 2.5f) * 0.82f, 0, 0.08f * (2.5f - k) / 2.5f, 0);
+        }
+        for (int k = 0; k < 6; k++) {
+            const Peb* p = k == 2 ? o : peb_sample(who[k < 2 ? k : k - 1]);
+            label(v3((k - 2.5f) * 0.82f, -0.08f, 0.2f), p->name);
+        }
+        caption(s_golden ? "Sunny with the cast (golden hour)" : "Sunny with the cast (day)");
+    }
+    s_golden = false;
+}
+
 static void page_fit(float t) {
     (void)t;
     // a diagnostic sheet of eight hero busts: outside the in-game triangle budget by design
@@ -420,6 +479,7 @@ static void page_fit(float t) {
                 snprintf(name, sizeof name, "%s", SHAPE_NAMES[col]);
             } else {
                 p.hair = (u8)idx;
+                p.hair_color = 2;   // mid brown so shapes read
                 snprintf(name, sizeof name, "%s", SHAPE_NAMES[col]);
             }
             float x = gap + col * (cw + gap), y = top + row * (ch + gap);
@@ -441,6 +501,10 @@ typedef struct { const char* name; float dur; void (*draw)(float); int arg; Vari
 #define GRID(nm, var, n, cols, title) {nm, 0.55f, page_grid_wrap, 0, var, n, cols, title}
 #define GRIDA(nm, var, n, cols, title, a) {nm, 0.55f, page_grid_wrap, a, var, n, cols, title}
 static const Page PAGES[] = {
+    {"owner_a_day", 0.8f, page_owner, 0, NULL, 0, 0, NULL},
+    {"owner_a_gold", 0.8f, page_owner, 1, NULL, 0, 0, NULL},
+    {"owner_b_day", 0.8f, page_owner, 2, NULL, 0, 0, NULL},
+    {"owner_b_gold", 0.8f, page_owner, 3, NULL, 0, 0, NULL},
     FIT("fit_hat_1", 101), FIT("fit_hat_2", 102), FIT("fit_hat_3", 103), FIT("fit_hat_4", 104), FIT("fit_hat_5", 105),
     FIT("fit_hat_6", 106), FIT("fit_hat_7", 107), FIT("fit_hat_8", 108), FIT("fit_hat_9", 109),
     FIT("fit_fh_1", 201), FIT("fit_fh_2", 202), FIT("fit_fh_3", 203), FIT("fit_fh_4", 204), FIT("fit_fh_5", 205),

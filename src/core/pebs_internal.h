@@ -70,6 +70,7 @@ typedef struct {
     PartMesh hair[PEB_HAIRS][2][PL_COUNT]; // [style][under a hat][lod]
     PartMesh hat[PEB_HATS][2][PL_COUNT];   // [hat][fitted over flattened hair][lod]
     Mesh* glasses[PEB_GLASSES][PL_COUNT];  // frames in front of the eyes (hero..med)
+    Mesh* earrings[PL_COUNT];              // a stud on each lobe (hero, full)
 } PebMeshes;
 extern PebMeshes g_pm;
 
@@ -174,6 +175,7 @@ void lean_dirty(void);           // someone else changed the vertex descriptor
 void mesh_compact(Mesh* m);      // re-encodes a built mesh into the compact layout
 void pmesh_free(Mesh* m);         // drops a float mesh's buffers (sources of pairs)
 void compact_done(void);         // releases the compaction scratch
+void compact_release(void);      // frees the built display lists once the gpu has drained
 void lean_load(Mtx model);       // view * model into the current slot (custom shaders)
 void lean_draw(const Mesh* m, Mtx model, GXColor tint);
 PairMesh* pair_build(const Mesh* a, const Mesh* b);

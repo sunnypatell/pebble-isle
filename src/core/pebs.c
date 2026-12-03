@@ -524,6 +524,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     part(&c, g_pm.nose[!hair_covers_ears(hs)][peb_nose_style(p)][lod], NULL, c.head, skin, 0.3f);
     if (hs) draw_partmesh(&c, &g_pm.hair[hs][hat_covers_hair(ht)][lod], c.head, hairt, &r, 1.0f);
     int gl = peb_glasses(p);
+    if ((p->flags & PEB_FLAG_EARRINGS) && !hair_covers_ears(hs) && lod < PL_MED) part(&c, g_pm.earrings[lod], NULL, c.head, WHITE, 0.2f);
     // the face shader sets up its own state; only matte parts after this need the plain prime
     if (lod <= PL_FULL && !s_rec && (gl || ht)) lean_gloss(false);
     if (gl && lod < PL_FAR) {
@@ -674,6 +675,7 @@ bool pebs_init_step(void) {
         s_init_phase = 3;
         test_log("pebs: memory meshes %u KB, faces %u KB", (unsigned)((s_heap1 - s_heap0) / 1024),
                  (unsigned)((pi_heap_used() - s_heap1) / 1024));
+        compact_release();
         pebs_init_report();
     }
     return true;

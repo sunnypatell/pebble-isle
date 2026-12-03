@@ -25,7 +25,7 @@ typedef enum { V_ROSTER, V_EDIT, V_IMPORT, V_CAST } View;
 typedef enum { DLG_NONE, DLG_CARD, DLG_DELETE, DLG_DISCARD } Dlg;
 enum { T_BODY, T_FACE, T_EYES, T_BROWS, T_MOUTH, T_HAIR, T_HAT, T_COLORS, T_SIZE, T_NAME, T_COUNT };
 static const char* TAB_NAMES[T_COUNT] = {"Body", "Face", "Eyes", "Brows", "Mouth", "Hair", "Hat", "Colors", "Size", "Name"};
-enum { G_BODY, G_SKIN, G_TOGGLE, G_EYES, G_BROWS, G_MOUTH, G_HAIR, G_HAIRC, G_HAT, G_OUTFIT };
+enum { G_BODY, G_SKIN, G_TOGGLE, G_EYES, G_BROWS, G_MOUTH, G_HAIR, G_HAIRC, G_HAT, G_OUTFIT, G_SHAPE, G_NOSE, G_EYEC };
 
 // widget ids
 #define ID_TAB 100
@@ -52,6 +52,7 @@ enum { G_BODY, G_SKIN, G_TOGGLE, G_EYES, G_BROWS, G_MOUTH, G_HAIR, G_HAIRC, G_HA
 #define ID_CAST_CARD 870
 #define ID_HAIR_PREV 837
 #define ID_HAIR_NEXT 838
+#define ID_ADJ 3000
 #define ID_DLG 900
 
 static View s_view;
@@ -374,6 +375,45 @@ static int swatches(int group, const GXColor* pal, int off, int n, float x, floa
     return picked;
 }
 
+static void chip_draw(float x, float y, float w, float h, const SuState* st, bool on, const char* label) {
+    float sk = h * 0.24f;
+    if (st->hot > 0.02f) d2_skew_rect(x - 3, y - 3, w + 6, h + 6, sk, with_alpha(SU_ACCENT, st->hot * 0.8f));
+    if (on) d2_skew_rect_grad(x, y, w, h, sk, UI_ACCENT_LT, UI_ACCENT_DK);
+    else d2_skew_rect_grad(x, y, w, h, sk, rgb(255, 255, 255), rgb(234, 238, 243));
+    ui_display(label, x + w * 0.5f, y + h * 0.52f, ui_display_fit(label, 15, w - sk * 2 - 6), ALIGN_CENTER, on ? WHITE : SU_INK, NO_OUTLINE);
+}
+
+// a row of choice chips; returns the picked index or -1
+static int chips(int group, const char* const* labels, int n, float x, float y, float w, float h, int selected) {
+    float gap = 6, cw = (w - gap * (n - 1)) / n;
+    int picked = -1;
+    for (int i = 0; i < n; i++) {
+        float cx = x + i * (cw + gap);
+        SuState st = su_item(OPT(group, i), cx, y, cw, h);
+        chip_draw(cx, y, cw, h, &st, i == selected, labels[i]);
+        if (st.clicked) { picked = i; sfx_play(SFX_UI_SELECT, 0.55f, 1.0f + 0.02f * i, 0); }
+    }
+    return picked;
+}
+
+// placement: a pair of nudge buttons per value (down/up, closer/wider, smaller/bigger, tilt)
+static void adjust_row(int id, float x, float y, float w, s8** v, int n) {
+    static const char* L[4][2] = {{"Down", "Up"}, {"Closer", "Wider"}, {"Smaller", "Bigger"}, {"Tilt -", "Tilt +"}};
+    static const char* LM[2][2] = {{"Down", "Up"}, {"Smaller", "Bigger"}};
+    float gap = 6, bw = (w - gap * (2 * n - 1)) / (2 * n), bh = 28;
+    for (int k = 0; k < n; k++)
+        for (int d = 0; d < 2; d++) {
+            float bx = x + (k * 2 + d) * (bw + gap);
+            SuState st = su_item(id + k * 2 + d, bx, y, bw, bh);
+            su_button(bx, y, bw, bh, &st, n == 2 ? LM[k][d] : L[k][d], 0);
+            if (st.clicked) {
+                int nv = *v[k] + (d ? 1 : -1);
+                if (nv >= PEB_ADJ_MIN && nv <= PEB_ADJ_MAX) { *v[k] = (s8)nv; sfx_play(SFX_UI_MOVE, 0.5f, d ? 1.1f : 0.9f, 0); }
+                else sfx_play(SFX_UI_ERROR, 0.4f, 1, 0);
+            }
+        }
+}
+
 static void section(const char* s, float x, float y) {
     ui_caps(s, x, y, 13, ALIGN_LEFT, SU_SUB);
 }
@@ -386,27 +426,47 @@ static void tab_content(float x, float y, float w, float h) {
             if (pk >= 0) { s_edit.body = pk; react(PEB_IDLE, FACE_HAPPY, 0.9f); }
             break;
         case T_FACE: {
-            section("Skin tone", x, y + 8);
-            pk = swatches(G_SKIN, PEB_SKIN, 0, PEB_SKINS, x, y + 22, w, s_edit.skin, -1);
+            section("Skin tone", x, y + 6);
+            pk = swatches(G_SKIN, PEB_SKIN, 0, PEB_SKINS, x, y + 16, w, s_edit.skin, -1);
             if (pk >= 0) { s_edit.skin = pk; react(PEB_IDLE, FACE_HAPPY, 0.8f); }
-            section("Details", x, y + 92);
-            static const char* tn[7] = {"Glasses", "Blush", "Freckles", "Mustache", "Beard", "Stubble", "Age lines"};
-            static const u8 tb[7] = {PEB_EXTRA_GLASSES, PEB_EXTRA_BLUSH, PEB_EXTRA_FRECKLES, PEB_EXTRA_MUSTACHE,
-                                     PEB_EXTRA_BEARD, PEB_EXTRA_STUBBLE, PEB_EXTRA_LINES};
-            float cw = (w - 3 * 10) / 4, chh = 42;
+            static const char* shapes[PEB_FACES] = {"Oval", "Round", "Long", "Square"};
+            static const char* noses[PEB_NOSES] = {"1", "2", "3", "4", "5", "6", "7", "8"};
+            section("Face shape", x, y + 66);
+            pk = chips(G_SHAPE, shapes, PEB_FACES, x + 96, y + 56, w - 96, 26, s_edit.face);
+            if (pk >= 0) { s_edit.face = pk; react(PEB_IDLE, FACE_HAPPY, 0.6f); }
+            section("Nose", x, y + 98);
+            pk = chips(G_NOSE, noses, PEB_NOSES, x + 96, y + 88, w - 96, 26, s_edit.nose);
+            if (pk >= 0) { s_edit.nose = pk; react(PEB_IDLE, FACE_AUTO, 0.5f); }
+            // two cycling choices and five toggles
+            static const char* gl[PEB_GLASSES] = {"No glasses", "Round", "Square", "Thin", "Browline", "Shades"};
+            static const char* fh[PEB_FACIAL_HAIRS] = {"Clean shaven", "Moustache", "Full beard", "Stubble", "Goatee",
+                                                       "Chin strap", "Goatee + shadow", "Short beard"};
+            static const char* tn[5] = {"Blush", "Freckles", "Age lines", "Mole", "Earrings"};
+            float cw = (w - 3 * 8) / 4, chh = 30, ty = y + 124;
             for (int i = 0; i < 7; i++) {
-                float cx = x + (i % 4) * (cw + 10), cy = y + 108 + (i / 4) * (chh + 10);
+                float cx = x + (i % 4) * (cw + 8), cy = ty + (i / 4) * (chh + 8);
+                bool on;
+                const char* label;
+                if (i == 0) { on = peb_glasses(&s_edit) > 0; label = gl[peb_glasses(&s_edit)]; }
+                else if (i == 1) { on = peb_facial_hair(&s_edit) > 0; label = fh[peb_facial_hair(&s_edit)]; }
+                else {
+                    label = tn[i - 2];
+                    on = i == 2 ? (s_edit.extra & PEB_EXTRA_BLUSH) : i == 3 ? (s_edit.extra & PEB_EXTRA_FRECKLES)
+                       : i == 4 ? (s_edit.extra & PEB_EXTRA_LINES) : i == 5 ? (s_edit.flags & PEB_FLAG_MOLE) : (s_edit.flags & PEB_FLAG_EARRINGS);
+                }
                 SuState st = su_item(OPT(G_TOGGLE, i), cx, cy, cw, chh);
-                bool on = s_edit.extra & tb[i];
-                float sk = chh * 0.24f;
-                if (st.hot > 0.02f) d2_skew_rect(cx - 3, cy - 3, cw + 6, chh + 6, sk, with_alpha(SU_ACCENT, st.hot * 0.8f));
-                if (on) d2_skew_rect_grad(cx, cy, cw, chh, sk, UI_ACCENT_LT, UI_ACCENT_DK);
-                else d2_skew_rect_grad(cx, cy, cw, chh, sk, rgb(255, 255, 255), rgb(234, 238, 243));
-                ui_display(tn[i], cx + cw * 0.5f, cy + chh * 0.52f, ui_display_fit(tn[i], 16, cw - sk * 2 - 8), ALIGN_CENTER,
-                           on ? WHITE : SU_INK, NO_OUTLINE);
+                chip_draw(cx, cy, cw, chh, &st, on, label);
                 if (st.clicked) {
-                    s_edit.extra ^= tb[i];
-                    if (tb[i] == PEB_EXTRA_BEARD && (s_edit.extra & PEB_EXTRA_BEARD)) s_edit.extra |= PEB_EXTRA_MUSTACHE;
+                    if (i == 0) { s_edit.glasses = (u8)((peb_glasses(&s_edit) + 1) % PEB_GLASSES); s_edit.extra &= ~PEB_EXTRA_GLASSES; }
+                    else if (i == 1) {
+                        s_edit.facial_hair = (u8)((peb_facial_hair(&s_edit) + 1) % PEB_FACIAL_HAIRS);
+                        s_edit.extra &= ~(PEB_EXTRA_MUSTACHE | PEB_EXTRA_BEARD | PEB_EXTRA_STUBBLE);
+                    }
+                    else if (i == 2) s_edit.extra ^= PEB_EXTRA_BLUSH;
+                    else if (i == 3) s_edit.extra ^= PEB_EXTRA_FRECKLES;
+                    else if (i == 4) s_edit.extra ^= PEB_EXTRA_LINES;
+                    else if (i == 5) s_edit.flags ^= PEB_FLAG_MOLE;
+                    else s_edit.flags ^= PEB_FLAG_EARRINGS;
                     sfx_play(SFX_UI_TOGGLE, 0.6f, on ? 0.9f : 1.1f, 0);
                     react(PEB_IDLE, FACE_WINK, 0.8f);
                 }
@@ -416,14 +476,34 @@ static void tab_content(float x, float y, float w, float h) {
         case T_EYES:
             pk = option_grid(G_EYES, PEB_EYES, 8, x, y, w, h * 0.62f, s_edit.eyes, th_eyes, UNLOCK_EYES, 8);
             if (pk >= 0) { s_edit.eyes = pk; react(PEB_IDLE, FACE_SURPRISED, 0.6f); }
+            {
+                s8* v[4] = {&s_edit.eye_y, &s_edit.eye_gap, &s_edit.eye_size, &s_edit.eye_tilt};
+                adjust_row(ID_ADJ, x, y + h * 0.62f + 10, w, v, 4);
+                section("Eye colour", x, y + h - 22);
+                static const GXColor IRIS[PEB_EYE_COLORS] = {{146, 98, 66, 255}, {104, 70, 50, 255}, {156, 126, 72, 255}, {112, 138, 90, 255},
+                                                             {104, 138, 170, 255}, {134, 142, 150, 255}, {178, 124, 58, 255}, {66, 50, 44, 255}};
+                int c = swatches(G_EYEC, IRIS, 0, PEB_EYE_COLORS, x + 110, y + h - 40, w - 110, s_edit.eye_color, -1);
+                if (c >= 0) s_edit.eye_color = (u8)c;
+            }
             break;
         case T_BROWS:
             pk = option_grid(G_BROWS, PEB_BROWS, 6, x, y, w, h * 0.62f, s_edit.brows, th_brows, -1, 8);
             if (pk >= 0) { s_edit.brows = pk; react(PEB_IDLE, FACE_DETERMINED, 0.7f); }
+            {
+                s8* v[4] = {&s_edit.brow_y, &s_edit.brow_gap, &s_edit.brow_size, &s_edit.brow_tilt};
+                adjust_row(ID_ADJ + 8, x, y + h * 0.62f + 10, w, v, 4);
+            }
             break;
         case T_MOUTH:
             pk = option_grid(G_MOUTH, PEB_MOUTHS, 6, x, y, w, h * 0.62f, s_edit.mouth, th_mouth, UNLOCK_MOUTH, 8);
             if (pk >= 0) { s_edit.mouth = pk; react(PEB_IDLE, FACE_AUTO, 0.6f); }
+            {
+                s8* v[2] = {&s_edit.mouth_y, &s_edit.mouth_size};
+                adjust_row(ID_ADJ + 16, x, y + h * 0.62f + 10, w, v, 2);
+                s8* nv[2] = {&s_edit.nose_y, &s_edit.nose_size};
+                section("Nose", x, y + h - 22);
+                adjust_row(ID_ADJ + 24, x + 60, y + h - 40, w - 60, nv, 2);
+            }
             break;
         case T_HAIR:
             // twelve styles a page; the page arrows sit beside the colour label
@@ -879,7 +959,7 @@ static void fn_check(int which) {
                         "studio: face/body parts saved");
             test_expect(p->hair == 3 && p->hair_color == 4 && p->hat == 2 && p->outfit == 5, "studio: hair/hat/color saved");
             test_expect(p->height > 190 && p->width < 90, "studio: sliders saved (h=%d w=%d)", p->height, p->width);
-            test_expect(p->extra & PEB_EXTRA_GLASSES, "studio: glasses toggled on");
+            test_expect(peb_glasses(p) > 0, "studio: glasses picked (%d)", p->glasses);
             test_expect(s_view == V_ROSTER, "studio: save returns to the roster");
             break;
         }

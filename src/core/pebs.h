@@ -109,4 +109,6 @@ bool pebs_init_step(void);
 // the first call reads the mii database, so make it during loading
 int peb_guest_count(void);
 const Peb* peb_guest(int i);
+// the console owner's own peb (the default first roster slot on a fresh save)
+const Peb* peb_owner(void);
 #endif
