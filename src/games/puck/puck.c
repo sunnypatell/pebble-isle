@@ -1,0 +1,1569 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// pier puck: a fast puck game on a lacquered deck table at the end of the pier. the mallet
+// follows your pointer; A plants it for a heavy strike, B lunges. 1v1 and 2v2 on the long
+// table, three or four players on the square one with a goal each
+#include "puck.h"
+#include "../../core/app.h"
+#include "../../core/audio.h"
+#include "../../core/crowd.h"
+#include "../../core/draw2d.h"
+#include "../../core/fx.h"
+#include "../../core/hud.h"
+#include "../../core/input.h"
+#include "../../core/labels.h"
+#include "../../core/mem.h"
+#include "../../core/test.h"
+#include "../../core/world.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+
+#define WIN_SCORE   7
+#define WIN_FFA     5
+#define PLAY_TIME   120.0f
+#define FRENZY_AT   25.0f          // seconds left when the extra pucks drop
+#define INTRO_TIME  3.0f
+#define GOAL_TIME   1.7f
+#define SERVE_TIME  0.7f
+#define FINISH_TIME 2.4f
+#define TALLY_TIME  3.6f
+#define SHOT_CLOCK  8.0f
+#define TRAIL       10
+#define REC_N       96
+#define REPLAY_FR   72             // frames of play the match-point replay shows
+#define REPLAY_TIME 2.4f
+#define LADDER_TIME 75.0f
+#define PICK_TIME   8.0f
+
+// ---------------------------------------------------------------- the solo ladder
+
+typedef struct {
+    const char* name;
+    const char* twist;
+    int style, skill, bumpers;
+    bool gate, narrow, two, small, fast;
+} Stage;
+
+static const Stage STAGES[] = {
+    {"Opening Rally", "First to three", ST_WALL, 0, 0, false, false, false, false, false},
+    {"Quick Hands", "A rusher who never lets up", ST_RUSHER, 0, 0, false, false, false, false, false},
+    {"Brass Posts", "Two bumpers on the centre line", ST_SNIPER, 0, 2, false, false, false, false, false},
+    {"Tight Mouths", "Narrow goals", ST_WALL, 1, 0, false, true, false, false, false},
+    {"Double Trouble", "Two pucks at once", ST_TRICKSTER, 1, 0, false, false, true, false, false},
+    {"The Gate", "A sliding gate on the centre line", ST_RUSHER, 1, 0, true, false, false, false, false},
+    {"Slick Lacquer", "A faster puck that barely slows", ST_SNIPER, 1, 0, false, false, false, false, true},
+    {"Small Hands", "You play a smaller mallet", ST_WALL, 2, 0, false, false, false, true, false},
+    {"Pinball", "Four bumpers and narrow goals", ST_TRICKSTER, 2, 4, false, true, false, false, false},
+    {"Rush Hour", "The gate and a fast puck", ST_RUSHER, 2, 0, true, false, false, false, true},
+    {"Crossfire", "Two pucks among the bumpers", ST_SNIPER, 2, 2, false, false, true, false, false},
+    {"Pier Champion", "Gate, narrow goals, fast puck", ST_TRICKSTER, 2, 0, true, true, false, false, true},
+};
+#define N_STAGES ARRAY_LEN(STAGES)
+
+#define C_ACCENT rgb(41, 182, 236)
+#define C_INK    rgb(28, 32, 44)
+#define C_BRASS2 rgb(230, 184, 96)
+
+enum { PH_PICK, PH_INTRO, PH_PLAY, PH_GOAL, PH_SERVE, PH_REPLAY, PH_CLEAR, PH_FINISH, PH_TALLY, PH_DONE };
+
+int g_mode;
+float g_cam_k = 1;
+
+typedef struct {
+    bool human, bot, autop;
+    int pad, side, stand, style, skill;
+    float lost_t, auto_time;
+    V2 aim;
+    bool a_held;
+    V3 at;
+    float yaw;
+    PebPose pose;
+    float mood_t;
+    PebAnim mood;
+    PebFace face;
+    int hits, goals, own_goals, lunges, heavies;
+} Player;
+
+typedef struct { V2 pp[MAX_PUCKS], mp[MAX_MALLETS]; float py[MAX_PUCKS], pa[MAX_PUCKS]; u8 live, sink; } Rec;
+
+static MatchSetup s_set;
+static Rng s_rng;
+static int s_n, s_nmal, s_nside, s_phase, s_win;
+static float s_pt, s_clock, s_time_total;
+static int s_play_frames;
+static Player s_pl[MAX_MALLETS];
+static Peb s_cpu_peb[MAX_MALLETS];
+static int s_score[MAX_MALLETS], s_def_goal[MAX_MALLETS];
+static GXColor s_side_col[MAX_MALLETS];
+static char s_side_name[MAX_MALLETS][24];
+static int s_serve_side, s_last_scorer;
+static bool s_frenzy, s_overtime, s_time_up;
+static bool s_ladder, s_built;
+static int s_stage, s_stage0, s_beaten, s_base;
+static int s_pause_at, s_pause_step, s_pause_n;
+static float s_clock_at_pause;
+static u32 s_upd_frame;
+static int s_hold_side;
+static float s_hold_t;
+static int s_freeze;
+static float s_shake, s_flash;
+static V3 s_bump, s_bump_v;
+static TimeOfDay s_prev_time;
+static V2 s_trail[MAX_PUCKS][TRAIL];
+static int s_trail_head;
+static char s_ann[48];
+static float s_ann_t;
+static float s_rail_snd_t;
+static Rec s_rec[REC_N];
+static int s_rec_head, s_rec_count, s_rep_goal, s_rep_end;
+static Puck s_saved_puck[MAX_PUCKS];
+static Mallet s_saved_mal[MAX_MALLETS];
+
+// view in table-local space, so pointer picking never depends on the last frame's draw
+typedef struct { V3 eye, target, fwd, right, up; float fovy, f, aspect; } View;
+static View s_vplay, s_vdraw;
+
+// fun metrics and robustness (autotest)
+static int s_lead_changes, s_leader = -1, s_ngoals;
+static float s_max_puck_speed;
+static int s_fuzz;
+static Rng s_fuzz_rng;
+static int s_fuzz_mode[MAX_MALLETS];
+static float s_fuzz_t[MAX_MALLETS];
+static V2 s_fuzz_p[MAX_MALLETS];
+static bool s_bot_offline[MAX_MALLETS];
+static float s_prev_total, s_prev_clock;
+static int s_prev_phase;
+static int s_disc_at, s_disc_len;
+static bool s_disc_auto_seen;
+static int s_shot_first_goal;
+static u32 s_tris_peak, s_draws_peak;
+static int s_peb_shadow[MAX_MALLETS];
+
+// ---------------------------------------------------------------- helpers
+
+static bool bad_f(float f) {
+    union { float f; u32 u; } v = {f};
+    return (v.u & 0x7f800000u) == 0x7f800000u;
+}
+
+static void view_make(View* v, V3 eye, V3 target, float fovy) {
+    v->eye = eye;
+    v->target = target;
+    v->fovy = fovy;
+    v->fwd = v3_norm(v3_sub(target, eye));
+    v->right = v3_norm(v3_cross(v->fwd, v3(0, 1, 0)));
+    v->up = v3_cross(v->right, v->fwd);
+    v->f = 1.0f / tanf(fovy * PI_F / 360.0f);
+    v->aspect = UI_W / UI_H;
+}
+static bool view_project(const View* v, V3 p, float* ux, float* uy) {
+    V3 d = v3_sub(p, v->eye);
+    float z = v3_dot(d, v->fwd);
+    if (z < 0.05f) return false;
+    *ux = (0.5f + 0.5f * v->f / v->aspect * v3_dot(d, v->right) / z) * UI_W;
+    *uy = (0.5f - 0.5f * v->f * v3_dot(d, v->up) / z) * UI_H;
+    return true;
+}
+static V3 view_ray(const View* v, float ux, float uy) {
+    float nx = ux / UI_W * 2 - 1, ny = 1 - uy / UI_H * 2;
+    return v3_norm(v3_add(v->fwd, v3_add(v3_scale(v->right, nx * v->aspect / v->f), v3_scale(v->up, ny / v->f))));
+}
+// pointer -> point on the table surface
+static V2 pick(float ux, float uy) {
+    V3 d = view_ray(&s_vplay, ux, uy);
+    if (d.y > -0.02f) d.y = -0.02f;
+    float t = -s_vplay.eye.y / d.y;
+    return v2(s_vplay.eye.x + d.x * t, s_vplay.eye.z + d.z * t);
+}
+static float pan_x(float x) { return clampf(x / (g_ph.t.xo + 0.3f), -1, 1) * 0.7f; }
+
+static void announce(const char* s) {
+    snprintf(s_ann, sizeof s_ann, "%s", s);
+    s_ann_t = 0;
+}
+
+static void kick(float amount, int freeze) {
+    s_bump_v = v3_add(s_bump_v, v3(0, -amount * 0.6f, -amount * 0.9f));
+    s_shake = maxf(s_shake, amount);
+    if (freeze > s_freeze) s_freeze = freeze;
+}
+
+static void rumble(int slot, int frames) {
+    if (slot >= 0 && slot < s_n && s_pl[slot].human && !s_pl[slot].bot) input_rumble(s_pl[slot].pad, frames);
+}
+
+static const Peb* peb_of(int i) { return i < s_n ? &s_set.peb[i] : &s_cpu_peb[i]; }
+static int win_target(void) { return s_ladder ? 3 : g_mode == MODE_FFA ? WIN_FFA : WIN_SCORE; }
+static const Stage* stage(void) { return s_ladder ? &STAGES[s_stage] : NULL; }
+
+// ---------------------------------------------------------------- setup
+
+// a mallet parked where a puck is about to appear steps back; if its ground ends there, the
+// puck moves instead
+static V2 clear_spot(V2 at) {
+    for (int i = 0; i < s_nmal; i++) {
+        Mallet* m = &g_ph.mal[i];
+        float R = m->r + PUCK_R + 0.01f;
+        V2 d = v2_sub(m->p, at);
+        if (v2_len(d) >= R) continue;
+        V2 n = v2_len(d) > 1e-4f ? v2_norm(d) : v2_norm(v2_sub(zone_centroid(&m->zone), at));
+        m->p = zone_clamp(&m->zone, v2_add(at, v2_scale(n, R)));
+        m->v = v2(0, 0);
+        d = v2_sub(at, m->p);
+        if (v2_len(d) < R) at = v2_add(m->p, v2_scale(v2_norm(d), R));
+        ai_reset_hand(i, m->p);
+    }
+    return at;
+}
+
+static void serve(int side) {
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        g_ph.puck[i].live = false;
+        g_ph.puck[i].sinking = false;
+    }
+    // the side that conceded serves from the dot in front of its own goal
+    V2 at = clear_spot(v2_scale(g_ph.t.goal[s_def_goal[side]].c, 0.5f));
+    puck_place(0, at, v2(0, 0));
+    for (int k = 0; k < TRAIL; k++) s_trail[0][k] = at;
+    if (stage() && stage()->two) {
+        V2 at2 = clear_spot(v2_scale(g_ph.t.goal[s_def_goal[(side + 1) % s_nside]].c, 0.5f));
+        puck_place(1, at2, v2(0, 0));
+        for (int k = 0; k < TRAIL; k++) s_trail[1][k] = at2;
+    }
+    s_hold_side = -1;
+    s_hold_t = 0;
+    fx_burst(FX_PUFF, tbl_w(v3(at.x, 0.02f, at.z)), 6, 0.4f, rgba(240, 236, 226, 150), 0.12f);
+    sfx_play(SFX_POP, 0.5f, 0.8f, pan_x(at.x));
+}
+
+static void drop_frenzy(void) {
+    // two more pucks drop near the centre, each sent toward a different goal
+    for (int k = 1; k <= 2; k++) {
+        V2 at = clear_spot(v2(k == 1 ? -0.18f : 0.18f, k == 1 ? -0.34f : 0.34f));
+        V2 to = g_ph.t.goal[(k + s_play_frames) % g_ph.t.ngoal].c;
+        puck_place(k, at, v2_scale(v2_norm(v2_sub(to, at)), 0.7f));
+        for (int j = 0; j < TRAIL; j++) s_trail[k][j] = at;
+        fx_burst(FX_PUFF, tbl_w(v3(at.x, 0.02f, at.z)), 8, 0.6f, rgba(255, 240, 210, 170), 0.14f);
+    }
+    sfx_play(SFX_BELL, 0.9f, 1.0f, 0);
+    announce("FRENZY! Three pucks in play");
+    for (int i = 0; i < s_nmal; i++) rumble(i, 8);
+}
+
+static bool is_sample(const Peb* p) {
+    for (int k = 0; k < peb_sample_count(); k++)
+        if (!memcmp(peb_sample(k), p, sizeof *p)) return true;
+    return false;
+}
+
+static void zone_fix(Zone* z) {
+    float a = 0;
+    for (int i = 0; i < z->n; i++) a += v2_cross(z->v[i], z->v[(i + 1) % z->n]);
+    if (a >= 0) return;
+    for (int i = 0; i < z->n / 2; i++) {
+        V2 t = z->v[i];
+        z->v[i] = z->v[z->n - 1 - i];
+        z->v[z->n - 1 - i] = t;
+    }
+}
+
+static void zone_poly(Zone* z, const V2* v, int n) {
+    z->n = n;
+    for (int i = 0; i < n; i++) z->v[i] = v[i];
+    zone_fix(z);
+}
+
+// each mallet's ground: halves for 1v1, back and front quarters for 2v2, wedges for the square
+static void make_zone(int i, Zone* z) {
+    float ts = HL * TEAM_SPLIT;
+    int side = s_pl[i].side;
+    float sx = side == 0 ? -1.0f : 1.0f;
+    if (g_mode == MODE_DUEL) {
+        zone_rect(z, sx < 0 ? -HL : 0, -HW, sx < 0 ? 0 : HL, HW);
+    } else if (g_mode == MODE_TEAMS) {
+        bool back = i < 2;
+        float a = back ? HL : ts, b = back ? ts : 0;
+        zone_rect(z, sx < 0 ? -a : b, -HW, sx < 0 ? -b : a, HW);
+    } else {
+        V2 O = v2(0, 0), fl = v2(-HL, -HW), fr = v2(HL, -HW), nr = v2(HL, HW), nl = v2(-HL, HW), nm = v2(0, HW);
+        bool four = s_nmal >= 4;
+        V2 p[4];
+        if (side == 0) {
+            p[0] = fl, p[1] = O, p[2] = four ? nl : nm, p[3] = nl;
+            zone_poly(z, p, four ? 3 : 4);
+        } else if (side == 1) {
+            p[0] = fr, p[1] = nr, p[2] = four ? O : nm, p[3] = O;
+            zone_poly(z, p, four ? 3 : 4);
+        } else if (side == 2) {
+            p[0] = fl, p[1] = fr, p[2] = O;
+            zone_poly(z, p, 3);
+        } else {
+            p[0] = nr, p[1] = nl, p[2] = O;
+            zone_poly(z, p, 3);
+        }
+    }
+    zone_fix(z);
+    zone_inset(z, g_ph.mal[i].r);
+}
+
+static void stand_spot(int i, V3* at, float* yaw);
+
+// lays out a match for a mode (and the current ladder stage): table, mallets, cpus, art. runs
+// again when the ladder moves on or the players pick free-for-all
+static void build_match(int mode) {
+    test_exempt_frame();
+    if (s_built) {
+        art_free();
+        scene_free();
+    }
+    const MatchSetup* setup = &s_set;
+    const Stage* st = stage();
+    g_mode = mode;
+    s_nmal = mode == MODE_DUEL ? 2 : mode == MODE_TEAMS ? 4 : s_n;
+    s_nside = mode == MODE_FFA ? s_n : 2;
+    s_win = test_get_int("win", win_target());
+    g_cam_k = mode == MODE_FFA ? 1.16f : 1.0f;
+    g_puck_max = st && st->fast ? 10.0f : 8.0f;
+    g_glide = st && st->fast ? 0.05f : 0.10f;
+    if (mode == MODE_FFA) table_build(&g_ph.t, SQUARE_H, SQUARE_H, s_nmal >= 4 ? 15 : 7, 0.40f);
+    else table_build(&g_ph.t, RECT_HL, RECT_HW, 3, st && st->narrow ? 0.24f : 0.33f);
+    if (st) {
+        Table* T = &g_ph.t;
+        if (st->bumpers == 2)
+            for (int k = -1; k <= 1; k += 2) T->bump[T->nbump++] = (Bumper){v2(0, k * 0.42f), 0.055f};
+        if (st->bumpers == 4)
+            for (int a = -1; a <= 1; a += 2)
+                for (int b = -1; b <= 1; b += 2) T->bump[T->nbump++] = (Bumper){v2(a * 0.62f, b * 0.36f), 0.05f};
+        if (st->gate)
+            for (int k = -1; k <= 1; k++) T->bump[T->nbump++] = (Bumper){v2(0, k * 0.09f), 0.045f};
+    }
+    for (int s = 0; s < s_nside; s++) s_def_goal[s] = g_ph.t.side_goal[s];
+    g_ph.nmal = s_nmal;
+    phys_reset();
+    int bot_skill = test_get_int("bot_skill", 1);
+    GXColor cols[MAX_MALLETS];
+    for (int i = 0; i < s_nmal; i++) {
+        Player* P = &s_pl[i];
+        P->side = mode == MODE_TEAMS ? (i & 1) : i;
+        P->stand = mode == MODE_TEAMS && i >= 2 ? 2 : i;
+        P->human = i < s_n && setup->human[i];
+        P->bot = P->human && test_active();
+        P->pad = i < s_n ? setup->pad[i] : 0;
+        P->style = st && i == 1 ? st->style : (int)((setup->seed + i * 3) % ST_COUNT);
+        P->skill = P->human ? bot_skill : st && i == 1 ? st->skill : setup->cpu_skill;
+        if (i >= s_n) s_cpu_peb[i] = *peb_sample(s_base + 11 + (st ? s_stage * 3 : 0));
+        else if (!P->human && !is_sample(&s_set.peb[i])) s_set.peb[i] = *peb_sample(s_base + i * 7);
+        cols[i] = color_scale(PLAYER_COLORS[i], 0.86f);
+        Mallet* m = &g_ph.mal[i];
+        memset(m, 0, sizeof *m);
+        m->r = st && st->small && i == 0 ? 0.095f : MALLET_R;
+        make_zone(i, &m->zone);
+        V2 gc = g_ph.t.goal[s_def_goal[P->side]].c;
+        m->p = m->target = zone_clamp(&m->zone, v2_lerp(gc, zone_centroid(&m->zone), i >= 2 && mode == MODE_TEAMS ? 1.0f : 0.6f));
+        P->aim = m->p;
+        P->mood_t = 0;
+        pose_reset(&P->pose);
+        if (P->bot) {
+            sim_connect(P->pad, true);
+            sim_hold(P->pad, 0);
+        }
+    }
+    for (int i = 0; i < s_nmal; i++) stand_spot(i, &s_pl[i].at, &s_pl[i].yaw);
+    for (int s = 0; s < s_nside; s++) {
+        s_side_col[s] = PLAYER_COLORS[s];
+        if (mode == MODE_TEAMS) snprintf(s_side_name[s], sizeof s_side_name[s], "%.10s & %.10s", peb_of(s)->name, peb_of(s + 2)->name);
+        else snprintf(s_side_name[s], sizeof s_side_name[s], "%s", peb_of(s)->name);
+    }
+    for (int i = 0; i < s_nmal; i++) {
+        int mask = 0;
+        for (int g = 0; g < g_ph.t.ngoal; g++)
+            if (g != s_def_goal[s_pl[i].side]) mask |= 1 << g;
+        ai_init(i, s_def_goal[s_pl[i].side], mask, s_pl[i].skill, s_pl[i].style, setup->seed + 101 + i + (st ? s_stage * 13 : 0));
+    }
+    memset(g_hist, 0, sizeof g_hist);
+    g_hist_head = 0;
+    art_init(cols, s_nmal);
+    scene_init(setup->seed, s_base + 20);
+    view_make(&s_vplay, cam_eye(), CAM_TGT, CAM_FOV);
+    s_vdraw = s_vplay;
+    for (int i = 0; i < s_nmal; i++)
+        if (s_pl[i].bot) {
+            float x, y;
+            if (view_project(&s_vplay, v2_to3(g_ph.mal[i].p, 0), &x, &y)) sim_point(s_pl[i].pad, x, y);
+        }
+    memset(s_score, 0, sizeof s_score);
+    s_clock = 0;
+    s_frenzy = s_overtime = s_time_up = false;
+    s_rec_count = s_rec_head = 0;
+    s_last_scorer = -1;
+    s_serve_side = (int)((setup->seed + (st ? s_stage : 0)) % (u32)s_nside);
+    serve(s_serve_side);
+    s_built = true;
+}
+
+static void stage_begin(int n) {
+    s_stage = n;
+    build_match(MODE_DUEL);
+    s_phase = PH_INTRO;
+    s_pt = 0;
+    test_log("puck ladder: stage %d %s vs %s (%s, skill %d)", n + 1, STAGES[n].name, peb_of(1)->name, STYLE_NAME[STAGES[n].style], STAGES[n].skill);
+}
+
+static void init(const MatchSetup* setup) {
+    test_exempt_frame();
+    s_set = *setup;
+    s_n = clampi(setup->count, 1, MAX_PLAYERS);
+    s_rng.s = setup->seed * 747796405u + 2891336453u;
+    s_phase = PH_INTRO;
+    s_pt = s_clock = s_time_total = 0;
+    s_play_frames = 0;
+    memset(s_pl, 0, sizeof s_pl);
+    memset(s_score, 0, sizeof s_score);
+    s_frenzy = s_overtime = s_time_up = false;
+    s_freeze = 0;
+    s_shake = s_flash = 0;
+    s_bump = s_bump_v = v3(0, 0, 0);
+    s_ann[0] = 0;
+    s_ann_t = 99;
+    s_rail_snd_t = 0;
+    s_lead_changes = 0;
+    s_leader = -1;
+    s_ngoals = 0;
+    s_max_puck_speed = 0;
+    s_tris_peak = s_draws_peak = 0;
+    s_last_scorer = -1;
+    s_rec_head = s_rec_count = 0;
+    s_fuzz = test_get_int("fuzz", 0);
+    s_fuzz_rng.s = setup->seed * 2246822519u + 3266489917u;
+    memset(s_fuzz_mode, 0, sizeof s_fuzz_mode);
+    memset(s_fuzz_t, 0, sizeof s_fuzz_t);
+    memset(s_bot_offline, 0, sizeof s_bot_offline);
+    s_prev_total = -1;
+    s_prev_clock = 0;
+    s_prev_phase = -1;
+    s_disc_at = test_get_int("disconnect_at", 0);
+    s_disc_len = test_get_int("disconnect_for", 300);
+    s_disc_auto_seen = false;
+    s_shot_first_goal = -1;
+
+    s_pause_at = test_get_int("pause_at", 0);
+    s_pause_step = s_pause_n = 0;
+    s_prev_time = world_time();
+    world_set_time(TIME_DAY);
+    audio_ambience(AMB_PIER, false);
+    audio_ambience_volume(0.6f);
+    V3 spot = world_spot(SPOT_PIER_END);
+    // the table runs along the pier on the south half of the end deck. the camera stands on the
+    // north side looking south, so the deck, the pier rail and open sea sit beyond the far rail
+    mtx_trs(g_tbl, v3(spot.x, spot.y + TABLE_H, spot.z + 3.35f), PI_F, v3(1, 1, 1));
+    world_life_focus(tbl_w(v3(0, -TABLE_H, 0)), 3.5f);
+    int cast = peb_sample_count();
+    s_base = (int)(setup->seed % (u32)(cast > 0 ? cast : 1));
+    s_built = false;
+    s_beaten = 0;
+    s_ladder = s_n == 1 && test_get_int("ladder", 1) != 0;
+    if (s_ladder) {
+        s_stage0 = clampi(test_get_int("stage", 1) - 1, 0, N_STAGES - 1);
+        stage_begin(s_stage0);
+    } else {
+        // four people on the sofa choose between teams and everyone for themselves
+        bool all = s_n == 4;
+        for (int i = 0; i < s_n; i++) all = all && setup->human[i];
+        bool ffa = s_n == 3 || (s_n == 4 && !all && test_get_int("ffa", 0));
+        build_match(s_n <= 2 ? MODE_DUEL : ffa ? MODE_FFA : MODE_TEAMS);
+        if (all) {
+            s_phase = PH_PICK;
+            s_pt = 0;
+        }
+    }
+    test_log("puck: %d players, mode %s, %d mallets, cpu skill %d, seed %u%s", s_n, g_mode == MODE_DUEL ? "duel" : g_mode == MODE_TEAMS ? "teams" : "ffa",
+             s_nmal, setup->cpu_skill, (unsigned)setup->seed, s_ladder ? ", ladder" : "");
+}
+
+// ---------------------------------------------------------------- input
+
+static void watch_remote(int i) {
+    Player* P = &s_pl[i];
+    if (!P->human) return;
+    bool lost = !g_pad[P->pad].connected;
+    P->lost_t = lost ? P->lost_t + DT : 0;
+    char msg[48];
+    if (!P->autop && P->lost_t > 0.5f) {
+        P->autop = true;
+        ai_reset_hand(i, g_ph.mal[i].p);
+        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering", i + 1);
+        announce(msg);
+    } else if (P->autop && !lost) {
+        P->autop = false;
+        snprintf(msg, sizeof msg, "P%d reconnected", i + 1);
+        announce(msg);
+    }
+    if (P->autop && s_phase == PH_PLAY) P->auto_time += DT;
+}
+
+// chaos on top of the bot: pointer teleports past the screen edges, button mashing, pad drops
+static void fuzz_input(int i, float* x, float* y, u32* btn) {
+    Rng* r = &s_fuzz_rng;
+    s_fuzz_t[i] -= DT;
+    if (s_fuzz_t[i] <= 0) {
+        if (s_fuzz_mode[i] == 4) {
+            sim_connect(s_pl[i].pad, true);
+            s_bot_offline[i] = false;
+        }
+        s_fuzz_mode[i] = rng_int(r, 10) == 0 ? 4 : rng_int(r, 4);
+        s_fuzz_t[i] = rng_range(r, 0.6f, 2.5f);
+        s_fuzz_p[i] = v2(*x, *y);
+        if (s_fuzz_mode[i] == 4) {
+            sim_hold(s_pl[i].pad, 0);
+            sim_connect(s_pl[i].pad, false);
+            s_bot_offline[i] = true;
+        }
+    }
+    switch (s_fuzz_mode[i]) {
+        case 1:
+            if (rng_f(r) < 0.2f) s_fuzz_p[i] = v2(rng_range(r, -120, UI_W + 120), rng_range(r, -120, UI_H + 120));
+            *x = s_fuzz_p[i].x;
+            *y = s_fuzz_p[i].z;
+            break;
+        case 2: *btn = (rng_f(r) < 0.5f ? BTN_A : 0) | (rng_f(r) < 0.3f ? BTN_B : 0); break;
+        case 3:
+            // snap across the whole screen every frame
+            *x = (s_play_frames & 1) ? -50 : UI_W + 50;
+            *y = rng_range(r, 0, UI_H);
+            break;
+        default: break;
+    }
+}
+
+static void bot_drive(int i, AiOut o) {
+    Player* P = &s_pl[i];
+    float x, y;
+    if (!view_project(&s_vplay, v2_to3(o.target, 0), &x, &y)) return;
+    u32 btn = (o.heavy ? BTN_A : 0) | (o.lunge ? BTN_B : 0);
+    if (s_fuzz && s_phase == PH_PLAY) fuzz_input(i, &x, &y, &btn);
+    if (i == 0 && s_pause_step == 1) {
+        // pause mid-rally: the next input poll sees + go down and the runner freezes the match
+        btn |= BTN_PLUS;
+        s_pause_step = 2;
+        s_pause_n = 0;
+        s_clock_at_pause = s_clock;
+    }
+    if (s_bot_offline[i]) return;
+    sim_point(P->pad, x, y);
+    sim_hold(P->pad, btn);
+}
+
+static void control(int i) {
+    Player* P = &s_pl[i];
+    Mallet* m = &g_ph.mal[i];
+    watch_remote(i);
+    bool cpu = !P->human || P->autop;
+    AiOut o = {m->p, false, false};
+    if (cpu || P->bot) o = ai_update(i);
+    if (P->bot && !P->autop) bot_drive(i, o);
+    bool live = s_phase == PH_PLAY || s_phase == PH_SERVE;
+    bool lunge_now = false;
+    if (cpu) {
+        P->aim = o.target;
+        P->a_held = o.heavy;
+        lunge_now = o.lunge;
+    } else {
+        const Pad* pad = &g_pad[P->pad];
+        P->aim = pick(pad->px, pad->py);
+        P->a_held = (pad->held & BTN_A) != 0;
+        lunge_now = (pad->down & BTN_B) != 0;
+    }
+    if (!live) {
+        P->a_held = false;
+        lunge_now = false;
+    }
+    m->target = live ? P->aim : m->p;
+    if (P->a_held && !m->heavy) {
+        sfx_play(SFX_PLANT, 0.45f, 1.0f, pan_x(m->p.x));
+        rumble(i, 2);
+        P->heavies++;
+    }
+    m->heavy = P->a_held;
+    if (lunge_now && m->lunge_cd <= 0 && s_phase == PH_PLAY) {
+        V2 d = v2_sub(zone_clamp(&m->zone, P->aim), m->p);
+        if (v2_len(d) < 0.02f) d = v2_scale(g_ph.t.goal[s_def_goal[P->side]].out, -1);
+        m->lunge_dir = v2_norm(d);
+        m->lunge_t = LUNGE_T;
+        m->lunge_cd = LUNGE_CD;
+        m->heavy = false;
+        P->lunges++;
+        rumble(i, 4);
+        sfx_play(SFX_LUNGE, 0.55f, 1.0f, pan_x(m->p.x));
+    }
+}
+
+// ---------------------------------------------------------------- events -> juice
+
+static void handle_events(void) {
+    for (int k = 0; k < g_ph.nev; k++) {
+        Event* e = &g_ph.ev[k];
+        V3 at = tbl_w(v3(e->at.x, 0.03f, e->at.z));
+        float pan = pan_x(e->at.x);
+        switch (e->kind) {
+            case EV_MALLET: {
+                Mallet* m = &g_ph.mal[(int)e->slot];
+                if (e->speed > 0.25f && m->hit_cd <= 0) {
+                    float k2 = saturate(e->speed / 6.0f);
+                    sfx_play(SFX_CLACK, 0.35f + 0.6f * k2, 0.9f + 0.25f * k2, pan);
+                    m->hit_cd = 0.06f;
+                }
+                if (e->speed > 3.0f) {
+                    fx_burst(FX_SPARK, at, 5, 1.6f, rgba(255, 236, 190, 255), 0.05f);
+                    kick(0.15f + 0.1f * saturate((e->speed - 3) / 4), e->speed > 5.5f ? 3 : 0);
+                }
+                rumble(e->slot, e->speed > 3.0f ? 6 : 3);
+                s_pl[(int)e->slot].hits++;
+                break;
+            }
+            case EV_RAIL:
+            case EV_POST:
+                if (e->speed > 0.4f && s_rail_snd_t <= 0) {
+                    float k2 = saturate(e->speed / 6.0f);
+                    sfx_play(SFX_RAIL_TING, 0.3f + 0.55f * k2, (e->kind == EV_POST ? 1.15f : 1.0f) + 0.15f * k2, pan);
+                    s_rail_snd_t = 0.05f;
+                }
+                if (e->speed > 3.5f) fx_burst(FX_SPARK, at, 4 + (int)(e->speed), 1.2f + e->speed * 0.25f, rgba(255, 210, 120, 255), 0.045f);
+                // off the post at speed: the onlookers draw breath
+                if (e->kind == EV_POST && e->speed > 3.0f) {
+                    world_life_react(LIFE_GASP);
+                    sfx_play(SFX_GASP, 0.35f, 1.0f, 0);
+                }
+                break;
+            case EV_PUCK: sfx_play(SFX_CLACK, 0.45f, 1.3f, pan); break;
+            case EV_SQUEEZE: sfx_play(SFX_POP, 0.35f, 1.4f, pan); break;
+            default: break;
+        }
+    }
+}
+
+static int leader_side(void) {
+    int best = -1, top = -1;
+    bool tie = false;
+    for (int s = 0; s < s_nside; s++) {
+        if (s_score[s] > top) top = s_score[s], best = s, tie = false;
+        else if (s_score[s] == top) tie = true;
+    }
+    return tie ? -1 : best;
+}
+
+static void after_match(void);
+
+static void start_replay(int goal) {
+    memcpy(s_saved_puck, g_ph.puck, sizeof s_saved_puck);
+    memcpy(s_saved_mal, g_ph.mal, sizeof s_saved_mal);
+    s_rep_goal = goal;
+    s_rep_end = s_rec_head;
+    s_pt = 0;
+    sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
+    if (s_rec_count >= REPLAY_FR) s_phase = PH_REPLAY;
+    else after_match();
+}
+
+static void goal_scored(const Event* e) {
+    if (s_phase != PH_PLAY) return;
+    int conceder = g_ph.t.goal[(int)e->goal].side, scorer = -1;
+    int slot = e->slot;
+    if (g_mode != MODE_FFA) scorer = 1 - conceder;
+    else if (slot >= 0 && s_pl[slot].side != conceder) scorer = s_pl[slot].side;
+    if (slot >= 0) {
+        if (s_pl[slot].side == conceder) s_pl[slot].own_goals++;
+        else s_pl[slot].goals++;
+    }
+    if (scorer >= 0) s_score[scorer]++;
+    s_ngoals++;
+    s_last_scorer = scorer;
+    s_serve_side = conceder;
+    V3 at = tbl_w(v3(e->at.x, 0.02f, e->at.z));
+    sfx_play(SFX_GOAL_HORN, 0.75f, 1.0f, pan_x(e->at.x));
+    sfx_play(scorer >= 0 ? SFX_APPLAUSE : SFX_GASP, 0.6f, 1.0f, 0);
+    fx_burst(FX_SPARK, at, 18, 2.2f, rgba(255, 220, 140, 255), 0.06f);
+    fx_burst(FX_PUFF, at, 6, 0.5f, rgba(250, 244, 230, 160), 0.15f);
+    kick(0.6f, 5);
+    s_flash = 0.5f;
+    scene_cheer(2.2f);
+    world_life_react(scorer >= 0 ? LIFE_CHEER : LIFE_GASP);
+    if (scorer < 0) announce("Own goal");
+    for (int i = 0; i < s_nmal; i++) {
+        Player* P = &s_pl[i];
+        bool win = P->side == scorer, lose = P->side == conceder;
+        if (!win && !lose) continue;
+        P->mood_t = GOAL_TIME;
+        P->mood = win ? PEB_CHEER : PEB_SAD;
+        P->face = win ? FACE_GRIN : FACE_SAD;
+        if (win) rumble(i, 14);
+    }
+    int lead = leader_side();
+    if (lead >= 0) {
+        if (s_leader >= 0 && lead != s_leader) s_lead_changes++;
+        s_leader = lead;
+    }
+    test_log("puck goal: side %d concedes, side %d scores (%d %d %d %d) at %.1fs, shot by slot %d, speed %.2f", conceder, scorer, s_score[0],
+             s_score[1], s_score[2], s_score[3], s_clock, slot, e->speed);
+    if (s_shot_first_goal < 0) s_shot_first_goal = 20;
+    int live = 0;
+    for (int i = 0; i < MAX_PUCKS; i++) live += g_ph.puck[i].live;
+    bool won = scorer >= 0 && (s_score[scorer] >= s_win || s_overtime);
+    if (won) start_replay(e->goal);
+    else if (live == 0) {
+        s_phase = PH_GOAL;
+        s_pt = 0;
+    }
+}
+
+static void update_pucks_visual(void) {
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        Puck* P = &g_ph.puck[i];
+        if (P->sinking) {
+            P->vy -= 9.8f * DT * 0.6f;
+            P->y += P->vy * DT;
+            const Goal* G = &g_ph.t.goal[P->goal];
+            P->p = v2_add(P->p, v2_scale(G->out, 0.25f * DT));
+            float d = v2_dot(v2_sub(P->p, G->c), G->out), lim = POCKET_D - PUCK_R - 0.01f;
+            if (d > lim) P->p = v2_sub(P->p, v2_scale(G->out, d - lim));
+            if (P->y < -0.16f) {
+                P->y = -0.16f;
+                if (P->vy < -0.3f) sfx_play(SFX_THUNK, 0.6f, 1.0f, pan_x(P->p.x));
+                P->vy = 0;
+            }
+        }
+        if (P->live) {
+            float sp = v2_len(P->v);
+            if (sp > s_max_puck_speed) s_max_puck_speed = sp;
+        }
+    }
+    for (int i = 0; i < MAX_PUCKS; i++) s_trail[i][s_trail_head] = g_ph.puck[i].p;
+    s_trail_head = (s_trail_head + 1) % TRAIL;
+}
+
+static int region_of(V2 p) {
+    for (int i = 0; i < s_nmal; i++)
+        if (zone_contains(&g_ph.mal[i].zone, p, MALLET_R)) return s_pl[i].side;
+    return -1;
+}
+
+// shot clock: a puck kept on one side's ground too long goes over to the next side
+static void shot_clock(void) {
+    if (s_frenzy) return;
+    Puck* P = &g_ph.puck[0];
+    if (!P->live) return;
+    int side = region_of(P->p);
+    if (side != s_hold_side) {
+        s_hold_side = side;
+        s_hold_t = 0;
+        return;
+    }
+    if (side < 0) return;
+    float before = s_hold_t;
+    s_hold_t += DT;
+    if (s_hold_t > SHOT_CLOCK - 3 && floorf(before) != floorf(s_hold_t)) sfx_play(SFX_TICK, 0.5f, 1.2f, pan_x(P->p.x));
+    if (s_hold_t > SHOT_CLOCK) {
+        int to = (side + 1) % s_nside;
+        char msg[48];
+        snprintf(msg, sizeof msg, "Shot clock: puck to %s", s_side_name[to]);
+        announce(msg);
+        sfx_play(SFX_WHISTLE, 0.6f, 1.2f, 0);
+        serve(to);
+        test_log("puck shot clock: side %d held too long", side);
+    }
+}
+
+// ---------------------------------------------------------------- pebs
+
+// where a player stands: along their side of the table, following their mallet within limits
+static void stand_spot(int i, V3* at, float* yaw) {
+    Player* P = &s_pl[i];
+    V2 t, o;
+    float H, L;
+    table_side(P->stand, &t, &o, &H, &L);
+    float O = (P->stand < 2 ? g_ph.t.xo : g_ph.t.zo) + 0.36f;
+    float a = v2_dot(g_ph.mal[i].p, t) * 0.7f, lo = -0.65f, hi = 0.0f;
+    if (P->stand == 2) {
+        // forwards on the far side keep behind their own zone; the square's far player roams
+        if (g_mode == MODE_TEAMS) lo = P->side == 0 ? -0.8f : 0.2f, hi = P->side == 0 ? -0.2f : 0.8f;
+        else lo = -0.6f, hi = 0.6f;
+    } else if (P->stand == 3) {
+        lo = 0.55f, hi = 0.95f;   // beside their goal, clear of the camera's view of it
+    }
+    a = clampf(a, lo, hi);
+    V2 p = v2_add(v2_scale(t, a), v2_scale(o, O));
+    if (P->stand == 3) {
+        // the near player would stand between the camera and their own goal: take the corner
+        p = v2(g_ph.t.xo + 0.3f, g_ph.t.zo - 0.15f + clampf(g_ph.mal[i].p.z * 0.2f, -0.2f, 0.1f));
+        *at = v3(p.x, -TABLE_H, p.z);
+        *yaw = atan2f(-p.x, -p.z);
+        return;
+    }
+    *at = v3(p.x, -TABLE_H, p.z);
+    *yaw = atan2f(-o.x, -o.z);
+}
+
+static void pebs_update(void) {
+    for (int i = 0; i < s_nmal; i++) {
+        Player* P = &s_pl[i];
+        Mallet* m = &g_ph.mal[i];
+        V3 goal;
+        float base_yaw;
+        stand_spot(i, &goal, &base_yaw);
+        if (s_time_total < DT * 1.5f) P->at = goal, P->yaw = base_yaw;
+        float moved = v3_len(v3_sub(goal, P->at));
+        P->at = v3_lerp(P->at, goal, 1 - expf(-6.0f * DT));
+        PebAnim a = moved > 0.06f ? PEB_WALK : PEB_IDLE;
+        PebFace face = FACE_DETERMINED;
+        P->mood_t -= DT;
+        if (P->mood_t > 0) {
+            a = P->mood;
+            face = P->face;
+        }
+        if (s_phase == PH_TALLY || s_phase == PH_FINISH) {
+            int lead = leader_side();
+            a = lead < 0 ? PEB_IDLE : P->side == lead ? PEB_CELEBRATE : PEB_SAD;
+            face = lead < 0 ? FACE_AUTO : P->side == lead ? FACE_GRIN : FACE_SAD;
+        }
+        if (a != P->pose.anim) {
+            P->pose.anim = a;
+            P->pose.t = 0;
+        }
+        P->pose.t += DT;
+        P->pose.speed = moved * 6;
+        P->pose.face = face;
+        P->pose.lean = 0.25f + (m->heavy ? 0.15f : 0) + (m->lunge_t > 0 ? 0.2f : 0);
+        float look = atan2f(m->p.x - P->at.x, m->p.z - P->at.z);
+        P->yaw = approach_angle(P->yaw, base_yaw + clampf(wrap_pi(look - base_yaw), -0.6f, 0.6f), 8.0f);
+    }
+    scene_update(s_phase == PH_TALLY);
+}
+
+// ---------------------------------------------------------------- replay
+
+static void record(void) {
+    Rec* r = &s_rec[s_rec_head];
+    r->live = r->sink = 0;
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        Puck* P = &g_ph.puck[i];
+        r->pp[i] = P->p;
+        r->py[i] = P->y;
+        r->pa[i] = P->ang;
+        if (P->live) r->live |= (u8)(1 << i);
+        if (P->sinking) r->sink |= (u8)(1 << i);
+    }
+    for (int i = 0; i < s_nmal; i++) r->mp[i] = g_ph.mal[i].p;
+    s_rec_head = (s_rec_head + 1) % REC_N;
+    if (s_rec_count < REC_N) s_rec_count++;
+}
+
+static void replay_apply(void) {
+    int f = clampi((int)(s_pt / REPLAY_TIME * REPLAY_FR), 0, REPLAY_FR - 1);
+    const Rec* r = &s_rec[(s_rep_end - REPLAY_FR + f + REC_N * 2) % REC_N];
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        Puck* P = &g_ph.puck[i];
+        P->p = r->pp[i];
+        P->y = r->py[i];
+        P->ang = r->pa[i];
+        P->live = (r->live >> i) & 1;
+        P->sinking = (r->sink >> i) & 1;
+    }
+    for (int i = 0; i < s_nmal; i++) g_ph.mal[i].p = r->mp[i];
+}
+
+// ---------------------------------------------------------------- autotest
+
+static void log_summary(void) {
+    test_exempt_frame();
+    for (int i = 0; i < s_nmal; i++) {
+        Player* P = &s_pl[i];
+        test_log("puck stats slot %d %s skill=%d style=%s side=%d: side_score=%d hits=%d goals=%d own=%d lunges=%d heavies=%d auto=%.1fs", i,
+                 P->human ? "human" : "cpu", P->skill, STYLE_NAME[P->style], P->side, s_score[P->side], P->hits, P->goals, P->own_goals,
+                 P->lunges, P->heavies, P->auto_time);
+    }
+    int first = -1, second = -1;
+    for (int s = 0; s < s_nside; s++)
+        if (first < 0 || s_score[s] > s_score[first]) first = s;
+    for (int s = 0; s < s_nside; s++)
+        if (s != first && (second < 0 || s_score[s] > s_score[second])) second = s;
+    test_log("puck fun: mode=%d scores=%d,%d,%d,%d margin=%d lead_changes=%d goals=%d max_puck_speed=%.2f iter_cap_hits=%d ev_dropped=%d play_s=%.1f "
+             "overtime=%d",
+             g_mode, s_score[0], s_score[1], s_score[2], s_score[3], second >= 0 ? s_score[first] - s_score[second] : 0, s_lead_changes, s_ngoals,
+             s_max_puck_speed, g_ph.iter_cap_hits, g_ph.ev_dropped, s_play_frames / 60.0f, s_overtime);
+    test_log("puck budget: tris_peak=%u draws_peak=%u", (unsigned)s_tris_peak, (unsigned)s_draws_peak);
+    if (s_pause_at > 0) test_expect(s_pause_step == 4, "pause script stopped at step %d", s_pause_step);
+    if (s_ladder) test_log("puck ladder result: beaten=%d reached=%d", s_beaten, s_stage + 1);
+    if (s_disc_at > 0)
+        test_expect(s_disc_auto_seen && !s_pl[0].autop, "disconnect: cpu cover %s, back in control %s", s_disc_auto_seen ? "ok" : "missing",
+                    s_pl[0].autop ? "no" : "yes");
+}
+
+// runs from draw, which keeps going while the runner has the match paused
+static void pause_script_draw(void) {
+    if (s_pause_step != 2 || gfx_frame_count() == s_upd_frame) return;
+    s_pause_n++;
+    if (s_pause_n == 3) test_shot("paused");
+    if (s_pause_n == 40) sim_hold(s_pl[0].pad, 0);
+    if (s_pause_n == 42) {
+        sim_hold(s_pl[0].pad, BTN_PLUS);
+        s_pause_step = 3;
+    }
+}
+
+static void scripts_update(void) {
+    if (!test_active()) return;
+    Player* P = &s_pl[0];
+    if (s_pause_at > 0 && P->bot && s_phase == PH_PLAY) {
+        if (s_pause_step == 0 && s_play_frames >= s_pause_at) s_pause_step = 1;
+        if (s_pause_step == 3) {
+            test_expect(fabsf(s_clock - s_clock_at_pause) < 2.5f * DT, "clock moved while paused (%.3f -> %.3f)", s_clock_at_pause, s_clock);
+            test_log("puck pause: resumed at clock %.2f", s_clock);
+            s_pause_step = 4;
+        }
+    }
+    if (s_phase != PH_PLAY) return;
+    if (s_disc_at > 0 && P->human) {
+        if (s_play_frames == s_disc_at) {
+            sim_hold(P->pad, 0);
+            sim_connect(P->pad, false);
+            s_bot_offline[0] = true;
+            test_log("puck disconnect: pad %d dropped", P->pad);
+        }
+        if (s_play_frames == s_disc_at + 60) test_shot("disconnected_cpu_covering");
+        if (s_play_frames == s_disc_at + s_disc_len) {
+            sim_connect(P->pad, true);
+            s_bot_offline[0] = false;
+            test_log("puck disconnect: pad %d back (cpu covered %.1fs)", P->pad, P->auto_time);
+        }
+        if (P->autop) s_disc_auto_seen = true;
+    }
+}
+
+static void checks(void) {
+    if (!test_active()) return;
+    u32 tris = gfx_tris_last_frame(), draws = gfx_draws_last_frame();
+    if (tris > s_tris_peak) s_tris_peak = tris;
+    if (draws > s_draws_peak) s_draws_peak = draws;
+    test_expect(s_time_total > s_prev_total, "match time went backwards");
+    if (s_phase == PH_PLAY && s_prev_phase == PH_PLAY) test_expect(s_clock >= s_prev_clock, "play clock not monotonic");
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        Puck* P = &g_ph.puck[i];
+        if (!P->live) continue;
+        test_expect(!bad_f(P->p.x) && !bad_f(P->p.z) && !bad_f(P->v.x) && !bad_f(P->v.z), "puck %d state is nan", i);
+        test_expect(phys_inside(P->p, PUCK_R), "puck %d left the table at %.3f %.3f (v %.2f %.2f)", i, P->p.x, P->p.z, P->v.x, P->v.z);
+        test_expect(v2_len(P->v) <= PUCK_MAX + 0.6f, "puck %d too fast (%.2f)", i, v2_len(P->v));
+        test_digest_f32(P->p.x);
+        test_digest_f32(P->p.z);
+        test_digest_f32(P->v.x);
+        test_digest_f32(P->v.z);
+    }
+    for (int i = 0; i < s_nmal; i++) {
+        Mallet* m = &g_ph.mal[i];
+        test_expect(!bad_f(m->p.x) && !bad_f(m->p.z), "mallet %d is nan", i);
+        test_expect(zone_contains(&m->zone, m->p, 0.02f), "mallet %d left its zone at %.3f %.3f", i, m->p.x, m->p.z);
+        for (int k = 0; k < MAX_PUCKS; k++) {
+            Puck* P = &g_ph.puck[k];
+            if (P->live)
+                test_expect(v2_len(v2_sub(P->p, m->p)) > m->r + PUCK_R - 0.012f, "mallet %d overlaps puck %d: mallet %.3f %.3f puck %.3f %.3f phase %d", i, k,
+                            m->p.x, m->p.z, P->p.x, P->p.z, s_phase);
+        }
+        for (int k = i + 1; k < s_nmal; k++)
+            test_expect(v2_len(v2_sub(g_ph.mal[k].p, m->p)) > g_ph.mal[k].r + m->r - 0.01f, "mallets %d and %d overlap", i, k);
+        test_digest_f32(m->p.x);
+        test_digest_f32(m->p.z);
+    }
+    for (int s = 0; s < s_nside; s++) test_digest_u32((u32)s_score[s] | (u32)s << 8);
+    test_digest_u32((u32)s_phase);
+    test_digest_u32(s_rng.s);
+    s_prev_total = s_time_total;
+    s_prev_clock = s_clock;
+    s_prev_phase = s_phase;
+
+    if (s_phase == PH_INTRO && s_pt > 1.4f && s_pt <= 1.4f + DT) test_shot("intro");
+    if (s_phase == PH_PLAY) {
+        static const int at[] = {3, 12, 40, 103};
+        static const char* nm[] = {"early", "rally", "mid", "frenzy"};
+        for (int k = 0; k < 4; k++)
+            if (s_play_frames == at[k] * 60) {
+                test_shot(nm[k]);
+                test_log("puck t=%ds tris=%u draws=%u score=%d %d %d %d", at[k], (unsigned)tris, (unsigned)draws, s_score[0], s_score[1], s_score[2],
+                         s_score[3]);
+            }
+    }
+    if (s_shot_first_goal > 0 && --s_shot_first_goal == 0) test_shot("first_goal");
+    if (s_phase == PH_REPLAY && s_pt > 1.2f && s_pt <= 1.2f + DT) test_shot("replay");
+    if (s_phase == PH_FINISH && s_pt > 0.8f && s_pt <= 0.8f + DT) test_shot("finish");
+    if (s_phase == PH_TALLY && s_pt > 2.0f && s_pt <= 2.0f + DT) test_shot("tally");
+}
+
+// ---------------------------------------------------------------- update
+
+// a ladder stage won moves on; anything else ends the match
+static void after_match(void) {
+    s_pt = 0;
+    if (s_ladder && s_score[0] > s_score[1]) {
+        s_beaten++;
+        s_phase = PH_CLEAR;
+        sfx_play(SFX_FANFARE, 0.8f, 1.0f, 0);
+        scene_cheer(2.0f);
+        test_log("puck ladder: stage %d cleared %d-%d", s_stage + 1, s_score[0], s_score[1]);
+        return;
+    }
+    s_phase = PH_FINISH;
+    if (s_ladder) test_log("puck ladder: stage %d lost %d-%d", s_stage + 1, s_score[0], s_score[1]);
+}
+
+static void end_match(void) {
+    s_time_up = true;
+    sfx_play(SFX_TIMEUP, 1.0f, 1.0f, 0);
+    sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
+    after_match();
+}
+
+static void pick_update(void) {
+    // in autotest the first bot chooses: B for free-for-all when ffa=1, A for teams
+    if (test_active() && s_pt > 1.0f && s_pt <= 1.0f + DT) sim_hold(s_pl[0].pad, test_get_int("ffa", 0) ? BTN_B : BTN_A);
+    if (test_active() && s_pt > 1.1f && s_pt <= 1.1f + DT) sim_hold(s_pl[0].pad, 0);
+    bool ffa = s_pt > 0.3f && input_any_down(BTN_B) >= 0;
+    bool teams = s_pt > 0.3f && input_any_down(BTN_A) >= 0;
+    if (!ffa && !teams && s_pt < PICK_TIME) return;
+    sfx_play(SFX_UI_CONFIRM, 0.8f, 1.0f, 0);
+    if (ffa) build_match(MODE_FFA);
+    test_log("puck pick: %s", ffa ? "free-for-all" : "teams");
+    s_phase = PH_INTRO;
+    s_pt = 0;
+}
+
+static bool update(void) {
+    s_time_total += DT;
+    s_pt += DT;
+    s_ann_t += DT;
+    s_rail_snd_t -= DT;
+    s_upd_frame = gfx_frame_count();
+    if (s_phase == PH_PICK) {
+        pick_update();
+        pebs_update();
+        return false;
+    }
+    for (int i = 0; i < s_nmal; i++) control(i);
+    scripts_update();
+    // the ladder's sliding gate
+    if (stage() && stage()->gate) {
+        float z = 0.42f * sinf(s_time_total * 1.3f);
+        for (int k = 0; k < 3; k++) g_ph.t.bump[g_ph.t.nbump - 3 + k].c = v2(0, z + (k - 1) * 0.09f);
+    }
+
+    bool replay = s_phase == PH_REPLAY;
+    bool sim = s_phase == PH_PLAY || s_phase == PH_SERVE || s_phase == PH_GOAL || s_phase == PH_FINISH;
+    if (s_freeze > 0) {
+        s_freeze--;
+        sim = false;
+    }
+    if (sim) {
+        if (s_phase != PH_PLAY && s_phase != PH_SERVE)
+            for (int i = 0; i < s_nmal; i++) g_ph.mal[i].target = g_ph.mal[i].p;
+        phys_step();
+        handle_events();
+        for (int k = 0; k < g_ph.nev; k++)
+            if (g_ph.ev[k].kind == EV_GOAL) goal_scored(&g_ph.ev[k]);
+    }
+    if (replay) replay_apply();
+    else {
+        update_pucks_visual();
+        if (s_phase == PH_PLAY) record();
+    }
+    // snapshot for the cpus' delayed view
+    g_hist_head = (g_hist_head + 1) % HIST;
+    Snap* sn = &g_hist[g_hist_head];
+    sn->live = 0;
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        sn->p[i] = g_ph.puck[i].p;
+        sn->v[i] = g_ph.puck[i].v;
+        if (g_ph.puck[i].live && !replay) sn->live |= (u8)(1 << i);
+    }
+
+    float limit = s_ladder ? LADDER_TIME : PLAY_TIME;
+    switch (s_phase) {
+        case PH_INTRO:
+            if (s_pt >= (s_ladder && s_stage != s_stage0 ? 1.8f : INTRO_TIME)) {
+                s_phase = PH_PLAY;
+                s_pt = 0;
+                // the hud countdown only voices its own 3-2-1, so later stages cue the start here
+                if (s_ladder && s_stage != s_stage0) sfx_play(SFX_COUNT_GO, 0.9f, 1.0f, 0);
+            }
+            break;
+        case PH_PLAY:
+            s_clock += DT;
+            s_play_frames++;
+            shot_clock();
+            if (!s_ladder && !s_frenzy && PLAY_TIME - s_clock <= FRENZY_AT && !s_overtime) {
+                s_frenzy = true;
+                drop_frenzy();
+            }
+            if (s_frenzy && !s_overtime) {
+                int live = 0;
+                for (int i = 0; i < MAX_PUCKS; i++) live += g_ph.puck[i].live;
+                if (live == 0) serve(s_serve_side);
+            }
+            if (s_clock >= limit && !s_overtime) {
+                s_clock = limit;
+                if (leader_side() < 0 && (s_n > 1 || s_ladder)) {
+                    s_overtime = true;
+                    s_frenzy = false;
+                    announce("Next goal wins");
+                    sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
+                    serve(s_serve_side);
+                } else {
+                    end_match();
+                }
+            } else if (s_overtime && s_clock >= limit + (s_ladder ? 30 : 45)) {
+                end_match();
+            }
+            break;
+        case PH_GOAL:
+            if (s_pt >= GOAL_TIME) {
+                s_phase = PH_SERVE;
+                s_pt = 0;
+                serve(s_serve_side);
+            }
+            break;
+        case PH_SERVE:
+            if (s_pt >= SERVE_TIME) {
+                s_phase = PH_PLAY;
+                s_pt = 0;
+            }
+            break;
+        case PH_REPLAY:
+            if (s_pt >= REPLAY_TIME) {
+                memcpy(g_ph.puck, s_saved_puck, sizeof s_saved_puck);
+                memcpy(g_ph.mal, s_saved_mal, sizeof s_saved_mal);
+                sfx_play(SFX_CHEER, 0.7f, 1.0f, 0);
+                after_match();
+            }
+            break;
+        case PH_CLEAR:
+            if (s_pt >= 2.2f) {
+                if (s_stage + 1 < (int)N_STAGES) stage_begin(s_stage + 1);
+                else {
+                    s_phase = PH_FINISH;
+                    s_pt = 0;
+                }
+            }
+            break;
+        case PH_FINISH:
+            if (s_pt >= FINISH_TIME) {
+                s_phase = PH_TALLY;
+                s_pt = 0;
+                sfx_play(SFX_FANFARE, 0.8f, 1.0f, 0);
+                scene_cheer(3.0f);
+            }
+            break;
+        case PH_TALLY:
+            if (s_pt >= TALLY_TIME) {
+                s_phase = PH_DONE;
+                if (test_active()) log_summary();
+                return true;
+            }
+            break;
+        default: return true;
+    }
+    pebs_update();
+    s_flash = approach(s_flash, 0, 6.0f);
+    s_shake = approach(s_shake, 0, 10.0f);
+    s_bump_v = v3_scale(v3_add(s_bump_v, v3_scale(s_bump, -260.0f * DT)), expf(-14.0f * DT));
+    s_bump = v3_add(s_bump, v3_scale(s_bump_v, DT));
+    checks();
+    return false;
+}
+
+// ---------------------------------------------------------------- drawing
+
+static void camera_for_frame(void) {
+    V3 eye = s_vplay.eye, tgt = s_vplay.target;
+    float fov = s_vplay.fovy;
+    if (s_phase == PH_INTRO && (!s_ladder || s_stage == s_stage0)) {
+        float u = ease_in_out(saturate(s_pt / 2.6f));
+        eye = v3_lerp(v3(-3.6f, 1.2f, 4.4f), eye, u);
+        tgt = v3_lerp(v3(-0.4f, 0.0f, 0.0f), tgt, u);
+        fov = lerpf(40, fov, u);
+    } else if (s_phase == PH_REPLAY) {
+        // low behind the shot, looking into the mouth it went through
+        const Goal* G = &g_ph.t.goal[s_rep_goal];
+        V2 in = v2_scale(G->out, -1), side = v2_perp(G->out);
+        V2 e = v2_add(v2_add(G->c, v2_scale(in, 1.85f)), v2_scale(side, 0.7f)), t = v2_add(G->c, v2_scale(in, 0.45f));
+        eye = v3(e.x, 0.62f, e.z);
+        tgt = v3(t.x, 0.0f, t.z);
+        fov = 34;
+    } else if (s_phase == PH_TALLY || (s_phase == PH_FINISH && s_pt > 1.2f)) {
+        float u = ease_in_out(saturate((s_phase == PH_TALLY ? s_pt + 1.2f : s_pt - 1.2f) / 1.4f));
+        eye = v3_lerp(eye, v3(0, 2.1f, 3.6f * g_cam_k), u);
+        tgt = v3_lerp(tgt, v3(0, 0.0f, 0.0f), u);
+        fov = lerpf(fov, 40, u);
+    }
+    float sh = s_shake * 0.02f;
+    eye = v3_add(eye, v3_add(v3_scale(s_bump, 0.05f), v3(sinf(s_time_total * 71) * sh, cosf(s_time_total * 63) * sh, 0)));
+    view_make(&s_vdraw, eye, tgt, fov);
+    Camera c = {tbl_w(eye), tbl_w(tgt), {0, 1, 0}, fov, 0.15f, 480.0f};
+    gfx_camera(&c);
+}
+
+static void peb_mtx(int i, Mtx w) {
+    Mtx l;
+    mtx_trs(l, s_pl[i].at, s_pl[i].yaw, v3(PEB_SCALE, PEB_SCALE, PEB_SCALE));
+    mtx_mul(w, g_tbl, l);
+}
+
+// real shadows for the players and the bodies on the table; must run before the first camera
+static void draw_shadow_casters(void) {
+    for (int i = 0; i < s_nmal; i++) {
+        Mtx w;
+        peb_mtx(i, w);
+        s_peb_shadow[i] = gfx_shadow_begin(tbl_w(v3_add(s_pl[i].at, v3(0, 0.65f, 0))), 0.85f);
+        if (s_peb_shadow[i] < 0) continue;
+        peb_draw(peb_of(i), &s_pl[i].pose, w);
+        gfx_shadow_end();
+    }
+    art_draw_bodies();
+}
+
+static void draw_pebs(void) {
+    float deck = tbl_w(v3(0, -TABLE_H, 0)).y + 0.002f;
+    for (int i = 0; i < s_nmal; i++) {
+        Mtx w;
+        peb_mtx(i, w);
+        peb_draw(peb_of(i), &s_pl[i].pose, w);
+        if (s_peb_shadow[i] >= 0) gfx_shadow_cast(s_peb_shadow[i], deck, 0.45f);
+        else gfx_shadow_blob(tbl_w(v3(s_pl[i].at.x, -TABLE_H - 0.025f, s_pl[i].at.z)), 0.42f, 0.5f);
+    }
+    scene_draw(s_score, s_nside, s_side_col);
+}
+
+static void draw_trails(void) {
+    if (s_phase == PH_REPLAY) return;
+    gfx_blend(BLEND_ADD);
+    gfx_depth(true, false);
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        Puck* P = &g_ph.puck[i];
+        if (!P->live) continue;
+        float a = saturate((v2_len(P->v) - 2.0f) / 4.0f);
+        if (a <= 0.02f) continue;
+        for (int k = 1; k < TRAIL; k++) {
+            int idx = (s_trail_head - k + TRAIL) % TRAIL;
+            float f = 1 - (float)k / TRAIL, s = PUCK_R * 2.2f * (0.5f + 0.5f * f);
+            V2 q = s_trail[i][idx];
+            gfx_billboard(tbl_w(v3(q.x, PUCK_H * 0.6f, q.z)), s, s, 0, rgba(255, 226, 170, (u8)(70 * a * f)), NULL);
+        }
+    }
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
+// clips a name to fit a plate
+static void fit_text(char* out, int n, const char* s, float size, float w) {
+    snprintf(out, n, "%s", s);
+    for (int len = (int)strlen(out); len > 1 && text_width(out, size) > w; len--) {
+        out[len - 1] = 0;
+        if (len >= 3) out[len - 2] = '.';
+    }
+}
+
+static void draw_scorebug(void) {
+    // plates either side of the clock: colour bar, name, big score
+    int nl = (s_nside + 1) / 2, nr = s_nside - nl;
+    float gap = 8, h = 46, y = 14, inner = 80;
+    for (int s = 0; s < s_nside; s++) {
+        bool left = s < nl;
+        int k = left ? s : s - nl, cnt = left ? nl : nr;
+        float avail = UI_W * 0.5f - inner - UI_SAFE_X;
+        float w = minf(cnt == 1 ? 200.0f : 160.0f, (avail - gap * (cnt - 1)) / cnt);
+        float x = left ? UI_W * 0.5f - inner - (cnt - k) * w - (cnt - 1 - k) * gap : UI_W * 0.5f + inner + k * (w + gap);
+        d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 12, 30, 60));
+        d2_skew_rect_grad(x, y, w, h, 10, rgba(252, 252, 250, 240), rgba(236, 239, 243, 240));
+        float bx = left ? x + 2 : x + w - 10;
+        if (g_mode == MODE_TEAMS) {
+            d2_skew_rect(bx, y, 8, h * 0.5f, 5, PLAYER_COLORS[s]);
+            d2_skew_rect(bx - 5, y + h * 0.5f, 8, h * 0.5f, 5, PLAYER_COLORS[s + 2]);
+        } else {
+            d2_skew_rect(bx, y, 8, h, 10, s_side_col[s]);
+        }
+        text_font(FONT_UI);
+        char nm[24];
+        float tsize = w < 150 ? 14 : 16;
+        fit_text(nm, sizeof nm, s_side_name[s], tsize, w - 62);
+        text_draw(nm, left ? x + 18 : x + w - 18, y + h * 0.5f, tsize, left ? ALIGN_LEFT : ALIGN_RIGHT, rgb(50, 56, 72), NO_OUTLINE);
+        text_font(FONT_DISPLAY);
+        char sc[8];
+        snprintf(sc, sizeof sc, "%d", s_score[s]);
+        text_draw(sc, left ? x + w - 24 : x + 28, y + h * 0.5f + 1, 32, ALIGN_CENTER, C_INK, NO_OUTLINE);
+        text_font(FONT_UI);
+    }
+}
+
+static void draw_announce(void) {
+    if (s_ann_t > 2.6f || !s_ann[0]) return;
+    float a = saturate(s_ann_t / 0.2f) * (1 - smoothstep(2.2f, 2.6f, s_ann_t));
+    float size = 19, w = text_width(s_ann, size) + 56, h = 34;
+    float x = UI_W * 0.5f - w * 0.5f, y = 72;
+    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 10, 30, (u8)(70 * a)));
+    d2_skew_rect(x, y, w, h, 8, rgba(18, 24, 40, (u8)(215 * a)));
+    d2_skew_rect(x - 2, y, 7, h, 8, with_alpha(C_ACCENT, a));
+    text_draw(s_ann, x + w * 0.5f + 3, y + h * 0.5f, size, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+}
+
+static void draw_tags(void) {
+    float a = saturate(s_pt * 2) * (1 - smoothstep(2.2f, 2.8f, s_pt));
+    if (s_phase != PH_INTRO || a <= 0) return;
+    labels_begin();
+    for (int i = 0; i < s_nmal; i++) {
+        float x, y;
+        char tag[40];
+        if (s_pl[i].human) snprintf(tag, sizeof tag, "P%d  %s", i + 1, peb_of(i)->name);
+        else snprintf(tag, sizeof tag, "%s  \x7c  %s", peb_of(i)->name, STYLE_NAME[s_pl[i].style]);
+        if (view_project(&s_vdraw, v3_add(s_pl[i].at, v3(0, peb_height(peb_of(i)) * PEB_SCALE + 0.2f, 0)), &x, &y))
+            labels_add(i, x, maxf(y, 96.0f), tag, PLAYER_COLORS_DARK[i], WHITE, 2, a);   // never up into the scorebug
+    }
+    labels_draw();
+}
+
+// the shot clock's last seconds as a closing ring round the puck
+static void draw_shot_ring(void) {
+    if (s_phase != PH_PLAY || s_hold_side < 0 || s_hold_t < SHOT_CLOCK - 3 || !g_ph.puck[0].live) return;
+    float x, y;
+    V2 p = g_ph.puck[0].p;
+    if (!view_project(&s_vdraw, v3(p.x, PUCK_H, p.z), &x, &y)) return;
+    float left = saturate((SHOT_CLOCK - s_hold_t) / 3.0f);
+    d2_ring(x, y, 22, 3, 0, TAU_F, rgba(16, 20, 32, 110));
+    d2_ring(x, y, 22, 3, 0, TAU_F * left, rgb(255, 184, 64));
+}
+
+static void draw_tally(void) {
+    int place[MAX_MALLETS];
+    for (int s = 0; s < s_nside; s++) {
+        place[s] = 1;
+        for (int t = 0; t < s_nside; t++)
+            if (s_score[t] > s_score[s]) place[s]++;
+    }
+    static const char* ORD[] = {"", "1ST", "2ND", "3RD", "4TH"};
+    float gap = 12, w = minf(200, (UI_W - 2 * UI_SAFE_X - (s_nside - 1) * gap) / s_nside), h = 104;
+    float row = s_nside * w + (s_nside - 1) * gap;
+    for (int s = 0; s < s_nside; s++) {
+        float a = saturate((s_pt - 0.3f - s * 0.1f) / 0.3f);
+        if (a <= 0) continue;
+        float x = UI_W * 0.5f - row * 0.5f + s * (w + gap), y = UI_H * 0.5f - 30 + (1 - a) * 12;
+        d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(90 * a)));
+        d2_rrect(x, y, w, h, 6, rgba(250, 250, 248, (u8)(246 * a)));
+        d2_skew_rect(x, y, w * 0.45f, 26, 7, with_alpha(place[s] == 1 ? s_side_col[s] : rgb(96, 102, 118), a));
+        text_font(FONT_DISPLAY);
+        text_draw(ORD[clampi(place[s], 1, 4)], x + 12, y + 13, 18, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
+        char sc[12];
+        snprintf(sc, sizeof sc, "%d", s_score[s]);
+        text_draw(sc, x + w * 0.5f, y + 58, 40, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
+        text_font(FONT_UI);
+        char nm[24];
+        fit_text(nm, sizeof nm, s_side_name[s], 14, w - 20);
+        text_draw(nm, x + w * 0.5f, y + 88, 14, ALIGN_CENTER, with_alpha(rgb(90, 96, 114), a), NO_OUTLINE);
+        d2_rect(x + 12, y + h - 3, w - 24, 3, with_alpha(s_side_col[s], a));
+    }
+}
+
+static void panel(float x, float y, float w, float h, float a) {
+    d2_shadow(x, y + 4, w, h, 6, 12, rgba(0, 12, 30, (u8)(80 * a)));
+    d2_rrect(x, y, w, h, 6, rgba(250, 250, 248, (u8)(246 * a)));
+}
+
+static void draw_pick(void) {
+    float a = saturate(s_pt / 0.25f);
+    float w = 420, h = 150, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f;
+    panel(x, y, w, h, a);
+    d2_skew_rect(x, y, 190, 30, 8, with_alpha(rgb(30, 46, 78), a));
+    text_font(FONT_DISPLAY);
+    text_draw("FOUR PLAYERS", x + 96, y + 15, 20, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+    text_font(FONT_UI);
+    hud_glyph_text("[A] Two teams", x + w * 0.27f, y + 72, 20, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
+    hud_glyph_text("[B] Free-for-all", x + w * 0.73f, y + 72, 20, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
+    text_draw("Teams play the long table, free-for-all the square", x + w * 0.5f, y + 108, 14, ALIGN_CENTER, with_alpha(rgb(90, 96, 114), a), NO_OUTLINE);
+    d2_rect(x + 20, y + h - 14, (w - 40) * (1 - saturate(s_pt / PICK_TIME)), 3, with_alpha(C_ACCENT, a));
+}
+
+static void draw_stage_hud(void) {
+    if (!s_ladder || s_phase == PH_TALLY || s_phase == PH_REPLAY) return;
+    const Stage* st = stage();
+    if (s_phase == PH_INTRO) {
+        float len = s_stage == s_stage0 ? INTRO_TIME : 1.8f;
+        float a = saturate(s_pt / 0.25f) * (1 - smoothstep(len - 0.3f, len, s_pt));
+        // sits between the countdown above and the controls hint below
+        float w = 400, h = 84, x = UI_W * 0.5f - w * 0.5f, y = 267;
+        panel(x, y, w, h, a);
+        d2_skew_rect(x, y, 150, 30, 8, with_alpha(rgb(30, 46, 78), a));
+        text_font(FONT_DISPLAY);
+        char buf[48];
+        snprintf(buf, sizeof buf, "STAGE %d", s_stage + 1);
+        text_draw(buf, x + 76, y + 15, 20, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+        text_draw(st->name, x + w * 0.5f, y + 44, 25, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
+        text_font(FONT_UI);
+        snprintf(buf, sizeof buf, "vs %s, %s.  %s", peb_of(1)->name, STYLE_NAME[st->style], st->twist);
+        text_draw(buf, x + w * 0.5f, y + 69, 15, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
+        return;
+    }
+    // a small plate bottom left: where you are on the ladder
+    float w = 230, h = 40, x = UI_SAFE_X, y = UI_H - UI_SAFE_Y - h;
+    panel(x, y, w, h, 0.92f);
+    d2_skew_rect(x, y, 70, h, 8, rgb(30, 46, 78));
+    text_font(FONT_DISPLAY);
+    char buf[24];
+    snprintf(buf, sizeof buf, "%d/%d", s_stage + 1, (int)N_STAGES);
+    text_draw(buf, x + 34, y + h * 0.5f, 20, ALIGN_CENTER, WHITE, NO_OUTLINE);
+    text_font(FONT_UI);
+    char nm[28];
+    fit_text(nm, sizeof nm, st->name, 15, w - 90);
+    text_draw(nm, x + 82, y + h * 0.5f, 15, ALIGN_LEFT, rgb(50, 56, 72), NO_OUTLINE);
+}
+
+static void draw_ladder_tally(void) {
+    float a = saturate((s_pt - 0.3f) / 0.3f);
+    if (a <= 0) return;
+    float w = 340, h = 120, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - 40 + (1 - a) * 12;
+    panel(x, y, w, h, a);
+    d2_skew_rect(x, y, 150, 28, 8, with_alpha(rgb(30, 46, 78), a));
+    text_font(FONT_DISPLAY);
+    text_draw("THE LADDER", x + 76, y + 14, 18, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+    char buf[32];
+    snprintf(buf, sizeof buf, "%d / %d", s_beaten, (int)N_STAGES);
+    text_draw(buf, x + w * 0.5f, y + 64, 44, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
+    text_font(FONT_UI);
+    text_draw("opponents beaten", x + w * 0.5f, y + 100, 15, ALIGN_CENTER, with_alpha(rgb(90, 96, 114), a), NO_OUTLINE);
+}
+
+static void draw_hud(void) {
+    d2_begin();
+    if (s_phase == PH_PICK) {
+        draw_pick();
+        return;
+    }
+    if (s_phase == PH_REPLAY) {
+        // letterbox and a replay plate: the cut reads as a broadcast replay
+        float k = ease_out_cubic(saturate(s_pt / 0.25f)) * (1 - smoothstep(REPLAY_TIME - 0.25f, REPLAY_TIME, s_pt));
+        d2_rect(0, 0, UI_W, 46 * k, rgb(8, 10, 16));
+        d2_rect(0, UI_H - 46 * k, UI_W, 46 * k, rgb(8, 10, 16));
+        float x = UI_SAFE_X + 8, y = 60;
+        d2_skew_rect(x, y, 128, 30, 8, with_alpha(C_ACCENT, k));
+        text_font(FONT_DISPLAY);
+        text_draw("REPLAY", x + 66, y + 15, 20, ALIGN_CENTER, with_alpha(WHITE, k), NO_OUTLINE);
+        text_font(FONT_UI);
+        return;
+    }
+    draw_tags();
+    draw_shot_ring();
+    draw_scorebug();
+    float limit = s_ladder ? LADDER_TIME : PLAY_TIME;
+    if (s_phase != PH_TALLY) hud_timer(s_overtime ? 0 : (s_phase == PH_INTRO ? limit : limit - s_clock));
+    draw_announce();
+    if (s_phase == PH_INTRO && (!s_ladder || s_stage == s_stage0)) hud_countdown(s_pt);
+    else if (s_phase == PH_PLAY && s_pt < 1.2f && s_clock < 1.3f) hud_countdown(INTRO_TIME + s_pt);
+    if (s_phase == PH_GOAL) hud_banner("GOAL", s_pt, s_last_scorer >= 0 ? s_side_col[s_last_scorer] : rgb(110, 116, 132));
+    const char* fin = s_ladder ? (s_beaten >= (int)N_STAGES ? "LADDER CLEAR" : "LADDER OVER") : s_time_up ? "TIME UP" : "FINISH";
+    if (s_phase == PH_FINISH) hud_banner(fin, s_pt, rgb(214, 104, 46));
+    if (s_phase == PH_CLEAR) hud_banner("STAGE CLEAR", s_pt, rgb(36, 116, 118));
+    if (s_phase == PH_TALLY) {
+        if (s_ladder) draw_ladder_tally();
+        else draw_tally();
+    }
+    draw_stage_hud();
+    if (s_phase == PH_INTRO && s_pt > 0.4f && (!s_ladder || s_stage == s_stage0)) {
+        float a = saturate((s_pt - 0.4f) / 0.3f) * (1 - smoothstep(2.6f, 3.0f, s_pt));
+        hud_hint("[PTR] Move your mallet   [A] Plant for power   [B] Lunge", a);
+    }
+    if (s_flash > 0.01f) d2_rect(0, 0, UI_W, UI_H, rgba(255, 248, 230, (u8)(s_flash * 70)));
+}
+
+static void draw(void) {
+    if (test_active()) pause_script_draw();
+    draw_shadow_casters();
+    camera_for_frame();
+    world_draw_sky();
+    world_draw_island();
+    art_draw_table();
+    draw_pebs();
+    art_draw_bodies_shadow();
+    world_draw_sea(0);
+    draw_trails();
+    fx_draw();
+    draw_hud();
+}
+
+// ---------------------------------------------------------------- results / icon
+
+static void results(MatchResult* r) {
+    snprintf(r->stat_name, sizeof r->stat_name, s_ladder ? "Ladder" : "Goals");
+    r->record_score = -1;
+    if (s_ladder) {
+        r->score[0] = s_beaten;
+        snprintf(r->label[0], sizeof r->label[0], "%d of %d beaten", s_beaten, (int)N_STAGES);
+        if (s_set.human[0] && s_pl[0].auto_time < 3.0f) r->record_score = s_beaten;
+        return;
+    }
+    for (int i = 0; i < s_n; i++) {
+        int s = s_pl[i].side;
+        if (g_mode == MODE_FFA) {
+            r->score[i] = s_score[s];
+            snprintf(r->label[i], sizeof r->label[i], "%d goal%s", s_score[s], s_score[s] == 1 ? "" : "s");
+        } else {
+            r->score[i] = s_score[s] * 100 - s_score[1 - s];
+            snprintf(r->label[i], sizeof r->label[i], "%d - %d", s_score[s], s_score[1 - s]);
+        }
+    }
+}
+
+static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, "%d of %d", score, (int)N_STAGES); }
+
+static void shutdown(void) {
+    test_exempt_frame();
+    art_free();
+    scene_free();
+    world_set_time(s_prev_time);
+    world_life_focus(v3(0, 0, 0), 0);
+    audio_ambience_volume(1.0f);
+    audio_ambience(AMB_NONE, false);
+    g_cam_k = 1;
+    for (int i = 0; i < s_nmal; i++)
+        if (s_pl[i].bot) sim_hold(s_pl[i].pad, 0);
+}
+
+// emblem: a puck and mallet on lacquered mahogany inside a brass ring
+static void icon(float cx, float cy, float size, float t) {
+    float s = size / 100.0f;
+    d2_circle(cx, cy, 48 * s, C_BRASS2);
+    d2_circle_grad(cx, cy, 45 * s, rgb(150, 74, 46), rgb(104, 46, 30));
+    for (int k = -1; k <= 1; k++) d2_line(cx - 40 * s, cy + k * 22 * s, cx + 40 * s, cy + k * 22 * s, 1.0f * s, rgba(40, 18, 12, 110));
+    d2_line(cx, cy - 44 * s, cx, cy + 44 * s, 2 * s, C_BRASS2);
+    float px = cx - 12 * s + sinf(t * 2) * 3 * s, py = cy + 10 * s;
+    d2_circle(px + 2 * s, py + 3 * s, 13 * s, rgba(20, 10, 6, 90));
+    d2_circle(px, py, 13 * s, rgb(32, 28, 28));
+    d2_circle(px, py, 10.5f * s, rgb(236, 226, 204));
+    d2_ring(px, py, 6.5f * s, 1.6f * s, 0, TAU_F, C_BRASS2);
+    float mx = cx + 16 * s, my = cy - 12 * s;
+    d2_circle(mx + 3 * s, my + 4 * s, 17 * s, rgba(20, 10, 6, 90));
+    d2_circle(mx, my, 17 * s, rgb(196, 72, 60));
+    d2_circle_grad(mx - 2 * s, my - 2 * s, 11 * s, rgb(236, 120, 104), rgb(196, 72, 60));
+    d2_ring(mx, my, 6 * s, 1.8f * s, 0, TAU_F, C_BRASS2);
+    d2_circle(mx, my, 4 * s, rgb(214, 90, 76));
+}
+
+const GameDef game_puck = {
+    "puck",
+    "Pier Puck",
+    "A lacquered deck table at the end of the pier. Your mallet follows your pointer. First to seven; solo, climb a ladder of twelve.",
+    {"[PTR] Move your mallet", "[A] Hold to plant for a heavy strike", "[B] Lunge", "First to seven goals"},
+    {176, 112, 64, 255},
+    MUS_PUCK,
+    1,
+    4,
+    init,
+    update,
+    draw,
+    results,
+    shutdown,
+    icon,
+    format_score,
+};
