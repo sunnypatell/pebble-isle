@@ -21,11 +21,22 @@ typedef struct {
     u8 height;        // 0..255, 128 = average
     u8 width;         // 0..255, 128 = average
     u8 extra;         // cheeks / freckles / glasses flags
+    // ---- v2, appended. zero is neutral everywhere, so v1 records read exactly as before
+    u8 face;          // face shape (PEB_FACES)
+    u8 nose;          // nose style (PEB_NOSES)
+    u8 facial_hair;   // 0 = from the extra bits, else a PEB_FACIAL_HAIRS style
+    u8 glasses;       // 0 = from the extra bit, else a PEB_GLASSES style
+    u8 eye_color;     // PEB_EYE_COLORS, 0 = brown
+    s8 eye_size, eye_y, eye_gap, eye_tilt;       // placement steps, PEB_ADJ_MIN..PEB_ADJ_MAX
+    s8 brow_size, brow_y, brow_gap, brow_tilt;
+    s8 nose_size, nose_y;
+    s8 mouth_size, mouth_y;
+    u8 flags;         // PEB_FLAG_*
 } Peb;
 
 // counts of each option, for creators and randomizers
-enum { PEB_SKINS = 8, PEB_OUTFITS = 12, PEB_BODIES = 3, PEB_EYES = 8, PEB_BROWS = 5,
-       PEB_MOUTHS = 6, PEB_HAIRS = 10, PEB_HAIR_COLORS = 10, PEB_HATS = 10 };
+enum { PEB_SKINS = 8, PEB_OUTFITS = 13, PEB_BODIES = 4, PEB_EYES = 16, PEB_BROWS = 12,
+       PEB_MOUTHS = 12, PEB_HAIRS = 24, PEB_HAIR_COLORS = 10, PEB_HATS = 10 };
 #define PEB_EXTRA_BLUSH    1
 #define PEB_EXTRA_FRECKLES 2
 #define PEB_EXTRA_GLASSES  4
@@ -70,4 +81,32 @@ void peb_portrait(const Peb* p, PebFace face, float x, float y, float w, float h
 // random cpu names
 const char* peb_random_name(u32 seed);
 
+#endif
+
+// ---- appended: grown-up face extras (bits 3..6 of Peb.extra)
+#define PEB_EXTRA_MUSTACHE 8
+#define PEB_EXTRA_BEARD    16
+#define PEB_EXTRA_STUBBLE  32
+#define PEB_EXTRA_LINES    64   // age lines
+
+#ifndef PI_PEBS_V2_H
+#define PI_PEBS_V2_H
+// ---- appended: peb v2 option counts, placement range and flags
+enum { PEB_FACES = 4, PEB_NOSES = 8, PEB_FACIAL_HAIRS = 8, PEB_GLASSES = 6, PEB_EYE_COLORS = 8 };
+#define PEB_ADJ_MIN (-8)
+#define PEB_ADJ_MAX 8
+#define PEB_FLAG_HAIR_FLIP 1
+#define PEB_FLAG_EARRINGS  2
+#define PEB_FLAG_MOLE      4
+#define PEB_FLAG_LIP_SHIFT 3            // bits 3..4: lip tint, 0 = natural
+#define PEB_FLAG_LIP_MASK  (3 << PEB_FLAG_LIP_SHIFT)
+// clamps every field into range and terminates the name (save_load calls it on every record)
+void peb_sanitize(Peb* p);
+// boot in slices: a few milliseconds of work per call, true once characters are ready
+// (pebs_init loops over it)
+bool pebs_init_step(void);
+// guests for cpu players and crowds: the console's own miis first, then the sample cast.
+// the first call reads the mii database, so make it during loading
+int peb_guest_count(void);
+const Peb* peb_guest(int i);
 #endif
