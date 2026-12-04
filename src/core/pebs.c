@@ -28,7 +28,7 @@ const GXColor PEB_OUTFIT[PEB_OUTFITS] = {
     {238, 238, 234, 255}, {62, 64, 72, 255}, {236, 190, 84, 255}, {200, 192, 226, 255}, {34, 34, 38, 255}};
 // natural first, fun last
 const GXColor PEB_HAIR_RGB[PEB_HAIR_COLORS] = {
-    {38, 34, 36, 255}, {70, 48, 36, 255}, {112, 76, 48, 255}, {136, 62, 40, 255}, {192, 110, 56, 255},
+    {40, 33, 30, 255}, {70, 48, 36, 255}, {112, 76, 48, 255}, {136, 62, 40, 255}, {192, 110, 56, 255},
     {218, 182, 112, 255}, {146, 144, 150, 255}, {224, 222, 218, 255}, {66, 112, 178, 255}, {206, 100, 140, 255}};
 
 static const char* NAMES[] = {
@@ -521,7 +521,9 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         part(&c, g_pm.neck[lod], NULL, nm, skin, 0.3f);
     }
     int fsh = fh_shell(peb_facial_hair(p)), shape = peb_face_shape(p);
-    if (fsh >= 0) part(&c, g_pm.fhair[fsh][shape][lod], NULL, c.head, hairt, 0.3f);
+    // up close the chin goatee is painted by the face's detail pass instead of the shell
+    bool painted_fh = fsh == FHS_CHIN && face_lod <= PL_FULL && !c.sil;
+    if (fsh >= 0 && !painted_fh) part(&c, g_pm.fhair[fsh][shape][lod], NULL, c.head, hairt, 0.3f);
     int hs = p->hair % PEB_HAIRS, ht = p->hat % PEB_HATS;
     part(&c, g_pm.nose[!hair_covers_ears(hs)][peb_nose_style(p)][lod], NULL, c.head, skin, 0.3f);
     if (hs) draw_partmesh(&c, &g_pm.hair[hs][hat_covers_hair(ht)][lod], c.head, hairt, &r, 1.0f);

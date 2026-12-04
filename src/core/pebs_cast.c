@@ -160,7 +160,7 @@ const Peb* peb_guest(int i) {
 }
 
 // ------------------------------------------------------------------ the owner
-// sunny: tousled dark waves with a messy fringe, thick straight brows set low, calm dark eyes,
+// sunny: tousled near-black waves with a messy fringe, thick straight brows set low, calm dark eyes,
 // full lips, a chin goatee over a faint moustache shadow, studs in both ears, a black zip
 // jacket open over a heather grey tee
 static const Peb OWNER = {
@@ -169,7 +169,7 @@ static const Peb OWNER = {
     0, -1, 0, 0,
     3, -3, 0, 0,
     1, 0,
-    3, 0,
+    5, 0,
     PEB_FLAG_EARRINGS,
 };
 

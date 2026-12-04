@@ -16,7 +16,7 @@ typedef struct { GXTexObj obj; u16 w, h; u8 ok, line; float cx, cy, hw, hh; } Sp
 enum { ES_OPEN, ES_HAPPY, ES_WIDE, ES_SAD, ES_DET, ES_SLEEPY, ES_STYLED };
 enum { EC_BLINK, EC_ARC, EC_CHEVRON, EC_SPIRAL, EC_COUNT };
 enum { MX_HAPPY, MX_GRIN, MX_O, MX_SAD, MX_DET, MX_WAVE, MX_SLEEPY, MX_WINK, MX_SHOUT, MX_COUNT };
-enum { XS_BLUSH, XS_FRECKLES, XS_BOTH, XS_LINES, XS_STUBBLE, XS_SHADOW, XS_MOLE, XS_NOSE6, XS_NOSE7, XS_COUNT };
+enum { XS_BLUSH, XS_FRECKLES, XS_BOTH, XS_LINES, XS_STUBBLE, XS_SHADOW, XS_MOLE, XS_NOSE6, XS_NOSE7, XS_GOATEE, XS_COUNT };
 #define PUPILS (2 * PEB_EYE_COLORS + 2)
 #define NMOUTH (FR_MOUTH_STYLES + MX_COUNT)
 
@@ -223,6 +223,11 @@ static void build_one(int k) {
                 target(&t, 64, 32, 0, FR_MOUTH_Y + 0.058f, 0.16f, 0.08f);
                 fr_extra(FR_X_SHADOW, &f, &t);
                 store(s, 64, 32, GX_TF_I8, SRC_ALPHA, 0, FR_MOUTH_Y + 0.058f, 0.16f, 0.08f);
+                break;
+            case XS_GOATEE:
+                target(&t, 64, 128, 0, FR_GOATEE_Y, 0.29f, 0.3f);
+                fr_extra(FR_X_GOATEE, &f, &t);
+                store(s, 64, 128, GX_TF_I8, SRC_ALPHA, 0, FR_GOATEE_Y, 0.29f, 0.3f);
                 break;
             case XS_MOLE:
                 target(&t, 16, 16, 0.27f, FR_MOUTH_Y + 0.12f, 0.03f, 0.03f);
@@ -498,8 +503,11 @@ static int detail_layers(const Peb* p, Layer2* L) {
     GXColor dark = rgb((u8)(h.r * 0.4f + 51 * 0.6f), (u8)(h.g * 0.4f + 41 * 0.6f), (u8)(h.b * 0.4f + 36 * 0.6f));
     if (e & PEB_EXTRA_LINES) L[n++] = (Layer2){&s_x[XS_LINES], rgb(120, 70, 56)};
     if (fh == 3 || (e & PEB_EXTRA_STUBBLE)) L[n++] = (Layer2){&s_x[XS_STUBBLE], dark};
-    if (fh == 6) L[n++] = (Layer2){&s_x[XS_SHADOW], dark};
-    if (p->flags & PEB_FLAG_MOLE) L[n++] = (Layer2){&s_x[XS_MOLE], rgb(92, 58, 48)};
+    if (fh == 6) {
+        L[n++] = (Layer2){&s_x[XS_SHADOW], dark};
+        L[n++] = (Layer2){&s_x[XS_GOATEE], dark};
+    }
+    if ((p->flags & PEB_FLAG_MOLE) && n < 6) L[n++] = (Layer2){&s_x[XS_MOLE], rgb(92, 58, 48)};
     int ns = peb_nose_style(p);
     if (ns >= 6 && n < 6) L[n++] = (Layer2){&s_x[ns == 6 ? XS_NOSE6 : XS_NOSE7], rgb(132, 76, 62)};
     return n;
@@ -523,6 +531,7 @@ static void detail_pass(const Peb* p, const Mesh* m, Mtx head_mtx) {
     static const u8 KSEL[3] = {GX_TEV_KCSEL_K0, GX_TEV_KCSEL_K2, GX_TEV_KCSEL_K3};
     static const u8 KREG[3] = {GX_KCOLOR0, GX_KCOLOR2, GX_KCOLOR3};
     int nk = 0;
+    GXColor kc[3];
     for (int i = 0; i < n; i++) {
         const Sprite* s = L[i].s;
         u8 tc = GX_TEXCOORD1 + i, map = GX_TEXMAP1 + i;
@@ -532,11 +541,19 @@ static void detail_pass(const Peb* p, const Mesh* m, Mtx head_mtx) {
         tev(st, tc, map, GX_COLORNULL);
         GX_SetTevKAlphaSel(st, GX_TEV_KASEL_1);
         bool rgba = L[i].k.r == 255 && L[i].k.g == 255 && L[i].k.b == 255;
-        if (rgba || nk >= 3) {
+        int ki = -1;
+        // layers in the same colour (shadow + goatee) share one konst register
+        for (int j = 0; j < nk; j++)
+            if (!memcmp(&kc[j], &L[i].k, sizeof(GXColor))) ki = j;
+        if (!rgba && ki < 0 && nk < 3) {
+            ki = nk++;
+            kc[ki] = L[i].k;
+            GX_SetTevKColor(KREG[ki], L[i].k);
+        }
+        if (rgba || ki < 0) {
             cin(st, GX_CC_CPREV, GX_CC_ZERO, GX_CC_TEXA, GX_CC_TEXC, GX_TEVPREV);
         } else {
-            GX_SetTevKColor(KREG[nk], L[i].k);
-            GX_SetTevKColorSel(st, KSEL[nk++]);
+            GX_SetTevKColorSel(st, KSEL[ki]);
             cin(st, GX_CC_CPREV, GX_CC_KONST, GX_CC_TEXA, GX_CC_ZERO, GX_TEVPREV);
         }
         ain(st, GX_CA_APREV, GX_CA_KONST, GX_CA_TEXA, GX_CA_ZERO, GX_TEVPREV);

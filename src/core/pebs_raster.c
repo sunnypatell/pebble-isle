@@ -879,15 +879,22 @@ static void mouth(const FaceSpec* f) {
         case 4: mouth_open(cx, cy + 0.014f, 0.0920f, 0.0552f, 0.02f, true, true); break;         // big grin
         case 5: mouth_teeth(cx, cy + 0.006f, 0.084f, true); break;                             // dazzle (unlock)
         case 6: {   // full lips, relaxed
-            static Ell up, lo;
-            // closed: soft lip colour above and below a gently curved parting line
-            lo = (Ell){cx, cy - 0.018f, 0.064f, 0.021f, 0};
-            up = (Ell){cx, cy + 0.012f, 0.066f, 0.014f, 0};
-            Paint pl = P(col(176, 104, 96, 0.62f)); pl.soft = 0.008f;
+            static Ell up[2], lo, sheen;
+            // closed: a full lower lip, a two-lobed upper lip and a soft parting line
+            lo = (Ell){cx, cy - 0.024f, 0.122f, 0.032f, 0};
+            // lip colour stays close to the skin so from afar the closed line reads, not an open mouth
+            Paint pl = P(col(184, 110, 102, 0.46f)); pl.soft = 0.012f;
             draw_auto(ell_sdf(&lo), &pl);
-            pl.c.a = 0.5f;
-            draw_auto(ell_sdf(&up), &pl);
-            mouth_line(cx, cy + 0.001f, 0.064f, 0.004f, 0.0078f, 0, &ink);
+            pl.c = col(168, 94, 90, 0.38f);
+            for (int s = 0; s < 2; s++) {
+                float sd = s ? 1.0f : -1.0f;
+                up[s] = (Ell){cx + sd * 0.05f, cy + 0.013f, 0.076f, 0.018f, sd * 0.08f};
+                draw_auto(ell_sdf(&up[s]), &pl);
+            }
+            sheen = (Ell){cx + 0.016f, cy - 0.03f, 0.046f, 0.009f, 0};
+            Paint ph = P(col(255, 236, 230, 0.16f)); ph.soft = 0.008f;
+            draw_auto(ell_sdf(&sheen), &ph);
+            mouth_line(cx, cy + 0.001f, 0.124f, 0.004f, 0.0085f, 0, &ink);
             break;
         }
         case 7: mouth_line(cx, cy + 0.006f, 0.05f, 0.018f, 0.0085f, 0, &ink); break;          // small smile
@@ -1195,6 +1202,37 @@ void fr_pupil_col(int kind, FrColor hi, FrColor lo, FaceTarget* t) {
     pupil_draw(kind, (t->x0 + t->x1) * 0.5f, (t->y0 + t->y1) * 0.5f, FR_PUPIL_RX, FR_PUPIL_RY, NO_SDF);
 }
 
+// a short chin goatee: flat under the lip, fullest low on the chin, then strands for texture
+typedef struct { float y; } Cut;
+static float sd_cut(const void* p, float x, float y) { (void)x; return y - ((const Cut*)p)->y; }
+
+static void goatee(void) {
+    static Ell body;
+    static Cut top;
+    static Pair u;
+    static Poly hair;
+    body = (Ell){0, FR_GOATEE_Y - 0.06f, 0.25f, 0.21f, 0};
+    top.y = FR_GOATEE_Y + 0.125f;
+    u.a = ell_sdf(&body);
+    u.b = (Sdf){sd_cut, &top};
+    Paint p = P(col(255, 255, 255, 0.8f)); p.soft = 0.014f;
+    draw((Sdf){sd_inter, &u}, -0.27f, FR_GOATEE_Y - 0.29f, 0.27f, top.y + 0.03f, &p);
+    // strands fall down and in toward the point of the chin
+    uint32_t h = 0x2545f491u;
+    Paint ps = P(col(255, 255, 255, 0.3f));
+    for (int i = 0; i < 90; i++) {
+        h ^= h << 13; h ^= h >> 17; h ^= h << 5;
+        float x = ((h & 0xffff) / 65535.0f * 2 - 1) * 0.21f;
+        float y = top.y - 0.012f - ((h >> 16) / 65535.0f) * 0.32f;
+        float ex = x / body.rx, ey = (y - body.cy) / body.ry;
+        if (ex * ex + ey * ey > 0.72f) continue;
+        hair.n = 0;
+        poly_add(&hair, x, y, 0.0032f);
+        poly_add(&hair, x * 0.88f, y - 0.04f, 0.0024f);
+        draw_auto(poly_sdf(&hair), &ps);
+    }
+}
+
 void fr_extra(int kind, const FaceSpec* f, FaceTarget* t) {
     begin(t);
     FaceSpec g = *f;
@@ -1221,9 +1259,10 @@ void fr_extra(int kind, const FaceSpec* f, FaceTarget* t) {
             }
             u.a = ell_sdf(&m[0]); u.b = ell_sdf(&m[1]);
             Sdf s = {sd_union, &u};
-            Paint p = P(col(255, 255, 255, 0.78f)); p.soft = 0.016f;
+            Paint p = P(col(255, 255, 255, 0.42f)); p.soft = 0.02f;
             draw(s, -0.14f, MOUTH_Y + 0.0f, 0.14f, MOUTH_Y + 0.11f, &p);
             break;
         }
+        case FR_X_GOATEE: goatee(); break;
     }
 }

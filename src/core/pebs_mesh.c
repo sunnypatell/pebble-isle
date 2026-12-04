@@ -526,6 +526,8 @@ static float hairline(const CapStyle* c, float yaw) {
     return h;
 }
 
+static float cap_f(const CapStyle* c, float yaw, float s);
+
 static V3 cap_fn(float u, float v, const void* ud) {
     const CapStyle* c = ud;
     float yaw = (u - 0.5f) * TAU_F;
@@ -541,6 +543,18 @@ static V3 cap_fn(float u, float v, const void* ud) {
     float pitch = lerpf(h, top, powf(s, 0.85f));
     float edge = 0.3f + 0.7f * smoothstep(0.0f, 0.18f, s);
     if (c->flat) return skull(yaw, pitch, 1.0f + HAIR_FLAT * edge);
+    return skull(yaw, pitch, cap_f(c, yaw, s));
+}
+
+// height of the cap over the skull at a point; 1 below the hairline
+static float cap_height(const CapStyle* c, float yaw, float pitch) {
+    float h = hairline(c, yaw), top = c->pmax > 0 ? c->pmax : 0.5f * PI_F;
+    if (pitch <= h) return 1.0f;
+    return cap_f(c, yaw, powf(clampf((pitch - h) / (top - h), 0, 1), 1 / 0.85f));
+}
+
+static float cap_f(const CapStyle* c, float yaw, float s) {
+    float edge = 0.3f + 0.7f * smoothstep(0.0f, 0.18f, s);
     float pole = 1 - smoothstep(0.78f, 1.0f, s);
     // close to the head at the temples, the way real hair lies there
     float temple = 1 - 0.45f * expf(-powf((fabsf(yaw) - 0.95f) / 0.32f, 2)) * (1 - smoothstep(0.0f, 0.4f, s));
@@ -549,7 +563,7 @@ static V3 cap_fn(float u, float v, const void* ud) {
     // fuller over the crown and at the back, with soft tousled lumps
     f += c->thick * 0.35f * smoothstep(0.2f, -0.9f, cosf(yaw)) * s * (1 - s) * 4 * (c->pmax > 0 ? 0 : 1);
     f += c->lump * sinf(yaw * 7 + s * 4.5f) * sinf(yaw * 3 - 1 + s * 2) * smoothstep(0.08f, 0.35f, s) * pole;
-    return skull(yaw, pitch, f);
+    return f;
 }
 
 static GXColor cap_col(float u, float v, V3 p, const void* ud) {
@@ -584,6 +598,40 @@ static void tube(const V3* pts, const float* rad, int n, int seg, GXColor c) {
     ellipsoid(pts[n - 1], v3(rad[n - 1], rad[n - 1], rad[n - 1]), v3(0, 0, 0), seg, c);
 }
 
+// a lock of hair: flat across the head, tapering to a point, with a soft s-wave along it.
+// L = root yaw, root pitch, tip yaw, tip pitch, width, wave; f0/f1/f2 = height over the
+// cap surface at the root, the middle and the tip
+static void hair_lock(const CapStyle* cs, const float* L, float f0, float f1, float f2, int seg, int N, GXColor c) {
+    V3 pts[8];
+    float w[8];
+    if (N > 8) N = 8;
+    for (int i = 0; i < N; i++) {
+        float t = i / (float)(N - 1);
+        float yaw = lerpf(L[0], L[2], t) + L[5] * sinf(t * TAU_F * 0.75f);
+        float pitch = lerpf(L[1], L[3], t * (1.25f - 0.25f * t));
+        float f = t < 0.35f ? lerpf(f0, f1, smoothstep(0.0f, 0.35f, t)) : lerpf(f1, f2, smoothstep(0.35f, 1.0f, t));
+        pts[i] = skull(yaw, pitch, cap_height(cs, yaw, pitch) + f);
+        w[i] = L[4] * (1 - 0.9f * powf(t, 1.6f)) + 0.0015f;
+    }
+    u16 base = mb_count();
+    for (int i = 0; i < N; i++) {
+        V3 t = v3_norm(v3_sub(pts[i < N - 1 ? i + 1 : i], pts[i > 0 ? i - 1 : i]));
+        V3 bx = v3_norm(v3_cross(t, v3_norm(pts[i]))), by = v3_cross(bx, t);
+        GXColor ci = color_scale(c, 0.86f + 0.14f * i / (N - 1));
+        for (int k = 0; k <= seg; k++) {
+            float a = TAU_F * k / seg, ca = cosf(a), sa = sinf(a);
+            V3 off = v3_add(v3_scale(bx, ca * w[i]), v3_scale(by, sa * w[i] * 0.42f));
+            V3 n = v3_norm(v3_add(v3_scale(bx, ca * 0.42f), v3_scale(by, sa)));
+            mb_vert(v3_add(pts[i], off), n, ci);
+        }
+    }
+    for (int i = 0; i + 1 < N; i++)
+        for (int k = 0; k < seg; k++) {
+            u16 a = base + i * (seg + 1) + k, b = a + seg + 1;
+            mb_quad(a, b, b + 1, a + 1);
+        }
+}
+
 static const CapStyle CAPS[PEB_HAIRS] = {
     {0},
     // short: neat crop, fringe tufts, temples and sideburns
@@ -609,7 +657,7 @@ static const CapStyle CAPS[PEB_HAIRS] = {
     // crew cut with a short part
     {0.66f, 0.14f, -0.5f, 0.05f, 0, 0.03f, 0.04f, 3, 0.8f, 0.5f, 1, 0, 0.08f, 0.2f, 0.004f, false, 0.5f},
     // tousled waves with a messy fringe, shorter sides
-    {0.5f, -0.04f, -0.55f, 0.06f, 0, 0.12f, 0.06f, 5, 1.05f, 0.35f, 1, 0, 0.0f, 0.2f, 0.026f},
+    {0.5f, -0.04f, -0.55f, 0.06f, 0, 0.17f, 0.06f, 5, 1.05f, 0.35f, 1, 0, 0.0f, 0.2f, 0.03f},
     // long waves
     {0.58f, -0.6f, -0.75f, 0.075f, 0.05f, 0.04f, 0.03f, 0, 1.0f, 0.9f, 1, 0, 0.05f, 0, 0.02f},
     // pixie
@@ -636,7 +684,7 @@ static const CapStyle CAPS[PEB_HAIRS] = {
 
 static const float HAIR_TOP[PEB_HAIRS] = {HY, HY * 1.1f, HY * 1.12f, HY * 1.08f, HY * 1.14f, HY * 1.12f,
                                           HY * 1.36f, HY * 1.32f, HY * 1.38f, HY * 1.52f,
-                                          HY * 1.03f, HY * 1.08f, HY * 1.2f, HY * 1.12f, HY * 1.13f, HY * 1.42f,
+                                          HY * 1.03f, HY * 1.08f, HY * 1.25f, HY * 1.12f, HY * 1.13f, HY * 1.42f,
                                           HY * 1.08f, HY * 1.07f, HY * 1.12f, HY * 1.11f, HY * 1.12f, HY * 1.5f,
                                           HY * 1.1f, HY * 1.1f};
 static const float HAIR_SHELL[PEB_HAIRS] = {1.0f, 1.08f, 1.11f, 1.07f, 1.09f, 1.1f, 1.07f, 1.2f, 1.12f, 1.04f,
@@ -826,36 +874,26 @@ static void hair_inline(int style, bool trimmed, int lod) {
         case 11:  // crew: a short quiff lifted at the front
             if (!trimmed) ellipsoid(skull(0, 0.8f, 1.06f), v3(0.062f, 0.018f, 0.032f), v3(-0.5f, 0, 0), seg, grey(0.95f));
             break;
-        case 12:  // tousled: irregular tufts over the crown, a broken fringe falling across the forehead
+        case 12:  // tousled: wavy locks over the crown, a broken fringe falling across the forehead
             if (!trimmed) {
-                static const float crown[9][3] = {{0.3f, 1.2f, 0.05f}, {-0.4f, 1.1f, 0.06f}, {1.0f, 1.0f, 0.05f}, {-1.1f, 0.95f, 0.045f},
-                                                  {2.2f, 1.05f, 0.05f}, {-2.3f, 1.0f, 0.05f}, {3.0f, 0.95f, 0.045f}, {0.0f, 1.4f, 0.055f},
-                                                  {1.7f, 1.3f, 0.05f}};
-                for (int i = 0; i < (far ? 4 : 9); i++) {
-                    V3 b = skull(crown[i][0], crown[i][1], 1.04f);
-                    V3 out = v3_norm(b);
-                    V3 d = v3_norm(v3_add(v3_scale(out, 0.55f), v3(0.15f * sinf(i * 2.1f), 0.2f, 0.35f)));
-                    V3 pts[4];
-                    float rad[4];
-                    for (int k = 0; k < 4; k++) {
-                        float t = k / 3.0f;
-                        pts[k] = v3_add(b, v3_add(v3_scale(d, crown[i][2] * t), v3(0, -0.02f * t * t, 0)));
-                        rad[k] = 0.026f * (1 - 0.72f * t) + 0.004f;
-                    }
-                    tube(pts, rad, 4, far ? 4 : seg, grey(0.92f + 0.06f * sinf(i * 1.9f)));
-                }
-                static const float fr[7][3] = {{-0.5f, 0.36f, 0.08f}, {-0.33f, 0.3f, -0.05f}, {-0.16f, 0.27f, 0.1f}, {0.0f, 0.32f, -0.08f},
-                                               {0.17f, 0.27f, 0.06f}, {0.34f, 0.31f, -0.04f}, {0.5f, 0.38f, 0.05f}};
-                for (int i = 0; i < (far ? 3 : 7); i++) {
-                    float yaw = fr[i][0];
-                    V3 pts[4];
-                    float rad[4];
-                    pts[0] = skull(yaw, 0.78f, 1.06f);
-                    pts[1] = skull(yaw + fr[i][2] * 0.5f, 0.62f, 1.11f);
-                    pts[2] = skull(yaw + fr[i][2], 0.48f, 1.09f);
-                    pts[3] = skull(yaw + fr[i][2] * 1.3f, fr[i][1], 1.065f);
-                    for (int k = 0; k < 4; k++) rad[k] = 0.024f * (1 - 0.75f * k / 3.0f) + 0.004f;
-                    tube(pts, rad, 4, far ? 4 : seg, grey(0.9f + 0.06f * sinf(i * 2.7f)));
+                // root yaw, root pitch, tip yaw, tip pitch, width, wave
+                static const float crown[8][6] = {
+                    {-0.35f, 1.5f, -0.05f, 0.95f, 0.05f, 0.05f}, {0.4f, 1.48f, 0.62f, 0.98f, 0.048f, -0.05f},
+                    {1.25f, 1.42f, 1.5f, 0.92f, 0.046f, 0.04f}, {-1.3f, 1.42f, -1.05f, 0.94f, 0.046f, -0.04f},
+                    {2.15f, 1.4f, 2.35f, 0.9f, 0.044f, 0.05f}, {-2.2f, 1.38f, -2.45f, 0.9f, 0.044f, -0.05f},
+                    {3.0f, 1.36f, 2.9f, 0.86f, 0.044f, 0.04f}, {0.05f, 1.56f, 0.3f, 1.12f, 0.05f, 0.06f}};
+                static const float fr[8][6] = {
+                    {-0.64f, 1.02f, -0.6f, 0.42f, 0.032f, 0.05f}, {-0.44f, 1.08f, -0.27f, 0.27f, 0.036f, -0.05f},
+                    {-0.26f, 1.12f, -0.16f, 0.2f, 0.04f, 0.06f}, {-0.08f, 1.14f, 0.1f, 0.17f, 0.042f, -0.05f},
+                    {0.1f, 1.12f, 0.2f, 0.23f, 0.04f, 0.05f}, {0.28f, 1.1f, 0.42f, 0.2f, 0.038f, -0.06f},
+                    {0.46f, 1.06f, 0.52f, 0.31f, 0.035f, 0.04f}, {0.64f, 1.0f, 0.57f, 0.43f, 0.031f, -0.03f}};
+                int nc = far ? 0 : lod == PL_MED ? 5 : 8, nf = far ? 4 : lod == PL_MED ? 6 : 8;
+                int ls = lod == PL_HERO ? 8 : lod == PL_FULL ? 5 : 4, ln = lod <= PL_FULL ? 8 : 5;
+                for (int i = 0; i < nc; i++) hair_lock(&CAPS[12], crown[i], -0.012f, 0.04f, 0.022f, ls, ln, grey(0.92f + 0.06f * sinf(i * 1.9f)));
+                for (int i = 0; i < nf; i++) {
+                    static const int ORDER[8] = {0, 7, 2, 5, 3, 4, 1, 6};
+                    const float* L = fr[far || lod == PL_MED ? ORDER[i] : i];
+                    hair_lock(&CAPS[12], L, -0.012f, 0.045f, 0.04f, far ? 3 : ls, ln, grey(0.9f + 0.06f * sinf(i * 2.7f)));
                 }
             }
             break;

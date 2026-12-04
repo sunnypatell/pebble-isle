@@ -74,7 +74,8 @@ typedef struct {
 #define FR_PUPIL_RX 0.08f
 #define FR_PUPIL_RY 0.09f
 #define FR_MOUTH_Y (-0.53f)
-enum { FR_X_CHEEKS, FR_X_LINES, FR_X_STUBBLE, FR_X_NOSE, FR_X_MOLE, FR_X_SHADOW };
+enum { FR_X_CHEEKS, FR_X_LINES, FR_X_STUBBLE, FR_X_NOSE, FR_X_MOLE, FR_X_SHADOW, FR_X_GOATEE };
+#define FR_GOATEE_Y (-0.8f)    // centre of the goatee sprite window
 void fr_eye_metrics(int style, FrEyeMetrics* m);
 // the +x eye of f in its state; ink_only skips the white so rgba alpha is the ink, otherwise
 // the mask holds where the pupil may show
