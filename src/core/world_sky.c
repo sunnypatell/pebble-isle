@@ -49,6 +49,17 @@ static float cnoise(float x, float y, int p) {
 #undef CH
 }
 
+// value noise tiling at px cells across and py down (both must divide the texture)
+static float cnoise2(float x, float y, int px, int py) {
+    int ix = (int)floorf(x), iy = (int)floorf(y);
+    float fx = x - ix, fy = y - iy;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+#define CH(a, b) ((wt_hash((((a) % px) + px) % px, (((b) % py) + py) % py + 333) & 1023) / 1023.0f)
+    return lerpf(lerpf(CH(ix, iy), CH(ix + 1, iy), fx), lerpf(CH(ix, iy + 1), CH(ix + 1, iy + 1), fx), fy);
+#undef CH
+}
+
 // ---------------------------------------------------------------- textures
 
 static void make_textures(void) {
@@ -187,26 +198,38 @@ static void cloud_dens_row(int y) {
             if (q > 0) d += q * q * (3 - 2 * q);
         }
         float n = cnoise(u * 6 + s_cvar * 3, v * 6, 64) * 0.6f + cnoise(u * 14, v * 14 + s_cvar, 64) * 0.4f;
-        d = d * 1.15f + (n - 0.5f) * 0.45f - 0.12f;
+        d = d * 1.05f + (n - 0.5f) * 0.38f - 0.1f;
         d *= smoothstep(0.8f, 0.66f, v);
         d *= smoothstep(0.0f, 0.1f, u) * smoothstep(1.0f, 0.9f, u) * smoothstep(0.0f, 0.12f, v);
         s_cdens[y * CS + x] = saturate(d);
     }
 }
 
-// light from how much cloud sits above: tops glow, only dense bellies shade down
+// one soft style: a blurred density (no puff edges left to draw arcs), lit from the top and
+// greying smoothly toward a flat base, with a soft feathered outline
 static void cloud_light_row(int y) {
     for (int x = 0; x < CS; x++) {
-        float occ = 0;
-        for (int k = 1; k <= 8; k++) {
-            int yy = y - k * 3;
-            if (yy >= 0) occ += s_cdens[yy * CS + x];
+        float d = 0, wsum = 0;
+        for (int dy = -3; dy <= 3; dy++)
+            for (int dx = -3; dx <= 3; dx += 2) {
+                int yy = y + dy, xx = x + dx;
+                if (yy < 0 || yy >= CS || xx < 0 || xx >= CS) continue;
+                float w = 1.0f / (1 + dx * dx * 0.15f + dy * dy * 0.15f);
+                d += s_cdens[yy * CS + xx] * w;
+                wsum += w;
+            }
+        d /= wsum;
+        float v = (y + 0.5f) / CS;
+        // depth into the cloud from above, measured on the blurred field
+        float above = 0;
+        for (int k = 1; k <= 6; k++) {
+            int yy = y - k * 4;
+            if (yy >= 0) above += s_cdens[yy * CS + x];
         }
-        float d = s_cdens[y * CS + x];
-        float light = 1 - 0.5f * saturate(occ / 3.5f) * smoothstep(0.15f, 0.5f, d);
+        float light = lerpf(1.0f, 0.68f, smoothstep(0.3f, 0.72f, v)) * (1 - 0.18f * saturate(above / 3.0f));
         u8* q = s_cpx + (y * CS + x) * 4;
         q[0] = q[1] = q[2] = (u8)(saturate(light) * 255);
-        q[3] = (u8)(smoothstep(0.0f, 0.55f, d) * 235);
+        q[3] = (u8)(smoothstep(0.04f, 0.7f, d) * 230);
     }
 }
 
@@ -311,7 +334,7 @@ static void cirrus_row(int y) {
             float n = 0, a = 0.55f, tot = 0;
             for (int o = 0; o < 4; o++) {
                 int px_ = 2 << o, py = 8 << o;
-                n += cnoise(x * (float)px_ / S, y * (float)py / S, px_ > py ? px_ : py) * a;
+                n += cnoise2(x * (float)px_ / S, y * (float)py / S, px_, py) * a;
                 tot += a;
                 a *= 0.55f;
             }

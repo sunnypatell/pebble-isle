@@ -473,7 +473,9 @@ static void build_chunk(int ci, int cj) {
             c->pos[v * 3] = x; c->pos[v * 3 + 1] = y; c->pos[v * 3 + 2] = z;
             c->nrm[v * 3] = n.x; c->nrm[v * 3 + 1] = n.y; c->nrm[v * 3 + 2] = n.z;
             c->clr[v * 4 + 3] = (u8)(saturate(mt.rock) * 255);
-            c->mat[v * 4] = c->mat[v * 4 + 1] = c->mat[v * 4 + 2] = 255;
+            // rgb: how steep, for the side-projected grass on slopes; alpha: sand weight
+            u8 steep = (u8)(255 * smoothstep(0.28f, 0.62f, 1 - n.y));
+            c->mat[v * 4] = c->mat[v * 4 + 1] = c->mat[v * 4 + 2] = steep;
             c->mat[v * 4 + 3] = (u8)(saturate(mt.sand) * 255);
             lo = v3(minf(lo.x, x), minf(lo.y, y), minf(lo.z, z));
             hi = v3(maxf(hi.x, x), maxf(hi.y, y), maxf(hi.z, z));
@@ -635,7 +637,8 @@ static void build_paving(WBake* out, V3 c, float r_out, float curb_w, u32 seed, 
     static u32 base[8192];
     int nb = 0;
     mb_begin(0);
-    float y = c.y, gap = 0.08f;
+    // far off the joints between rings are thinner than a pixel and break into dashes: none there
+    float y = c.y, gap = coarse ? 0.0f : 0.08f;
     static const GXColor STONE[4] = {{214, 206, 190, 255}, {200, 192, 178, 255}, {222, 214, 200, 255}, {192, 186, 176, 255}};
 #define PV(p, col) do { if (nb < 8192) base[nb++] = pack(col, 1); mb_vert(p, v3(0, 1, 0), col); } while (0)
     float r0 = 1.6f;
@@ -754,6 +757,8 @@ static bool build_textures_step(void) {
     if (!s_tx_px) s_tx_px = malloc(TEX_S * TEX_S);
     if (!wr_rows(&s_tx_row, TEX_S, tex_row)) return false;
     wr_tex_mip_i8(OUT[s_tx_kind], TEX_S, TEX_S, s_tx_px, 8);
+    // seen at a grazing angle the ground keeps its detail instead of going to mush
+    GX_InitTexObjLOD(&OUT[s_tx_kind]->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, 7, 0, GX_FALSE, GX_TRUE, GX_ANISO_2);
     if (++s_tx_kind < 4) return false;
     free(s_tx_px);
     s_tx_px = NULL;
@@ -943,12 +948,15 @@ static void material_begin(void) {
     GX_LoadTexMtxImm(tr, GX_TEXMTX2, GX_MTX2x4);
     Mtx tw = {{0, 1.0f / (WR_Y1 - WR_Y0), 0, -WR_Y0 / (WR_Y1 - WR_Y0)}, {0, 0, 0, 0.5f}, {0, 0, 0, 1}};
     GX_LoadTexMtxImm(tw, GX_TEXMTX3, GX_MTX2x4);
+    Mtx tgs = {{0.8f / 4.0f, 0, -0.6f / 4.0f, 0.3f}, {0.02f, 1.0f / 4.0f, 0.015f, 0.1f}, {0, 0, 0, 1}};
+    GX_LoadTexMtxImm(tgs, GX_TEXMTX5, GX_MTX2x4);
     GX_SetNumChans(2);
     GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanCtrl(GX_COLOR1, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetNumTexGens(5);
+    GX_SetNumTexGens(6);
+    GX_SetTexCoordGen(GX_TEXCOORD5, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX5);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX0);
     GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX1);
     GX_SetTexCoordGen(GX_TEXCOORD2, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX2);
@@ -958,8 +966,8 @@ static void material_begin(void) {
     tex_bind(&s_tex_sand, GX_TEXMAP1);
     tex_bind(&s_tex_rock, GX_TEXMAP2);
     tex_bind(&s_tex_water, GX_TEXMAP3);
-    GX_SetNumTevStages(7);
-    shadow_stages(GX_TEVSTAGE5, GX_TEXCOORD4, GX_TEXMAP4);
+    GX_SetNumTevStages(8);
+    shadow_stages(GX_TEVSTAGE6, GX_TEXCOORD4, GX_TEXMAP4);
     GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
     GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
@@ -967,22 +975,29 @@ static void material_begin(void) {
     GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
     GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    tev_lerp_stage(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP1, GX_COLOR1A1);
-    tev_lerp_stage(GX_TEVSTAGE2, GX_TEXCOORD2, GX_TEXMAP2, GX_COLOR0A0);
-    GX_SetTevOrder(GX_TEVSTAGE3, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    GX_SetTevSwapMode(GX_TEVSTAGE3, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_CPREV, GX_CC_RASC, GX_CC_ZERO);
-    GX_SetTevKAlphaSel(GX_TEVSTAGE3, GX_TEV_KASEL_1);
-    GX_SetTevAlphaIn(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
-    GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    // x2 so the ramp (stored halved) can also brighten channels toward the deep-water colour
-    GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORD3, GX_TEXMAP3, GX_COLORNULL);
+    // on steep ground the grass is sampled from the side too, so it never smears down the slope
+    GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD5, GX_TEXMAP0, GX_COLOR1A1);
+    GX_SetTevSwapMode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_CPREV, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    tev_lerp_stage(GX_TEVSTAGE2, GX_TEXCOORD1, GX_TEXMAP1, GX_COLOR1A1);
+    tev_lerp_stage(GX_TEVSTAGE3, GX_TEXCOORD2, GX_TEXMAP2, GX_COLOR0A0);
+    GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE4, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
-    GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_CPREV, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevKAlphaSel(GX_TEVSTAGE4, GX_TEV_KASEL_1);
+    GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
     GX_SetTevColorOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    // x2 so the ramp (stored halved) can also brighten channels toward the deep-water colour
+    GX_SetTevOrder(GX_TEVSTAGE5, GX_TEXCOORD3, GX_TEXMAP3, GX_COLORNULL);
+    GX_SetTevSwapMode(GX_TEVSTAGE5, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE5, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE5, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevColorOp(GX_TEVSTAGE5, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE5, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     vtxfmt();
     GX_ClearVtxDesc();
     GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);

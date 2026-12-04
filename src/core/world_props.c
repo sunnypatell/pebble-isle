@@ -1687,9 +1687,12 @@ static void build_tile_tex(void) {
             float barrel = cosf(TAU_F * (u - floorf(u) - 0.5f)) * 0.5f + 0.5f;
             float lap = smoothstep(0.75f, 1.0f, v);
             float n = ((wt_hash(x / 3, y / 3 + 55) & 255) / 255.0f - 0.5f) * 0.12f;
-            px[y * S + x] = (u8)clampf(128 + (barrel - 0.5f) * 70 - lap * 60 + 18 * (1 - v) + n * 128, 0, 255);
+            px[y * S + x] = (u8)clampf(128 + (barrel - 0.5f) * 50 - lap * 44 + 14 * (1 - v) + n * 128, 0, 255);
         }
     wr_tex_mip_i8(&s_tex_tiles, S, S, px, 7);
+    // the courses are fine, high-contrast lines: lean to the softer mip and filter along the
+    // slope so they never shimmer from a distance
+    GX_InitTexObjLOD(&s_tex_tiles.obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, 6, 0.8f, GX_TRUE, GX_TRUE, GX_ANISO_2);
     free(px);
 }
 
