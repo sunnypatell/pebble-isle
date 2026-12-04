@@ -54,6 +54,10 @@ typedef enum {
     SFX_DRUM_CENTRE,      // open bass stroke in the middle of a goblet drum
     SFX_DRUM_RIM,         // ringing tone stroke at the edge of the drumhead
     SFX_CLAP,             // one hand clap
+    // river run
+    SFX_PADDLE,           // a paddle blade biting in, the pull and the drips
+    SFX_RAFT_ROCK,        // inflated hull thumping a rock, a rubbery squeal and the slap of water
+    SFX_GATE_CHIME,       // bright two-note chime for a speed gate
     SFX_COUNT
 } SfxId;
 
@@ -70,6 +74,7 @@ typedef enum {
     AMB_MENU,             // soft, low island bed under menus
     AMB_HARBOR,           // sunset harbour: halyards tapping masts, hull knocks, a distant engine
     AMB_BONFIRE,          // beach fire at night: crackle and the fire's breath, surf in the dark, faint wind
+    AMB_RIVER,            // a river gorge: whitewater roar over a low rumble, sloshing water, drips
     AMB_COUNT
 } AmbienceId;
 
@@ -88,6 +93,7 @@ typedef enum {
     MUS_BEAT_2,           // "tide line", 120 bpm, syncopated
     MUS_BEAT_3,           // "wildfire", 140 bpm, dense finale
     MUS_BOCCE,            // beach bocce: a slow, warm late-afternoon bossa
+    MUS_RAPIDS,           // river run: driving and bright, an intensity stem that rises with speed
     MUS_COUNT
 } MusicId;
 

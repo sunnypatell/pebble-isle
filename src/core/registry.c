@@ -6,9 +6,9 @@
 extern const GameDef ONLY_GAME;
 const GameDef* const g_games[] = {&ONLY_GAME};
 #else
-extern const GameDef game_paint, game_bumper, game_toss, game_glide, game_spot, game_puck, game_skiff, game_beat, game_bocce;
+extern const GameDef game_paint, game_bumper, game_toss, game_glide, game_spot, game_puck, game_skiff, game_beat, game_bocce, game_rapids;
 const GameDef* const g_games[] = {&game_paint, &game_bumper, &game_toss, &game_glide, &game_spot, &game_puck, &game_skiff, &game_beat,
-                                  &game_bocce};
+                                  &game_bocce, &game_rapids};
 #endif
 const int g_game_count = ARRAY_LEN(g_games);
 

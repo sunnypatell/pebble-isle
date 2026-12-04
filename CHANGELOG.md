@@ -35,6 +35,8 @@ all notable changes to this project are documented here. the format follows
   four cpu personalities, a physical underarm throw and fifteen trick-shot stages
 - island life: strollers, sitters, swimmers, anglers and a market by a daily rhythm, boats and wildlife, and
   onlookers that gather round a game and cheer, gasp and applaud; the player's own miis walk the island
+- river run: rafts down twelve stretches of the gorge on one shared screen, steered by pointer or tilt, with
+  currents, eddies, drops, speed gates, cpu crews and a medal ladder of time trials
 
 ### fixed
 

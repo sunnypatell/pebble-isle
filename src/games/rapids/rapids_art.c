@@ -1,0 +1,1190 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// river run art: generated textures, wet rocks, inflatable rafts and their crews, paddles,
+// speed gates, logs and overhanging branches, bank vegetation, spectators at the finish,
+// wakes, mist off the drops and the falls, and light shafts in the caves
+#include "rapids.h"
+#include "../../core/crowd.h"
+#include "../../core/fx.h"
+#include "../../core/mem.h"
+#include "../../core/test.h"
+#include "../../core/world.h"
+
+Texture g_tx_foam, g_tx_ripple, g_tx_rock, g_tx_grain, g_tx_bed, g_tx_puff, g_tx_fern, g_tx_beam, g_tx_fall, g_tx_banner, g_tx_glint;
+float g_shake;
+u32 g_cost[8];
+static u32 s_cost_shown[8];
+
+void art_log_cost(void) {
+    test_log("rapids cost: bank=%u bed=%u water=%u rock=%u veg=%u raft=%u peb=%u other=%u", (unsigned)s_cost_shown[0], (unsigned)s_cost_shown[1],
+             (unsigned)s_cost_shown[2], (unsigned)s_cost_shown[3], (unsigned)s_cost_shown[4], (unsigned)s_cost_shown[5], (unsigned)s_cost_shown[6],
+             (unsigned)s_cost_shown[7]);
+}
+static void cost_frame(void) {
+    memcpy(s_cost_shown, g_cost, sizeof g_cost);
+    memset(g_cost, 0, sizeof g_cost);
+}
+
+// ---------------------------------------------------------------- noise
+
+static u32 hash3(int x, int y, u32 seed) {
+    u32 h = (u32)x * 0x8da6b343u ^ (u32)y * 0xd8163841u ^ seed * 0xcb1ab31fu;
+    h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
+    return h;
+}
+static float hf(int x, int y, u32 seed) { return (hash3(x, y, seed) & 0xffff) / 65535.0f * 2.0f - 1.0f; }
+
+float rn_noise2(float x, float y, u32 seed) {
+    int xi = (int)floorf(x), yi = (int)floorf(y);
+    float fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    float a = hf(xi, yi, seed), b = hf(xi + 1, yi, seed), c = hf(xi, yi + 1, seed), d = hf(xi + 1, yi + 1, seed);
+    return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy);
+}
+
+float rn_fbm2(float x, float y, int oct, u32 seed) {
+    float s = 0, a = 1, n = 0;
+    for (int i = 0; i < oct; i++) {
+        s += rn_noise2(x, y, seed + i * 101u) * a;
+        n += a;
+        a *= 0.5f;
+        x *= 2.03f;
+        y *= 2.03f;
+    }
+    return s / n;
+}
+
+// tileable value noise with period p
+static float tnoise(float x, float y, int px, int py, u32 seed) {
+    int xi = (int)floorf(x), yi = (int)floorf(y);
+    float fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx);
+    fy = fy * fy * (3 - 2 * fy);
+    int x0 = ((xi % px) + px) % px, y0 = ((yi % py) + py) % py, x1 = (x0 + 1) % px, y1 = (y0 + 1) % py;
+    float a = hf(x0, y0, seed), b = hf(x1, y0, seed), c = hf(x0, y1, seed), d = hf(x1, y1, seed);
+    return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fy);
+}
+static float tfbm(float u, float v, int fx, int fy, int oct, u32 seed) {
+    float s = 0, a = 1, n = 0;
+    for (int i = 0; i < oct; i++) {
+        s += tnoise(u * fx, v * fy, fx, fy, seed + i * 77u) * a;
+        n += a;
+        a *= 0.5f;
+        fx *= 2;
+        fy *= 2;
+    }
+    return s / n;
+}
+
+// ---------------------------------------------------------------- textures
+
+static u8* s_tmp;
+
+static void put(int w, int x, int y, float r, float g, float b, float a) {
+    u8* p = &s_tmp[(y * w + x) * 4];
+    p[0] = (u8)clampf(r * 255, 0, 255);
+    p[1] = (u8)clampf(g * 255, 0, 255);
+    p[2] = (u8)clampf(b * 255, 0, 255);
+    p[3] = (u8)clampf(a * 255, 0, 255);
+}
+
+static void make_textures(void) {
+    s_tmp = pi_alloc(128 * 128 * 4, 32, "rapids tex scratch");
+    // foam: lacy streaks stretched along the flow (v), with fizz between them
+    for (int y = 0; y < 128; y++)
+        for (int x = 0; x < 128; x++) {
+            float u = x / 128.0f, v = y / 128.0f;
+            float st = tfbm(u, v, 12, 3, 4, 31);
+            float lace = tfbm(u, v, 24, 10, 3, 37);
+            float a = smoothstep(-0.05f, 0.45f, st) * (0.55f + 0.45f * smoothstep(-0.2f, 0.4f, lace));
+            float fizz = tnoise(u * 64, v * 40, 64, 40, 41);
+            a = saturate(a + 0.25f * smoothstep(0.55f, 0.9f, fizz));
+            float i = 0.86f + 0.14f * lace;
+            put(128, x, y, i, i, i, a);
+        }
+    tex_create_mip(&g_tx_foam, 128, 128, s_tmp, GX_TF_IA8, true, 5);
+    // ripples: gentle wavelets around mid grey
+    for (int y = 0; y < 128; y++)
+        for (int x = 0; x < 128; x++) {
+            float u = x / 128.0f, v = y / 128.0f;
+            float r = 0.5f + 0.34f * tfbm(u, v, 6, 3, 4, 53) + 0.1f * tnoise(u * 32, v * 16, 32, 16, 59);
+            put(128, x, y, r, r, r, 1);
+        }
+    tex_create_mip(&g_tx_ripple, 128, 128, s_tmp, GX_TF_I8, true, 5);
+    // sun glitter: sparse flecks, a little wider across the flow than along it
+    memset(s_tmp, 0, 64 * 64 * 4);
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            if ((hash3(x, y, 61) & 0xffff) > 0xffff * 3 / 100) continue;
+            for (int dx = -1; dx <= 1; dx++) {
+                float g = dx == 0 ? 1.0f : 0.45f;
+                u8* p = &s_tmp[(y * 64 + ((x + dx + 64) & 63)) * 4];
+                u8 v = (u8)(g * 255);
+                if (v > p[0]) p[0] = p[1] = p[2] = v;
+                p[3] = 255;
+            }
+        }
+    tex_create_mip(&g_tx_glint, 64, 64, s_tmp, GX_TF_I8, true, 3);
+    // rock: large patches and cracks, bright so it only darkens the vertex colour
+    for (int y = 0; y < 128; y++)
+        for (int x = 0; x < 128; x++) {
+            float u = x / 128.0f, v = y / 128.0f;
+            // bedding planes (fine dark lines that wander), the odd vertical joint, weathered speckle
+            float n = tfbm(u, v, 4, 4, 5, 71);
+            float wob = tfbm(u, v, 3, 2, 2, 73) * 0.05f;
+            float bed = fabsf(sinf((v + wob) * TAU_F * 7.0f + tnoise(u * 4, v * 7, 4, 7, 75) * 1.2f));
+            float line = 1.0f - smoothstep(0.0f, 0.16f, bed);
+            float joint = 1.0f - smoothstep(0.0f, 0.035f, fabsf(tfbm(u, v, 5, 1, 2, 77)));
+            float speck = tnoise(u * 64, v * 64, 64, 64, 79);
+            float r = 0.84f + 0.2f * n - 0.3f * line * (0.6f + 0.4f * n) - 0.28f * joint + 0.05f * speck;
+            put(128, x, y, r, r, r, 1);
+        }
+    tex_create_mip(&g_tx_rock, 128, 128, s_tmp, GX_TF_I8, true, 5);
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            float u = x / 64.0f, v = y / 64.0f;
+            float r = 0.5f + 0.2f * tfbm(u, v, 8, 8, 3, 79) + 0.09f * tnoise(u * 32, v * 32, 32, 32, 83);
+            put(64, x, y, r, r, r, 1);
+        }
+    tex_create_mip(&g_tx_grain, 64, 64, s_tmp, GX_TF_I8, true, 4);
+    // riverbed: rounded pebbles with dark gaps
+    for (int y = 0; y < 128; y++)
+        for (int x = 0; x < 128; x++) {
+            float best = 9, second = 9, shade = 0;
+            int cx = x / 16, cy = y / 16;
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++) {
+                    int gx = cx + i, gy = cy + j;
+                    int wx = (gx + 8) % 8, wy = (gy + 8) % 8;
+                    float px = gx * 16 + 8 + hf(wx, wy, 91) * 6, py = gy * 16 + 8 + hf(wx, wy, 93) * 6;
+                    float dx = x - px, dy = y - py, d = sqrtf(dx * dx + dy * dy);
+                    if (d < best) { second = best; best = d; shade = hf(wx, wy, 97); }
+                    else if (d < second) second = d;
+                }
+            float edge = smoothstep(0.0f, 3.5f, second - best);
+            float r = (0.72f + 0.2f * shade) * (0.45f + 0.55f * edge);
+            put(128, x, y, r, r, r, 1);
+        }
+    tex_create_mip(&g_tx_bed, 128, 128, s_tmp, GX_TF_I8, true, 5);
+    // soft puff for spray, mist and foam patches
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            float dx = (x - 31.5f) / 31.5f, dy = (y - 31.5f) / 31.5f, d = sqrtf(dx * dx + dy * dy);
+            float n = rn_fbm2(x * 0.12f, y * 0.12f, 3, 101);
+            float a = saturate(1.0f - d) * saturate(1.0f - d);
+            a *= 0.7f + 0.3f * n;
+            put(64, x, y, 1, 1, 1, a);
+        }
+    tex_create_mip(&g_tx_puff, 64, 64, s_tmp, GX_TF_IA8, false, 4);
+    // fern frond: a stem with tapering leaflets, alpha cut out
+    memset(s_tmp, 0, 64 * 64 * 4);
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            float v = y / 63.0f, u = (x - 31.5f) / 31.5f;
+            float half = 0.85f * sinf(PI_F * minf(1.0f, v * 1.15f)) * (1.0f - 0.3f * v);
+            float leaflet = 0.5f + 0.5f * cosf(v * 46.0f - fabsf(u) * 5.0f);
+            float in = fabsf(u) < half * (0.55f + 0.45f * leaflet) ? 1.0f : 0.0f;
+            if (fabsf(u) < 0.05f) in = 1;
+            float g = 0.75f + 0.25f * rn_noise2(x * 0.3f, y * 0.3f, 107);
+            put(64, x, y, 0.36f * g, 0.58f * g, 0.26f * g, in);
+        }
+    tex_create_mip(&g_tx_fern, 64, 64, s_tmp, GX_TF_RGB5A3, false, 4);
+    // light beam: bright core, soft edges, fading toward the water
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 32; x++) {
+            float u = (x - 15.5f) / 15.5f, v = y / 63.0f;
+            float a = expf(-u * u * 3.0f) * (0.35f + 0.65f * (1 - v)) * smoothstep(0.0f, 0.12f, v);
+            a *= 0.8f + 0.2f * rn_noise2(x * 0.5f, y * 0.15f, 113);
+            put(32, x, y, 1, 0.97f, 0.88f, a);
+        }
+    tex_create_mip(&g_tx_beam, 32, 64, s_tmp, GX_TF_IA8, false, 3);
+    // falling water: vertical streaks, tileable down the sheet
+    for (int y = 0; y < 128; y++)
+        for (int x = 0; x < 64; x++) {
+            float u = x / 64.0f, v = y / 128.0f;
+            float st = tfbm(u, v, 16, 2, 4, 127);
+            float a = smoothstep(-0.4f, 0.3f, st) * 0.55f + 0.45f;
+            float i = 0.9f + 0.1f * st;
+            put(64, x, y, i, i, i, a);
+        }
+    tex_create_mip(&g_tx_fall, 64, 128, s_tmp, GX_TF_IA8, true, 4);
+    // banners: speed gate chevrons on top, chequered finish below
+    for (int y = 0; y < 32; y++)
+        for (int x = 0; x < 64; x++) {
+            float r, g, b;
+            if (y < 16) {
+                int band = ((x + (y < 8 ? y : 15 - y)) / 6) & 1;
+                if (band) { r = 0.16f; g = 0.71f; b = 0.93f; } else { r = g = b = 0.98f; }
+                if (y == 0 || y == 15) r = g = b = 0.12f;
+            } else {
+                int c = ((x / 8) + ((y - 16) / 8)) & 1;
+                r = g = b = c ? 0.1f : 0.97f;
+            }
+            put(64, x, y, r, g, b, 1);
+        }
+    tex_create_mip(&g_tx_banner, 64, 32, s_tmp, GX_TF_RGB565, true, 3);
+    pi_free(s_tmp);
+    s_tmp = NULL;
+}
+
+static void free_textures(void) {
+    Texture* ts[] = {&g_tx_foam, &g_tx_ripple, &g_tx_rock, &g_tx_grain, &g_tx_bed, &g_tx_puff, &g_tx_fern, &g_tx_beam, &g_tx_fall, &g_tx_banner, &g_tx_glint};
+    for (int i = 0; i < ARRAY_LEN(ts); i++) tex_free(ts[i]);
+}
+
+// ---------------------------------------------------------------- meshes
+
+static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_shaft, *s_blade, *s_pole, *s_banner, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_beam;
+
+static void mtx_basis(Mtx m, V3 x, V3 y, V3 z, V3 p) {
+    m[0][0] = x.x; m[0][1] = y.x; m[0][2] = z.x; m[0][3] = p.x;
+    m[1][0] = x.y; m[1][1] = y.y; m[1][2] = z.y; m[1][3] = p.y;
+    m[2][0] = x.z; m[2][1] = y.z; m[2][2] = z.z; m[2][3] = p.z;
+}
+
+// a boulder: displaced sphere, wet and dark near the waterline (local y = 0), dry above
+static void build_rock(int v, int mossy) {
+    mb_begin(0);
+    const int U = 11, W = 7;
+    u16 base = mb_count();
+    for (int j = 0; j <= W; j++) {
+        float b = (float)j / W;
+        float ph = lerpf(-0.75f, 1.0f, b) * PI_F * 0.5f;
+        for (int i = 0; i <= U; i++) {
+            float a = TAU_F * i / U;
+            float ca = cosf(a), sa = sinf(a);
+            float n = rn_fbm2(ca * 1.9f + v * 3.1f, sa * 1.9f + sinf(ph) * 1.8f, 3, 200 + v * 7) * 0.42f;
+            float r = cosf(ph) * (1.0f + n);
+            float y = sinf(ph) * (1.0f + n * 0.6f);
+            if (v == 1) { y *= 0.45f; r *= 1.15f; }
+            if (v == 2) { y *= 1.0f; r *= 0.85f - 0.25f * saturate(y); }
+            if (v == 3) r *= 1.0f + 0.25f * cosf(a * 2.0f);
+            V3 p = v3(ca * r, y * (v == 2 ? 1.1f : 0.9f), sa * r);
+            V3 nn = v3_norm(v3(ca * cosf(ph), sinf(ph) * 1.2f, sa * cosf(ph)));
+            float wet = 1.0f - smoothstep(0.08f, 0.4f, p.y);
+            float shade = 0.78f + 0.22f * rn_noise2(p.x * 3.0f, p.z * 3.0f + p.y * 2.0f, 211);
+            GXColor c = color_scale(rgb(240, 236, 228), shade * (1.0f - 0.5f * wet));
+            if (mossy && nn.y > 0.45f && p.y > 0.25f) c = color_lerp(c, rgb(120, 168, 92), smoothstep(0.45f, 0.8f, nn.y));
+            mb_vert_uv(p, nn, c, a * 0.8f, p.y * 1.2f + 0.3f);
+        }
+    }
+    for (int j = 0; j < W; j++)
+        for (int i = 0; i < U; i++) {
+            u16 a = (u16)(base + j * (U + 1) + i), b = (u16)(a + 1), c = (u16)(a + U + 2), d = (u16)(a + U + 1);
+            mb_quad(a, d, c, b);
+        }
+    s_rock[v][mossy] = mb_end(0);
+}
+
+static float tube_x(float a) { float c = cosf(a); return 0.68f * signf(c) * powf(fabsf(c), 0.78f); }
+static float tube_z(float a) { float s = sinf(a); return 1.14f * signf(s) * powf(fabsf(s), 0.85f); }
+
+static Mesh* build_tube(int NA, int NT, bool thwarts) {
+    mb_begin(0);
+    for (int i = 0; i <= NA; i++) {
+        float a = TAU_F * i / NA;
+        float x = tube_x(a), z = tube_z(a);
+        float kick = powf(fabsf(z) / 1.14f, 3.0f);
+        float cy = 0.2f + 0.12f * kick, r = 0.2f + 0.02f * kick;
+        float a2 = TAU_F * (i + 0.01f) / NA;
+        V3 tan = v3_norm(v3(tube_x(a2) - x, 0, tube_z(a2) - z));
+        V3 out = v3(tan.z, 0, -tan.x);
+        if (out.x * x + out.z * z < 0) out = v3_scale(out, -1);
+        for (int j = 0; j <= NT; j++) {
+            float b = TAU_F * j / NT;
+            V3 n = v3_add(v3_scale(out, cosf(b)), v3(0, sinf(b), 0));
+            V3 p = v3(x + n.x * r, cy + n.y * r, z + n.z * r);
+            float sh = 0.72f + 0.28f * saturate(n.y + 0.6f);
+            mb_vert(p, n, color_scale(WHITE, sh));
+        }
+    }
+    for (int i = 0; i < NA; i++)
+        for (int j = 0; j < NT; j++) {
+            u16 a = (u16)(i * (NT + 1) + j), b = (u16)(a + 1), c = (u16)(a + NT + 2), d = (u16)(a + NT + 1);
+            mb_quad(a, b, c, d);
+        }
+    // thwarts across the middle
+    for (int k = 0; k < 2 && thwarts; k++) {
+        Mtx m;
+        mtx_trs_local(m, v3(-0.6f, 0.2f, k ? -0.32f : 0.3f), v3(0, 0, -PI_F * 0.5f), v3(0.12f, 1.2f, 0.12f));
+        mb_cylinder(m, 8, false, color_scale(WHITE, 0.92f));
+    }
+    return mb_end(0);
+}
+
+static void build_raft(void) {
+    const int NA = 24;
+    // tube: a swept circle round a rounded oval, kicked up at bow and stern
+    s_tube = build_tube(NA, 8, true);
+    s_tube_lo = build_tube(12, 5, false);
+    // floor, rope line and the hardware: not tinted
+    mb_begin(0);
+    u16 c0 = mb_vert(v3(0, 0.07f, 0), v3(0, 1, 0), rgb(50, 54, 58));
+    for (int i = 0; i <= NA; i++) {
+        float a = TAU_F * i / NA;
+        mb_vert(v3(tube_x(a) * 0.9f, 0.07f, tube_z(a) * 0.92f), v3(0, 1, 0), rgb(58, 62, 66));
+    }
+    for (int i = 0; i < NA; i++) mb_tri(c0, (u16)(c0 + 2 + i), (u16)(c0 + 1 + i));
+    for (int i = 0; i <= NA; i++) {
+        float a = TAU_F * i / NA, a2 = TAU_F * (i + 0.01f) / NA;
+        float x = tube_x(a), z = tube_z(a);
+        V3 tan = v3_norm(v3(tube_x(a2) - x, 0, tube_z(a2) - z));
+        V3 out = v3(tan.z, 0, -tan.x);
+        if (out.x * x + out.z * z < 0) out = v3_scale(out, -1);
+        float kick = powf(fabsf(z) / 1.14f, 3.0f);
+        float sag = 0.03f * sinf(a * 8.0f);
+        V3 p = v3(x + out.x * 0.215f, 0.2f + 0.12f * kick + sag, z + out.z * 0.215f);
+        for (int j = 0; j < 3; j++) {
+            float b = TAU_F * j / 3;
+            V3 n = v3_add(v3_scale(out, cosf(b)), v3(0, sinf(b), 0));
+            mb_vert(v3_add(p, v3_scale(n, 0.024f)), n, rgb(40, 42, 46));
+        }
+    }
+    u16 rb = (u16)(c0 + NA + 2);
+    for (int i = 0; i < NA; i++)
+        for (int j = 0; j < 3; j++) {
+            u16 a = (u16)(rb + i * 3 + j), b = (u16)(rb + i * 3 + (j + 1) % 3), c = (u16)(rb + (i + 1) * 3 + (j + 1) % 3), d = (u16)(rb + (i + 1) * 3 + j);
+            mb_quad(a, b, c, d);
+        }
+    s_floor = mb_end(0);
+    // paddle: black shaft with a t-grip, the blade separate so it can carry the crew colour
+    mb_begin(0);
+    Mtx m;
+    mtx_trs_local(m, v3(0, 0.34f, 0), v3(0, 0, 0), v3(0.024f, 1.04f, 0.024f));
+    mb_cylinder(m, 6, false, rgb(36, 38, 42));
+    mtx_trs_local(m, v3(0, 1.39f, 0), v3(0, 0, 0), v3(0.16f, 0.045f, 0.05f));
+    mb_box(m, rgb(36, 38, 42));
+    s_shaft = mb_end(0);
+    mb_begin(0);
+    mtx_trs_local(m, v3(0, 0.19f, 0), v3(0, 0, 0), v3(0.19f, 0.38f, 0.024f));
+    mb_box(m, WHITE);
+    mtx_trs_local(m, v3(0, 0.02f, 0), v3(0, 0, 0), v3(0.14f, 0.05f, 0.026f));
+    mb_box(m, WHITE);
+    s_blade = mb_end(0);
+    // gate pole (striped) with a float at its foot, and the banner strip
+    mb_begin(0);
+    for (int k = 0; k < 6; k++) {
+        mtx_trs_local(m, v3(0, k * 0.5f, 0), v3(0, 0, 0), v3(0.07f, 0.5f, 0.07f));
+        mb_cylinder(m, 8, k == 5, (k & 1) ? rgb(240, 240, 236) : rgb(32, 34, 40));
+    }
+    mtx_trs_local(m, v3(0, 0.05f, 0), v3(0, 0, 0), v3(0.32f, 0.22f, 0.32f));
+    mb_sphere(m, 10, 6, rgb(244, 120, 40));
+    s_pole = mb_end(0);
+    mb_begin(0);
+    for (int k = 0; k <= 8; k++) {
+        float x = -0.5f + k / 8.0f, sag = 0.18f * sinf(PI_F * k / 8.0f);
+        mb_vert_uv(v3(x, -sag, 0), v3(0, 0, -1), WHITE, k * 1.5f, 0.0f);
+        mb_vert_uv(v3(x, -sag - 0.42f, 0), v3(0, 0, -1), WHITE, k * 1.5f, 0.49f);
+    }
+    for (int k = 0; k < 8; k++) {
+        u16 a = (u16)(k * 2), b = (u16)(k * 2 + 1), c = (u16)(k * 2 + 3), d = (u16)(k * 2 + 2);
+        mb_quad(a, b, c, d);
+    }
+    s_banner = mb_end(0);
+    // start buoy
+    mb_begin(0);
+    mtx_trs_local(m, v3(0, 0.02f, 0), v3(0, 0, 0), v3(0.22f, 0.18f, 0.22f));
+    mb_sphere(m, 10, 6, rgb(240, 236, 228));
+    mtx_trs_local(m, v3(0, 0.12f, 0), v3(0, 0, 0), v3(0.225f, 0.06f, 0.225f));
+    mb_cylinder(m, 10, false, rgb(214, 52, 58));
+    s_buoy = mb_end(0);
+    // a fallen log: bark-dark cylinder along +x with a root plate at x = 0 and a couple of stubs
+    mb_begin(0);
+    for (int i = 0; i <= 8; i++) {
+        float x = i / 8.0f;
+        for (int j = 0; j <= 8; j++) {
+            float a = TAU_F * j / 8;
+            float r = 1.0f + 0.12f * rn_noise2(x * 6, a * 1.3f, 301) - 0.25f * x;
+            V3 n = v3(0, cosf(a), sinf(a));
+            GXColor c = color_scale(rgb(108, 86, 64), 0.7f + 0.3f * rn_noise2(x * 20, a * 2, 303));
+            if (n.y < -0.2f) c = color_scale(c, 0.6f);
+            mb_vert(v3(x, n.y * r, n.z * r), n, c);
+        }
+    }
+    for (int i = 0; i < 8; i++)
+        for (int j = 0; j < 8; j++) {
+            u16 a = (u16)(i * 9 + j), b = (u16)(a + 1), c = (u16)(a + 10), d = (u16)(a + 9);
+            mb_quad(a, b, c, d);
+        }
+    mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, PI_F * 0.5f), v3(2.2f, 0.3f, 2.2f));
+    mb_cylinder(m, 9, true, rgb(92, 72, 52));
+    mtx_trs_local(m, v3(0.55f, 0.7f, 0.2f), v3(0.4f, 0, -0.5f), v3(0.25f, 2.2f, 0.25f));
+    mb_cone(m, 6, false, rgb(100, 80, 60));
+    s_log = mb_end(0);
+    // overhanging tree: trunk out of the bank, arching over the water (local +x reaches over)
+    mb_begin(0);
+    const int TR = 8;
+    for (int i = 0; i <= TR; i++) {
+        float t = (float)i / TR;
+        V3 c = v3(t * 6.0f, 0.4f + 2.6f * sinf(t * PI_F * 0.6f) - 0.6f * t * t, 0);
+        float r = 0.32f * (1.0f - 0.6f * t);
+        for (int j = 0; j <= 6; j++) {
+            float a = TAU_F * j / 6;
+            V3 n = v3(-0.3f, cosf(a), sinf(a));
+            mb_vert(v3_add(c, v3(0, cosf(a) * r, sinf(a) * r)), v3_norm(n), color_scale(rgb(104, 88, 70), 0.75f + 0.25f * cosf(a)));
+        }
+    }
+    for (int i = 0; i < TR; i++)
+        for (int j = 0; j < 6; j++) {
+            u16 a = (u16)(i * 7 + j), b = (u16)(a + 1), c = (u16)(a + 8), d = (u16)(a + 7);
+            mb_quad(a, d, c, b);
+        }
+    s_trunk = mb_end(0);
+    // hanging leaf cards along the reach
+    mb_begin(0);
+    for (int k = 0; k < 14; k++) {
+        float t = 0.35f + 0.65f * k / 13.0f;
+        V3 c = v3(t * 6.0f + hf(k, 1, 307) * 0.4f, 0.4f + 2.6f * sinf(t * PI_F * 0.6f) - 0.6f * t * t - 0.3f, hf(k, 2, 307) * 0.9f);
+        float yaw = hf(k, 3, 307) * PI_F, w = 0.7f + 0.3f * hf(k, 4, 307), h = 1.3f + 0.4f * hf(k, 5, 307);
+        V3 ax = v3(cosf(yaw) * w, 0, sinf(yaw) * w);
+        u16 b = mb_count();
+        GXColor col = color_scale(WHITE, 0.85f + 0.15f * hf(k, 6, 307));
+        mb_vert_uv(v3_sub(c, ax), v3(0, 1, 0), col, 0, 0);
+        mb_vert_uv(v3_add(c, ax), v3(0, 1, 0), col, 1, 0);
+        mb_vert_uv(v3_add(v3_add(c, ax), v3(0, -h, 0.2f)), v3(0, 1, 0), col, 1, 1);
+        mb_vert_uv(v3_add(v3_sub(c, ax), v3(0, -h, 0.2f)), v3(0, 1, 0), col, 0, 1);
+        mb_quad(b, (u16)(b + 1), (u16)(b + 2), (u16)(b + 3));
+    }
+    s_leaves = mb_end(0);
+    // light beam: three crossed vertical cards (unit radius, unit height, top at y = 1)
+    mb_begin(0);
+    for (int k = 0; k < 3; k++) {
+        float a = k * PI_F / 3;
+        V3 ax = v3(cosf(a), 0, sinf(a));
+        u16 b = mb_count();
+        mb_vert_uv(v3(-ax.x, 1, -ax.z), v3(0, 1, 0), WHITE, 0, 0);
+        mb_vert_uv(v3(ax.x, 1, ax.z), v3(0, 1, 0), WHITE, 1, 0);
+        mb_vert_uv(v3(ax.x * 1.5f, 0, ax.z * 1.5f), v3(0, 1, 0), WHITE, 1, 1);
+        mb_vert_uv(v3(-ax.x * 1.5f, 0, -ax.z * 1.5f), v3(0, 1, 0), WHITE, 0, 1);
+        mb_quad(b, (u16)(b + 1), (u16)(b + 2), (u16)(b + 3));
+    }
+    s_beam = mb_end(0);
+}
+
+// ---------------------------------------------------------------- scenery placement
+
+enum { V_PALM, V_BUSH, V_FERN, V_ROCK };
+typedef struct { V3 p; float yaw, scale; u8 kind, var; } Veg;
+#define MAX_VEG 900
+static Veg s_veg[MAX_VEG];
+static int s_nveg;
+static float s_rock_vis[MAX_ROCKS];
+static Rng s_vrng;
+
+typedef struct { V3 p; float yaw; int g; } Fan;
+#define MAX_FANS 8
+static Fan s_fan[MAX_FANS];
+static int s_nfan;
+
+static void add_veg(int i, int side, float e, int kind, float scale) {
+    if (s_nveg >= MAX_VEG || i < 0 || i >= g_crs.n) return;
+    Veg* v = &s_veg[s_nveg++];
+    v->p = terrain_bank_point(i, side, e);
+    v->p.y -= 0.08f;
+    v->yaw = rng_range(&s_vrng, -PI_F, PI_F);
+    v->scale = scale * rng_range(&s_vrng, 0.8f, 1.2f);
+    v->kind = (u8)kind;
+    v->var = (u8)rng_int(&s_vrng, 4);
+}
+
+static void place_scenery(void) {
+    const Course* C = &g_crs;
+    s_nveg = 0;
+    s_vrng.s = 0x5eed + C->id * 7919u;
+    for (int i = 4; i < C->n - 2; i += 3) {
+        const CSample* c = &C->smp[i];
+        if (c->cave > 0.3f) continue;
+        for (int side = 0; side < 2; side++) {
+            float r = rng_f(&s_vrng);
+            switch (c->theme) {
+                case TH_FOREST:
+                    // ferns crowd the waterline, bushes and palms climb the bank behind them
+                    add_veg(i, side, rng_range(&s_vrng, 0.25f, 0.9f), V_FERN, 1.1f);
+                    if (r < 0.5f) add_veg(i, side, rng_range(&s_vrng, 0.9f, 1.8f), V_FERN, 1.3f);
+                    if (r > 0.25f && r < 0.75f) add_veg(i, side, rng_range(&s_vrng, 1.6f, 4.5f), V_BUSH, 1.5f);
+                    if (r > 0.7f) add_veg(i, side, rng_range(&s_vrng, 2.5f, 7.0f), V_PALM, 0.95f);
+                    if (r > 0.08f && r < 0.18f) add_veg(i, side, rng_range(&s_vrng, 0.6f, 3.0f), V_ROCK, 1.4f);
+                    break;
+                case TH_ESTUARY:
+                    if (r < 0.35f) add_veg(i, side, rng_range(&s_vrng, 4.0f, 11.0f), V_PALM, 1.0f);
+                    else if (r < 0.6f) add_veg(i, side, rng_range(&s_vrng, 2.0f, 8.0f), V_BUSH, 1.2f);
+                    break;
+                case TH_FALLS:
+                    if (r < 0.4f) add_veg(i, side, rng_range(&s_vrng, 0.3f, 1.2f), V_FERN, 1.1f);
+                    if (r > 0.75f) add_veg(i, side, 6.0f, V_PALM, 0.9f);
+                    // ferns cling to the ledges of the wet walls by the falls
+                    if (r > 0.3f && r < 0.6f) add_veg(i, side, rng_range(&s_vrng, 0.9f, 3.4f), V_FERN, 0.9f);
+                    break;
+                case TH_CANYON:
+                case TH_STAIRS:
+                    if (r < 0.22f) add_veg(i, side, rng_range(&s_vrng, 5.0f, 8.0f), V_BUSH, 1.6f);
+                    else if (r < 0.3f) add_veg(i, side, rng_range(&s_vrng, 6.0f, 9.0f), V_PALM, 0.85f);
+                    else if (r < 0.42f) add_veg(i, side, rng_range(&s_vrng, 0.0f, 0.4f), V_ROCK, 1.2f);
+                    else if (r < 0.5f) add_veg(i, side, rng_range(&s_vrng, 1.2f, 3.6f), V_FERN, 0.8f);
+                    break;
+            }
+        }
+    }
+    int hint = 0;
+    for (int i = 0; i < C->nrock; i++) {
+        const Rock* k = &C->rock[i];
+        s_rock_vis[i] = terrain_sun_vis(v3(k->x, crs_water_y(k->s) + k->h * 0.8f, k->z), &hint);
+    }
+    // a few onlookers on the banks by the finish
+    s_nfan = 0;
+    int fi = (int)(C->finish_s / CDS);
+    for (int k = 0; k < MAX_FANS; k++) {
+        int side = k & 1;
+        int i = clampi(fi - 5 + (k >> 1) * 3, 0, C->n - 1);
+        Fan* f = &s_fan[s_nfan++];
+        f->p = terrain_bank_point(i, side, 1.3f + (k % 3) * 0.6f);
+        const CSample* c = &C->smp[i];
+        V3 to = v3(c->x - f->p.x, 0, c->z - f->p.z);
+        f->yaw = atan2f(to.x, to.z);
+        f->g = k;
+    }
+}
+
+// ---------------------------------------------------------------- crews and effects state
+
+typedef struct { V3 p; float age, size; } Wake;
+#define WAKE_N 22
+static Wake s_wake[MAX_RAFTS][WAKE_N];
+static int s_wake_head[MAX_RAFTS];
+static float s_wake_t[MAX_RAFTS];
+static const Peb* s_crew[MAX_RAFTS][2];
+static PebPose s_pose[MAX_RAFTS][2];
+static int s_shadow[MAX_RAFTS];
+static bool s_aim_on[MAX_RAFTS];
+static float s_aim_x[MAX_RAFTS], s_aim_z[MAX_RAFTS];
+static bool s_ghost_on;
+static V3 s_ghost_p;
+static float s_ghost_yaw;
+
+typedef struct { V3 p, v; float age, life, size; } Mist;
+#define MIST_N 48
+static Mist s_mist[MIST_N];
+static int s_mist_next;
+static float s_mist_t;
+
+void art_set_crew(int i, const Peb* stern, const Peb* bow) {
+    s_crew[i][0] = stern;
+    s_crew[i][1] = bow;
+    pose_reset(&s_pose[i][0]);
+    pose_reset(&s_pose[i][1]);
+}
+void art_ghost(bool on, float x, float z, float y, float yaw) {
+    s_ghost_on = on;
+    s_ghost_p = v3(x, y, z);
+    s_ghost_yaw = yaw;
+}
+void art_set_aim(int i, bool on, float x, float z) {
+    s_aim_on[i] = on;
+    s_aim_x[i] = x;
+    s_aim_z[i] = z;
+}
+
+void art_init(void) {
+    make_textures();
+    for (int v = 0; v < 4; v++)
+        for (int m = 0; m < 2; m++) build_rock(v, m);
+    build_raft();
+    terrain_build();
+    place_scenery();
+    memset(s_wake, 0, sizeof s_wake);
+    memset(s_wake_head, 0, sizeof s_wake_head);
+    memset(s_wake_t, 0, sizeof s_wake_t);
+    memset(s_mist, 0, sizeof s_mist);
+    memset(s_aim_on, 0, sizeof s_aim_on);
+    s_mist_next = 0;
+    s_mist_t = 0;
+    s_ghost_on = false;
+    g_shake = 0;
+}
+
+void art_free(void) {
+    terrain_free();
+    for (int v = 0; v < 4; v++)
+        for (int m = 0; m < 2; m++) {
+            if (s_rock[v][m]) mesh_free(s_rock[v][m]);
+            s_rock[v][m] = NULL;
+        }
+    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_shaft, &s_blade, &s_pole, &s_banner, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_beam};
+    for (int i = 0; i < ARRAY_LEN(ms); i++) {
+        if (*ms[i]) mesh_free(*ms[i]);
+        *ms[i] = NULL;
+    }
+    free_textures();
+}
+
+float art_cave_light(V3 p) {
+    const Course* C = &g_crs;
+    int hint = 0;
+    float s, d;
+    crs_project(p.x, p.z, &hint, &s, &d);
+    CSample c;
+    crs_sample(s, &c);
+    if (c.cave <= 0.01f) return 1.0f;
+    float l = 0.22f + 0.78f * (1.0f - c.cave) * (1.0f - c.cave);
+    for (int k = 0; k < C->nshaft; k++) {
+        float dx = p.x - C->shaft[k].x, dz = p.z - C->shaft[k].z;
+        l += 0.85f * expf(-(dx * dx + dz * dz) / (C->shaft[k].r * C->shaft[k].r * 1.6f));
+    }
+    return saturate(l);
+}
+
+// ---------------------------------------------------------------- crew poses
+
+static float stroke_phase(const Raft* r) { return r->stroke_t / 0.62f; }
+
+void art_raft_pose(int i, int crew, PebPose* p) {
+    const Raft* r = &g_raft[i];
+    PebPose* st = &s_pose[i][crew];
+    float ph = stroke_phase(r);
+    PebAnim anim = PEB_PUSH;
+    PebFace face = FACE_AUTO;
+    float lean = 0, squash = 0;
+    if (ph < 1.0f) {
+        // dig in at the catch, lay back through the pull, come forward on the recovery
+        lean = ph < 0.15f ? 0.28f * (ph / 0.15f) : ph < 0.55f ? lerpf(0.28f, -0.2f, (ph - 0.15f) / 0.4f) : lerpf(-0.2f, 0.12f, (ph - 0.55f) / 0.45f);
+        if (r->cadence > 0.55f) face = FACE_DETERMINED;
+    } else lean = 0.08f + 0.03f * sinf(g_time * 2.0f + crew);
+    if (crew == 0 && ph >= 1.0f) lean = 0.0f;
+    if (r->branch_t > 0) { lean = 0.62f; face = FACE_SHOUT; }
+    if (r->bump_t < 0.4f) { lean = -0.32f * (1 - r->bump_t / 0.4f); face = FACE_SURPRISED; squash = -0.15f * (1 - r->bump_t / 0.4f); }
+    if (r->air) { anim = PEB_CHEER; face = r->boofed ? FACE_GRIN : FACE_SURPRISED; }
+    if (r->splash_t < 0.35f) squash = -0.2f * (1 - r->splash_t / 0.35f);
+    if (r->spin_t > 1.0f) face = FACE_DIZZY;
+    if (r->finished) {
+        int place = 1;
+        for (int j = 0; j < g_nraft; j++)
+            if (j != i && g_raft[j].finished && g_raft[j].finish_t < r->finish_t) place++;
+        float since = g_time - r->finish_t;
+        if (place == 1) { anim = since < 4.0f ? PEB_CELEBRATE : PEB_CHEER; face = FACE_GRIN; }
+        else if (place == 2 || place == 3) { anim = since < 2.0f ? PEB_CHEER : PEB_WAVE; face = FACE_HAPPY; }
+        else { anim = PEB_SIT; face = FACE_SAD; }
+    }
+    if (r->scoop_t > 0) { anim = PEB_FALL; face = FACE_SURPRISED; }
+    if (anim != st->anim) { st->anim = anim; st->t = 0; }
+    st->t += 1.0f / 60.0f;
+    st->speed = 0;
+    st->face = face;
+    st->lean = approach(st->lean, lean, 14.0f);
+    st->squash = approach(st->squash, squash, 18.0f);
+    st->look_x = clampf(-r->w * 0.3f, -0.8f, 0.8f);
+    st->look_y = -0.1f;
+    *p = *st;
+}
+
+// ---------------------------------------------------------------- raft drawing
+
+static void raft_mtx(const Raft* r, Mtx m, V3 off) {
+    float flex = r->bump_t < 0.35f ? 0.07f * sinf(r->bump_t * 40.0f) * (1 - r->bump_t / 0.35f) : 0;
+    if (r->splash_t < 0.4f) flex += 0.08f * sinf(r->splash_t * 30.0f) * (1 - r->splash_t / 0.4f);
+    Mtx a, b;
+    mtx_trs_euler(a, v3_add(r->p, off), v3(r->pitch, r->yaw, r->roll), v3(1, 1, 1));
+    mtx_trs_local(b, v3(0, 0, 0), v3(0, 0, 0), v3(1 + flex, 1 - flex * 0.6f, 1 - flex));
+    mtx_mul(m, a, b);
+}
+
+static V3 xform(Mtx m, V3 p) { return mtx_apply(m, p); }
+
+static void draw_paddle(Mtx raft, const Raft* r, int crew, GXColor col, const PebPose* pose) {
+    float side = crew == 0 ? 1.0f : -1.0f;
+    float seat_z = crew == 0 ? -0.66f : 0.42f, seat_x = crew == 0 ? 0.16f : -0.16f;
+    V3 grip, blade;
+    if (pose->anim == PEB_CHEER || pose->anim == PEB_CELEBRATE) {
+        float bob = 0.04f * sinf(pose->t * 9.0f);
+        grip = v3(seat_x - 0.55f, 1.18f + bob, seat_z + 0.05f);
+        blade = v3(seat_x + 0.75f, 1.12f + bob, seat_z + 0.05f);
+    } else if (pose->anim == PEB_SIT || pose->anim == PEB_FALL || pose->anim == PEB_WAVE) {
+        grip = v3(seat_x - side * 0.3f, 0.5f, seat_z + 0.35f);
+        blade = v3(seat_x + side * 0.9f, 0.25f, seat_z - 0.3f);
+    } else {
+        float ph = stroke_phase(r), bz, by;
+        if (ph < 0.15f) { bz = 0.55f; by = lerpf(0.25f, -0.15f, ph / 0.15f); }
+        else if (ph < 0.55f) { bz = lerpf(0.55f, -0.5f, (ph - 0.15f) / 0.4f); by = -0.15f; }
+        else if (ph < 1.0f) { float k = (ph - 0.55f) / 0.45f; bz = lerpf(-0.5f, 0.5f, k); by = -0.15f + 0.45f * sinf(k * PI_F); }
+        else if (crew == 0) {
+            // the guide holds the blade behind as a rudder, angled into the turn
+            bz = -0.55f; by = -0.05f;
+        } else { bz = 0.42f; by = 0.2f + 0.03f * sinf(g_time * 2.0f); }
+        float lean = pose->lean;
+        grip = v3(seat_x - side * 0.08f, 0.88f - lean * 0.18f, seat_z + 0.28f + lean * 0.3f);
+        blade = v3(side * 0.95f, by, seat_z + bz);
+    }
+    V3 gw = xform(raft, grip), bw = xform(raft, blade);
+    V3 ax = v3_norm(v3_sub(gw, bw));
+    V3 tip = v3_sub(gw, v3_scale(ax, 1.45f));
+    V3 fwd = v3(sinf(r->yaw), 0, cosf(r->yaw));
+    V3 x = v3_norm(v3_cross(ax, fwd));
+    if (v3_len(x) < 0.1f) x = v3(cosf(r->yaw), 0, -sinf(r->yaw));
+    V3 z = v3_cross(x, ax);
+    Mtx m;
+    mtx_basis(m, x, ax, z, tip);
+    gfx_draw_soft(s_shaft, m, WHITE);
+    gfx_draw_soft(s_blade, m, col);
+}
+
+static void draw_raft_body(int i, bool silhouette) {
+    const Raft* r = &g_raft[i];
+    Mtx m;
+    raft_mtx(r, m, v3(0, 0, 0));
+    GXColor col = color_scale(PLAYER_COLORS[i], 0.9f);
+    if (silhouette) {
+        g_cost[COST_RAFT] += s_tube_lo->ntris;
+        gfx_draw_soft(s_tube_lo, m, col);
+    } else {
+        g_cost[COST_RAFT] += s_tube->ntris + s_floor->ntris + 2 * (s_shaft->ntris + s_blade->ntris);
+        gfx_gloss(0.45f);
+        gfx_draw_soft(s_tube, m, col);
+        gfx_gloss(0.0f);
+        gfx_draw_soft(s_floor, m, WHITE);
+    }
+    for (int c = 0; c < 2; c++) {
+        if (!s_crew[i][c]) continue;
+        PebPose pose;
+        art_raft_pose(i, c, &pose);
+        float seat_z = c == 0 ? -0.66f : 0.42f, seat_x = c == 0 ? 0.16f : -0.16f;
+        float sink = (pose.anim == PEB_PUSH) ? -0.16f : (pose.anim == PEB_SIT ? 0.12f : -0.1f);
+        Mtx l, pm;
+        mtx_trs(l, v3(seat_x, sink, seat_z), c == 0 ? 0.12f : -0.12f, v3(1.12f, 1.12f, 1.12f));
+        mtx_mul(pm, m, l);
+        V3 wp = xform(m, v3(seat_x, 0, seat_z));
+        int lod = silhouette ? 2 : peb_lod_for(wp);
+        peb_draw_lod(s_crew[i][c], &pose, pm, lod);
+        g_cost[COST_PEB] += lod == 0 ? 1692 : lod == 1 ? 616 : 402;
+        if (!silhouette) draw_paddle(m, r, c, col, &pose);
+    }
+}
+
+void art_shadow_pass(void) {
+    for (int i = 0; i < MAX_RAFTS; i++) s_shadow[i] = -1;
+    for (int i = 0; i < g_nraft; i++) {
+        const Raft* r = &g_raft[i];
+        if (r->scoop_t > 0.15f) continue;
+        if (!fr_visible(r->p, 3.0f)) continue;
+        s_shadow[i] = gfx_shadow_begin(v3_add(r->p, v3(0, 0.55f, 0)), 1.75f);
+        if (s_shadow[i] < 0) continue;
+        draw_raft_body(i, true);
+        gfx_shadow_end();
+    }
+}
+
+static void lit_for(V3 p) {
+    float k = art_cave_light(p);
+    if (k > 0.995f) return;
+    V3 d;
+    GXColor sc, ac;
+    gfx_sun_get(&d, &sc, &ac);
+    gfx_sun(d, color_scale(g_sun_col, k), color_scale(g_amb_col, 0.35f + 0.65f * k));
+}
+static void lit_restore(void) {
+    V3 d;
+    gfx_sun_get(&d, NULL, NULL);
+    gfx_sun(d, g_sun_col, g_amb_col);
+}
+
+static void draw_rafts(void) {
+    for (int i = 0; i < g_nraft; i++) {
+        const Raft* r = &g_raft[i];
+        if (r->scoop_t > 0.15f || !fr_visible(r->p, 3.0f)) continue;
+        lit_for(r->p);
+        draw_raft_body(i, false);
+        lit_restore();
+    }
+    if (s_ghost_on) {
+        Mtx m;
+        mtx_trs_euler(m, s_ghost_p, v3(0, s_ghost_yaw, 0), v3(1, 1, 1));
+        gfx_blend(BLEND_ALPHA);
+        gfx_depth(true, false);
+        gfx_draw_unlit(s_tube, m, rgba(220, 240, 255, 90));
+        gfx_depth(true, true);
+        gfx_blend(BLEND_OFF);
+    }
+}
+
+// ---------------------------------------------------------------- props
+
+static void draw_rocks(void) {
+    const Course* C = &g_crs;
+    gfx_gloss(0.32f);
+    for (int i = 0; i < C->nrock; i++) {
+        const Rock* k = &C->rock[i];
+        V3 p = v3(k->x, crs_water_y(k->s) - 0.04f, k->z);
+        if (!fr_visible(p, k->r * 1.5f + 1)) continue;
+        CSample c;
+        crs_sample(k->s, &c);
+        int th = c.theme;
+        GXColor tint;
+        switch (th) {
+            // river boulders are grey whatever the walls are made of; a hint of the gorge's colour
+            case TH_CANYON: tint = rgb(150, 132, 120); break;
+            case TH_FOREST: tint = rgb(136, 138, 126); break;
+            case TH_ESTUARY: tint = rgb(156, 150, 138); break;
+            case TH_STAIRS: tint = rgb(150, 150, 146); break;
+            case TH_CAVE: tint = rgb(110, 106, 100); break;
+            default: tint = rgb(116, 118, 118); break;
+        }
+        float vis = s_rock_vis[i];
+        float lk = art_cave_light(p);
+        tint = color_scale(tint, (0.62f + 0.38f * vis) * (0.35f + 0.65f * lk));
+        Mtx m;
+        float yaw = (float)(i * 2.39996f);
+        int v = k->kind == 1 ? 1 : k->kind == 2 ? 2 : (i % 3 == 0 ? 3 : 0);
+        float hy = maxf(k->h, 0.3f) * (v == 1 ? 1.9f : 1.15f);
+        mtx_trs_local(m, p, v3(0, yaw, 0), v3(k->r * 1.05f, hy, k->r * 1.05f));
+        gfx_draw_tex2(s_rock[v][th == TH_FOREST || th == TH_FALLS], m, &g_tx_rock, &g_tx_grain, 3.0f, tint, true);
+        g_cost[COST_ROCK] += s_rock[v][0]->ntris;
+    }
+    gfx_gloss(0.0f);
+}
+
+static void draw_gates(void) {
+    const Course* C = &g_crs;
+    for (int i = 0; i < C->ngate; i++) {
+        const Gate* g = &C->gate[i];
+        V3 c = v3(g->x, g->y, g->z);
+        if (!fr_visible(c, g->hw + 3)) continue;
+        V3 side = v3(cosf(g->th), 0, -sinf(g->th));
+        Mtx m;
+        for (int k = -1; k <= 1; k += 2) {
+            V3 p = v3_add(c, v3_scale(side, k * (g->hw + 0.12f)));
+            mtx_trs(m, p, g->th, v3(1, 1, 1));
+            gfx_draw_soft(s_pole, m, WHITE);
+        }
+        // the banner flashes white for a moment after each crew takes the gate
+        int taken = 0;
+        for (int j = 0; j < g_nraft; j++)
+            if (g_raft[j].gate_mask & (1u << i)) taken++;
+        Mtx b;
+        mtx_trs_local(b, v3_add(c, v3(0, 2.95f, 0)), v3(0, g->th, 0), v3((g->hw + 0.12f) * 2, 1, 1));
+        gfx_cull(GX_CULL_NONE);
+        gfx_draw_tex(s_banner, b, &g_tx_banner, taken ? rgb(255, 255, 255) : rgb(232, 236, 240), false);
+        gfx_cull(GX_CULL_BACK);
+        // a pip per crew that took it, in their colour
+        float x0 = -(g_nraft - 1) * 0.22f;
+        for (int j = 0; j < g_nraft; j++) {
+            if (!(g_raft[j].gate_mask & (1u << i))) continue;
+            Mtx pm;
+            V3 pp = v3_add(v3_add(c, v3(0, 3.28f, 0)), v3_scale(side, x0 + j * 0.44f));
+            mtx_trs(pm, pp, 0, v3(0.13f, 0.13f, 0.13f));
+            gfx_draw(s_buoy, pm, PLAYER_COLORS[j]);
+        }
+    }
+    // the start line: a string of floats across the pool
+    CSample c;
+    crs_sample(C->start_s + 1.6f, &c);
+    for (int k = -6; k <= 6; k++) {
+        float d = k * (c.hw / 6.5f);
+        V3 p = crs_point(C->start_s + 1.6f, d);
+        if (!fr_visible(p, 1)) continue;
+        Mtx m;
+        mtx_trs(m, v3(p.x, p.y + 0.03f * sinf(g_time * 2 + k), p.z), 0, v3(1, 1, 1));
+        gfx_draw_soft(s_buoy, m, WHITE);
+    }
+    // the finish: posts on both banks and a chequered banner high across the river
+    crs_sample(C->finish_s, &c);
+    V3 fc = crs_point(C->finish_s, 0);
+    if (fr_visible(fc, c.hw + 6)) {
+        V3 side = v3(c.tz, 0, -c.tx);
+        float w = c.hw + 0.6f;
+        for (int k = -1; k <= 1; k += 2) {
+            Mtx m;
+            V3 p = v3_add(fc, v3_scale(side, k * w));
+            mtx_trs_local(m, v3(p.x, p.y - 0.5f, p.z), v3(0, 0, 0), v3(2.2f, 1.45f, 2.2f));
+            gfx_draw_soft(s_pole, m, WHITE);
+        }
+        Mtx b;
+        mtx_trs_local(b, v3_add(fc, v3(0, 4.6f, 0)), v3(0, c.th, 0), v3(w * 2, 2.2f, 1));
+        gfx_cull(GX_CULL_NONE);
+        gfx_draw_tex(s_banner, b, &g_tx_banner, WHITE, false);
+        gfx_cull(GX_CULL_BACK);
+    }
+}
+
+static void draw_logs_branches(void) {
+    const Course* C = &g_crs;
+    for (int i = 0; i < C->nlog; i++) {
+        const Log* l = &C->log[i];
+        V3 a = v3(l->x0, l->y, l->z0);
+        float dx = l->x1 - l->x0, dz = l->z1 - l->z0, len = sqrtf(dx * dx + dz * dz);
+        if (!fr_visible(a, len + 2)) continue;
+        float yaw = atan2f(dx, dz) - PI_F * 0.5f;
+        Mtx m;
+        mtx_trs_local(m, a, v3(0, yaw, 0.04f), v3(len, l->r, l->r));
+        gfx_draw_soft(s_log, m, WHITE);
+        gfx_shadow_blob(v3(l->x0 + dx * 0.5f, l->y - 0.1f, l->z0 + dz * 0.5f), len * 0.4f, 0.25f);
+    }
+    for (int i = 0; i < C->nbranch; i++) {
+        const Branch* b = &C->branch[i];
+        CSample c;
+        crs_sample(b->s, &c);
+        bool left = (b->d0 + b->d1) > 0;
+        float droot = left ? c.hw + 2.5f : -(c.hw + 2.5f);
+        V3 root = crs_point(b->s, droot);
+        V3 tip = crs_point(b->s, left ? b->d0 : b->d1);
+        if (!fr_visible(root, 8)) continue;
+        float yaw = atan2f(tip.x - root.x, tip.z - root.z) - PI_F * 0.5f;
+        float reach = v3_dist_xz(root, tip) / 6.0f;
+        Mtx m;
+        mtx_trs_local(m, v3(root.x, c.y - 0.2f, root.z), v3(0, yaw, 0), v3(reach, 1, 1));
+        gfx_draw_soft(s_trunk, m, WHITE);
+        gfx_cull(GX_CULL_NONE);
+        gfx_alpha_cutout(true);
+        gfx_draw_tex(s_leaves, m, &g_tx_fern, rgb(220, 236, 210), true);
+        gfx_alpha_cutout(false);
+        gfx_cull(GX_CULL_BACK);
+    }
+}
+
+static void draw_scenery(void) {
+    int palms = 0;
+    for (int i = 0; i < s_nveg; i++) {
+        const Veg* v = &s_veg[i];
+        float dist = v3_dist(v->p, g_fr.eye);
+        if (dist > 95.0f || !fr_visible(v->p, 6.0f * v->scale)) continue;
+        Mtx m;
+        mtx_trs(m, v->p, v->yaw, v3(v->scale, v->scale, v->scale));
+        switch (v->kind) {
+            case V_PALM:
+                if (palms >= 5 || dist > 80.0f) break;
+                palms++;
+                g_cost[COST_VEG] += 700;
+                world_draw_palm(m, 0.05f * sinf(g_time * 0.9f + i));
+                break;
+            case V_BUSH:
+                if (dist > 58.0f) break;
+                world_draw_bush(m, v->var);
+                g_cost[COST_VEG] += 200;
+                break;
+            case V_ROCK: world_draw_rock(m, v->var); break;
+            case V_FERN:
+                if (dist < 36.0f) {
+                    Mtx f;
+                    mtx_trs_local(f, v->p, v3(0, v->yaw, 0), v3(0.12f * v->scale, 0.5f * v->scale, 0.12f * v->scale));
+                    gfx_cull(GX_CULL_NONE);
+                    gfx_alpha_cutout(true);
+                    gfx_draw_tex(s_leaves, f, &g_tx_fern, rgb(200, 226, 190), true);
+                    gfx_alpha_cutout(false);
+                    gfx_cull(GX_CULL_BACK);
+                }
+                break;
+        }
+    }
+}
+
+static void draw_fans(void) {
+    const Course* C = &g_crs;
+    int finished = 0;
+    for (int j = 0; j < g_nraft; j++) finished += g_raft[j].finished;
+    for (int k = 0; k < s_nfan; k++) {
+        const Fan* f = &s_fan[k];
+        if (!fr_visible(f->p, 2) || v3_dist(f->p, g_fr.eye) > 70) continue;
+        int n = peb_guest_count();
+        if (n <= 0) break;
+        const Peb* pb = peb_guest((k * 5 + 3 + C->id) % n);
+        PebPose pose;
+        pose_reset(&pose);
+        pose.anim = finished > 0 ? (k & 1 ? PEB_CHEER : PEB_WAVE) : PEB_IDLE;
+        pose.t = g_time + k * 0.37f;
+        Mtx m;
+        mtx_trs(m, f->p, f->yaw, v3(1, 1, 1));
+        peb_draw_lod(pb, &pose, m, peb_lod_for(f->p));
+        gfx_shadow_blob(v3(f->p.x, f->p.y + 0.02f, f->p.z), 0.32f, 0.35f);
+    }
+}
+
+// ---------------------------------------------------------------- effects
+
+static void update_wakes(void) {
+    for (int i = 0; i < g_nraft; i++) {
+        const Raft* r = &g_raft[i];
+        for (int k = 0; k < WAKE_N; k++) s_wake[i][k].age += DT;
+        s_wake_t[i] += DT;
+        if (r->air || r->scoop_t > 0 || r->speed < 0.6f) continue;
+        if (s_wake_t[i] < 0.09f) continue;
+        s_wake_t[i] = 0;
+        Wake* w = &s_wake[i][s_wake_head[i]];
+        s_wake_head[i] = (s_wake_head[i] + 1) % WAKE_N;
+        w->p = v3(r->p.x - sinf(r->yaw) * 1.0f, r->p.y - r->heave + 0.05f, r->p.z - cosf(r->yaw) * 1.0f);
+        w->age = 0;
+        w->size = 0.5f + 0.12f * minf(r->speed, 8.0f);
+        // the bow throws spray when it punches through rough water
+        int hint = r->hint;
+        Flow f;
+        crs_flow(r->p.x, r->p.z, &hint, &f);
+        if (r->speed > 3.2f && f.rough > 0.35f && v3_dist(r->p, g_fr.eye) < 40.0f) {
+            float fx = sinf(r->yaw), fz = cosf(r->yaw);
+            V3 bow = v3(r->p.x + fx * 1.15f, r->p.y + 0.15f, r->p.z + fz * 1.15f);
+            for (int k = -1; k <= 1; k += 2) {
+                V3 v = v3(fx * 1.2f + fz * k * 1.1f, 1.6f + f.rough, fz * 1.2f - fx * k * 1.1f);
+                fx_spawn(FX_SPLASH, bow, v, rgba(236, 246, 250, 210), 0.11f + 0.06f * f.rough, 0.5f);
+            }
+        }
+    }
+}
+
+static void spawn_mist(V3 p, float spread, float size) {
+    Mist* m = &s_mist[s_mist_next];
+    s_mist_next = (s_mist_next + 1) % MIST_N;
+    m->p = v3(p.x + hf((int)(s_mist_t * 100), 1, 401) * spread, p.y + 0.2f, p.z + hf((int)(s_mist_t * 100), 2, 401) * spread);
+    m->v = v3(hf((int)(s_mist_t * 100), 3, 401) * 0.4f, 0.5f + 0.4f * (hf((int)(s_mist_t * 100), 4, 401) + 1), hf((int)(s_mist_t * 100), 5, 401) * 0.4f);
+    m->age = 0;
+    m->life = 2.4f;
+    m->size = size;
+}
+
+static void update_mist(void) {
+    const Course* C = &g_crs;
+    s_mist_t += DT;
+    for (int k = 0; k < MIST_N; k++) {
+        Mist* m = &s_mist[k];
+        if (m->age >= m->life) continue;
+        m->age += DT;
+        m->p = v3_add(m->p, v3_scale(m->v, DT));
+        m->v.y *= 0.99f;
+    }
+    // every few frames, a puff off the falls or the nearest visible drop
+    if (((int)(s_mist_t * 60)) % 5 == 0) {
+        V3 fb = terrain_falls_base();
+        if (v3_dist(fb, g_fr.eye) < 70) spawn_mist(fb, 3.0f, 4.5f);
+        for (int i = 0; i < C->ndrop; i++) {
+            V3 p = crs_point(C->drop[i].s + 1.0f, C->drop[i].tongue_d * 0.5f);
+            if (v3_dist(p, g_fr.eye) < 55 && fr_visible(p, 4)) {
+                CSample c;
+                crs_sample(C->drop[i].s + 1.0f, &c);
+                spawn_mist(p, c.hw * 0.8f, 2.0f + C->drop[i].h * 0.6f);
+            }
+        }
+    }
+}
+
+static void draw_wakes(void) {
+    int n = 0;
+    for (int i = 0; i < g_nraft; i++)
+        for (int k = 0; k < WAKE_N; k++) n += s_wake[i][k].age < 1.8f && s_wake[i][k].size > 0;
+    if (!n) return;
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_quads_begin(&g_tx_puff, n);
+    for (int i = 0; i < g_nraft; i++)
+        for (int k = 0; k < WAKE_N; k++) {
+            const Wake* w = &s_wake[i][k];
+            if (!(w->age < 1.8f && w->size > 0)) continue;
+            float a = (1.0f - w->age / 1.8f) * 0.5f;
+            float s = w->size * (1.0f + w->age * 1.3f);
+            gfx_quad_ground(w->p, s, s, rgba(240, 248, 246, (u8)(a * 255)));
+        }
+    gfx_quads_end();
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
+static void draw_mist(void) {
+    int n = 0;
+    for (int k = 0; k < MIST_N; k++) n += s_mist[k].age < s_mist[k].life;
+    if (!n) return;
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_quads_begin(&g_tx_puff, n);
+    for (int k = 0; k < MIST_N; k++) {
+        const Mist* m = &s_mist[k];
+        if (!(m->age < m->life)) continue;
+        float u = m->age / m->life;
+        float a = sinf(u * PI_F) * 0.22f;
+        gfx_quad(m->p, m->size * (0.6f + u), m->size * (0.6f + u), u * 1.3f, rgba(236, 244, 248, (u8)(a * 255)));
+    }
+    gfx_quads_end();
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
+static void draw_shafts(void) {
+    const Course* C = &g_crs;
+    if (!C->nshaft) return;
+    gfx_blend(BLEND_ADD);
+    gfx_depth(true, false);
+    gfx_cull(GX_CULL_NONE);
+    gfx_fog_off();
+    for (int k = 0; k < C->nshaft; k++) {
+        const Shaft* sh = &C->shaft[k];
+        V3 p = v3(sh->x, sh->y, sh->z);
+        if (!fr_visible(p, 8)) continue;
+        Mtx m;
+        mtx_trs_local(m, p, v3(0, g_time * 0.05f + k, 0), v3(sh->r * 0.55f, 6.2f, sh->r * 0.55f));
+        gfx_draw_tex(s_beam, m, &g_tx_beam, rgba(150, 140, 110, 255), false);
+    }
+    gfx_quads_begin(&g_tx_puff, C->nshaft);
+    for (int k = 0; k < C->nshaft; k++) {
+        const Shaft* sh = &C->shaft[k];
+        gfx_quad_ground(v3(sh->x, sh->y + 0.04f, sh->z), sh->r * 1.1f, sh->r * 1.1f, rgba(120, 112, 84, 255));
+    }
+    gfx_quads_end();
+    scene_fog();
+    gfx_cull(GX_CULL_BACK);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
+static void draw_aims(void) {
+    int n = 0;
+    for (int i = 0; i < g_nraft; i++) n += s_aim_on[i] ? 3 : 0;
+    if (!n) return;
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_quads_begin(NULL, n);
+    for (int i = 0; i < g_nraft; i++) {
+        if (!s_aim_on[i]) continue;
+        const Raft* r = &g_raft[i];
+        float dx = s_aim_x[i] - r->p.x, dz = s_aim_z[i] - r->p.z, len = sqrtf(dx * dx + dz * dz);
+        if (len < 0.01f) len = 0.01f;
+        dx /= len; dz /= len;
+        for (int k = 0; k < 3; k++) {
+            float t = 1.7f + k * 0.55f;
+            V3 p = v3(r->p.x + dx * t, r->p.y - r->heave + 0.08f, r->p.z + dz * t);
+            GXColor c = PLAYER_COLORS[i];
+            c.a = (u8)(200 - k * 50);
+            gfx_quad_ground(p, 0.16f - k * 0.025f, 0.16f - k * 0.025f, c);
+        }
+    }
+    gfx_quads_end();
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
+void art_update(void) {
+    update_wakes();
+    update_mist();
+}
+
+void art_draw_scene(void) {
+    cost_frame();
+    terrain_draw_opaque();
+    draw_rocks();
+    draw_logs_branches();
+    draw_scenery();
+    draw_gates();
+    draw_fans();
+    draw_rafts();
+    terrain_draw_water();
+    for (int i = 0; i < g_nraft; i++) {
+        const Raft* r = &g_raft[i];
+        if (s_shadow[i] >= 0) gfx_shadow_cast(s_shadow[i], r->p.y - r->heave + 0.02f, 0.42f * art_cave_light(r->p));
+    }
+    const Course* C = &g_crs;
+    for (int i = 0; i < C->nrock; i++) {
+        const Rock* k = &C->rock[i];
+        V3 p = v3(k->x - g_sun_to.x * k->h * 0.8f, crs_water_y(k->s) + 0.02f, k->z - g_sun_to.z * k->h * 0.8f);
+        if (s_rock_vis[i] > 0.4f && fr_visible(p, k->r + 1)) gfx_shadow_blob(p, k->r * 1.15f, 0.22f * s_rock_vis[i]);
+    }
+    draw_wakes();
+    draw_aims();
+    terrain_draw_falls();
+}
+
+void art_draw_effects(void) {
+    draw_mist();
+    draw_shafts();
+}

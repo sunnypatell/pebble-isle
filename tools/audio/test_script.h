@@ -16,7 +16,7 @@ enum { PH_NONE, PH_SFX = 1 + MUS_COUNT, PH_LOOP, PH_AMB, PH_BUSY, PH_END, PH_COU
 
 static const char* const k_mus_names[MUS_COUNT] = {"title", "menu", "paint", "bumper", "toss", "glide", "results", "finale",
                                                    "spot", "skiff", "puck",
-                                                   "beat1", "beat2", "beat3", "bocce"};
+                                                   "beat1", "beat2", "beat3", "bocce", "rapids"};
 static inline const char* phase_name(int p) {
     static const char* const tail[] = {"sfx", "loop", "ambience", "busy", "end"};
     return p == PH_NONE ? "none" : p < PH_SFX ? k_mus_names[p - 1] : tail[p - PH_SFX];
@@ -31,7 +31,7 @@ static const char* const k_sfx_names[SFX_COUNT] = {
     "foot_sand", "foot_wood", "foot_stone", "foot_grass", "foot_water",
     "gull", "wave_lap", "foghorn", "bell", "splash_small", "rustle",
     "cannon", "skip", "splinter", "hull_scrape", "stone_clank", "mine_blast", "arm_beep", "motor_loop",
-    "sting", "clack", "rail_ting", "goal_horn", "thunk", "plant", "lunge", "gasp", "applause", "drum_centre", "drum_rim", "clap"};
+    "sting", "clack", "rail_ting", "goal_horn", "thunk", "plant", "lunge", "gasp", "applause", "drum_centre", "drum_rim", "clap", "paddle", "raft_rock", "gate_chime"};
 static const char* const k_amb_names[AMB_COUNT] = {"beach", "plaza", "pier", "bay", "hilltop", "sky", "menu", "harbor"};
 
 static uint32_t ts_sfx_at[SFX_COUNT];   // buffer index each sfx fires in the sfx phase
@@ -58,7 +58,7 @@ static void script_init(void) {
     ts_loop_end = ts_buf(t + 4.0f);
     // ambience tour: every location by day for 4 s, three by night, footsteps on each surface
     ts_amb_at = ts_buf(t + 4.6f);
-    ts_amb_end = ts_buf(t + 4.6f + 4.0f * 12);
+    ts_amb_end = ts_buf(t + 4.6f + 4.0f * 13);
     float tb = t + 4.6f + 4.0f * 11 + 0.6f;
     ts_busy_at = ts_buf(tb);
     ts_busy_end = ts_buf(tb + 6.0f);
@@ -90,9 +90,9 @@ static int script_step(uint32_t n) {
     }
     if (n == ts_loop_end) aud_sfx_stop(ts_loop_handle);
     if (n >= ts_amb_at && n < ts_amb_end) {
-        static const int tour[12][2] = {{AMB_BEACH, 0}, {AMB_PLAZA, 0}, {AMB_PIER, 0}, {AMB_BAY, 0}, {AMB_HILLTOP, 0},
+        static const int tour[13][2] = {{AMB_BEACH, 0}, {AMB_PLAZA, 0}, {AMB_PIER, 0}, {AMB_BAY, 0}, {AMB_HILLTOP, 0},
                                         {AMB_SKY, 0}, {AMB_MENU, 0}, {AMB_HARBOR, 0}, {AMB_BEACH, 1}, {AMB_PLAZA, 1},
-                                        {AMB_HARBOR, 1}, {AMB_BONFIRE, 1}};
+                                        {AMB_HARBOR, 1}, {AMB_BONFIRE, 1}, {AMB_RIVER, 0}};
         uint32_t k = n - ts_amb_at, per = ts_buf(4.0f);
         if (k % per == 0) { ts_phase = PH_AMB; aud_ambience(tour[k / per][0], tour[k / per][1]); }
         // a walk: a footstep every ~0.35 s cycling the surfaces

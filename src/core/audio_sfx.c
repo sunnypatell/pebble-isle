@@ -1782,6 +1782,87 @@ static int s_crackle(float* o, float sr) {
     return n;
 }
 
+// ---- river run
+
+// a paddle stroke: the blade bites in with a hollow plunge, pulls a swirl past, drips on the recovery
+static int s_paddle(float* o, float sr) {
+    int n = (int)(0.5f * sr);
+    uint32_t s = SEED(0x9a11);
+    add_chirp(o, n, sr, 0.0f, 0.07f, 240.0f * VARF(0.07f), 120.0f, 0.5f, 0.002f, 0.03f, 0.25f);
+    DspBiquad bp, lp;
+    bq_bp(&bp, 820.0f * VARF(0.08f), 0.8f, sr);
+    bq_lp(&lp, 2400.0f, 0.7f, sr);
+    float t = -1.0f / sr;
+    for (int i = 0; i < n; i++) {
+        t += 1.0f / sr;
+        float x = dsp_noise(&s);
+        float sw = env_ar(t - 0.025f, 0.06f, 0.08f);
+        o[i] += bq_run(&bp, x) * sw * 0.6f + bq_run(&lp, x) * env_ar(t, 0.002f, 0.022f) * 0.55f;
+    }
+    for (int b = 0; b < 6; b++) {
+        float t0 = 0.05f + 0.2f * dsp_rand01(&s);
+        float f0 = 480.0f + 900.0f * dsp_rand01(&s);
+        add_chirp(o, n, sr, t0, 0.03f, f0, f0 * 1.7f, 0.11f, 0.001f, 0.012f, 0);
+    }
+    for (int b = 0; b < 3; b++) {
+        float t0 = 0.3f + 0.14f * dsp_rand01(&s);
+        float f0 = 1300.0f + 900.0f * dsp_rand01(&s);
+        add_chirp(o, n, sr, t0, 0.02f, f0, f0 * 1.5f, 0.06f, 0.001f, 0.008f, 0);
+    }
+    dsp_fade(o, n, 0, (int)(0.1f * sr));
+    return n;
+}
+
+// an inflated hull hitting rock: a dull resonant thump, a rubbery squeal as it slides, the slap of water
+static int s_raft_rock(float* o, float sr) {
+    int n = (int)(0.6f * sr);
+    uint32_t s = SEED(0x9a21);
+    float ph = 0, t = -1.0f / sr;
+    for (int i = 0; i < n; i++) {
+        t += 1.0f / sr;
+        float f = (95.0f * VARF(0.06f) + 70.0f * dsp_exp(-t / 0.03f)) * (1.0f + 0.05f * dsp_sin(14.0f * t) * dsp_exp(-t / 0.08f));
+        ph += f / sr;
+        if (ph >= 1) ph -= 1;
+        o[i] = (dsp_sin(ph) + 0.3f * dsp_sin(ph * 2.0f) + 0.12f * dsp_sin(ph * 3.0f)) * env_ar(t, 0.002f, 0.09f) * 0.9f;
+    }
+    DspBiquad bp, lo;
+    bq_bp(&bp, 1250.0f * VARF(0.08f), 4.0f, sr);
+    bq_lp(&lo, 700.0f, 0.7f, sr);
+    t = -1.0f / sr;
+    float slip = 0;
+    for (int i = 0; i < n; i++) {
+        t += 1.0f / sr;
+        // stick-slip squeal while the tube drags along the stone
+        slip += (55.0f + 25.0f * dsp_sin(6.0f * t)) / sr;
+        if (slip >= 1) slip -= 1;
+        float g = (slip < 0.25f ? 1.0f : 0.3f) * env_ar(t - 0.03f, 0.03f, 0.08f);
+        o[i] += bq_run(&bp, dsp_noise(&s)) * g * 0.35f;
+        o[i] += bq_run(&lo, dsp_noise(&s)) * env_ar(t, 0.003f, 0.05f) * 0.5f;
+    }
+    for (int b = 0; b < 7; b++) {
+        float t0 = 0.04f + 0.35f * dsp_rand01(&s) * dsp_rand01(&s);
+        float f0 = 420.0f + 700.0f * dsp_rand01(&s);
+        add_chirp(o, n, sr, t0, 0.035f, f0, f0 * 1.9f, 0.13f * (1.0f - t0), 0.002f, 0.015f, 0);
+    }
+    dsp_fade(o, n, 0, (int)(0.15f * sr));
+    return n;
+}
+
+// a speed gate: two bright bell notes a major sixth apart with a shimmer of sparkle
+static int s_gate_chime(float* o, float sr) {
+    int n = (int)(0.9f * sr);
+    add_bell(o, n, sr, 0.0f, 1318.5f, 0.55f, 0.35f, 0.5f);
+    add_bell(o, n, sr, 0.07f, 2217.5f, 0.5f, 0.45f, 0.6f);
+    add_bell(o, n, sr, 0.07f, 1108.7f, 0.2f, 0.5f, 0.2f);
+    uint32_t s = SEED(0x9a31);
+    for (int b = 0; b < 5; b++) {
+        float t0 = 0.08f + 0.25f * dsp_rand01(&s);
+        add_bell(o, n, sr, t0, 3500.0f + 2000.0f * dsp_rand01(&s), 0.05f, 0.08f, 0.8f);
+    }
+    dsp_fade(o, n, 0, (int)(0.2f * sr));
+    return n;
+}
+
 typedef struct { SfxFn fn; float sr, gain, rev, duck; uint8_t max_inst, loop, nvar; float vary; } SfxDef;
 
 static const SfxDef k_defs[AUD_SFX_TOTAL] = {
@@ -1863,6 +1944,9 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_LUNGE]        = {s_lunge,        24000, 0.100f, 0.06f, 0,     3, 0, 2, 0.08f},
     [SFX_GASP]         = {s_gasp,         16000, 0.136f, 0.12f, 0.15f, 1, 0, 1, 0.04f},
     [SFX_APPLAUSE]     = {s_applause,     16000, 0.155f, 0.10f, 0.20f, 1, 0, 1, 0.00f},
+    [SFX_PADDLE]       = {s_paddle,       24000, 0.252f, 0.06f, 0,     4, 0, 3, 0.07f},
+    [SFX_RAFT_ROCK]    = {s_raft_rock,    24000, 0.540f, 0.08f, 0,     3, 0, 2, 0.06f},
+    [SFX_GATE_CHIME]   = {s_gate_chime,   32000, 0.156f, 0.22f, 0,     3, 0, 1, 0.00f},
     [AMBX_HALYARD]     = {s_halyard,      24000, 0.342f, 0.15f, 0,     3, 0, 2, 0.05f},
     [SFX_DRUM_CENTRE]  = {s_drum_centre,  32000, 0.386f, 0.05f, 0,     6, 0, 3, 0.015f},
     [SFX_DRUM_RIM]     = {s_drum_rim,     32000, 0.381f, 0.05f, 0,     6, 0, 3, 0.015f},

@@ -16,7 +16,7 @@
 #define HN     (AUD_BLOCK / 2)                       // bed samples per block (24 khz)
 #define XFADE  2.0f                                  // seconds
 
-enum { L_NONE, L_SURF_NEAR, L_SURF_FAR, L_WIND, L_WATER, L_SWELL, L_FOUNTAIN, L_SKY, L_ENGINE, L_FIRE };
+enum { L_NONE, L_SURF_NEAR, L_SURF_FAR, L_WIND, L_WATER, L_SWELL, L_FOUNTAIN, L_SKY, L_ENGINE, L_FIRE, L_WHITEWATER, L_RUMBLE };
 
 typedef struct { uint8_t kind; float level, width; } LayerDef;
 typedef struct {
@@ -141,6 +141,14 @@ static const AmbDef k_amb[AMB_COUNT][2] = {
           EV(AMBX_CRICKET, 1.1f, 0.8f, 0.05f, 0.13f, 0.92f, 1.08f, 1.0f, 1), EV(SFX_WAVE_LAP, 7, 3, 0.1f, 0.2f, 0.9f, 1.05f, 0.8f, 0),
           EV(SFX_FOGHORN, 75, 30, 0.18f, 0.26f, 0.95f, 1.0f, 0.6f, 0)}, 0},
     },
+    [AMB_RIVER] = {
+        {{{L_WHITEWATER, 0.42f, 0.8f}, {L_RUMBLE, 0.4f, 0.5f}, {L_WATER, 0.22f, 0.7f}, {L_WIND, 0.08f, 0.8f}},
+         {EV(SFX_SPLASH_SMALL, 2.2f, 1.4f, 0.12f, 0.3f, 1.1f, 1.45f, 0.9f, 1), EV(SFX_WAVE_LAP, 3.5f, 2.0f, 0.15f, 0.32f, 0.8f, 1.0f, 0.8f, 0),
+          EV(SFX_RUSTLE, 9, 4, 0.12f, 0.24f, 0.85f, 1.1f, 0.9f, 0), EV(SFX_GULL, 26, 12, 0.06f, 0.12f, 1.05f, 1.2f, 0.9f, 0)}, 0},
+        {{{L_WHITEWATER, 0.4f, 0.8f}, {L_RUMBLE, 0.38f, 0.5f}, {L_WATER, 0.22f, 0.7f}},
+         {EV(SFX_SPLASH_SMALL, 2.6f, 1.6f, 0.1f, 0.24f, 1.1f, 1.45f, 0.9f, 1), EV(AMBX_CRICKET, 0.9f, 0.6f, 0.06f, 0.16f, 0.92f, 1.08f, 1.0f, 2),
+          EV(SFX_WAVE_LAP, 4, 2, 0.12f, 0.26f, 0.8f, 1.0f, 0.8f, 0)}, 0},
+    },
 };
 
 // ---------------------------------------------------------------- bed behaviours (block rate)
@@ -215,6 +223,13 @@ static void behave(Layer* l) {
             amp = 0.35f + 0.4f * w + 0.25f * sw; hi = 700 + 900 * w; lo = 55;
             break;
         }
+        case L_WHITEWATER: {
+            // broadband roar that churns: fast small surges over a slower swell
+            float w = walk(l, 0.35f, 0.12f), v = 0.5f + 0.5f * dsp_sinp(l->t * 0.23f - (float)(int)(l->t * 0.23f));
+            amp = 0.62f + 0.24f * w + 0.14f * v; hi = 3400 + 1800 * w; lo = 240 + 90 * v;
+            break;
+        }
+        case L_RUMBLE: { float w = walk(l, 1.6f, 0.7f); amp = 0.6f + 0.4f * w; hi = 210 + 70 * w; lo = 32; break; }
         default: break;
     }
     // ease every control so stage changes never step

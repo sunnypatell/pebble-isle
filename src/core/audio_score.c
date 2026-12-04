@@ -927,6 +927,77 @@ static const SongDef s_bocce = {
     k_bocce, 4, {0, 1, 2, 3, -1}, 1, 0xb0cce, 1,
 };
 
+// ============================================================ RAPIDS (a major river run, 132 bpm)
+// driving eighth-note bass and muted guitar under a soaring lead; the steelpan sings the bridge.
+// the intensity stem (toms, shaker, brass punches, a second drum kit) rises with raft speed and the
+// calm-only pad falls away, so the music surges in a rapid and settles in a pool
+enum { RV_BS, RV_GT, RV_LD, RV_PAN, RV_PAD, RV_DR, RV_DX, RV_BR };
+
+#define RAPIDS_A_CHORDS "A | C#m7 | D^7 | E7sus4 E | F#m7 | D | Bm7 | E7"
+#define RAPIDS_LEAD "o5 e4 a b o6 c+4 o5 b a | g+4 e4 c+4 e4 | f+ a f+ e d4 c+ d | e2 r4 e d |" \
+                    " c+4 f+ a o6 c+4 o5 b a | f+4 a4 f+ e d4 | d4 f+ a o6 d4 c+ o5 b | g+2 b4 o6 d4 |"
+#define RAPIDS_DRUMS "k:x.....x.x...x... s:....X.......X... h:x,o,x,o,x,o,x,o,"
+#define RAPIDS_DRIVE "d:@16 t:..............x. T:...............x z:,o,o,o,o,o,o,o,o j:..x...x...x...x."
+
+static const SecDef k_rapids[] = {
+    {"intro", 2, "A | E", {
+        [RV_BS] = "b:@8 1.1.1.1.|1.1.5.8.",
+        [RV_GT] = "s:v46 @16 x.x.x.x.x.x.x.x.",
+        [RV_PAD] = "p:v44",
+        [RV_DR] = "d:@16 k:x...x...x...x... h:,.o.,.o.,.o.,.o. !s:........x.x.xxXX",
+        [RV_DX] = "d:@16 z:,o,o,o,o,o,o,o,o",
+    }},
+    {"a", 8, RAPIDS_A_CHORDS, {
+        [RV_BS] = "b:@8 11.15.8b",
+        [RV_GT] = "s:v50 @16 x.x.x.x.x.x.x.x.",
+        [RV_LD] = "m:v96 q7 l8 " RAPIDS_LEAD,
+        [RV_PAD] = "p:v42",
+        [RV_DR] = "d:@16 ^y:X " RAPIDS_DRUMS,
+        [RV_DX] = RAPIDS_DRIVE,
+        [RV_BR] = "p:v84 @8 X..X..X.",
+    }},
+    {"b", 8, "D^7 | E | C#m7 | F#m7 | Bm7 | E | A/C# D | E7sus4 E7", {
+        [RV_PAN] = "m:v100 q6 l8 o5 a4. f+ e4 d4 | e4. g+ b4 e4 | g+4. e c+4 e4 | a2 r4 c+ e |"
+                   " f+4. d f+4 a4 | g+4. b o6 e4 o5 b4 | a4 g+ a f+4 a4 | b2 g+4 e4 |",
+        [RV_BS] = "b:@8 1.15.858",
+        [RV_GT] = "s:v46 @8 d.dud.du",
+        [RV_PAD] = "p:v50",
+        [RV_DR] = "d:@16 k:x.......x.x..... s:....X.......X... e:x.x.x.x.x.x.x.x.",
+        [RV_DX] = RAPIDS_DRIVE,
+        [RV_BR] = "p:v80 @8 X.......|....X...",
+    }},
+    {"a2", 8, RAPIDS_A_CHORDS, {
+        [RV_BS] = "b:@8 11.15.8b",
+        [RV_GT] = "s:v54 @16 x.x.x.x.x.x.x.x.",
+        [RV_LD] = "m:v100 q7 l8 " RAPIDS_LEAD,
+        [RV_PAN] = "m:v70 q5 l8 k-12 " RAPIDS_LEAD,
+        [RV_DR] = "d:@16 ^y:X " RAPIDS_DRUMS,
+        [RV_DX] = RAPIDS_DRIVE " c:....x.......x...",
+        [RV_BR] = "p:v90 @8 X..X..X.",
+    }},
+    {"break", 4, "F#m7 | D | E | E", {
+        [RV_BS] = "b:@8 1-------|1-------|1.1.1.1.|1111bbbb",
+        [RV_PAD] = "p:v52",
+        [RV_DR] = "d:@16 k:x.......x....... h:x.x.x.x.x.x.x.x. !s:x.x.x.x.xxxxXXXX",
+        [RV_DX] = "d:@16 T:x...x...x...x... !t:........x.x.x.x.",
+        [RV_BR] = "p:v92 @8 X.......|X.......|X..X..X.|X.X.X.X.",
+    }},
+};
+
+static const SongDef s_rapids = {
+    "rapids", 132.0f, 0, 0.06f, 0.330f, 0.75f, 0.8f, 8, {
+        [RV_BS]  = PR(P_FINGERBASS, 0.85f, 0.0f, 0.02f, 0.0f, 28, 0),
+        [RV_GT]  = PR(P_EGUITAR, 0.46f, -0.32f, 0.06f, 0.0f, 57, 76),
+        [RV_LD]  = PL(P_LEAD, 0.50f, 0.10f, 0.16f, 0.12f),
+        [RV_PAN] = PL(P_STEELPAN, 0.60f, -0.16f, 0.16f, 0.08f),
+        [RV_PAD] = PX(P_STRINGS, 0.34f, 0.0f, 0.40f, 0.0f, 55, 76, 2),
+        [RV_DR]  = P(P_DRUMS, 1.20f, 0.0f, 0.06f, 0.0f),
+        [RV_DX]  = PX(P_DRUMS, 0.95f, 0.2f, 0.06f, 0.0f, 0, 0, 1),
+        [RV_BR]  = PX(P_BRASS, 0.52f, 0.22f, 0.12f, 0.0f, 55, 74, 1),
+    },
+    k_rapids, 5, {0, 1, 2, 3, 4, -1}, 1, 0x7a91d,
+};
+
 // ============================================================ registry
 
 static const SongDef* const k_songs[MUS_COUNT] = {
@@ -945,6 +1016,7 @@ static const SongDef* const k_songs[MUS_COUNT] = {
     [MUS_BEAT_2] = &s_beat2,
     [MUS_BEAT_3] = &s_beat3,
     [MUS_BOCCE] = &s_bocce,
+    [MUS_RAPIDS] = &s_rapids,
 };
 
 static AudSong* s_compiled[MUS_COUNT];
