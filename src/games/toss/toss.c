@@ -3074,6 +3074,14 @@ static void camera_for_frame(void) {
     gfx_camera(&c);
 }
 
+static void thrower_world(int i, Mtx w) {
+    const Player* P = &s_pl[i];
+    float hop = P->mood_anim == PEB_CHEER && P->mood_t > 0 ? fabsf(sinf(P->hop_t * 9)) * 0.1f * saturate(P->mood_t) : 0;
+    Mtx l;
+    mtx_trs(l, v3_add(P->at, V(0, hop, 0)), P->yaw, ONE);
+    mtx_mul(w, s_booth, l);
+}
+
 static void draw_target(const Target* t) {
     if (t->move == MV_POP && t->rise < 0.01f) return;
     float wob = t->hit_t < 1 ? sinf(t->hit_t * 32) * 0.2f * expf(-t->hit_t * 5) : 0;
@@ -3154,10 +3162,8 @@ static void draw_world(void) {
         Player* P = &s_pl[i];
         draw_m(s_m_mat, P->at, ZERO, ONE, color_lerp(PLAYER_COLORS[i], rgb(60, 60, 60), 0.25f));
         draw_tx(s_m_basket, V(P->at.x - 0.62f, COUNTER_H, COUNTER_Z + 0.02f), V(0, i * 1.3f, 0), ONE, &s_tx_wood, 3, WHITE, true);
-        Mtx l, w;
-        float hop = P->mood_anim == PEB_CHEER && P->mood_t > 0 ? fabsf(sinf(P->hop_t * 9)) * 0.1f * saturate(P->mood_t) : 0;
-        mtx_trs(l, v3_add(P->at, V(0, hop, 0)), P->yaw, ONE);
-        mtx_mul(w, s_booth, l);
+        Mtx w;
+        thrower_world(i, w);
         peb_draw(&s_set.peb[i], &P->pose, w);
         if (P->cd < 0.12f && (s_phase == PH_PLAY || s_phase == PH_INTRO)) {
             V3 hp = hand_pos(i);
@@ -3173,7 +3179,8 @@ static void draw_world(void) {
         mtx_mul(w, s_booth, l);
         peb_draw_lod(&f->peb, &f->pose, w, peb_lod_for(L2W(f->at)));
     }
-    for (int i = 0; i < s_n; i++) gfx_shadow_blob(L2W(s_pl[i].at), 0.4f, 0.45f);
+    // the throwers stand on mats 3.5 cm proud of the boards: the contact shadow lies on the mat top
+    for (int i = 0; i < s_n; i++) gfx_shadow_blob(v3_add(L2W(s_pl[i].at), V(0, 0.037f, 0)), 0.4f, 0.45f);
     for (int i = 0; i < MAX_COCO; i++) {
         Coco* c = &s_coco[i];
         if (!c->used || c->pos.z > BOARD_Z || fabsf(c->pos.x) > BOOTH_HW) continue;
