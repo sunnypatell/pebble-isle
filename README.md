@@ -55,7 +55,7 @@ the whole game ships as a single `boot.dol`.
 | **Bumper Bay** | Charge-dash bumper tubes on a pontoon that sheds planks every few seconds. Last one dry wins the round. | playable |
 | **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. | playable |
 | **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. | playable |
-| **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. | in development |
+| **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. | playable |
 | **Pier Puck** | Pointer-driven mallets on a lacquered deck table. One on one, two on two, first to seven. | playable |
 | **Beach Bocce** | Turn-based precision on the sand: land closest to the jack, knock rivals away, read the slope. | designed |
 | **Reel Deal** | Cast, read the bite, play the fish against the line. Biggest haul off the pier wins. | designed |

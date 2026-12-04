@@ -16,6 +16,7 @@ static const Targets TARGETS[] = {
     {"glide",  {-1, -1, -1, 530000}},    // 600000 - finish ms: platinum is a 70 s solo run
     {"spot",   {4, 8, 14, 22}},          // solo levels cleared
     {"puck",   {3, 6, 9, 12}},           // solo ladder opponents beaten, of 12
+    {"skiff",  {3, 6, 10, 16}},          // solo missions cleared, of 20
 };
 
 // star costs for locked studio items, indexed from the top of each category

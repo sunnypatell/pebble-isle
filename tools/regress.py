@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GAMES = ["paint", "bumper", "toss", "glide", "spot", "puck"]
+GAMES = ["paint", "bumper", "toss", "glide", "spot", "puck", "skiff"]
 # test mii databases from tools/mii/mkdb.py; dtest checks each run against <db>.expect.json
 MII_DBS = ["normal", "full", "hostile", "empty", "badcrc", "short", "long", "ff"]
 
