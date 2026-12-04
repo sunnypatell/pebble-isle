@@ -222,7 +222,9 @@ bool hud_banner(const char* text, float t, GXColor color) {
     d2_rect(x - 40, y - h * 0.5f + 7, UI_W + 80, 2, rgba(255, 255, 255, 140));
     d2_rect(x - 40, y + h * 0.5f - 9, UI_W + 80, 2, rgba(255, 255, 255, 140));
     float tx = UI_W * 0.5f + (1 - in) * -160 + out * UI_W * 1.4f;
-    float s = 96;
+    // long names on a 4:3 set: shrink to fit the title-safe width rather than run off it
+    float s = 96, room = UI_W - 2 * UI_SAFE_X - 24, w = display_width(text, s);
+    if (w > room) s *= room / w;
     display(text, tx + 5, y + 5, s, ALIGN_CENTER, rgba(0, 10, 30, 90), NO_OUTLINE);
     display(text, tx, y, s, ALIGN_CENTER, WHITE, darker(color, 0.5f));
     d2_safe_exempt(false);
