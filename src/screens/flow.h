@@ -33,6 +33,7 @@ typedef struct {
     bool solo;                        // a solo challenge run: setup is P1 alone, lineup saved below
     bool rematch;                     // play again: cpus are ready at once on the intro
     MatchSetup lineup;                // the chosen lineup while a solo run borrows setup
+    int  variant[16];                 // last way to play picked per game, for this session
 } Flow;
 
 extern Flow g_flow;

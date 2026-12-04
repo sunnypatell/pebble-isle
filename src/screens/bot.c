@@ -158,6 +158,12 @@ static void build(void) {
             wait_scene("intro", 5);
             call(capture_plays);
             wait_s(1.0f); shot(name("intro_%s", id));
+            if (!strcmp(id, "puck")) {
+                // the way-to-play plate: pointer and A steps forward, the d-pad steps back
+                click("intro.mode"); wait_s(0.4f); shot("intro_mode_puck");
+                press(BTN_LEFT); wait_s(0.3f);
+            }
+            hover("intro.howto");
             press(BTN_A); wait_s(0.2f); shot(name("intro_ready_%s", id));
             wait_scene("match", 10);
             if (k == 0) {
@@ -227,6 +233,7 @@ static void build(void) {
         wait_scene("intro", 8);
         call(capture_plays);
         wait_s(0.8f); shot("party_intro_r{r}");
+        hover("intro.howto");
         press(BTN_A);
         wait_scene("match", 10);
         wait_scene("results", 900);

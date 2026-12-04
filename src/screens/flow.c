@@ -67,6 +67,8 @@ void flow_play(int gi) {
     g_flow.game = clampi(gi, 0, g_game_count - 1);
     g_flow.setup.seed = rng_u32(&g_rng);
     g_flow.setup.party = g_flow.party;
+    int v = game_variant_next(g_games[g_flow.game], g_flow.variant[g_flow.game & 15], 1, g_flow.setup.count);
+    g_flow.setup.variant = v < 0 ? 0 : v;
     g_flow.has_result = false;
     app_goto(&scene_intro);
 }

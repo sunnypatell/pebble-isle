@@ -16,7 +16,15 @@ typedef struct {
     int  cpu_skill;                 // 0 easy, 1 normal, 2 hard
     u32  seed;
     bool party;                     // part of a party run (shorter intros)
+    int  variant;                   // index into GameDef.variants (0 when the game has none)
 } MatchSetup;
+
+// a way to play a game (teams or free-for-all, a song, a course), picked on the intro card
+typedef struct {
+    const char* name;               // "Two teams"
+    const char* note;               // one short line under the name
+    u8 min_players, max_players;    // offered only to lineups in this range
+} GameVariant;
 
 typedef struct {
     int  score[MAX_PLAYERS];        // higher is better; places are derived from this
@@ -44,11 +52,19 @@ typedef struct GameDef {
     // optional: prints a record_score / medal target in the game's own units ("42.3%", "1:23.4").
     // NULL falls back to the plain number
     void (*format_score)(int score, char* out, int out_size);
+    // optional: ways to play, ended by a {NULL} entry. the intro card offers the ones that fit
+    // the lineup when there are two or more; the game reads MatchSetup.variant
+    const GameVariant* variants;
 } GameDef;
 
 extern const GameDef* const g_games[];
 extern const int g_game_count;
 const GameDef* game_find(const char* id);
+
+bool game_variant_fits(const GameDef* g, int v, int count);
+// the first variant at or after want (stepping by dir, wrapping) that fits the lineup, -1 if none
+int  game_variant_next(const GameDef* g, int want, int dir, int count);
+int  game_variant_choices(const GameDef* g, int count);   // how many fit the lineup
 
 // places from scores, ties share a place (1-based)
 void match_places(const MatchResult* r, int count, int place_out[MAX_PLAYERS]);

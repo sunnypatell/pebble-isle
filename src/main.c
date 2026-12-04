@@ -51,6 +51,7 @@ int main(void) {
         if (!g) test_finish_now(false, "unknown game id");
         devrun_default_setup(&setup, test_get_int("players", 4), test_get_int("humans", 0));
         setup.cpu_skill = test_get_int("skill", 1);
+        setup.variant = test_get_int("variant", 0);
         first = devrun_scene(g, &setup);
     } else if (!strcmp(mode, "texlab")) {
         first = &scene_texlab;

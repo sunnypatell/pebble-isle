@@ -10,6 +10,8 @@ static float s_ready_t[MAX_PLAYERS];
 static float s_cpu_at[MAX_PLAYERS];
 static float s_go_t;
 static UiConfirm s_quit;
+static float s_var_t;
+static int s_var_dir;
 
 // party intros are brisker
 static float speed(void) { return g_flow.party ? 1.6f : 1.0f; }
@@ -25,6 +27,7 @@ static void enter(void) {
     }
     g_flow.rematch = false;
     s_go_t = -1;
+    s_var_t = -10;
     s_quit.open = false;
     ui_music(MUS_MENU);
     ui_set_time(TIME_DAY);
@@ -43,6 +46,38 @@ static void set_ready(int i, bool on) {
     // the last one in gets the confirm cue instead (played once everyone is ready)
     if (on && all_ready()) return;
     sfx_play(on ? SFX_UI_TOGGLE : SFX_UI_BACK, 0.6f, on ? 1.0f + 0.06f * i : 1, 0);
+}
+
+// the way-to-play plate sits beside the ready prompt when the lineup has a real choice
+static bool variant_shown(void) { return game_variant_choices(flow_game(), g_flow.setup.count) >= 2; }
+
+#define VAR_W 300.0f
+#define PROMPT_Y (26 + 92 + 22 + 236 + 18)
+static void variant_rect(float* x, float* y, float* w, float* h) {
+    *w = VAR_W; *h = 46; *y = PROMPT_Y;
+    *x = UI_W * 0.5f - (VAR_W + 16 + 260) * 0.5f;
+}
+
+static bool over_variant(const Pad* p) {
+    float x, y, w, h;
+    variant_rect(&x, &y, &w, &h);
+    return p->ptr_valid && p->px >= x && p->px <= x + w && p->py >= y && p->py <= y + h;
+}
+
+static void variant_step(int who, int dir) {
+    MatchSetup* s = &g_flow.setup;
+    const GameDef* g = flow_game();
+    int v = game_variant_next(g, s->variant + dir, dir, s->count);
+    if (v < 0 || v == s->variant) return;
+    s->variant = v;
+    g_flow.variant[g_flow.game & 15] = v;
+    s_var_t = app_time();
+    s_var_dir = dir;
+    sfx_play(SFX_UI_MOVE, 0.7f, 1.0f + 0.05f * dir, 0);
+    // a new way to play needs everyone to look again
+    for (int k = 0; k < s->count; k++)
+        if (s->human[k] && k != who) set_ready(k, false);
+    test_log("intro: way to play %s", g->variants[v].name);
 }
 
 static void update(void) {
@@ -65,6 +100,14 @@ static void update(void) {
         }
         Pad* p = &g_pad[s->pad[i]];
         if (!p->connected) continue;
+        if (variant_shown() && !s_ready[i] && t > 0.45f / speed()) {
+            if (p->down & (BTN_LEFT | BTN_MINUS)) variant_step(i, -1);
+            if (p->down & (BTN_RIGHT | BTN_PLUS)) variant_step(i, 1);
+            if ((p->down & BTN_A) && over_variant(p)) {
+                variant_step(i, 1);
+                continue;
+            }
+        }
         if ((p->down & BTN_A) && t > 0.45f / speed()) set_ready(i, true);
         if (p->down & (BTN_B | BTN_HOME)) {
             if (s_ready[i]) set_ready(i, false);
@@ -107,6 +150,28 @@ static void anim_glyph(int g, float cx, float cy, float s, float t) {
     d2_button_glyph(g, cx + dx, cy + dy, s * sc);
 }
 
+static void draw_variant(float x, float y, float w, float h, float a) {
+    const GameDef* g = flow_game();
+    const MatchSetup* s = &g_flow.setup;
+    const GameVariant* v = &g->variants[clampi(s->variant, 0, 15)];
+    bool hover = false;
+    for (int i = 0; i < s->count; i++)
+        if (s->human[i] && !s_ready[i] && over_variant(&g_pad[s->pad[i]])) hover = true;
+    ui_target("intro.mode", x, y, w, h);
+    ui_skew_shadow(x, y, w, h, 10, a);
+    d2_skew_rect(x, y, w, h, 10, ui_fade(hover ? ui_lighten(UI_DARK, 0.12f) : UI_DARK, a * 0.92f));
+    // the new name slides in from the side it was stepped toward
+    float k = ease_out_cubic(saturate((app_time() - s_var_t) / 0.22f));
+    float cx = x + w * 0.5f + (1 - k) * 18 * s_var_dir;
+    for (int d = -1; d <= 1; d += 2) {
+        float ax = x + w * 0.5f + d * (w * 0.5f - 24), nudge = s_var_dir == d ? (1 - k) * 4 * d : 0;
+        d2_tri(ax + nudge + d * 6, y + h * 0.5f, ax + nudge - d * 4, y + h * 0.5f - 7, ax + nudge - d * 4, y + h * 0.5f + 7,
+               ui_fade(UI_ACCENT, a));
+    }
+    ui_display(v->name, cx, y + 17, ui_display_fit(v->name, 19, w - 70), ALIGN_CENTER, ui_fade(WHITE, a * k), NO_OUTLINE);
+    if (v->note) text_draw(v->note, cx, y + 35, ui_fit(v->note, 12, w - 70), ALIGN_CENTER, ui_fade(rgba(255, 255, 255, 190), a * k), NO_OUTLINE);
+}
+
 static void draw(void) {
     ui_frame_begin();
     const GameDef* g = flow_game();
@@ -141,6 +206,7 @@ static void draw(void) {
     float pa = saturate((t - 0.15f) / 0.25f), pe = ease_out_cubic(pa);
     float hx = m - (1 - pe) * 40, hw = split - m - 8;
     ui_panel(hx, py, hw, ph, UI_R, pa);
+    ui_target("intro.howto", hx, py, hw, ph);
     d2_skew_rect(hx - 4, py + 14, 150, 28, 7, ui_fade(UI_DARK, pa));
     ui_display("How to play", hx + 12, py + 28, 20, ALIGN_LEFT, ui_fade(WHITE, pa), NO_OUTLINE);
     int rows = 0;
@@ -205,11 +271,17 @@ static void draw(void) {
     const char* msg = go ? "Here we go" : me_ready ? "Waiting for players" : "Press [A] when ready";
     float s2 = 19, tw = hud_glyph_text_width(msg, s2);
     float w = tw + 70, h = 46, x = UI_W * 0.5f - w * 0.5f + (1 - qe) * 50, y = py + ph + 18;
+    if (variant_shown()) {
+        float vx, vy, vw, vh;
+        variant_rect(&vx, &vy, &vw, &vh);
+        draw_variant(vx - (1 - qe) * 50, vy, vw, vh, qa);
+        x = vx + vw + 16 + maxf(0, (260 - w) * 0.5f) + (1 - qe) * 50;
+    }
     ui_skew_shadow(x, y, w, h, 10, qa);
     if (go) d2_skew_rect_grad(x, y, w, h, 10, ui_fade(UI_ACCENT_LT, qa), ui_fade(UI_ACCENT_DK, qa));
     else d2_skew_rect(x, y, w, h, 10, ui_fade(UI_DARK, qa * 0.92f));
     float pulse = go ? 1 : 0.65f + 0.35f * (0.5f + 0.5f * sinf(app_time() * 3.0f));
-    if (go) ui_display("Here we go", UI_W * 0.5f + 5 + (1 - qe) * 50, y + h * 0.5f + 1, 26, ALIGN_CENTER, ui_fade(WHITE, qa), NO_OUTLINE);
+    if (go) ui_display("Here we go", x + w * 0.5f + 5, y + h * 0.5f + 1, 26, ALIGN_CENTER, ui_fade(WHITE, qa), NO_OUTLINE);
     else hud_glyph_text(msg, x + 38, y + h * 0.5f, s2, ALIGN_LEFT, ui_fade(WHITE, qa * pulse), NO_OUTLINE);
     ui_confirm_draw(&s_quit);
     for (int i = 0; i < s->count; i++)

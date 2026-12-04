@@ -34,7 +34,6 @@
 #define REPLAY_FR   72             // frames of play the match-point replay shows
 #define REPLAY_TIME 2.4f
 #define LADDER_TIME 75.0f
-#define PICK_TIME   8.0f
 
 // ---------------------------------------------------------------- the solo ladder
 
@@ -65,7 +64,7 @@ static const Stage STAGES[] = {
 #define C_INK    rgb(28, 32, 44)
 #define C_BRASS2 rgb(230, 184, 96)
 
-enum { PH_PICK, PH_INTRO, PH_PLAY, PH_GOAL, PH_SERVE, PH_REPLAY, PH_CLEAR, PH_FINISH, PH_TALLY, PH_DONE };
+enum { PH_INTRO, PH_PLAY, PH_GOAL, PH_SERVE, PH_REPLAY, PH_CLEAR, PH_FINISH, PH_TALLY, PH_DONE };
 
 int g_mode;
 float g_cam_k = 1;
@@ -468,15 +467,9 @@ static void init(const MatchSetup* setup) {
         s_stage0 = clampi(test_get_int("stage", 1) - 1, 0, N_STAGES - 1);
         stage_begin(s_stage0);
     } else {
-        // four people on the sofa choose between teams and everyone for themselves
-        bool all = s_n == 4;
-        for (int i = 0; i < s_n; i++) all = all && setup->human[i];
-        bool ffa = s_n == 3 || (s_n == 4 && !all && test_get_int("ffa", 0));
+        // four players chose teams or free-for-all on the intro card; three always play free-for-all
+        bool ffa = s_n == 3 || (s_n == 4 && (setup->variant == 1 || test_get_int("ffa", 0)));
         build_match(s_n <= 2 ? MODE_DUEL : ffa ? MODE_FFA : MODE_TEAMS);
-        if (all) {
-            s_phase = PH_PICK;
-            s_pt = 0;
-        }
     }
     test_log("puck: %d players, mode %s, %d mallets, cpu skill %d, seed %u%s", s_n, g_mode == MODE_DUEL ? "duel" : g_mode == MODE_TEAMS ? "teams" : "ffa",
              s_nmal, setup->cpu_skill, (unsigned)setup->seed, s_ladder ? ", ladder" : "");
@@ -1021,31 +1014,12 @@ static void end_match(void) {
     after_match();
 }
 
-static void pick_update(void) {
-    // in autotest the first bot chooses: B for free-for-all when ffa=1, A for teams
-    if (test_active() && s_pt > 1.0f && s_pt <= 1.0f + DT) sim_hold(s_pl[0].pad, test_get_int("ffa", 0) ? BTN_B : BTN_A);
-    if (test_active() && s_pt > 1.1f && s_pt <= 1.1f + DT) sim_hold(s_pl[0].pad, 0);
-    bool ffa = s_pt > 0.3f && input_any_down(BTN_B) >= 0;
-    bool teams = s_pt > 0.3f && input_any_down(BTN_A) >= 0;
-    if (!ffa && !teams && s_pt < PICK_TIME) return;
-    sfx_play(SFX_UI_CONFIRM, 0.8f, 1.0f, 0);
-    if (ffa) build_match(MODE_FFA);
-    test_log("puck pick: %s", ffa ? "free-for-all" : "teams");
-    s_phase = PH_INTRO;
-    s_pt = 0;
-}
-
 static bool update(void) {
     s_time_total += DT;
     s_pt += DT;
     s_ann_t += DT;
     s_rail_snd_t -= DT;
     s_upd_frame = gfx_frame_count();
-    if (s_phase == PH_PICK) {
-        pick_update();
-        pebs_update();
-        return false;
-    }
     for (int i = 0; i < s_nmal; i++) control(i);
     scripts_update();
     // the ladder's sliding gate
@@ -1372,20 +1346,6 @@ static void panel(float x, float y, float w, float h, float a) {
     d2_rrect(x, y, w, h, 6, rgba(250, 250, 248, (u8)(246 * a)));
 }
 
-static void draw_pick(void) {
-    float a = saturate(s_pt / 0.25f);
-    float w = 420, h = 150, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f;
-    panel(x, y, w, h, a);
-    d2_skew_rect(x, y, 190, 30, 8, with_alpha(rgb(30, 46, 78), a));
-    text_font(FONT_DISPLAY);
-    text_draw("FOUR PLAYERS", x + 96, y + 15, 20, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
-    text_font(FONT_UI);
-    hud_glyph_text("[A] Two teams", x + w * 0.27f, y + 72, 20, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
-    hud_glyph_text("[B] Free-for-all", x + w * 0.73f, y + 72, 20, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
-    text_draw("Teams play the long table, free-for-all the square", x + w * 0.5f, y + 108, 14, ALIGN_CENTER, with_alpha(rgb(90, 96, 114), a), NO_OUTLINE);
-    d2_rect(x + 20, y + h - 14, (w - 40) * (1 - saturate(s_pt / PICK_TIME)), 3, with_alpha(C_ACCENT, a));
-}
-
 static void draw_stage_hud(void) {
     if (!s_ladder || s_phase == PH_TALLY || s_phase == PH_REPLAY) return;
     const Stage* st = stage();
@@ -1437,10 +1397,6 @@ static void draw_ladder_tally(void) {
 
 static void draw_hud(void) {
     d2_begin();
-    if (s_phase == PH_PICK) {
-        draw_pick();
-        return;
-    }
     if (s_phase == PH_REPLAY) {
         // letterbox and a replay plate: the cut reads as a broadcast replay
         float k = ease_out_cubic(saturate(s_pt / 0.25f)) * (1 - smoothstep(REPLAY_TIME - 0.25f, REPLAY_TIME, s_pt));
@@ -1550,11 +1506,17 @@ static void icon(float cx, float cy, float size, float t) {
     d2_circle(mx, my, 4 * s, rgb(214, 90, 76));
 }
 
+static const GameVariant VARIANTS[] = {
+    {"Two teams", "Two against two on the long table", 4, 4},
+    {"Free-for-all", "Everyone guards a goal on the square table", 4, 4},
+    {NULL, NULL, 0, 0},
+};
+
 const GameDef game_puck = {
     "puck",
     "Pier Puck",
-    "A lacquered deck table at the end of the pier. Your mallet follows your pointer. First to seven; solo, climb a ladder of twelve.",
-    {"[PTR] Move your mallet", "[A] Hold to plant for a heavy strike", "[B] Lunge", "First to seven goals"},
+    "A lacquered table at the end of the pier. Bank it, bury it.",
+    {"[PTR] Move your mallet", "[A] Hold to plant for a heavy strike", "[B] Lunge", "First to seven, or most goals at 2:00"},
     {176, 112, 64, 255},
     MUS_PUCK,
     1,
@@ -1566,4 +1528,5 @@ const GameDef game_puck = {
     shutdown,
     icon,
     format_score,
+    VARIANTS,
 };
