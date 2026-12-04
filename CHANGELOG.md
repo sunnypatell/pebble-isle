@@ -31,6 +31,8 @@ all notable changes to this project are documented here. the format follows
 - ways to play: games can offer variants (pier puck: two teams or free-for-all) picked on the intro card
 - bonfire beat: a four-player drum circle by the fire at night, charted from the songs themselves, with three songs,
   cpu drummers, call and answer, solos, a shared fire multiplier, a timing setup and a twelve-stage ladder
+- beach bocce: turn-based precision on sand that rolls differently dry, wet and trodden, with a measuring tape,
+  four cpu personalities, a physical underarm throw and fifteen trick-shot stages
 
 ### fixed
 

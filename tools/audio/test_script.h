@@ -16,7 +16,7 @@ enum { PH_NONE, PH_SFX = 1 + MUS_COUNT, PH_LOOP, PH_AMB, PH_BUSY, PH_END, PH_COU
 
 static const char* const k_mus_names[MUS_COUNT] = {"title", "menu", "paint", "bumper", "toss", "glide", "results", "finale",
                                                    "spot", "skiff", "puck",
-                                                   "beat1", "beat2", "beat3"};
+                                                   "beat1", "beat2", "beat3", "bocce"};
 static inline const char* phase_name(int p) {
     static const char* const tail[] = {"sfx", "loop", "ambience", "busy", "end"};
     return p == PH_NONE ? "none" : p < PH_SFX ? k_mus_names[p - 1] : tail[p - PH_SFX];

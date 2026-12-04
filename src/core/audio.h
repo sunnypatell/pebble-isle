@@ -87,6 +87,7 @@ typedef enum {
     MUS_BEAT_1,           // "embers", 96 bpm, sparse, teaches the beat
     MUS_BEAT_2,           // "tide line", 120 bpm, syncopated
     MUS_BEAT_3,           // "wildfire", 140 bpm, dense finale
+    MUS_BOCCE,            // beach bocce: a slow, warm late-afternoon bossa
     MUS_COUNT
 } MusicId;
 

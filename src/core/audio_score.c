@@ -864,6 +864,69 @@ static const SongDef s_beat3 = {
     k_beat3, 11, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1}, -1, 0xbea3, 0, 1 + BF_LD,
 };
 
+// ============================================================ BOCCE (d major slow bossa, 84 bpm)
+// late afternoon on the sand: nylon guitar and brushes under a vibes tune that leans on the
+// ninths; the flute takes the bridge, and a conga stem lifts the last end
+enum { BC_VIB, BC_FL, BC_NY, BC_EP, BC_BS, BC_DR, BC_STR, BC_BEL, BC_PC };
+
+#define BOCCE_A_CHORDS "D^9 | Bm9 | Em9 | A13 | D^9 | F#m7 B7b9 | Em9 | A9sus4 A7"
+#define BOCCE_A_MEL "f+4. e d4 a4 | b4. a f+2 | g4 f+ e d4 e4 | c+2. r4 | f+4. a >d4< c+4 | c+4 a4 b4. a | g4 b4 e4. f+ | e2 r2 |"
+#define BOCCE_GTR "s:v66 @16 C..c..c...c..c.."
+#define BOCCE_DRUMS "d:@16 u:x,o,x,o,x,o,x,o, r:......x.......x. k:x.........x....."
+#define BOCCE_PERC "d:@16 z:,,o,,,o,,,o,,,o, q:......o.......o. Q:o.........o....."
+
+static const SecDef k_bocce[] = {
+    {"intro", 4, "D^9 | Bm9 | Em9 | A9sus4 A7", {
+        [BC_NY]  = BOCCE_GTR,
+        [BC_BS]  = "b:v70 @8 1--51--5",
+        [BC_STR] = "p:v40",
+        [BC_DR]  = "d:@16 u:x,o,x,o,x,o,x,o,",
+        [BC_BEL] = "m:o6 l8 v46 r2 f+ a >c+ e< | r1 | r1 | r1 |",
+    }},
+    {"a", 8, BOCCE_A_CHORDS, {
+        [BC_VIB] = "m:o5 l8 v88 q7 " BOCCE_A_MEL,
+        [BC_NY]  = BOCCE_GTR,
+        [BC_EP]  = "p:v42",
+        [BC_BS]  = "b:@8 1--51--5",
+        [BC_DR]  = BOCCE_DRUMS,
+        [BC_PC]  = BOCCE_PERC,
+    }},
+    {"b", 8, "G^9 | F#m7 | Em9 | D^9 | G^9 | C#m7b5 F#7 | Bm9 E9 | Em9 A7", {
+        [BC_FL]  = "m:o5 l8 v86 q8 b2 a4 g4 | a2. e4 | g4. f+ e4 d4 | f+1 | b4 >d4 e4. d< | c+4 e4 a+4. g | f+2 g+4 f+4 | e2 c+2 |",
+        [BC_STR] = "p:v52",
+        [BC_NY]  = BOCCE_GTR,
+        [BC_BS]  = "b:@8 1--51--5",
+        [BC_DR]  = BOCCE_DRUMS " e:x...x...x...x...",
+        [BC_BEL] = "m:o6 l8 v40 r1 | r1 | r1 | r2 r d f+ a | r1 | r1 | r1 | r1 |",
+        [BC_PC]  = BOCCE_PERC,
+    }},
+    {"a2", 8, BOCCE_A_CHORDS, {
+        [BC_VIB] = "m:o5 l8 v90 q7 " BOCCE_A_MEL,
+        [BC_FL]  = "m:o4 l8 v70 q8 " BOCCE_A_MEL,
+        [BC_NY]  = BOCCE_GTR,
+        [BC_EP]  = "p:v40",
+        [BC_STR] = "p:v40",
+        [BC_BS]  = "b:@8 1--51--5",
+        [BC_DR]  = BOCCE_DRUMS,
+        [BC_PC]  = BOCCE_PERC,
+    }},
+};
+
+static const SongDef s_bocce = {
+    "bocce", 84.0f, 0, 0.12f, 0.27f, 0.75f, 1.1f, 9, {
+        [BC_VIB] = PL(P_VIBES, 0.70f, 0.12f, 0.24f, 0.14f),
+        [BC_FL]  = PM(P_FLUTE, 0.50f, -0.14f, 0.26f, 0.14f, 0.03f),
+        [BC_NY]  = PR(P_NYLON, 0.60f, -0.30f, 0.12f, 0.0f, 52, 72),
+        [BC_EP]  = PR(P_EPIANO, 0.36f, 0.22f, 0.20f, 0.0f, 55, 76),
+        [BC_BS]  = PR(P_FINGERBASS, 0.80f, 0.0f, 0.02f, 0.0f, 28, 0),
+        [BC_DR]  = P(P_DRUMS, 1.00f, 0.0f, 0.08f, 0.0f),
+        [BC_STR] = PR(P_STRINGS, 0.30f, 0.0f, 0.42f, 0.0f, 57, 79),
+        [BC_BEL] = PL(P_BELL, 0.24f, 0.30f, 0.36f, 0.22f),
+        [BC_PC]  = PX(P_DRUMS, 0.85f, 0.20f, 0.08f, 0.0f, 0, 0, 1),
+    },
+    k_bocce, 4, {0, 1, 2, 3, -1}, 1, 0xb0cce, 1,
+};
+
 // ============================================================ registry
 
 static const SongDef* const k_songs[MUS_COUNT] = {
@@ -881,6 +944,7 @@ static const SongDef* const k_songs[MUS_COUNT] = {
     [MUS_BEAT_1] = &s_beat1,
     [MUS_BEAT_2] = &s_beat2,
     [MUS_BEAT_3] = &s_beat3,
+    [MUS_BOCCE] = &s_bocce,
 };
 
 static AudSong* s_compiled[MUS_COUNT];
