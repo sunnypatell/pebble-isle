@@ -301,7 +301,7 @@ static void update_mesh(float t) {
     const Camera* cam = gfx_current_camera();
     V3 eye = v3_sub(cam->eye, g_org);
     swell_tables(t);
-    const float deep[3] = {26, 56, 66}, mid[3] = {44, 90, 96};
+    const float deep[3] = {16, 58, 72}, mid[3] = {28, 92, 104};
     const float GX_ = g_glint_to.x, GZ_ = g_glint_to.z;
     const float foam[3] = {250, 232, 216};
     const float wall[3] = {96, 90, 92};
@@ -358,7 +358,8 @@ static void update_mesh(float t) {
             float rx = px - 2 * vn * nx, ry = py - 2 * vn * ny, rz = pz - 2 * vn * nz;
             float c = saturate(-vn), oc = 1 - c;
             float shade = s_shade[k];
-            float fres = clampf(0.34f + 1.9f * oc * oc, 0, 0.8f) * (0.7f + 0.3f * shade);
+            // looking down into a harbour you see the water itself; the sky only takes over at grazing angles
+            float fres = clampf(0.14f + 1.6f * oc * oc, 0, 0.62f) * (0.7f + 0.3f * shade);
             int e = (int)(saturate(ry) * 32.0f);
             float sr = s_sky[e][0], sg = s_sky[e][1], sb = s_sky[e][2];
             // the stonework mirrored at its foot, broken up by the ripples
