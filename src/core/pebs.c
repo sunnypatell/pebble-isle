@@ -141,6 +141,12 @@ void peb_build(const Peb* p, Build* b) {
     b->foot_x = 0.072f * (1 + (ws - 1) * 0.5f);
 }
 
+float peb_hip_height(const Peb* p) {
+    Build b;
+    peb_build(p, &b);
+    return b.hip_y;
+}
+
 float peb_height(const Peb* p) {
     Build b;
     peb_build(p, &b);

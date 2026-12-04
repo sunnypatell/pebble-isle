@@ -64,6 +64,11 @@ typedef struct {
     float   charge;       // 0..1 wind-up for PEB_THROW (1 = fully drawn back); <0 = release follow-through
     float   look_x, look_y; // eye direction -1..1
     GXColor paint;        // overlay tint (paint splats etc.), alpha = strength
+    // optional hand placement over the animation (a drumhead, a rail, a tiller), in body space:
+    // origin at the hips, +y up the spine, +z forward, x < 0 for the right hand. hand_w blends
+    // 0..1 from the animated hand to hand_at; zero leaves the animation alone
+    V3      hand_at[2];   // [0] right, [1] left
+    float   hand_w[2];
 } PebPose;
 
 void pebs_init(void);
@@ -74,6 +79,7 @@ void pose_reset(PebPose* pose);
 // feet at the origin of world, facing +z. an average peb is ~1.0 unit tall.
 void  peb_draw(const Peb* p, const PebPose* pose, Mtx world);
 float peb_height(const Peb* p);
+float peb_hip_height(const Peb* p);   // the origin of PebPose.hand_at, above the feet
 GXColor peb_favorite_color(const Peb* p);
 // head-and-shoulders portrait in a ui rect (uses gfx_inset; call during 2d drawing)
 void peb_portrait(const Peb* p, PebFace face, float x, float y, float w, float h, float t);

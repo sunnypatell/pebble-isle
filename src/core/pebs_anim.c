@@ -560,6 +560,8 @@ static void eval_target(const Peb* p, const PebPose* pose, const Build* b, float
         case PEB_CELEBRATE: anim_celebrate(b, t, r); break;
         default: break;
     }
+    for (int i = 0; i < 2; i++)
+        if (pose->hand_w[i] > 0) r->hand[i] = v3_lerp(r->hand[i], pose->hand_at[i], saturate(pose->hand_w[i]));
     // hops lift the grounded feet with the body
     if (pose->anim == PEB_CHEER || pose->anim == PEB_CELEBRATE)
         for (int i = 0; i < 2; i++) r->foot[i].y += maxf(0, r->root.y);

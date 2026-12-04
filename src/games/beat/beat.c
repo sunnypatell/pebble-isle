@@ -926,7 +926,24 @@ static void pose_update(int i) {
     float bob = 0.5f + 0.5f * cosf(g_art.beat * TAU_F);
     float sway = sinf(g_art.beat * PI_F + i) * 0.025f;
     float roll = S->rolling > 0.05f ? S->rolling * 0.05f * sinf(g_art.t * 38.0f) : 0;
-    S->pose.lean = -0.07f + 0.20f * strike + 0.10f * recoil - 0.07f * antic + 0.025f * bob * (0.4f + g_art.party) + sway + roll;
+    S->pose.lean = -0.07f + 0.08f * strike + 0.05f * recoil - 0.04f * antic + 0.025f * bob * (0.4f + g_art.party) + sway + roll;
+    // both hands on the skin: the stroke hand alternates, centre strokes land mid-head and rim
+    // strokes at the near edge, the other hand rests just above the head
+    if (S->peb) {
+        float ph = peb_height(S->peb), hip = peb_hip_height(S->peb);
+        float hy = DRUM_H * S->drum_sy - hip, hz = DRUM_FWD * ph;
+        int hand = S->hit_side > 0 ? 0 : 1;
+        float up = saturate(1 - strike) * (1 - 0.6f * antic);
+        for (int k = 0; k < 2; k++) {
+            float side = k ? 1.0f : -1.0f;
+            bool stroke = k == hand && h < 0.6f;
+            bool rim = stroke && S->hit_type == HIT_RIM;
+            float lift = stroke ? 0.012f + 0.07f * up : 0.03f + 0.03f * antic;
+            float z = hz - (rim ? HEAD_R * 0.72f : 0.03f);
+            S->pose.hand_at[k] = v3(side * (rim ? 0.06f : 0.045f), hy + lift, z);
+            S->pose.hand_w[k] = 1;
+        }
+    }
     S->pose.squash = -0.035f * strike + 0.012f * antic - 0.015f * bob * g_art.party;
     S->pose.look_y = -0.55f + 0.25f * S->spot;
     S->pose.look_x = 0;
