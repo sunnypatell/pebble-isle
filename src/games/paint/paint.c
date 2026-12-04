@@ -306,6 +306,8 @@ static void init(const MatchSetup* s) {
     g_arena_c = cosf(g_arena_yaw);
     g_arena_s = sinf(g_arena_yaw);
     world_set_time(TIME_DAY);
+    // the plaza's regulars gather round the square to watch
+    world_life_focus(G.org, ARENA_HALF * 1.45f);
     G.rng.s = s->seed * 747796405u + 2891336453u;
     art_init();
     play_camera(&G.cam_play);
@@ -379,6 +381,7 @@ static void init(const MatchSetup* s) {
 }
 
 static void shutdown(void) {
+    world_life_focus(v3(0, 0, 0), 0);
     audio_ambience(AMB_NONE, false);
     art_free();
     grid_free();
@@ -653,6 +656,7 @@ static void process_loops(void) {
             char buf[24];
             snprintf(buf, sizeof buf, "Encircled +%.1f%%", 100.0f * got / grid_paintable());
             popup_event(i, cx, cz, buf);
+            world_life_react(LIFE_CHEER);
             fx_spawn(FX_RING, W(cx, 0.05f, cz), v3(0, 0, 0), paint_color(i), sqrtf(got) * CELL * 0.9f + 0.8f, 0.5f);
             fx_burst(FX_DROP, W(cx, 0.1f, cz), 10, 3.0f, paint_color(i), 0.2f);
             sfx_play(SFX_COMBO, 0.7f, 1.0f, pan_of(cx, cz));
@@ -1304,6 +1308,7 @@ static bool update(void) {
                 G.revealed = true;
                 sfx_play(SFX_FANFARE, 0.9f, 1.0f, 0);
                 sfx_play(SFX_CHEER, 0.8f, 1.0f, 0);
+                world_life_react(LIFE_APPLAUSE);
                 for (int i = 0; i < G.n; i++) {
                     if (!((G.winner_mask >> i) & 1)) continue;
                     Player* p = &G.pl[i];

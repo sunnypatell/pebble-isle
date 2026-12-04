@@ -10,6 +10,7 @@
 #include "../../core/labels.h"
 #include "../../core/progress.h"
 #include "../../core/test.h"
+#include "../../core/world_life.h"
 
 #include <ogc/lwp_watchdog.h>
 #include <stdio.h>
@@ -635,6 +636,8 @@ static void relight_stage(void) {
 static void round_finish_stage(void) {
     u64 t0 = gettime();
     spot_scene_round_setup();
+    // passers-by must never be mistaken for the round's crowd
+    world_life_clear(G.r.c, G.r.R + 8.0f);
     static const AmbienceId AMB[V_NUM] = {AMB_BEACH, AMB_PLAZA, AMB_PIER, AMB_HILLTOP, AMB_BAY};
     audio_ambience(AMB[G.r.venue % V_NUM], G.r.rule == R_LIGHTS);
     audio_ambience_volume(0.75f);
@@ -1317,6 +1320,7 @@ static void results(MatchResult* out) {
 }
 
 static void shutdown(void) {
+    world_life_clear(v3(0, 0, 0), 0);
     spot_scene_free();
     audio_ambience(AMB_NONE, false);
     music_set_tempo(1.0f);
