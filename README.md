@@ -62,6 +62,9 @@ the whole game ships as a single `boot.dol`.
 | **River Run** | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. | designed |
 | **Bonfire Beat** | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. | designed |
 
+Seven games are playable today; the four marked *designed* are in development. Changes land in the
+[changelog](CHANGELOG.md).
+
 Each game has CPU opponents with distinct play styles at three difficulty levels and a solo **challenge
 ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock new gear in Peb Studio.
 
@@ -171,27 +174,6 @@ flowchart TB
 | `src/gen/` | generated font atlases (Barlow, SIL OFL) |
 | `tools/` | Docker build wrapper, Dolphin test harness, font and art generators, packaging, licence checks |
 | `DESIGN.md` | the design and engineering bible every contributor works from |
-
-## Roadmap
-
-- [x] GX engine: toon-ramp lighting, inverted-hull outlines, procedural meshes, anti-aliased 2D, two typefaces
-- [x] Headless Dolphin test pipeline with screenshots, CPU-fault mapping and real-hardware budgets
-- [x] Determinism, leak, 4:3 and power-off robustness checks for every game
-- [x] The island: mountain, waterfall, town, marina and five times of day
-- [x] Menus, player select, party mode, results, medals, about screen and boot splash
-- [x] Medals and unlocks, saves, Homebrew Channel packaging
-- [x] Synthesized soundtrack, sound effects, ambience beds and footsteps
-- [x] Real projected shadows, glossy materials and glow
-- [x] Crash-proof saves, exact memory budget, 50 Hz PAL pacing
-- [x] Paint Panic, Tiki Toss, Bumper Bay, Sky Hoops, Spot On!
-- [x] Pebs, Peb Studio and Mii import
-- [x] Island shadow map, calmer sea, rounded boulders, ground detail
-- [ ] Harbor Havoc, Pier Puck, Beach Bocce, Reel Deal, River Run, Bonfire Beat
-- [ ] Island life: strollers, boats, birds
-- [ ] Gameplay clips in this readme, recorded from the game itself by the test harness
-- [ ] Disc images for USB Loader GX and WiiFlow (NTSC-U, PAL, NTSC-J) and a Wii Menu channel
-- [ ] Release checksums and build provenance attestations
-- [ ] First release
 
 ## Contributing
 
