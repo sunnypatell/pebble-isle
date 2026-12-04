@@ -435,12 +435,17 @@ void text_drawf(float x, float y, float size, int align, GXColor fill, GXColor o
 
 void d2_button_glyph(int glyph, float cx, float cy, float s) { d2_button_glyph_ex(glyph, cx, cy, s, false); }
 
+static float s_glyph_alpha = 1;
+float d2_glyph_alpha(float a) { float was = s_glyph_alpha; s_glyph_alpha = saturate(a); return was; }
+
 void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
     Font* saved = s_cur;
     text_font(FONT_UI);
+    float ga = s_glyph_alpha;
     // "dark" is the stroke colour: on a dark backdrop it flips to near-white so line glyphs stay visible
-    GXColor ink = rgb(52, 58, 78);
-    GXColor dark = on_dark ? rgb(236, 240, 248) : ink, light = rgb(250, 250, 252), mid = rgb(205, 210, 222);
+    GXColor ink = rgba(52, 58, 78, (u8)(255 * ga));
+    GXColor dark = on_dark ? rgba(236, 240, 248, (u8)(255 * ga)) : ink, light = rgba(250, 250, 252, (u8)(255 * ga)),
+            mid = rgba(205, 210, 222, (u8)(255 * ga)), drop = rgba(0, 0, 0, (u8)(60 * ga));
     float r = s * 0.5f;
     switch (glyph) {
         case BTN_GLYPH_A:
@@ -451,7 +456,7 @@ void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
         case BTN_GLYPH_HOME: {
             const char* lbl = glyph == BTN_GLYPH_A ? "A" : glyph == BTN_GLYPH_1 ? "1" : glyph == BTN_GLYPH_2 ? "2"
                             : glyph == BTN_GLYPH_PLUS ? "+" : glyph == BTN_GLYPH_MINUS ? "-" : "";
-            d2_circle(cx, cy + s * 0.06f, r, rgba(0, 0, 0, 60));
+            d2_circle(cx, cy + s * 0.06f, r, drop);
             d2_circle(cx, cy, r, dark);
             d2_circle_grad(cx, cy - r * 0.1f, r * 0.82f, light, mid);
             if (glyph == BTN_GLYPH_HOME) {
@@ -464,7 +469,7 @@ void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
             break;
         }
         case BTN_GLYPH_B:
-            d2_rrect(cx - r * 0.75f, cy - r + s * 0.06f, r * 1.5f, s, r * 0.5f, rgba(0, 0, 0, 60));
+            d2_rrect(cx - r * 0.75f, cy - r + s * 0.06f, r * 1.5f, s, r * 0.5f, drop);
             d2_rrect(cx - r * 0.75f, cy - r, r * 1.5f, s, r * 0.5f, dark);
             d2_rrect_grad(cx - r * 0.6f, cy - r * 0.85f, r * 1.2f, s * 0.85f, r * 0.4f, light, mid);
             text_draw("B", cx, cy, s * 0.66f, ALIGN_CENTER, ink, NO_OUTLINE);

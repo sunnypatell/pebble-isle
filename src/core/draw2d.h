@@ -57,6 +57,7 @@ enum { BTN_GLYPH_A, BTN_GLYPH_B, BTN_GLYPH_1, BTN_GLYPH_2, BTN_GLYPH_PLUS, BTN_G
 void d2_button_glyph(int glyph, float cx, float cy, float size);
 // same, with strokes that stay readable on dark backgrounds
 void d2_button_glyph_ex(int glyph, float cx, float cy, float size, bool on_dark);
+float d2_glyph_alpha(float a);   // opacity for the button glyphs drawn next; returns the previous value
 // player pointer: a chunky hand-drawn style arrow in the player's color. press 0..1 squashes it
 void d2_pointer(float x, float y, int player, float press, float alpha);
 // text drawn while this is on is not reported as outside the title-safe area (slide-in banners)
