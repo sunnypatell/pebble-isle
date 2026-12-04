@@ -28,8 +28,12 @@ all notable changes to this project are documented here. the format follows
 - checksummed saves with an automatic backup, per-game save data and a save self-test
 - 50 hz pal pacing (two simulation steps on every fifth frame) and the console's burn-in dimming
 - automated detection of text outside the title-safe area and of silent stretches
+- ways to play: games can offer variants (pier puck: two teams or free-for-all) picked on the intro card
 
 ### fixed
 
 - matrix corruption mid-match by using libogc's plain-c matrix math everywhere
 - pal consoles now run at 60 hz when eurgb60 is allowed
+- name tags and score pop-ups stay inside the title-safe area, and matches now fail any run that puts text outside it
+- overlong taglines no longer shrink to unreadable text on the intro card
+- harbor havoc's harbour water reads as deep teal water at sunset instead of a grey haze

@@ -24,9 +24,9 @@
 </div>
 
 > [!NOTE]
-> **In active development.** The engine, test pipeline and release tooling are in place; the characters,
-> island, menus, music and the five minigames are being built now. The first playable release will be
-> published under [Releases](https://github.com/sunnypatell/pebble-isle/releases).
+> **In active development.** The engine, test pipeline, characters, island, menus and music are in place
+> and seven of the eleven games are playable; the other four are being built now. The first playable
+> release will be published under [Releases](https://github.com/sunnypatell/pebble-isle/releases).
 
 > [!CAUTION]
 > **Unofficial and independent.** Pebble Isle is an original work. It contains no Nintendo code, art, audio,
