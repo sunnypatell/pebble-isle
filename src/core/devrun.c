@@ -112,7 +112,8 @@ static void update(void) {
 }
 
 static void draw(void) {
-    s_game->draw();
+    // after a leak check's last shutdown the game owns nothing to draw with
+    if (s_live) s_game->draw();
     d2_begin();
     if (s_paused) {
         d2_rect(0, 0, UI_W, UI_H, rgba(10, 20, 50, 140));

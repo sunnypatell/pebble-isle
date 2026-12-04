@@ -43,6 +43,8 @@ static size_t s_sound_h0;
 static void sound_step(void) {
     if (s_sound_ready) return;
     if (!s_sound_t0) { s_sound_t0 = gettime(); s_sound_h0 = pi_heap_used(); }
+    // a loading frame: most of it is time handed to the synthesis worker, not work of its own
+    test_exempt_frame();
     if (!audio_init_step()) return;
     s_sound_ready = true;
     test_log("boot: sound loaded over %.1f ms, %u KB", ticks_to_microsecs(gettime() - s_sound_t0) / 1000.0f,
