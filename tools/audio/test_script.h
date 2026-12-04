@@ -16,7 +16,7 @@ enum { PH_NONE, PH_SFX = 1 + MUS_COUNT, PH_LOOP, PH_AMB, PH_BUSY, PH_END, PH_COU
 
 static const char* const k_mus_names[MUS_COUNT] = {"title", "menu", "paint", "bumper", "toss", "glide", "results", "finale",
                                                    "spot", "skiff", "puck",
-                                                   "beat1", "beat2", "beat3", "bocce", "rapids"};
+                                                   "beat1", "beat2", "beat3", "bocce", "rapids", "reel"};
 static inline const char* phase_name(int p) {
     static const char* const tail[] = {"sfx", "loop", "ambience", "busy", "end"};
     return p == PH_NONE ? "none" : p < PH_SFX ? k_mus_names[p - 1] : tail[p - PH_SFX];
@@ -31,8 +31,9 @@ static const char* const k_sfx_names[SFX_COUNT] = {
     "foot_sand", "foot_wood", "foot_stone", "foot_grass", "foot_water",
     "gull", "wave_lap", "foghorn", "bell", "splash_small", "rustle",
     "cannon", "skip", "splinter", "hull_scrape", "stone_clank", "mine_blast", "arm_beep", "motor_loop",
-    "sting", "clack", "rail_ting", "goal_horn", "thunk", "plant", "lunge", "gasp", "applause", "drum_centre", "drum_rim", "clap", "paddle", "raft_rock", "gate_chime"};
-static const char* const k_amb_names[AMB_COUNT] = {"beach", "plaza", "pier", "bay", "hilltop", "sky", "menu", "harbor"};
+    "sting", "clack", "rail_ting", "goal_horn", "thunk", "plant", "lunge", "gasp", "applause", "drum_centre", "drum_rim", "clap", "paddle", "raft_rock", "gate_chime", "cast_whoosh", "line_zip",
+                                                   "reel_click", "strike_splash", "fish_flop", "plop", "rod_creak", "line_snap"};
+static const char* const k_amb_names[AMB_COUNT] = {"beach", "plaza", "pier", "bay", "hilltop", "sky", "menu", "harbor", "bonfire", "river"};
 
 static uint32_t ts_sfx_at[SFX_COUNT];   // buffer index each sfx fires in the sfx phase
 static uint32_t ts_loop_at, ts_loop_end, ts_amb_at, ts_amb_end, ts_busy_at, ts_busy_end, ts_end_at;

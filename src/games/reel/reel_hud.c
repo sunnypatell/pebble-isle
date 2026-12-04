@@ -1,0 +1,606 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// the hud: a broadcast-style scorebug, a gauge over each angler (power while loading, line
+// tension in a fight), catch cards with the fish's name, length and weight, and the requests
+#include "reel.h"
+#include "../../core/draw2d.h"
+#include "../../core/hud.h"
+#include "../../core/input.h"
+#include "../../core/labels.h"
+#include "../../core/test.h"
+
+#include <stdio.h>
+
+int reel_ann(const char** text, GXColor* col, float* t);
+bool reel_time_up(void);
+int reel_filled(void);
+int reel_leader(void);
+int reel_tries(void);
+bool reel_first_intro(void);
+bool reel_front_view(void);
+
+#define C_PANEL  rgba(252, 252, 250, 240)
+#define C_PANEL2 rgba(236, 239, 243, 240)
+#define C_SOFT   rgb(96, 104, 120)
+#define C_DARK   rgba(18, 24, 40, 220)
+
+void hud_init(void) {}
+
+static void fit_text(char* out, int n, const char* s, float size, float w) {
+    snprintf(out, n, "%s", s);
+    for (int len = (int)strlen(out); len > 1 && text_width(out, size) > w; len--) {
+        out[len - 1] = 0;
+        if (len >= 3) out[len - 2] = '.';
+    }
+}
+
+static void fmt_pts(char* out, int n, int pts) {
+    if (pts >= 1000) snprintf(out, n, "%d,%03d", pts / 1000, pts % 1000);
+    else snprintf(out, n, "%d", pts);
+}
+
+static void fmt_weight(char* out, int n, float grams) {
+    if (grams >= 1000) snprintf(out, n, "%.2f kg", grams * 0.001f);
+    else snprintf(out, n, "%d g", (int)(grams + 0.5f));
+}
+
+static float safe_x(float x, float w) { return clampf(x, UI_SAFE_X, UI_W - UI_SAFE_X - w); }
+
+// ---------------------------------------------------------------- scorebug
+
+static void draw_scorebug(void) {
+    int n = g_nang;
+    int nl = (n + 1) / 2, nr = n - nl;
+    float gap = 8, y0 = UI_SAFE_Y, inner = 74;
+    int lead = reel_leader();
+    float avail = UI_W * 0.5f - inner - UI_SAFE_X;
+    // two plates a side only fit in a row on a wide screen; on 4:3 they stack
+    bool stack = nl > 1 && (avail - gap) / 2 < 140.0f;
+    for (int s = 0; s < n; s++) {
+        Angler* A = &g_ang[s];
+        bool left = s < nl;
+        int k = left ? s : s - nl, cnt = left ? nl : nr;
+        float w, h, x, y;
+        if (stack) {
+            w = minf(210.0f, avail);
+            h = 30;
+            x = left ? UI_W * 0.5f - inner - w : UI_W * 0.5f + inner;
+            y = y0 + k * (h + 4);
+        } else {
+            w = minf(cnt == 1 ? 210.0f : 168.0f, (avail - gap * (cnt - 1)) / cnt);
+            h = 44;
+            x = left ? UI_W * 0.5f - inner - (cnt - k) * w - (cnt - 1 - k) * gap : UI_W * 0.5f + inner + k * (w + gap);
+            y = y0;
+        }
+        d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 12, 30, 60));
+        d2_skew_rect_grad(x, y, w, h, 10, C_PANEL, C_PANEL2);
+        float bx = left ? x + 2 : x + w - 10;
+        d2_skew_rect(bx, y, 8, h, 10, PLAYER_COLORS[s]);
+        text_font(FONT_UI);
+        char nm[24];
+        float ts = stack ? 13 : w < 150 ? 13 : 15;
+        fit_text(nm, sizeof nm, peb_of(s)->name, ts, w - 78);
+        float tx = left ? x + 18 : x + w - 18;
+        text_draw(nm, tx, stack ? y + h * 0.5f : y + h * 0.36f, ts, left ? ALIGN_LEFT : ALIGN_RIGHT, rgb(50, 56, 72), NO_OUTLINE);
+        if (!stack) {
+            char sub[24];
+            if (A->catches == 0) snprintf(sub, sizeof sub, A->human ? "P%d" : "CPU", s + 1);
+            else snprintf(sub, sizeof sub, "%d fish  %.1f kg", A->catches, A->kg);
+            text_draw(sub, tx, y + h * 0.72f, 11, left ? ALIGN_LEFT : ALIGN_RIGHT, C_SOFT, NO_OUTLINE);
+        }
+        text_font(FONT_DISPLAY);
+        char sc[12];
+        fmt_pts(sc, sizeof sc, g_variant == VAR_TROPHY ? A->best_pts : A->score);
+        float px = left ? x + w - 30 : x + 32;
+        text_draw(sc, px, y + h * 0.5f + 1, stack ? 20 : sc[3] ? 24 : 28, ALIGN_CENTER, C_INK, NO_OUTLINE);
+        text_font(FONT_UI);
+        if (lead == s) d2_skew_rect(left ? x + w - 54 : x + 8, y + h - 4, 46, 3, 2, rgb(232, 176, 60));
+    }
+}
+
+// the request being read out: a card in the middle while the next one sets up
+static void draw_request_card(void) {
+    bool first = reel_first_intro();
+    float t = first ? g_pt - 0.2f : g_pt;
+    float end = first ? 4.4f : 2.2f;
+    float a = saturate(t / 0.25f) * (1 - smoothstep(end - 0.35f, end, g_pt));
+    if (a <= 0 || reel_front_view()) return;
+    const Request* R = &REQUESTS[g_stage];
+    float w = minf(440, UI_W - UI_SAFE_X * 2), h = 96, x = UI_W * 0.5f - w * 0.5f, y = first ? UI_H - UI_SAFE_Y - h - 58 : UI_H * 0.5f - h * 0.5f + 40;
+    float e = ease_out_cubic(saturate(t / 0.3f));
+    y += (1 - e) * 14;
+    d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(80 * a)));
+    d2_rrect(x, y, w, h, 6, rgba(252, 252, 250, (u8)(244 * a)));
+    d2_skew_rect(x - 4, y + 12, 150, 24, 6, with_alpha(C_ACCENT, a));
+    char t1[32];
+    snprintf(t1, sizeof t1, "REQUEST %d OF %d", g_stage + 1, N_REQUESTS);
+    text_font(FONT_UI);
+    text_draw(t1, x + 12, y + 24, 11, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
+    text_font(FONT_DISPLAY);
+    text_draw(R->name, x + 20, y + 54, 26, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+    text_font(FONT_UI);
+    char line[80];
+    fit_text(line, sizeof line, R->text, 14, w - 40);
+    text_draw(line, x + 20, y + 79, 14, ALIGN_LEFT, with_alpha(rgb(70, 76, 92), a), NO_OUTLINE);
+    char tm[16];
+    snprintf(tm, sizeof tm, "%d s", (int)R->time);
+    text_font(FONT_DISPLAY);
+    text_draw(tm, x + w - 18, y + 24, 16, ALIGN_RIGHT, with_alpha(C_SOFT, a), NO_OUTLINE);
+    text_font(FONT_UI);
+}
+
+static void draw_request_panel(void) {
+    const Request* R = &REQUESTS[g_stage];
+    float w = minf(330, UI_W * 0.5f - 90 - UI_SAFE_X), h = 62, x = UI_SAFE_X, y = UI_SAFE_Y;
+    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 12, 30, 60));
+    d2_skew_rect_grad(x, y, w, h, 8, C_PANEL, C_PANEL2);
+    d2_skew_rect(x + 2, y, 8, h, 8, C_ACCENT);
+    char t[48], line[64];
+    snprintf(t, sizeof t, "REQUEST %d OF %d", g_stage + 1, N_REQUESTS);
+    text_font(FONT_UI);
+    text_draw(t, x + 20, y + 13, 10, ALIGN_LEFT, C_SOFT, NO_OUTLINE);
+    text_font(FONT_DISPLAY);
+    text_draw(R->name, x + 20, y + 30, 19, ALIGN_LEFT, C_INK, NO_OUTLINE);
+    text_font(FONT_UI);
+    fit_text(line, sizeof line, R->text, 11, w - 30);
+    text_draw(line, x + 20, y + 49, 11, ALIGN_LEFT, rgb(70, 76, 92), NO_OUTLINE);
+    // tries left: small spools of line under the title
+    for (int k = 0; k < LADDER_TRIES; k++) {
+        float cx = x + w - 18 - (LADDER_TRIES - 1 - k) * 12, cy = y + 13;
+        bool on = k < reel_tries();
+        d2_ring(cx, cy, 3.5f, 1.6f, 0, TAU_F, on ? rgb(214, 104, 46) : rgba(40, 50, 70, 50));
+        if (on) d2_circle(cx, cy, 1.6f, rgb(214, 104, 46));
+    }
+    // progress pips on the right
+    int cnt = R->count;
+    for (int k = 0; k < cnt && cnt <= 6; k++) {
+        float cx = x + w - 18 - (cnt - 1 - k) * 15, cy = y + 30;
+        bool on = k < g_req_progress;
+        d2_circle(cx, cy, 6, on ? C_ACCENT : rgba(40, 50, 70, 50));
+        if (on) d2_circle(cx, cy, 2.5f, WHITE);
+    }
+}
+
+// ---------------------------------------------------------------- per angler widgets
+
+static bool head_xy(int i, float* x, float* y) {
+    Angler* A = &g_ang[i];
+    float h = peb_height(peb_of(i)) * PEB_SCALE;
+    return gfx_project(v3(A->at.x, DECK_Y + h + 0.45f, A->at.z), x, y);
+}
+
+static void gauge_arc(float cx, float cy, float r, float th, float v0, float v1, GXColor c) {
+    // the gauge sweeps across the top from left (-90 deg) to right (+90 deg)
+    float a0 = -PI_F * 0.5f + v0 * PI_F, a1 = -PI_F * 0.5f + v1 * PI_F;
+    if (a1 > a0) d2_ring(cx, cy, r, th, a0, a1, c);
+}
+
+static void draw_power(int i, float cx, float cy, float a) {
+    Angler* A = &g_ang[i];
+    float r = 22;
+    d2_circle(cx, cy, r + 7, rgba(14, 20, 34, (u8)(150 * a)));
+    gauge_arc(cx, cy, r, 6, 0, 1, rgba(255, 255, 255, (u8)(40 * a)));
+    GXColor pc = color_lerp(rgb(120, 210, 255), rgb(255, 196, 80), A->power);
+    gauge_arc(cx, cy, r, 6, 0, A->power, with_alpha(pc, a));
+    // the tick where this aim wants the release
+    V3 o = v3(A->at.x, 0, RAIL_Z);
+    float d = v3_dist_xz(A->aim, o);
+    float ideal = saturate((d - CAST_MIN) / (CAST_MAX - CAST_MIN));
+    float ang = -PI_F * 0.5f + ideal * PI_F;
+    float sx = sinf(ang), sy = -cosf(ang);
+    d2_line(cx + sx * (r - 7), cy + sy * (r - 7), cx + sx * (r + 6), cy + sy * (r + 6), 2.5f, with_alpha(WHITE, a));
+    text_font(FONT_DISPLAY);
+    char pw[8];
+    snprintf(pw, sizeof pw, "%d", (int)(A->power * 100));
+    text_draw(pw, cx, cy - 2, 13, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+    text_font(FONT_UI);
+}
+
+static void draw_tension(int i, float cx, float cy, float a) {
+    Angler* A = &g_ang[i];
+    Fish* f = A->fish >= 0 ? &g_fish[A->fish] : NULL;
+    // the players' own gauges are full size; a cpu's is smaller and quieter
+    float sc = A->human && !A->autop ? 1.0f : 0.78f;
+    float r = 26 * sc, th = 8 * sc;
+    if (sc < 1) a *= 0.85f;
+    d2_circle(cx, cy - 2, r + 9, rgba(14, 20, 34, (u8)(165 * a)));
+    d2_ring(cx, cy - 2, r + 9, 2, -PI_F * 0.5f, PI_F * 0.5f, with_alpha(PLAYER_COLORS[i], a));
+    // zones: slack, the working band, danger
+    gauge_arc(cx, cy, r, th, 0, 0.09f, rgba(120, 150, 190, (u8)(170 * a)));
+    gauge_arc(cx, cy, r, th, 0.09f, 0.55f, rgba(96, 196, 120, (u8)(200 * a)));
+    gauge_arc(cx, cy, r, th, 0.55f, 0.72f, rgba(236, 196, 74, (u8)(210 * a)));
+    float flash = A->tension > 0.85f ? 0.6f + 0.4f * sinf(g_time * 30) : 1;
+    gauge_arc(cx, cy, r, th, 0.72f, 0.84f, rgba(232, 84, 64, (u8)(230 * a * flash)));
+    float t = clampf(A->tension / 1.19f, 0, 1);
+    float ang = -PI_F * 0.5f + t * PI_F;
+    float sx = sinf(ang), sy = -cosf(ang);
+    d2_line(cx, cy, cx + sx * (r + 3), cy + sy * (r + 3), 3, with_alpha(WHITE, a));
+    d2_circle(cx, cy, 4, with_alpha(WHITE, a));
+    // the fish's fight left in it
+    if (f) {
+        float w = 44, x = cx - w * 0.5f, y = cy + 9;
+        d2_rrect(x, y, w, 4, 2, rgba(255, 255, 255, (u8)(50 * a)));
+        d2_rrect(x, y, w * f->stamina, 4, 2, rgba(255, 220, 140, (u8)(220 * a)));
+        // which way to pull the rod: against the run
+        V3 foot = v3(A->at.x, 0, RAIL_Z + 0.4f);
+        V3 rel = v3_sub(f->p, foot);
+        float dl = sqrtf(rel.x * rel.x + rel.z * rel.z) + 1e-4f;
+        V3 away = v3(rel.x / dl, 0, rel.z / dl), right = v3(-away.z, 0, away.x);
+        V3 run = v3(sinf(f->run_dir), 0, cosf(f->run_dir));
+        bool running = f->phase == FP_RUN || f->phase == FP_LAST;
+        float lat = running ? v3_dot(run, right) : 0;
+        if (fabsf(lat) > 0.3f) {
+            // world +right is screen right here; pull the other way
+            float dir = lat > 0 ? -1.0f : 1.0f;
+            float ax = cx + dir * (r + 22), ay = cy - 8;
+            float p = 0.7f + 0.3f * sinf(g_time * 12);
+            d2_tri(ax + dir * 9, ay, ax - dir * 3, ay - 8, ax - dir * 3, ay + 8, rgba(255, 255, 255, (u8)(230 * a * p)));
+        }
+        if (A->human) {
+            const char* cue = f->jump_t > 0 ? "Hold steady" : running ? "Let it run" : f->phase == FP_DIVE ? "Turn it" : "Reel!";
+            GXColor cc = running || f->phase == FP_DIVE ? rgb(255, 196, 120) : rgb(190, 255, 200);
+            text_draw(cue, cx, cy + 24, 13, ALIGN_CENTER, with_alpha(cc, a), NO_OUTLINE);
+        }
+    }
+}
+
+typedef struct { float x, y, w, h; int i; } Card;
+
+static void draw_card(const Card* c, float a) {
+    Angler* A = &g_ang[c->i];
+    float x = c->x, y = c->y, w = c->w, h = c->h;
+    float e = ease_out_back(saturate(A->card_t / 0.25f));
+    y += (1 - e) * 10;
+    d2_shadow(x, y + 3, w, h, 5, 10, rgba(0, 12, 30, (u8)(70 * a)));
+    d2_rrect(x, y, w, h, 5, rgba(252, 252, 250, (u8)(242 * a)));
+    d2_rrect(x, y, 5, h, 2, with_alpha(PLAYER_COLORS[c->i], a));
+    text_font(FONT_UI);
+    if (A->card_sp <= -2) {
+        static const char* LOST[] = {"Line snapped", "Thrown hook", "Too early"};
+        int why = clampi(-2 - A->card_sp, 0, 2);
+        text_draw(LOST[why], x + w * 0.5f + 2, y + h * 0.5f, 14, ALIGN_CENTER, with_alpha(rgb(176, 64, 52), a), NO_OUTLINE);
+        return;
+    }
+    const Species* s = &SPECIES[A->card_sp];
+    char nm[32], ln[32], wt[16], pt[16];
+    fit_text(nm, sizeof nm, s->name, 13, w - 16);
+    text_draw(nm, x + 12, y + 13, 13, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+    if (sp_junk(A->card_sp)) {
+        text_draw("No points", x + 12, y + 31, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
+        return;
+    }
+    fmt_weight(wt, sizeof wt, A->card_g);
+    snprintf(ln, sizeof ln, "%d cm  %s", (int)(A->card_len + 0.5f), wt);
+    text_draw(ln, x + 12, y + 31, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
+    text_font(FONT_DISPLAY);
+    snprintf(pt, sizeof pt, "+%d", A->card_pts);
+    text_draw(pt, x + w - 10, y + 30, 17, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
+    text_font(FONT_UI);
+    if (A->card_new || A->card_pb || s->rarity >= RAR_RARE) {
+        const char* rib = A->card_new ? "NEW SPECIES" : A->card_pb ? "PERSONAL BEST" : s->rarity == RAR_LEGEND ? "PRIZE FISH" : "RARE";
+        float rw = text_width(rib, 9) + 14;
+        float shine = 0.75f + 0.25f * sinf(g_time * 6);
+        d2_skew_rect(x + w - rw - 6, y - 8, rw, 15, 4, with_alpha(color_scale(rgb(232, 176, 60), shine), a));
+        text_draw(rib, x + w - rw * 0.5f - 4, y - 0.5f, 9, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+    }
+}
+
+static void draw_cards(void) {
+    Card cards[MAX_ANGLERS];
+    int n = 0;
+    float spacing = UI_W;
+    if (g_nang > 1) {
+        float x0, y0, x1, y1;
+        if (head_xy(0, &x0, &y0) && head_xy(1, &x1, &y1)) spacing = fabsf(x1 - x0);
+    }
+    float wf = clampf(spacing - 8, 118, 176);
+    for (int i = 0; i < g_nang; i++) {
+        Angler* A = &g_ang[i];
+        float life = A->card_sp <= -2 ? 1.6f : 2.8f;
+        if (A->card_sp == -1 || A->card_t > life) continue;
+        float x, y;
+        if (!head_xy(i, &x, &y)) continue;
+        // a lost fish gets a short tag, a catch the full card
+        float w = A->card_sp <= -2 ? minf(wf, 112) : wf, h = A->card_sp <= -2 ? 26 : 42;
+        cards[n++] = (Card){x - w * 0.5f, y - 38 - h, w, h, i};
+    }
+    // keep them apart and inside the safe area
+    for (int k = 0; k < n; k++) cards[k].x = safe_x(cards[k].x, cards[k].w);
+    for (int k = 1; k < n; k++)
+        if (cards[k].x < cards[k - 1].x + cards[k - 1].w + 4) cards[k].x = cards[k - 1].x + cards[k - 1].w + 4;
+    for (int k = n - 1; k >= 0; k--) {
+        float maxx = UI_W - UI_SAFE_X - cards[k].w;
+        if (k < n - 1) maxx = minf(maxx, cards[k + 1].x - 4 - cards[k].w);
+        cards[k].x = minf(cards[k].x, maxx);
+    }
+    for (int k = 0; k < n; k++) {
+        Angler* A = &g_ang[cards[k].i];
+        float life = A->card_sp <= -2 ? 1.6f : 2.8f;
+        float a = saturate(A->card_t / 0.12f) * (1 - smoothstep(life - 0.35f, life, A->card_t));
+        draw_card(&cards[k], a);
+    }
+}
+
+static void draw_angler_widgets(void) {
+    for (int i = 0; i < g_nang; i++) {
+        Angler* A = &g_ang[i];
+        float x, y;
+        if (!head_xy(i, &x, &y)) continue;
+        y -= 18;
+        if (A->st == A_CHARGE) draw_power(i, x, y, saturate(A->st_t / 0.1f));
+        if (A->st == A_FIGHT) draw_tension(i, x, y, saturate(A->st_t / 0.15f));
+    }
+}
+
+// the float marker: a slim chevron in the angler's colour, brighter on a take
+static void draw_float_markers(void) {
+    for (int i = 0; i < g_nang; i++) {
+        Angler* A = &g_ang[i];
+        if (A->st != A_WAIT) continue;
+        float x, y;
+        if (!gfx_project(v3(A->lure.x, 0.55f, A->lure.z), &x, &y)) continue;
+        bool take = A->strike_t > 0 && A->strike_t < 1.2f && A->dip < -0.3f;
+        float a = A->human ? 0.85f : 0.55f;
+        float s = take ? 1.25f : 0.9f;
+        GXColor c = with_alpha(PLAYER_COLORS[i], a);
+        d2_tri(x - 6 * s, y - 8 * s, x + 6 * s, y - 8 * s, x, y, c);
+        if (take && A->human) d2_ring(x, y + 10, 10 + 22 * saturate(A->strike_t / 0.25f), 2.5f, 0, TAU_F, rgba(255, 255, 255, (u8)(200 * (1 - saturate(A->strike_t / 0.35f)))));
+    }
+}
+
+static void draw_aims(void) {
+    for (int i = 0; i < g_nang; i++) {
+        Angler* A = &g_ang[i];
+        if (!A->human || A->autop || !(A->st == A_READY || A->st == A_CHARGE) || g_phase != PH_PLAY) continue;
+        V3 o = v3(A->at.x, 0, RAIL_Z);
+        V3 d = v3_sub(A->aim, o);
+        float len = sqrtf(d.x * d.x + d.z * d.z);
+        if (len < 0.1f) continue;
+        V3 dir = v3(d.x / len, 0, d.z / len);
+        float x, y;
+        V3 aim = v3_add(o, v3_scale(dir, clampf(len, CAST_MIN, CAST_MAX)));
+        if (gfx_project(aim, &x, &y)) {
+            float pulse = 1 + 0.08f * sinf(g_time * 6);
+            d2_ring(x, y, 13 * pulse, 2.5f, 0, TAU_F, with_alpha(PLAYER_COLORS[i], 0.9f));
+            d2_ring(x, y, 4, 2, 0, TAU_F, rgba(255, 255, 255, 200));
+        }
+        if (A->st == A_CHARGE) {
+            V3 land = v3_add(o, v3_scale(dir, CAST_MIN + A->power * (CAST_MAX - CAST_MIN)));
+            // dotted path out to where the cast would drop
+            for (int k = 1; k <= 8; k++) {
+                V3 p = v3_lerp(o, land, k / 8.0f);
+                float px, py;
+                if (gfx_project(p, &px, &py)) d2_circle(px, py, 1.6f, rgba(255, 255, 255, 120));
+            }
+            if (gfx_project(land, &x, &y)) d2_circle(x, y, 5, with_alpha(PLAYER_COLORS[i], 0.95f));
+        }
+    }
+}
+
+static void draw_pointers(void) {
+    for (int i = 0; i < g_nang; i++) {
+        Angler* A = &g_ang[i];
+        if (!A->human || A->autop) continue;
+        const Pad* p = &g_pad[A->pad];
+        if (!p->connected || !p->ptr_valid) continue;
+        if (A->st == A_READY || A->st == A_CHARGE) continue;
+        d2_pointer(p->px, p->py, i, (p->held & BTN_A) ? 1.0f : 0.0f, 0.75f);
+    }
+}
+
+static void draw_tags(void) {
+    float a = saturate((g_pt - 0.25f) * 3) * (1 - smoothstep(1.35f, 1.65f, g_pt));
+    if (g_phase != PH_INTRO || a <= 0 || !reel_front_view()) return;
+    labels_begin();
+    for (int i = 0; i < g_nang; i++) {
+        float x, y;
+        char tag[40];
+        if (g_ang[i].human) snprintf(tag, sizeof tag, "P%d  %s", i + 1, peb_of(i)->name);
+        else snprintf(tag, sizeof tag, "%s  |  %s", peb_of(i)->name, STYLE_NAME[g_ang[i].style]);
+        if (head_xy(i, &x, &y)) labels_add(i, x, y, tag, PLAYER_COLORS[i], WHITE, 1, a);
+    }
+    labels_draw();
+}
+
+static void draw_announce(void) {
+    const char* s;
+    GXColor c;
+    float t;
+    if (!reel_ann(&s, &c, &t) || t > 2.6f) return;
+    float a = saturate(t / 0.2f) * (1 - smoothstep(2.2f, 2.6f, t));
+    float size = 19, w = text_width(s, size) + 56, h = 34;
+    float x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 76;
+    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 10, 30, (u8)(70 * a)));
+    d2_skew_rect(x, y, w, h, 8, rgba(18, 24, 40, (u8)(215 * a)));
+    d2_skew_rect(x - 2, y, 7, h, 8, with_alpha(c, a));
+    text_draw(s, x + w * 0.5f + 3, y + h * 0.5f, size, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+}
+
+// ---------------------------------------------------------------- end screens
+
+static void draw_tally(void) {
+    float a = saturate((g_pt - 0.5f) / 0.4f);
+    if (a <= 0) return;
+    int order[MAX_ANGLERS];
+    for (int i = 0; i < g_nang; i++) order[i] = i;
+    for (int i = 0; i < g_nang; i++)
+        for (int j = i + 1; j < g_nang; j++) {
+            int si = g_variant == VAR_TROPHY ? g_ang[order[i]].best_pts : g_ang[order[i]].score;
+            int sj = g_variant == VAR_TROPHY ? g_ang[order[j]].best_pts : g_ang[order[j]].score;
+            if (sj > si) {
+                int t = order[i];
+                order[i] = order[j];
+                order[j] = t;
+            }
+        }
+    // two columns along the bottom, so the anglers holding up their fish stay in view
+    int cols = g_nang > 1 ? 2 : 1, rows = (g_nang + 1) / 2;
+    float w = minf(cols == 2 ? 600 : 320, UI_W - UI_SAFE_X * 2), rh = 40, h = 14 + rows * rh, x = UI_W * 0.5f - w * 0.5f, y = UI_H - UI_SAFE_Y - h - 4;
+    float cw = w / cols;
+    d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(80 * a)));
+    d2_rrect(x, y, w, h, 6, rgba(252, 252, 250, (u8)(244 * a)));
+    d2_skew_rect(x - 4, y - 24, 150, 26, 7, with_alpha(C_DARK, a));
+    text_font(FONT_DISPLAY);
+    text_draw(g_variant == VAR_TROPHY ? "TROPHY FISH" : "THE HAUL", x + 8, y - 11, 17, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
+    text_font(FONT_UI);
+    if (cols == 2) d2_rect(x + cw, y + 10, 1, h - 20, rgba(40, 50, 70, (u8)(40 * a)));
+    for (int r = 0; r < g_nang; r++) {
+        int i = order[r];
+        Angler* A = &g_ang[i];
+        float ry = y + 7 + (r % rows) * rh + rh * 0.5f;
+        float e = ease_out_cubic(saturate((g_pt - 0.6f - r * 0.12f) / 0.3f));
+        float x0 = x + (r / rows) * cw;
+        float rx = x0 + 10 + (1 - e) * 16;
+        GXColor ink = with_alpha(C_INK, a * e);
+        text_font(FONT_DISPLAY);
+        char pl[4];
+        snprintf(pl, sizeof pl, "%d", r + 1);
+        text_draw(pl, rx + 8, ry, 22, ALIGN_CENTER, ink, NO_OUTLINE);
+        text_font(FONT_UI);
+        d2_rrect(rx + 22, ry - 12, 5, 24, 2, with_alpha(PLAYER_COLORS[i], a * e));
+        char nm[24];
+        fit_text(nm, sizeof nm, peb_of(i)->name, 15, cw - 130);
+        text_draw(nm, rx + 36, ry - 6, 15, ALIGN_LEFT, ink, NO_OUTLINE);
+        char best[48], bestf[48];
+        if (A->best_sp >= 0) snprintf(best, sizeof best, "%s, %d cm", SPECIES[A->best_sp].name, (A->best_len10 + 5) / 10);
+        else snprintf(best, sizeof best, "No catch");
+        fit_text(bestf, sizeof bestf, best, 11, cw - 120);
+        text_draw(bestf, rx + 36, ry + 9, 11, ALIGN_LEFT, with_alpha(C_SOFT, a * e), NO_OUTLINE);
+        text_font(FONT_DISPLAY);
+        char sc[16];
+        fmt_pts(sc, sizeof sc, g_variant == VAR_TROPHY ? A->best_pts : A->score);
+        text_draw(sc, x0 + cw - 14, ry, 22, ALIGN_RIGHT, ink, NO_OUTLINE);
+        text_font(FONT_UI);
+    }
+}
+
+// a small side-on emblem of a species: its silhouette, coloured once it is in the log
+static void fish_icon(int sp, float cx, float cy, float len, GXColor body, GXColor fin) {
+    static const float HR[SH_COUNT] = {0.17f, 0.34f, 0.44f, 0.24f, 0.40f, 0.42f, 0.09f, 0.38f, 0.62f, 0.38f, 0.14f};
+    int shape = SPECIES[sp].shape;
+    float hl = len * 0.5f, hh = len * HR[shape < SH_COUNT ? shape : 1] * 0.5f;
+    if (shape == SH_RAY) {
+        float pts[] = {cx - hl * 0.7f, cy, cx - hl * 0.1f, cy - hh * 1.4f, cx + hl * 0.5f, cy, cx - hl * 0.1f, cy + hh * 1.4f};
+        d2_poly(pts, 4, body);
+        d2_line(cx - hl * 0.7f, cy, cx - hl * 1.2f, cy, 1.5f, fin);
+        return;
+    }
+    float pts[20];
+    for (int k = 0; k < 10; k++) {
+        float a = k * TAU_F / 10;
+        float x = cosf(a), y = sinf(a);
+        // a blunter head at +x and a slimmer tail end
+        float sx = x > 0 ? hl * 0.95f : hl * 0.8f;
+        pts[k * 2] = cx + 4 + x * sx;
+        pts[k * 2 + 1] = cy + y * hh * (x < 0 ? 1.0f + x * 0.45f : 1.0f);
+    }
+    d2_poly(pts, 10, body);
+    float tx = cx + 4 - hl * 0.8f;
+    d2_tri(tx + 2, cy, tx - hl * 0.32f, cy - hh * 0.95f - 1, tx - hl * 0.32f, cy + hh * 0.95f + 1, fin);
+    d2_circle(cx + 4 + hl * 0.62f, cy - hh * 0.25f, maxf(1.2f, len * 0.035f), rgba(20, 20, 24, body.a));
+}
+
+// the fish log: every species, coloured with its best size once caught, a dark shape until then
+static void draw_fish_log(float x, float y, float w, float a) {
+    int cols = 6;
+    float cw = w / cols, ch = 38;
+    for (int k = 0; k < N_REAL; k++) {
+        float cx = x + (k % cols) * cw + cw * 0.5f, cy = y + (k / cols) * ch + 12;
+        bool have = g_log.count[k] > 0;
+        const Species* s = &SPECIES[k];
+        GXColor body = have ? hexc(s->side) : rgb(60, 66, 80), fin = have ? hexc(s->back) : rgb(60, 66, 80);
+        fish_icon(k, cx, cy, minf(cw * 0.78f, 44), with_alpha(body, a * (have ? 1.0f : 0.35f)), with_alpha(fin, a * (have ? 1.0f : 0.35f)));
+        char t[12];
+        if (have) snprintf(t, sizeof t, "%d cm", g_log.best_cm[k]);
+        else snprintf(t, sizeof t, "?");
+        text_draw(t, cx, cy + 17, 10, ALIGN_CENTER, with_alpha(have ? C_SOFT : rgb(150, 156, 170), a), NO_OUTLINE);
+    }
+}
+
+static void draw_ladder_tally(void) {
+    float a = saturate((g_pt - 0.5f) / 0.4f);
+    if (a <= 0) return;
+    // the panel takes the right side; the angler holds up the best fish on the left
+    float w = minf(360, UI_W * 0.56f - UI_SAFE_X), h = 300, x = UI_W - UI_SAFE_X - w, y = UI_H - UI_SAFE_Y - h - 6;
+    d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(80 * a)));
+    d2_rrect(x, y, w, h, 6, rgba(252, 252, 250, (u8)(244 * a)));
+    d2_skew_rect(x - 4, y + 10, 180, 28, 7, with_alpha(C_DARK, a));
+    text_font(FONT_DISPLAY);
+    text_draw("THE REQUESTS", x + 10, y + 24, 19, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
+    char t[48];
+    snprintf(t, sizeof t, "%d of %d filled", reel_filled(), N_REQUESTS);
+    text_draw(t, x + 18, y + 62, 28, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+    text_font(FONT_UI);
+    for (int k = 0; k < N_REQUESTS; k++) {
+        float cx = x + 24 + k * ((w - 48) / (N_REQUESTS - 1)), cy = y + 90;
+        bool on = k < reel_filled();
+        d2_circle(cx, cy, 5.5f, on ? with_alpha(C_ACCENT, a) : rgba(40, 50, 70, (u8)(50 * a)));
+    }
+    d2_rect(x + 16, y + 106, w - 32, 1, rgba(40, 50, 70, (u8)(40 * a)));
+    snprintf(t, sizeof t, "FISH LOG  %d OF %d", log_species_count(), N_REAL);
+    text_draw(t, x + 18, y + 122, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
+    draw_fish_log(x + 8, y + 138, w - 16, a);
+}
+
+// ---------------------------------------------------------------- frame
+
+void hud_draw_play(void) {
+    d2_begin();
+    draw_tags();
+    if (g_phase == PH_PLAY || g_phase == PH_FINISH || g_phase == PH_CLEAR || g_phase == PH_RETRY) {
+        draw_float_markers();
+        draw_aims();
+        draw_angler_widgets();
+        draw_cards();
+    }
+    if (g_phase != PH_TALLY && !reel_front_view()) {
+        if (g_ladder) draw_request_panel();
+        else draw_scorebug();
+        hud_timer(g_phase == PH_INTRO ? match_limit() : time_left());
+    }
+    draw_announce();
+    if (g_ladder && g_phase == PH_INTRO) draw_request_card();
+    bool first = reel_first_intro();
+    if (g_phase == PH_INTRO && first && g_pt >= 1.7f) hud_countdown(g_pt - 1.7f);
+    else if (g_phase == PH_PLAY && g_pt < 1.2f && g_clock < 1.3f && first) hud_countdown(3.0f + g_pt);
+    if (g_phase == PH_FINISH) {
+        const char* fin = g_ladder ? (reel_filled() >= N_REQUESTS ? "ALL FILLED" : "TIME UP") : "TIME UP";
+        hud_banner(fin, g_pt, rgb(214, 104, 46));
+    }
+    if (g_phase == PH_CLEAR) hud_banner("REQUEST FILLED", g_pt, rgb(36, 116, 118));
+    if (g_phase == PH_RETRY) hud_banner("TRY AGAIN", g_pt, rgb(214, 104, 46));
+    if (g_phase == PH_TALLY) {
+        if (g_ladder) draw_ladder_tally();
+        else draw_tally();
+    }
+    // the controls line on the opening only; drawn whole, since its glyphs ignore a fade
+    bool hint = first && ((g_phase == PH_INTRO && g_pt > 0.4f) || (g_phase == PH_PLAY && g_clock < 3.5f));
+    if (hint) hud_hint("[PTR] Aim   [A] Hold to load, release to cast   [A] Strike   [B] Reel in", 1.0f);
+    draw_pointers();
+}
+
+// ---------------------------------------------------------------- menu emblem
+
+// a float riding a ring of water with a fish turning beneath it
+void hud_draw_icon(float cx, float cy, float size, float t) {
+    float s = size / 100.0f;
+    d2_circle(cx, cy, 48 * s, rgb(232, 226, 210));
+    d2_circle_grad(cx, cy, 45 * s, rgb(52, 158, 168), rgb(20, 84, 112));
+    // the fish: a dark shape curving under the surface
+    float fx = cx - 6 * s + sinf(t * 1.3f) * 3 * s, fy = cy + 14 * s;
+    float body[] = {fx - 22 * s, fy, fx - 6 * s, fy - 8 * s, fx + 14 * s, fy - 4 * s, fx + 20 * s, fy, fx + 14 * s, fy + 5 * s, fx - 6 * s, fy + 7 * s};
+    d2_poly(body, 6, rgba(10, 40, 56, 200));
+    d2_tri(fx - 20 * s, fy, fx - 32 * s, fy - 8 * s, fx - 32 * s, fy + 8 * s, rgba(10, 40, 56, 200));
+    // rings round the float
+    for (int k = 0; k < 2; k++) {
+        float u = fmodf(t * 0.6f + k * 0.5f, 1.0f);
+        d2_ring(cx + 8 * s, cy - 6 * s, (8 + 22 * u) * s, 1.6f * s, 0, TAU_F, rgba(255, 255, 255, (u8)(150 * (1 - u))));
+    }
+    float bob = sinf(t * 2.4f) * 1.5f * s;
+    float bx = cx + 8 * s, by = cy - 10 * s + bob;
+    d2_line(bx, by - 26 * s, bx - 28 * s, cy - 44 * s, 1.2f * s, rgba(255, 255, 255, 200));
+    d2_circle(bx, by + 4 * s, 8 * s, rgb(248, 248, 244));
+    d2_circle(bx, by - 1 * s, 8 * s, rgb(220, 72, 56));
+    d2_rect(bx - 8 * s, by + 1 * s, 16 * s, 2 * s, rgb(248, 248, 244));
+    d2_line(bx, by - 8 * s, bx, by - 18 * s, 2 * s, rgb(248, 248, 244));
+}

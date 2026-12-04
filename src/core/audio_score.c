@@ -998,6 +998,87 @@ static const SongDef s_rapids = {
     k_rapids, 5, {0, 1, 2, 3, 4, -1}, 1, 0x7a91d,
 };
 
+// ============================================================ REEL (d major, 86 bpm)
+// morning on the water: fingerpicked nylon and a flute tune over brushes; the intensity stem
+// brings in driving strings, a marimba ostinato and toms for a fight, and the bells drop out
+enum { FS_FL, FS_VIB, FS_NY, FS_EP, FS_BS, FS_DR, FS_BEL, FS_STR, FS_TK, FS_MAR };
+
+#define REEL_A_CHORDS "D^9 | Bm9 | G^9 | A9sus4 A7 | D^9 | F#m7 B7 | Em9 | A13"
+#define REEL_A_MEL "r4 o5 a b o6 d4 c+ o5 b | a4. f+ e4 d4 | r4 g a b4 o6 d4 | d2 c+4 o5 a4 |" \
+                   " r4 a b o6 d4 e f+ | e4. d c+4 o5 b4 | g4 b4 a4 g4 | f+2. r4 |"
+#define REEL_DRUMS "k:x.........x..... u:,.o.,.o.,.o.,.o. z:..,...,...,...,. r:....o.......o..."
+#define REEL_PUSH "d:@16 T:x.....x...x..... t:........x.....x. z:o,o,o,o,o,o,o,o, k:x.....x.x......."
+
+static const SecDef k_reel[] = {
+    {"intro", 2, "D^9 | A9sus4", {
+        [FS_NY]  = "a:v58 @8 02132312",
+        [FS_EP]  = "p:v34",
+        [FS_DR]  = "d:@16 z:..,...,...,...,.",
+        [FS_BEL] = "m:o6 l8 v50 r2 a o7 d e f+ | r1 |",
+    }},
+    {"a", 8, REEL_A_CHORDS, {
+        [FS_FL]  = "m:v90 q7 l8 " REEL_A_MEL,
+        [FS_NY]  = "a:v60 @8 02132312",
+        [FS_EP]  = "p:v36",
+        [FS_BS]  = "b:@8 1--5-.8.",
+        [FS_DR]  = "d:@16 " REEL_DRUMS,
+        [FS_STR] = "p:v60 @8 X-x-X-x-",
+        [FS_TK]  = REEL_PUSH,
+        [FS_MAR] = "a:v56 @16 0123212301232123",
+    }},
+    {"a2", 8, REEL_A_CHORDS, {
+        [FS_VIB] = "m:v92 q6 l8 " REEL_A_MEL,
+        [FS_NY]  = "a:v58 @8 02132312",
+        [FS_EP]  = "p:v34",
+        [FS_BS]  = "b:@8 1--5-.8.",
+        [FS_DR]  = "d:@16 " REEL_DRUMS " e:x...x...x...x...",
+        [FS_BEL] = "m:o6 l8 v44 r2 a b o7 d e | r1 | r1 | r1 | r2 f+ e d o6 a | r1 | r1 | r1 |",
+        [FS_STR] = "p:v60 @8 X-x-X-x-",
+        [FS_TK]  = REEL_PUSH,
+        [FS_MAR] = "a:v56 @16 0123212301232123",
+    }},
+    {"b", 8, "G^9 | F#m7 | Em9 | A13 | G^9 | F#m7 B7 | Em9 | A9sus4 A7", {
+        [FS_VIB] = "m:v86 q7 l8 o5 b2 a4 g4 | f+2. e4 | g4. f+ e4 d4 | e2 c+4 o4 a4 |"
+                  " o5 b4 o6 d4 c+4 o5 b4 | a2 f+4 d+4 | e4 g4 b4 o6 d4 | d2 c+4 r4 |",
+        [FS_FL]  = "m:v70 q8 l2 o5 d c+ | o5 c+1 | o4 b1 | o5 c+ e | o5 d1 | o5 c+ o4 b | o4 b o5 d | o5 e1 |",
+        [FS_NY]  = "s:v52 @8 d.du.udu",
+        [FS_EP]  = "p:v40",
+        [FS_BS]  = "b:@8 1--5-.3.",
+        [FS_DR]  = "d:@16 k:x.......x....... u:,.o.,.o.,.o.,.o. r:....o.......o... e:x...x...x...x...",
+        [FS_STR] = "p:v64 @8 X-x-X-x-",
+        [FS_TK]  = REEL_PUSH,
+        [FS_MAR] = "a:v56 @16 0123212301232123",
+    }},
+    {"a3", 8, REEL_A_CHORDS, {
+        [FS_FL]  = "m:v92 q7 l8 " REEL_A_MEL,
+        [FS_VIB] = "m:v70 q6 l8 k-12 " REEL_A_MEL,
+        [FS_NY]  = "a:v60 @8 02132312",
+        [FS_EP]  = "p:v36",
+        [FS_BS]  = "b:@8 1--5-.8.",
+        [FS_DR]  = "d:@16 ^y:o " REEL_DRUMS,
+        [FS_BEL] = "m:o6 l8 v40 r1 | r1 | r1 | r1 | r1 | r1 | r1 | r2 a o7 d e f+ |",
+        [FS_STR] = "p:v60 @8 X-x-X-x-",
+        [FS_TK]  = REEL_PUSH,
+        [FS_MAR] = "a:v56 @16 0123212301232123",
+    }},
+};
+
+static const SongDef s_reel = {
+    "reel", 86.0f, 0, 0.12f, 0.300f, 0.75f, 1.1f, 10, {
+        [FS_FL]  = PM(P_FLUTE, 0.55f, -0.12f, 0.26f, 0.14f, 0.03f),
+        [FS_VIB] = PL(P_VIBES, 0.70f, 0.14f, 0.24f, 0.12f),
+        [FS_NY]  = PR(P_NYLON, 0.62f, -0.28f, 0.14f, 0.0f, 50, 72),
+        [FS_EP]  = PR(P_EPIANO, 0.34f, 0.22f, 0.22f, 0.0f, 55, 76),
+        [FS_BS]  = PR(P_FINGERBASS, 0.80f, 0.0f, 0.02f, 0.0f, 28, 0),
+        [FS_DR]  = P(P_DRUMS, 1.05f, 0.0f, 0.10f, 0.0f),
+        [FS_BEL] = PX(P_BELL, 0.26f, 0.30f, 0.38f, 0.24f, 0, 0, 2),
+        [FS_STR] = PX(P_STRINGS, 0.42f, 0.0f, 0.36f, 0.0f, 55, 76, 1),
+        [FS_TK]  = PX(P_DRUMS, 1.15f, 0.0f, 0.06f, 0.0f, 0, 0, 1),
+        [FS_MAR] = PX(P_MARIMBA, 0.50f, -0.20f, 0.12f, 0.04f, 62, 84, 1),
+    },
+    k_reel, 5, {0, 1, 2, 3, 4, -1}, 1, 0x7ee1,
+};
+
 // ============================================================ registry
 
 static const SongDef* const k_songs[MUS_COUNT] = {
@@ -1017,6 +1098,7 @@ static const SongDef* const k_songs[MUS_COUNT] = {
     [MUS_BEAT_3] = &s_beat3,
     [MUS_BOCCE] = &s_bocce,
     [MUS_RAPIDS] = &s_rapids,
+    [MUS_REEL] = &s_reel,
 };
 
 static AudSong* s_compiled[MUS_COUNT];

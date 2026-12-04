@@ -37,6 +37,8 @@ all notable changes to this project are documented here. the format follows
   onlookers that gather round a game and cheer, gasp and applaud; the player's own miis walk the island
 - river run: rafts down twelve stretches of the gorge on one shared screen, steered by pointer or tilt, with
   currents, eddies, drops, speed gates, cpu crews and a medal ladder of time trials
+- reel deal: cast, read the bite and play the fish against the line off the pier, twenty-four species with their
+  own haunts and baits, four anglers at once, a biggest-haul or trophy-fish match and twelve requests to fill
 
 ### fixed
 

@@ -1863,6 +1863,162 @@ static int s_gate_chime(float* o, float sr) {
     return n;
 }
 
+// ---------------------------------------------------------------- fishing
+
+// rod swish: a fast band sweep with the line hissing off the spool
+static int s_cast_whoosh(float* o, float sr) {
+    int n = (int)(0.5f * sr);
+    uint32_t s = SEED(0x8001);
+    DspBiquad bp = {0};
+    for (int i = 0; i < n; i++) {
+        float t = (float)i / sr, u = t / 0.5f;
+        if ((i & 15) == 0) bq_bp(&bp, (700.0f + 2600.0f * sinf(fminf(u / 0.35f, 1.0f) * DSP_PI)) * VARF(0.08f), 1.6f, sr);
+        float e = u < 0.18f ? u / 0.18f : dsp_exp(-(u - 0.18f) * 9.0f);
+        o[i] = bq_run(&bp, dsp_noise(&s)) * e;
+    }
+    add_noise(o, n, sr, 0.06f, 0.16f, 0.01f, 0.09f, 6200.0f, 0.8f, 1, SEED(0x8002));
+    add_chirp(o, n, sr, 0.05f, 0.25f, 2300.0f, 1500.0f, 0.04f, 0.01f, 0.08f, 0);
+    dsp_fade(o, n, 0, (int)(0.08f * sr));
+    return n;
+}
+
+// the drag singing: a fast ratchet buzz through two small resonances, loopable
+static int s_line_zip(float* o, float sr) {
+    const float L = 0.6f;
+    int n = (int)(L * sr), x = (int)(0.1f * sr);
+    uint32_t s = SEED(0x8011);
+    static float tail[6000];
+    if (x > 6000) x = 6000;
+    DspBiquad r1, r2, hp;
+    bq_bp(&r1, 1900.0f, 4.0f, sr); bq_bp(&r2, 3600.0f, 3.0f, sr); bq_hp(&hp, 4500.0f, 0.7f, sr);
+    float ph = 0;
+    for (int i = 0; i < n + x; i++) {
+        float t = (float)i / sr;
+        ph += 150.0f * (1.0f + 0.04f * dsp_sin(t * 7.0f)) / sr;
+        float pulse = 0;
+        if (ph >= 1.0f) { ph -= 1.0f; pulse = 0.8f + 0.2f * dsp_rand01(&s); }
+        float nz = dsp_noise(&s);
+        float src = pulse + nz * 0.08f;
+        float y = bq_run(&r1, src) + bq_run(&r2, src) * 0.6f + bq_run(&hp, nz) * 0.25f;
+        if (i < n) o[i] = y; else tail[i - n] = y;
+    }
+    for (int i = 0; i < x; i++) {
+        float u = (float)i / (float)x;
+        o[i] = o[i] * sinf(u * DSP_PI * 0.5f) + tail[i] * cosf(u * DSP_PI * 0.5f);
+    }
+    return n;
+}
+
+// reel ratchet: evenly spaced pawl clicks, so the loop has no seam
+static int s_reel_click(float* o, float sr) {
+    const int clicks = 9;
+    const float L = 0.5f;
+    int n = (int)(L * sr);
+    for (int k = 0; k < clicks; k++) {
+        float t0 = (k + 0.1f) * L / clicks;
+        add_noise(o, n, sr, t0, 0.5f + 0.1f * (float)(k & 1), 0.0002f, 0.0035f, 3400.0f * ((k & 1) ? 1.08f : 1.0f), 3.0f, 0, SEED(0x8021 + (uint32_t)k));
+        add_noise(o, n, sr, t0, 0.3f, 0.0002f, 0.002f, 6200.0f, 2.0f, 0, SEED(0x8031 + (uint32_t)k));
+        add_chirp(o, n, sr, t0, 0.02f, 900.0f, 700.0f, 0.12f, 0.0005f, 0.004f, 0);
+    }
+    return n;
+}
+
+// a heavy fish taking at the surface: a deep thump, a body of water, spray falling back
+static int s_strike_splash(float* o, float sr) {
+    int n = (int)(1.0f * sr);
+    uint32_t s = SEED(0x8041);
+    add_chirp(o, n, sr, 0.0f, 0.18f, 130.0f * VARF(0.05f), 55.0f, 0.9f, 0.002f, 0.06f, 0.2f);
+    DspBiquad lp, hp, bp;
+    bq_lp(&lp, 1100.0f, 0.7f, sr); bq_hp(&hp, 2500.0f, 0.7f, sr); bq_bp(&bp, 500.0f, 1.2f, sr);
+    for (int i = 0; i < n; i++) {
+        float t = (float)i / sr;
+        float x = dsp_noise(&s);
+        o[i] += bq_run(&lp, x) * env_ar(t, 0.006f, 0.12f) * 1.4f + bq_run(&bp, x) * env_ar(t, 0.01f, 0.2f) * 0.9f
+              + bq_run(&hp, x) * env_ar(t, 0.02f, 0.28f) * 0.45f;
+    }
+    for (int b = 0; b < 16; b++) {
+        float t0 = 0.08f + 0.8f * dsp_rand01(&s) * dsp_rand01(&s);
+        float f0 = 320.0f + 900.0f * dsp_rand01(&s);
+        float du = 0.03f + 0.04f * dsp_rand01(&s);
+        add_chirp(o, n, sr, t0, du, f0, f0 * 2.1f, 0.18f * (1.0f - t0), 0.002f, du * 0.5f, 0);
+    }
+    dsp_room(o, n, sr, 1.6f, 0.2f);
+    dsp_fade(o, n, 0, (int)(0.15f * sr));
+    return n;
+}
+
+// a wet slap: a fish flapping against the hands or the bucket
+static int s_fish_flop(float* o, float sr) {
+    int n = (int)(0.32f * sr);
+    add_noise(o, n, sr, 0.0f, 1.0f, 0.0008f, 0.012f, 1300.0f * VARF(0.12f), 1.1f, 0, SEED(0x8051));
+    add_noise(o, n, sr, 0.003f, 0.5f, 0.001f, 0.03f, 650.0f, 2.0f, 0, SEED(0x8052));
+    add_chirp(o, n, sr, 0.0f, 0.08f, 190.0f * VARF(0.08f), 110.0f, 0.5f, 0.001f, 0.025f, 0.2f);
+    add_noise(o, n, sr, 0.0f, 0.25f, 0.002f, 0.04f, 4200.0f, 0.9f, 1, SEED(0x8053));
+    add_chirp(o, n, sr, 0.09f + 0.02f * (float)s_var, 0.03f, 1400.0f, 2600.0f, 0.06f, 0.002f, 0.01f, 0);
+    dsp_fade(o, n, 0, (int)(0.06f * sr));
+    return n;
+}
+
+// a float landing: a bubble bloop and a flick of spray
+static int s_plop(float* o, float sr) {
+    int n = (int)(0.45f * sr);
+    uint32_t s = SEED(0x8061);
+    add_chirp(o, n, sr, 0.0f, 0.07f, 420.0f * VARF(0.12f), 1000.0f, 0.75f, 0.001f, 0.03f, 0);
+    add_chirp(o, n, sr, 0.0f, 0.04f, 160.0f, 110.0f, 0.3f, 0.001f, 0.015f, 0);
+    DspBiquad lp;
+    bq_lp(&lp, 3800.0f, 0.7f, sr);
+    for (int i = 0; i < n; i++) {
+        float t = (float)i / sr;
+        o[i] += bq_run(&lp, dsp_noise(&s)) * env_ar(t, 0.002f, 0.03f) * 0.45f;
+    }
+    for (int b = 0; b < 3; b++) {
+        float t0 = 0.07f + 0.2f * dsp_rand01(&s), f0 = 1000.0f + 1200.0f * dsp_rand01(&s);
+        add_chirp(o, n, sr, t0, 0.025f, f0, f0 * 1.6f, 0.08f, 0.001f, 0.01f, 0);
+    }
+    dsp_fade(o, n, 0, (int)(0.08f * sr));
+    return n;
+}
+
+// a loaded rod and reel: stick-slip through the stiff resonances of a graphite blank
+static int s_rod_creak(float* o, float sr) {
+    int n = (int)(0.5f * sr);
+    uint32_t s = SEED(0x8071);
+    memset(s_ex, 0, sizeof(float) * (size_t)n);
+    float ph = 0, t = 0;
+    for (int i = 0; i < n; i++, t += 1.0f / sr) {
+        float u = t / 0.5f;
+        float rate = (70.0f + 110.0f * sinf(u * DSP_PI)) * (1.0f + 0.2f * dsp_noise(&s)) * VARF(0.15f);
+        ph += rate / sr;
+        float e = sinf(u * DSP_PI);
+        if (ph >= 1.0f) { ph -= 1.0f; s_ex[i] += e * (0.6f + 0.4f * dsp_rand01(&s)); }
+        s_ex[i] += 0.015f * e * dsp_noise(&s);
+        if (i > 0) s_ex[i] = s_ex[i - 1] + (s_ex[i] - s_ex[i - 1]) * 0.55f;
+    }
+    const float f[3] = {520.0f, 1240.0f, 2600.0f};
+    const float q[3] = {7.0f, 9.0f, 6.0f};
+    const float g[3] = {1.0f, 0.75f, 0.3f};
+    resonate(o, s_ex, n, sr, f, q, g, 3);
+    dsp_fade(o, n, (int)(0.02f * sr), (int)(0.08f * sr));
+    return n;
+}
+
+// the line parting: a crack, a falling twang and the slack whipping back
+static int s_line_snap(float* o, float sr) {
+    int n = (int)(0.6f * sr);
+    uint32_t s = SEED(0x8081);
+    add_noise(o, n, sr, 0.0f, 1.0f, 0.0002f, 0.003f, 3000.0f, 0.6f, 1, SEED(0x8082));
+    add_chirp(o, n, sr, 0.0f, 0.35f, 1700.0f, 700.0f, 0.5f, 0.0005f, 0.08f, 0.35f);
+    add_chirp(o, n, sr, 0.0f, 0.25f, 2600.0f, 1200.0f, 0.2f, 0.0005f, 0.05f, 0);
+    DspBiquad bp = {0};
+    for (int i = 0; i < n; i++) {
+        float t = (float)i / sr, u = t / 0.6f;
+        if ((i & 15) == 0) bq_bp(&bp, 2600.0f - 1900.0f * u, 1.4f, sr);
+        o[i] += bq_run(&bp, dsp_noise(&s)) * env_ar(t - 0.02f, 0.02f, 0.09f) * 0.4f;
+    }
+    dsp_fade(o, n, 0, (int)(0.1f * sr));
+    return n;
+}
+
 typedef struct { SfxFn fn; float sr, gain, rev, duck; uint8_t max_inst, loop, nvar; float vary; } SfxDef;
 
 static const SfxDef k_defs[AUD_SFX_TOTAL] = {
@@ -1947,6 +2103,14 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_PADDLE]       = {s_paddle,       24000, 0.252f, 0.06f, 0,     4, 0, 3, 0.07f},
     [SFX_RAFT_ROCK]    = {s_raft_rock,    24000, 0.540f, 0.08f, 0,     3, 0, 2, 0.06f},
     [SFX_GATE_CHIME]   = {s_gate_chime,   32000, 0.156f, 0.22f, 0,     3, 0, 1, 0.00f},
+    [SFX_CAST_WHOOSH]  = {s_cast_whoosh,  24000, 0.260f, 0.06f, 0,     4, 0, 2, 0.06f},
+    [SFX_LINE_ZIP]     = {s_line_zip,     24000, 0.120f, 0.02f, 0,     4, 1, 1, 0.00f},
+    [SFX_REEL_CLICK]   = {s_reel_click,   24000, 0.220f, 0.02f, 0,     4, 1, 1, 0.00f},
+    [SFX_STRIKE_SPLASH]= {s_strike_splash,24000, 0.480f, 0.12f, 0.10f, 3, 0, 2, 0.05f},
+    [SFX_FISH_FLOP]    = {s_fish_flop,    24000, 0.420f, 0.05f, 0,     4, 0, 3, 0.06f},
+    [SFX_PLOP]         = {s_plop,         24000, 0.340f, 0.08f, 0,     4, 0, 2, 0.06f},
+    [SFX_ROD_CREAK]    = {s_rod_creak,    16000, 0.280f, 0.08f, 0,     3, 0, 2, 0.06f},
+    [SFX_LINE_SNAP]    = {s_line_snap,    24000, 0.320f, 0.10f, 0.08f, 2, 0, 1, 0.03f},
     [AMBX_HALYARD]     = {s_halyard,      24000, 0.342f, 0.15f, 0,     3, 0, 2, 0.05f},
     [SFX_DRUM_CENTRE]  = {s_drum_centre,  32000, 0.386f, 0.05f, 0,     6, 0, 3, 0.015f},
     [SFX_DRUM_RIM]     = {s_drum_rim,     32000, 0.381f, 0.05f, 0,     6, 0, 3, 0.015f},

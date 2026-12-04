@@ -36,6 +36,10 @@ SFX_REL = {
     "cannon": -4, "skip": -11, "splinter": -7, "hull_scrape": -10, "amb_halyard": -12,
     "stone_clank": -8, "mine_blast": -5, "arm_beep": -12, "motor_loop": -12, "sting": -6,
     "clack": -10, "rail_ting": -10, "goal_horn": -3, "thunk": -14, "plant": -15, "lunge": -14, "gasp": -9, "applause": -8,
+    "drum_centre": -3, "drum_rim": -3, "clap": -8, "amb_crackle": -14,
+    "paddle": -12, "raft_rock": -8, "gate_chime": -9,
+    "cast_whoosh": -11, "line_zip": -14, "reel_click": -15, "strike_splash": -7, "fish_flop": -10, "plop": -13,
+    "rod_creak": -14, "line_snap": -8,
 }
 AMB_LUFS = -28.0   # mean ambience level: ~12 lu under the music, it frames the mix and never competes
 MIX = ROOT / "src" / "core" / "audio_mix.c"

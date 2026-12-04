@@ -20,6 +20,7 @@ static const Targets TARGETS[] = {
     {"beat",   {3, 6, 9, 12}},           // solo ladder stages cleared, of 12
     {"bocce",  {4, 8, 12, 15}},          // solo trick-shot stages cleared, of 15
     {"rapids", {6, 15, 27, 34}},         // solo ladder medal points, of 36
+    {"reel",   {3, 6, 9, 12}},           // solo requests filled, of 12
 };
 
 // star costs for locked studio items, indexed from the top of each category

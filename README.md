@@ -25,7 +25,7 @@
 
 > [!NOTE]
 > **In active development.** The engine, test pipeline, characters, island, menus and music are in place
-> and ten of the eleven games are playable; the last is being built now. The first playable
+> and all eleven games are playable. The first playable
 > release will be published under [Releases](https://github.com/sunnypatell/pebble-isle/releases).
 
 > [!CAUTION]
@@ -58,7 +58,7 @@ the whole game ships as a single `boot.dol`.
 | **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. | playable |
 | **Pier Puck** | Pointer-driven mallets on a lacquered deck table. One on one, two on two, first to seven. | playable |
 | **Beach Bocce** | Turn-based precision on the sand: land closest to the jack, knock rivals away, read the slope. Fifteen trick-shot stages. | playable |
-| **Reel Deal** | Cast, read the bite, play the fish against the line. Biggest haul off the pier wins. | designed |
+| **Reel Deal** | Cast, read the bite, play the fish against the line. Biggest haul off the pier wins. Twenty-four species and twelve requests. | playable |
 | **River Run** | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. Twelve stretches of the gorge. | playable |
 | **Bonfire Beat** | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. Three songs and a twelve-stage ladder. | playable |
 

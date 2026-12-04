@@ -58,6 +58,15 @@ typedef enum {
     SFX_PADDLE,           // a paddle blade biting in, the pull and the drips
     SFX_RAFT_ROCK,        // inflated hull thumping a rock, a rubbery squeal and the slap of water
     SFX_GATE_CHIME,       // bright two-note chime for a speed gate
+    // fishing
+    SFX_CAST_WHOOSH,      // rod swish with the line hissing out
+    SFX_LINE_ZIP,         // drag paying out line; loop it and pitch it with the load
+    SFX_REEL_CLICK,       // reel ratchet ticking; loop it and pitch it with the winding speed
+    SFX_STRIKE_SPLASH,    // a fish taking hard at the surface, with weight
+    SFX_FISH_FLOP,        // a landed fish slapping in the hands or the bucket
+    SFX_PLOP,             // a float landing on the water
+    SFX_ROD_CREAK,        // a loaded rod and reel straining
+    SFX_LINE_SNAP,        // the line parting under too much load
     SFX_COUNT
 } SfxId;
 
@@ -94,6 +103,7 @@ typedef enum {
     MUS_BEAT_3,           // "wildfire", 140 bpm, dense finale
     MUS_BOCCE,            // beach bocce: a slow, warm late-afternoon bossa
     MUS_RAPIDS,           // river run: driving and bright, an intensity stem that rises with speed
+    MUS_REEL,             // reel deal: calm, bright morning on the water; an urgent stem for fights
     MUS_COUNT
 } MusicId;
 
