@@ -93,7 +93,7 @@ also work with the d-pad. a remote that drops mid-match hands its slot to a cpu 
 - `MatchResult.score` ranks players (higher is better). `label` is what the results screen
   prints. `record_score` is the best human score for records (or -1).
 
-## engine (src/core, owned by the integrator)
+## engine (src/core)
 
 | header | what |
 |---|---|
@@ -122,7 +122,7 @@ plus `GX_InvVtxCache()`. allocate with `pi_alloc`, release with `pi_free` / `mes
 existing art. draw order: camera, sky, opaque (island/arena/characters), sea, particles, then
 `d2_begin()` and 2d. split screen sets `world_set_detail` for its view count.
 
-## build & test (all from a worktree root)
+## build & test (from the repo root)
 
 ```sh
 bash tools/build.sh                                   # full game -> build/pebble-isle.dol
@@ -153,10 +153,10 @@ pad), so the real input path is exercised end to end.
 - zero text outside the title-safe area, no overlapping labels, no silent stretch
 - fun metrics from at least 12 seeded matches: lead changes, final margins, win spread across
   cpu personalities, and a human-skill bot against easy / normal / hard for medal calibration
-- contact sheets the integrator can review: the screenshots are the ground truth
+- contact sheets for review: the screenshots are the ground truth
 
-commit work in progress often on your own branch (never `git stash`: stashes are shared
-across worktrees), merge main before reporting, and run at most two dolphin instances at once.
+commit work in progress often on a feature branch (`feat/<name>`), merge main before asking for
+review, and run at most two dolphin instances at once.
 
 ## the games
 

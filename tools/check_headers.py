@@ -47,7 +47,7 @@ def main():
             continue
         if SPDX in head and COPY in head:
             continue
-        # placeholder stubs are being replaced in agent branches; their real versions carry the header
+        # placeholder stubs are being replaced on feature branches; their real versions carry the header
         first = text.splitlines()[0].lower() if text else ""
         if "placeholder" in first or rel in PENDING:
             print(f"note: placeholder without header (replaced at integration): {rel}")
