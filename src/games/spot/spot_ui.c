@@ -152,7 +152,18 @@ static void fit_text(const char* s, float x, float y, float size, float min_size
 
 // ---------------------------------------------------------------- rule card
 
+static void card(float t);
+
+// the card wipes in and slides out across the left edge; at rest it sits inside the safe area
 void spot_ui_card(float t) {
+    float len = spot_g.card_len;
+    bool was = d2_safe_exempt(true);
+    d2_safe_exempt(was || t < 0.4f || t > len - 0.24f);
+    card(t);
+    d2_safe_exempt(was);
+}
+
+static void card(float t) {
     const Round* r = &spot_g.r;
     float len = spot_g.card_len;
     float bar = ease_out_cubic(t / 0.26f);
@@ -460,7 +471,7 @@ void spot_ui_pips(void) {
     // matches hud_scores' chip layout so the pips sit on each chip's top edge
     int n = spot_g.setup.count;
     float gap = 12, ch = 50;
-    float cw = minf(184, (UI_W - 32 - gap * (n - 1)) / n);
+    float cw = minf(184, (UI_W - 2 * UI_SAFE_X - gap * (n - 1)) / n);
     float total = n * cw + (n - 1) * gap;
     float x0 = UI_W * 0.5f - total * 0.5f, y = UI_H - ch - 16;
     for (int i = 0; i < n; i++) {

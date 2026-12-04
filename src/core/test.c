@@ -327,6 +327,10 @@ void test_finish_now(bool pass, const char* reason) {
         if (strict && strcmp(test_get("silence", ""), "allow"))
             test_expect(s_quiet_max <= (int)(1.5f * hz), "SILENCE: %.1f s with no sound, ending at frame %u in scene %s",
                         s_quiet_max / hz, (unsigned)s_quiet_at, s_quiet_scene);
+        // the same scenes keep every word inside the title-safe area (a tv may crop the rest)
+        if (strict && strcmp(test_get("safe_area", ""), "allow"))
+            test_expect(s_unsafe_frames == 0, "SAFE AREA: text outside the title-safe area on %d frames (%d distinct)", s_unsafe_frames,
+                        s_unsafe_n);
         test_expect(peak_kb <= BUDGET_HEAP_KB, "BUDGET: heap peak %u KB over %d KB", peak_kb, BUDGET_HEAP_KB);
     }
     if (s_fails) pass = false;

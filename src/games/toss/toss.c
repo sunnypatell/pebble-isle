@@ -2300,7 +2300,7 @@ static void brain_update(int i) {
 // ---------------------------------------------------------------- players
 
 // mirrors hud_scores' chip row so each peb stands over its own chip
-static float chip_w(int n) { return minf(184, (UI_W - 32 - 12 * (n - 1)) / n); }
+static float chip_w(int n) { return minf(184, (UI_W - 2 * UI_SAFE_X - 12 * (n - 1)) / n); }
 static float chip_cx(int i, int n) {
     float cw = chip_w(n), total = n * cw + (n - 1) * 12;
     return UI_W * 0.5f - total * 0.5f + i * (cw + 12) + cw * 0.5f;
@@ -3244,6 +3244,9 @@ static void rich_draw(const char* s, float cx, float cy, float size, GXColor col
     text_draw(tok + 3, x + wa + g, cy, size, ALIGN_LEFT, col, NO_OUTLINE);
 }
 
+// the streak chip rides to the right of the pointer, or to its left near the right edge
+static float chip_side(float x, float w) { return x + 38 + w > UI_W - UI_SAFE_X ? x - 38 - w : x + 38; }
+
 static void draw_cursors(void) {
     bool play = s_phase == PH_PLAY;
     for (int pass = 0; pass < 2; pass++)
@@ -3276,7 +3279,7 @@ static void draw_cursors(void) {
                 float k = 1 + 0.15f * P->mult_pop;
                 char m[16];
                 snprintf(m, sizeof m, "x%d", P->mult);
-                float w = (text_width(m, 17) + 16) * k, h = 20 * k, bx = x + 38, by = y + 30 - h * 0.5f;
+                float w = (text_width(m, 17) + 16) * k, h = 20 * k, bx = chip_side(x, w), by = clampf(y + 30 - h * 0.5f, UI_SAFE_Y, UI_H - UI_SAFE_Y - h);
                 d2_skew_rect(bx, by, w, h, 5, with_alpha(P->mult >= MAX_MULT ? C_GOLD : col, alpha));
                 text_draw(m, bx + w * 0.5f + 2, by + h * 0.5f, 17 * k, ALIGN_CENTER, with_alpha(P->mult >= MAX_MULT ? C_INK : WHITE, alpha), NO_OUTLINE);
             }
@@ -3284,7 +3287,7 @@ static void draw_cursors(void) {
                 float a = 1 - P->break_t / 0.5f;
                 char m[16];
                 snprintf(m, sizeof m, "x%d", P->last_mult);
-                float w = text_width(m, 17) + 16, bx = x + 38, by = y + 20 + P->break_t * 36;
+                float w = text_width(m, 17) + 16, bx = chip_side(x, w), by = clampf(y + 20 + P->break_t * 36, UI_SAFE_Y, UI_H - UI_SAFE_Y - 20);
                 d2_skew_rect(bx, by, w, 20, 5, rgba(110, 114, 124, (u8)(190 * a)));
                 text_draw(m, bx + w * 0.5f + 2, by + 10, 17, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
             }
@@ -3405,8 +3408,10 @@ static void draw_tally(void) {
         if (a <= 0) continue;
         // each card sits over its own peb, never wider than the chip spacing
         float w = minf(s_ladder ? 230 : 168, chip_w(s_n) + 4), h = 100;
+        // a full row must fit inside the title-safe area, even on a 4:3 set
+        if (s_n > 1) w = minf(w, (UI_W - 2 * UI_SAFE_X - (s_n - 1) * 6) / s_n);
         // columns follow the chips, so cards never collide whatever the tally camera does
-        float x = clampf((s_n > 1 ? chip_cx(i, s_n) : sx) - w * 0.5f, UI_SAFE_X * 0.5f, UI_W - UI_SAFE_X * 0.5f - w);
+        float x = clampf((s_n > 1 ? chip_cx(i, s_n) : sx) - w * 0.5f, UI_SAFE_X, UI_W - UI_SAFE_X - w);
         float y = clampf(sy - h - 12, 64, HUD_CHIPS_TOP - h - 40) + (1 - a) * 10;
         panel(x, y, w, h, a);
         d2_skew_rect(x, y, w * 0.55f, 26, 7, with_alpha(PLAYER_COLORS_DARK[i], a));
@@ -3556,7 +3561,7 @@ static void format_points(int score, char* out, int out_size) { fmt_points(out, 
 const GameDef game_toss = {
     "toss",
     "Tiki Toss",
-    "A boardwalk shooting gallery. Lead the movers, crack the stone, chase the gold.",
+    "A boardwalk shooting gallery. Lead the movers, chase the gold.",
     {"[PTR] Aim, and lead anything that moves", "[A] Release to throw a coconut", "[A] Hold longer for a power throw", "[PTR] Steer clear of the pufferfish"},
     {214, 104, 46, 255},
     MUS_TOSS,

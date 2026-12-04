@@ -1096,7 +1096,7 @@ static void format_missions(int score, char* out, int out_size) { snprintf(out, 
 const GameDef game_skiff = {
     "skiff",
     "Harbor Havoc",
-    "Skiffs, deck cannons and a walled harbour at sunset. Bank your shots off the stone.",
+    "Deck cannons in a walled harbour. Bank your shots off the stone.",
     {"[DPAD] Steer the skiff", "[PTR] Aim the cannon", "[A] Fire", "[B] Drop a mine"},
     {38, 96, 150, 255},
     MUS_SKIFF,

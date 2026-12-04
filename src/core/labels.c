@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "labels.h"
 #include "draw2d.h"
+#include "gfx.h"
 
 #include <stdio.h>
 
@@ -57,8 +58,10 @@ void labels_draw(void) {
         }
     for (int k = 0; k < s_n; k++) {
         Label* l = &s_l[order[k]];
-        float x = clampf(l->ax - l->w * 0.5f, 8, UI_W - 8 - l->w);
-        float y0 = l->ay - H - 8;
+        // tags live inside the title-safe area: a tv may crop anything outside it
+        float top = UI_SAFE_Y, bot = UI_H - UI_SAFE_Y - H;
+        float x = clampf(l->ax - l->w * 0.5f, UI_SAFE_X, UI_W - UI_SAFE_X - l->w);
+        float y0 = clampf(l->ay - H - 8, top, bot);
         float y = y0;
         for (int iter = 0; iter < 8; iter++) {
             bool moved = false;
@@ -68,20 +71,37 @@ void labels_draw(void) {
             }
             if (!moved) break;
         }
+        if (y < top) {
+            // no room above: stack downward from the safe top instead
+            y = top;
+            for (int iter = 0; iter < 8; iter++) {
+                bool moved = false;
+                for (int p = 0; p < k; p++) {
+                    Label* o = &s_l[order[p]];
+                    if (overlaps(x, y, l->w, o)) { y = o->y + H + GAP; moved = true; }
+                }
+                if (!moved) break;
+            }
+        }
         float target = y - y0;
         if (s_seen[l->id] + 1 != s_frame) s_off[l->id] = target;   // first frame: no slide-in
         s_off[l->id] = approach(s_off[l->id], target, 16.0f);
         s_seen[l->id] = s_frame;
         l->x = x;
-        l->y = maxf(y0 + s_off[l->id], 6);
+        l->y = clampf(y0 + s_off[l->id], top, bot);
     }
     for (int k = s_n - 1; k >= 0; k--) {
         Label* l = &s_l[order[k]];
         float a = l->alpha;
         float cx = l->x + l->w * 0.5f, bottom = l->y + H;
         bool displaced = (l->ay - 8) - bottom > 6;
+        bool below = l->y + H * 0.5f > l->ay - 2;
         GXColor bg = with_alpha(l->bg, a * 0.94f);
-        if (displaced) {
+        if (below) {
+            // pushed under its anchor (the anchor sits in the top margin): lead up to it
+            d2_line(l->ax, l->ay - 2, cx, l->y, 2.0f, with_alpha(l->bg, a * 0.8f));
+            d2_circle(l->ax, l->ay - 2, 3.0f, with_alpha(l->bg, a));
+        } else if (displaced) {
             d2_line(l->ax, l->ay - 2, cx, bottom, 2.0f, with_alpha(l->bg, a * 0.8f));
             d2_circle(l->ax, l->ay - 2, 3.0f, with_alpha(l->bg, a));
         } else {

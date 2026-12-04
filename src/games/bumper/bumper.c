@@ -963,7 +963,7 @@ static void shutdown(void) {
 const GameDef game_bumper = {
     "bumper",
     "Bumper Bay",
-    "Sumo on the water. Charge, dash and drive rivals off a crumbling pontoon.",
+    "Sumo on the water. Dash rivals off a crumbling pontoon.",
     {"[PTR] Point to steer", "[A] Hold to charge, release to dash", "[B] Brace", "[SHAKE] Spin bump"},
     {41, 182, 236, 255},
     MUS_BUMPER,

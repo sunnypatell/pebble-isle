@@ -158,7 +158,7 @@ static void crown(float cx, float cy, float s, GXColor c) {
 void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int lead_mask) {
     int n = clampi(s->count, 1, MAX_PLAYERS);
     float gap = 12, ch = HUD_CHIPS_H;
-    float cw = minf(184, (UI_W - 32 - gap * (n - 1)) / n);
+    float cw = minf(184, (UI_W - 2 * UI_SAFE_X - gap * (n - 1)) / n);
     float total = n * cw + (n - 1) * gap;
     float x0 = UI_W * 0.5f - total * 0.5f, y = HUD_CHIPS_TOP;
     float now = app_time();

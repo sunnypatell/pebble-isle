@@ -209,6 +209,9 @@ static void draw_scoreboard(const GameDef* g) {
         int i = st->slot;
         float ry = py + 38 + k * ROW_H, rx = px + (1 - re) * 40, rw = pw;
         bool first = st->place == 1;
+        // rows slide in from the right, across the edge, for a fifth of a second
+        bool was = d2_safe_exempt(true);
+        d2_safe_exempt(was || ra < 1 || e < 1);
         d2_rect(rx, ry, rw, ROW_H - 2, ui_fade(first ? rgb(255, 250, 232) : WHITE, ra * 0.97f));
         d2_rect(rx, ry, 5, ROW_H - 2, ui_fade(PLAYER_COLORS[i], ra));
         float cy = ry + ROW_H * 0.5f - 1;
@@ -236,6 +239,7 @@ static void draw_scoreboard(const GameDef* g) {
             lx -= gw + 10;
         }
         ui_display(lab, lx, cy + 1, ui_display_fit(lab, 28, 96), ALIGN_RIGHT, ui_fade(UI_INK, ra), NO_OUTLINE);
+        d2_safe_exempt(was);
     }
 }
 
@@ -247,11 +251,14 @@ static void draw_record_badge(const GameDef* g) {
     float pw = board_w(), px = UI_W - UI_MX - pw, y = board_y() + 38 + s_n * ROW_H + 14;
     float h = 40;
     float x = px + (1 - e) * 50;
+    bool was = d2_safe_exempt(true);
+    d2_safe_exempt(was || k < 1);   // slides in from the right, across the edge
     ui_skew_shadow(x - 6, y, pw + 6, h, 9, k);
     d2_skew_rect_grad(x - 6, y, pw + 6, h, 9, ui_fade(rgb(255, 214, 84), k), ui_fade(UI_GOLD, k));
     d2_star(x + 22, y + h * 0.5f, 10, 0, ui_fade(WHITE, k));
     ui_display("New record", x + 40, y + h * 0.5f + 1, 24, ALIGN_LEFT, ui_fade(rgb(80, 48, 0), k), NO_OUTLINE);
     ui_display(v, x + pw - 16, y + h * 0.5f + 1, 24, ALIGN_RIGHT, ui_fade(rgb(80, 48, 0), k), NO_OUTLINE);
+    d2_safe_exempt(was);
 }
 
 static void medal_rest(float* x, float* y) {

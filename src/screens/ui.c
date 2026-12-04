@@ -293,7 +293,10 @@ void ui_header(const char* title, const char* sub) {
     ui_skew_shadow(-20 + slide, y, barw + 20, h, 12, a);
     d2_skew_rect_grad(-20 + slide, y, barw + 20, h, 12, ui_fade(UI_DARK2, a), ui_fade(UI_DARK, a));
     d2_skew_rect(barw + 4 + slide, y, 9, h, 12, ui_fade(UI_ACCENT, a));
+    bool was = d2_safe_exempt(true);
+    d2_safe_exempt(was || e < 0.999f);   // the title slides in from beyond the left edge
     ui_display(title, x0 + slide, y + h * 0.5f, 30, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    d2_safe_exempt(was);
     if (sub && *sub) {
         float sa = ui_appear(0.08f), se = ease_out_cubic(sa);
         float sw = text_width(sub, 16) + 34, sx = barw + 22 - (1 - se) * 40, sh = h - 14;
