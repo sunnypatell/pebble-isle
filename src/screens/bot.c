@@ -153,8 +153,10 @@ static void build(void) {
             const char* id = g_games[k]->id;
             add(B_FP_PICK, NULL, (float)k, 0, NULL, 20);
             wait_s(0.35f); shot(name("freeplay_%s", id));
-            // the last game runs as a solo challenge so that path is covered too
-            click(k == g_game_count - 1 ? "fp.solo" : "fp.card");
+            // one game runs as a solo challenge so that path is covered too: harbor havoc, whose first
+            // mission is short (some ladders run a quarter of an hour)
+            bool solo = !strcmp(id, "skiff");
+            click(solo ? "fp.solo" : "fp.card");
             wait_scene("intro", 5);
             call(capture_plays);
             wait_s(1.0f); shot(name("intro_%s", id));
@@ -183,7 +185,7 @@ static void build(void) {
             wait_s(1.0f); shot(name("results_%s_reveal", id));
             wait_cond(results_ready, 15); wait_s(0.3f); shot(name("results_%s", id));
             call(check_result);
-            if (k == g_game_count - 1) {
+            if (solo) {
                 click("results.again");
                 wait_scene("intro", 5);
                 wait_s(0.5f);
@@ -215,6 +217,7 @@ static void build(void) {
         // records
         click("menu.records"); wait_scene("records", 5);
         wait_s(0.9f); shot("records");
+        press(BTN_RIGHT); wait_s(0.5f); shot("records_page2");
         press(BTN_B); wait_scene("menu", 5);
         // studio, last: the creator owns its own autotest hooks
         click("menu.studio"); wait_scene("roster", 5);
