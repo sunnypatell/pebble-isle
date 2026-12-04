@@ -13,10 +13,14 @@ OBJ     ?= $(OUT)/obj
 # GAME=<id> builds a dev binary containing only src/games/<id>
 GAME    ?=
 
-GAMEDIRS := $(if $(GAME),src/games/$(GAME),$(sort $(dir $(wildcard src/games/*/*.c))))
-SRCDIRS  := src src/core src/screens src/gen $(GAMEDIRS)
-CFILES   := $(foreach d,$(SRCDIRS),$(wildcard $(d)/*.c))
-OFILES   := $(patsubst %.c,$(OBJ)/%.o,$(CFILES))
+GAMEIDS  := $(if $(GAME),$(GAME),$(notdir $(patsubst %/,%,$(sort $(dir $(wildcard src/games/*/*.c))))))
+COREDIRS := src src/core src/screens src/gen
+CORE_O   := $(patsubst %.c,$(OBJ)/%.o,$(foreach d,$(COREDIRS),$(wildcard $(d)/*.c)))
+GAME_O   := $(patsubst %.c,$(OBJ)/%.o,$(foreach g,$(GAMEIDS),$(wildcard src/games/$(g)/*.c)))
+# each game is linked into one object that exports only game_<id>, so two games can use the same
+# internal names (ai_init, art_free, g) without ever clashing at link time
+GAME_PACKS := $(foreach g,$(GAMEIDS),$(OBJ)/games/$(g).pack.o)
+OFILES   := $(CORE_O) $(GAME_PACKS)
 
 GAMEDEF  := $(if $(GAME),-DONLY_GAME=game_$(GAME),)
 # short commit hash baked into the about screen; tools/build.sh and ci pass it in
@@ -54,7 +58,16 @@ $(OBJ)/%.o: %.c
 	@echo $<
 	@$(CC) -MMD -MP $(CFLAGS) -c $< -o $@
 
+define GAME_PACK
+$(OBJ)/games/$(1).pack.o: $$(patsubst %.c,$(OBJ)/%.o,$$(wildcard src/games/$(1)/*.c))
+	@mkdir -p $$(dir $$@)
+	@echo pack $(1)
+	@$(PREFIX)ld -r -o $$@.all $$^
+	@$(OBJCOPY) --keep-global-symbol=game_$(1) $$@.all $$@
+endef
+$(foreach g,$(GAMEIDS),$(eval $(call GAME_PACK,$(g))))
+
 clean:
 	rm -rf $(OUT)
 
--include $(OFILES:.o=.d)
+-include $(CORE_O:.o=.d) $(GAME_O:.o=.d)
