@@ -27,6 +27,11 @@
 
 // per world_detail level
 static const u32 BUDGET_T[3] = {8000, 4000, 1500};
+// the whole frame stays under the console budget: life takes what the scene leaves, dropping at
+// once when a heavy game needs the room and coming back slowly so figures never flicker
+#define FRAME_TRI_CAP 56000.0f
+static float s_room = 8000;
+static u32 s_room_frame, s_life_acc, s_life_prev;
 static const int BUDGET_D[3] = {60, 40, 24};
 static const int REAL_N[3] = {5, 3, 1};          // real pebs per view
 // cpu per view for real pebs (ms, dolphin estimate) and what each lod costs
@@ -2955,7 +2960,7 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
         L->vis[k] = (u16)i;
         a->seen = 1;
     }
-    u32 bt = BUDGET_T[det];
+    u32 bt = BUDGET_T[det] < (u32)s_room ? BUDGET_T[det] : (u32)s_room;
     int bd = BUDGET_D[det];
     // every visible person as a figure or a dot within slot and budget limits
     int nA = 0, nB = 0, ndot = 0;
@@ -3348,6 +3353,15 @@ void world_draw_life(void) {
     float lk = wr_lod();
     const Camera* cam = gfx_current_camera();
     s_eye = cam->eye;
+    u32 fr = gfx_frame_count();
+    if (fr != s_room_frame) {
+        s_life_prev = fr == s_room_frame + 1 ? s_life_acc : 0;
+        s_life_acc = 0;
+        s_room_frame = fr;
+        u32 last = gfx_tris_last_frame(), scene = last > s_life_prev ? last - s_life_prev : 0;
+        float want = clampf(FRAME_TRI_CAP - (float)scene, 1500, 8000);
+        s_room = want < s_room ? want : approach(s_room, want, 3.0f);
+    }
     s_have_eye = true;
     s_undrawn = 0;
     s_tod = world_time();
@@ -3474,6 +3488,7 @@ void world_draw_life(void) {
     }
     // everything life submitted in this view
     s_tris = pt + tris + (s_nshadow ? (u32)s_shadow->ntris : 0) + (u32)nb * 2 + (u32)s_ndot * 4;
+    s_life_acc += s_tris;
     s_draws = (u32)(pd + draws) + (s_nshadow ? 1 : 0) + (nb ? 1 : 0) + (s_ndot ? 1 : 0);
     (void)dt;
     (void)dd;
