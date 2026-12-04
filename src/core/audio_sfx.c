@@ -1696,6 +1696,92 @@ static int s_applause(float* o, float sr) {
     return n;
 }
 
+// ---------------------------------------------------------------- hand drums (bonfire beat)
+
+// one drumhead mode: a sine that settles from f0 * (1 + bend) onto f0 as the hand leaves the skin
+static void hd_mode(float* o, int n, float sr, float f0, float bend, float bend_t, float amp, float atk, float decay) {
+    float ph = 0, kb = dsp_exp(-1.0f / (bend_t * sr)), eb = bend;
+    int len = (int)((atk + decay * 7.0f) * sr);
+    for (int i = 0; i < len && i < n; i++) {
+        float t = (float)i / sr;
+        ph += f0 * (1.0f + eb) / sr;
+        if (ph >= 1.0f) ph -= 1.0f;
+        eb *= kb;
+        o[i] += amp * env_ar(t, atk, decay) * dsp_sin(ph);
+    }
+}
+
+// open bass stroke in the middle of a goblet drum: the palm lands flat, the skin drops in pitch
+// as it settles and the bowl booms underneath
+static int s_drum_centre(float* o, float sr) {
+    int n = (int)(0.6f * sr);
+    float f = 104.0f * VARF(0.035f);
+    hd_mode(o, n, sr, f, 0.16f, 0.022f, 1.0f, 0.0012f, 0.17f);
+    hd_mode(o, n, sr, 71.0f * VARF(0.02f), 0.05f, 0.03f, 0.55f, 0.004f, 0.13f);
+    // the head's overtones: circular membrane ratios over a looser mode set
+    const float r[5] = {1.59f, 2.14f, 2.30f, 2.65f, 2.92f}, a[5] = {0.34f, 0.2f, 0.16f, 0.1f, 0.07f}, d[5] = {0.09f, 0.06f, 0.055f, 0.04f, 0.035f};
+    for (int k = 0; k < 5; k++) hd_mode(o, n, sr, 176.0f * VARF(0.03f) * r[k], 0.06f, 0.015f, a[k], 0.0008f, d[k]);
+    // the palm: a soft low thump and a muffled skin smack
+    add_noise(o, n, sr, 0.0f, 0.75f, 0.0004f, 0.007f, 820.0f * VARF(0.08f), 0.8f, 0, SEED(0x7a01));
+    add_noise(o, n, sr, 0.0f, 0.9f, 0.0006f, 0.012f, 260.0f, 1.0f, 0, SEED(0x7a02));
+    for (int i = 0; i < n; i++) o[i] = tanhf(o[i] * 1.25f);
+    dsp_room(o, n, sr, 0.7f, 0.08f);
+    dsp_fade(o, n, 0, (int)(0.12f * sr));
+    return n;
+}
+
+// tone stroke at the edge: fingers together off the rim, a ringing "pok" with a crisp skin snap
+static int s_drum_rim(float* o, float sr) {
+    int n = (int)(0.42f * sr);
+    float f = 338.0f * VARF(0.03f);
+    hd_mode(o, n, sr, f, 0.05f, 0.01f, 1.0f, 0.0006f, 0.085f);
+    const float r[4] = {1.59f, 2.14f, 2.65f, 3.16f}, a[4] = {0.55f, 0.42f, 0.26f, 0.14f}, d[4] = {0.055f, 0.042f, 0.03f, 0.022f};
+    for (int k = 0; k < 4; k++) hd_mode(o, n, sr, f * r[k], 0.03f, 0.008f, a[k], 0.0005f, d[k]);
+    hd_mode(o, n, sr, 142.0f, 0.08f, 0.02f, 0.3f, 0.001f, 0.045f);
+    add_noise(o, n, sr, 0.0f, 0.85f, 0.0002f, 0.0045f, 2300.0f * VARF(0.07f), 1.2f, 0, SEED(0x7a11));
+    add_noise(o, n, sr, 0.0f, 0.35f, 0.0001f, 0.0022f, 4800.0f, 0.9f, 1, SEED(0x7a12));
+    for (int i = 0; i < n; i++) o[i] = tanhf(o[i] * 1.15f);
+    dsp_room(o, n, sr, 0.7f, 0.08f);
+    dsp_fade(o, n, 0, (int)(0.08f * sr));
+    return n;
+}
+
+// a hand clap in the open: three quick palm contacts through cupped hands, a short air tail
+static int s_clap(float* o, float sr) {
+    int n = (int)(0.3f * sr);
+    uint32_t s = SEED(0x7a21);
+    DspBiquad bp, cup, hi;
+    bq_bp(&bp, 1350.0f * VARF(0.06f), 0.9f, sr);
+    bq_bp(&cup, 880.0f * VARF(0.05f), 3.0f, sr);
+    bq_hp(&hi, 3200.0f, 0.7f, sr);
+    float bt[3] = {0, 0.0075f * VARF(0.15f), 0.0168f * VARF(0.1f)};
+    const float ba[3] = {0.55f, 0.8f, 1.0f};
+    for (int i = 0; i < n; i++) {
+        float t = (float)i / sr, e = 0;
+        for (int k = 0; k < 3; k++) if (t >= bt[k]) e += ba[k] * dsp_exp(-(t - bt[k]) / 0.0036f);
+        if (t >= bt[2]) e += 0.32f * dsp_exp(-(t - bt[2]) / 0.05f);
+        float x = dsp_noise(&s);
+        o[i] = (bq_run(&bp, x) + 0.7f * bq_run(&cup, x) + 0.25f * bq_run(&hi, x)) * e;
+    }
+    dsp_room(o, n, sr, 0.9f, 0.14f);
+    dsp_fade(o, n, 0, (int)(0.06f * sr));
+    return n;
+}
+
+// burning wood: a dry snap, sometimes a resin pocket popping under it
+static int s_crackle(float* o, float sr) {
+    int n = (int)(0.16f * sr);
+    uint32_t s = SEED(0x7a31);
+    int clicks = 1 + (int)(dsp_rand01(&s) * 3.0f);
+    for (int k = 0; k < clicks; k++) {
+        float t0 = 0.012f * k + 0.006f * dsp_rand01(&s);
+        add_noise(o, n, sr, t0, 0.9f - 0.2f * k, 0.0001f, 0.0011f + 0.0012f * dsp_rand01(&s), 2600.0f + 3200.0f * dsp_rand01(&s), 1.1f, 0, s + (uint32_t)k * 77u);
+    }
+    if (s_var != 1) add_noise(o, n, sr, 0.0f, 0.35f, 0.0005f, 0.009f, 380.0f * VARF(0.2f), 1.5f, 0, SEED(0x7a32));
+    dsp_fade(o, n, 0, (int)(0.04f * sr));
+    return n;
+}
+
 typedef struct { SfxFn fn; float sr, gain, rev, duck; uint8_t max_inst, loop, nvar; float vary; } SfxDef;
 
 static const SfxDef k_defs[AUD_SFX_TOTAL] = {
@@ -1778,6 +1864,10 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_GASP]         = {s_gasp,         16000, 0.136f, 0.12f, 0.15f, 1, 0, 1, 0.04f},
     [SFX_APPLAUSE]     = {s_applause,     16000, 0.155f, 0.10f, 0.20f, 1, 0, 1, 0.00f},
     [AMBX_HALYARD]     = {s_halyard,      24000, 0.342f, 0.15f, 0,     3, 0, 2, 0.05f},
+    [SFX_DRUM_CENTRE]  = {s_drum_centre,  32000, 0.386f, 0.05f, 0,     6, 0, 3, 0.015f},
+    [SFX_DRUM_RIM]     = {s_drum_rim,     32000, 0.381f, 0.05f, 0,     6, 0, 3, 0.015f},
+    [SFX_CLAP]         = {s_clap,         32000, 0.642f, 0.06f, 0,     4, 0, 3, 0.03f},
+    [AMBX_CRACKLE]     = {s_crackle,      32000, 1.670f, 0.04f, 0,     4, 0, 3, 0.10f},
 };
 
 static AudSfx s_sfx[AUD_SFX_TOTAL];

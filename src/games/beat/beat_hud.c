@@ -1,0 +1,530 @@
+// SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+// Copyright (c) 2026 Sunny Patel. All rights reserved.
+// bonfire beat hud: a lane from the fire to each player's drum, the shared fire meter, section
+// calls, the count-in, stage cards and the timing setup. the drum, the hands and the sound
+// carry the feedback first; this stays quiet and readable from the couch
+#include "beat.h"
+#include "../../core/draw2d.h"
+#include "../../core/hud.h"
+#include "../../core/labels.h"
+#include "../../core/mem.h"
+
+#include <stdio.h>
+
+#define B g_bt
+
+static const char* const GRADE_NAME[G_COUNT] = {"PERFECT", "GREAT", "GOOD", "MISS"};
+static const GXColor GRADE_COL[G_COUNT] = {{255, 214, 102, 255}, {150, 228, 170, 255}, {176, 206, 236, 255}, {214, 120, 112, 255}};
+static const float FIRE_AT[4] = {0, 0.25f, 0.5f, 0.8f};
+
+// ---------------------------------------------------------------- sprites
+
+// notes and rings are drawn as single textured quads: a tessellated antialiased circle costs a
+// sine and a cosine per vertex, and a busy chart puts a few hundred of them on screen
+enum { SPR_DISC, SPR_CENTRE, SPR_RIM, SPR_SLAP, SPR_RING, SPR_RING_THIN, SPR_GLOW, SPR_COUNT };
+#define SPR_N 64
+static Texture s_spr[SPR_COUNT];
+
+static float cover(float d) { return saturate(0.5f - d); }   // d in texels, signed distance to the edge
+
+static void spr_fill(u8* px, int kind) {
+    const float c = SPR_N * 0.5f, R = SPR_N * 0.5f - 2;
+    for (int y = 0; y < SPR_N; y++)
+        for (int x = 0; x < SPR_N; x++) {
+            float dx = x + 0.5f - c, dy = y + 0.5f - c, r = sqrtf(dx * dx + dy * dy), u = r / R;
+            float cr = 255, cg = 255, cb = 255, a = 0;
+            switch (kind) {
+                case SPR_DISC: a = cover(r - R); break;
+                case SPR_GLOW: a = powf(saturate(1 - u), 2.2f); break;
+                case SPR_RING: a = cover(r - R) * cover((R - 9) - r); break;
+                case SPR_RING_THIN: a = cover(r - R) * cover((R - 4) - r); break;
+                case SPR_CENTRE: {
+                    // an ember: white-hot core, orange body, a dark rim that holds it off the sand
+                    float body = cover(r - (R - 3)), rim = cover(r - R);
+                    float k = saturate(u * 1.15f);
+                    cr = lerpf(255, 238, k);
+                    cg = lerpf(246, 112, k * k);
+                    cb = lerpf(220, 34, k);
+                    float edge = smoothstep(0.80f, 0.93f, u);
+                    cr = lerpf(cr, 40, edge * (1 - body) + 0 * edge);
+                    float sp = 1 - edge * (1 - body);
+                    cr *= sp; cg *= sp; cb *= sp;
+                    a = maxf(body, rim * 0.75f);
+                    break;
+                }
+                case SPR_RIM:
+                case SPR_SLAP: {
+                    float ring = cover(r - (R - 6)) * cover((R - 17) - r);
+                    float dark = cover(r - R) * (1 - ring);
+                    cr = 196 * ring + 14 * dark;
+                    cg = 234 * ring + 22 * dark;
+                    cb = 255 * ring + 38 * dark;
+                    a = ring + dark * (r < R - 16 ? 0.45f : 0.8f);
+                    if (kind == SPR_SLAP) {
+                        // four short points on the diagonals: the slap's crack
+                        float an = atan2f(dy, dx) + PI_F * 0.25f;
+                        float m = fabsf(sinf(an * 2.0f));
+                        float spike = cover(fabsf(m) * r * 1.2f - 1.5f) * (r > R - 7 && r < R + 0 ? 1 : 0);
+                        if (spike > a * 0.5f) { cr = 236; cg = 248; cb = 255; a = maxf(a, spike); }
+                    }
+                    break;
+                }
+            }
+            u8* q = px + (y * SPR_N + x) * 4;
+            q[0] = (u8)clampf(cr, 0, 255);
+            q[1] = (u8)clampf(cg, 0, 255);
+            q[2] = (u8)clampf(cb, 0, 255);
+            q[3] = (u8)(255 * saturate(a));
+        }
+}
+
+void hud_sprites_init(void) {
+    u8* px = pi_alloc(SPR_N * SPR_N * 4, 32, "beat hud sprites");
+    for (int k = 0; k < SPR_COUNT; k++) {
+        spr_fill(px, k);
+        tex_create_mip(&s_spr[k], SPR_N, SPR_N, px, GX_TF_RGBA8, false, 4);
+    }
+    pi_free(px);
+}
+
+void hud_sprites_free(void) {
+    for (int k = 0; k < SPR_COUNT; k++) tex_free(&s_spr[k]);
+}
+
+static void spr(int k, float x, float y, float r, GXColor c) { d2_image(&s_spr[k], x - r, y - r, r * 2, r * 2, c); }
+
+const char* grade_name(int g) { return GRADE_NAME[clampi(g, 0, G_COUNT - 1)]; }
+GXColor grade_color(int g) { return GRADE_COL[clampi(g, 0, G_COUNT - 1)]; }
+
+static const char* seat_name(int i) {
+    const Peb* p = g_art.seat[i].peb;
+    return p && p->name[0] ? p->name : "Guest";
+}
+
+// ---------------------------------------------------------------- lanes
+
+typedef struct { float fx, fy, hx, hy, dx, dy, nx, ny, len; bool ok; } Lane;
+
+static Lane lane_of(int i) {
+    Lane L;
+    memset(&L, 0, sizeof L);
+    ArtSeat* S = &g_art.seat[i];
+    float fx, fy;
+    if (!gfx_project(circ_w(v3(0, 0.30f, 0)), &fx, &fy)) return L;
+    if (!gfx_project(circ_w(v3_add(S->drum, v3(0, DRUM_H * S->drum_sy, 0))), &L.hx, &L.hy)) return L;
+    float dx = L.hx - fx, dy = L.hy - fy, d = sqrtf(dx * dx + dy * dy);
+    if (d < 1) return L;
+    L.dx = dx / d;
+    L.dy = dy / d;
+    L.nx = -L.dy;
+    L.ny = L.dx;
+    // notes leave the fire from the edge of the flames
+    L.len = d - 34;
+    L.fx = L.hx - L.dx * L.len;
+    L.fy = L.hy - L.dy * L.len;
+    L.ok = L.len > 50;
+    return L;
+}
+
+static void lane_pt(const Lane* L, float u, float* x, float* y) {
+    *x = L->fx + L->dx * L->len * u;
+    *y = L->fy + L->dy * L->len * u;
+}
+
+static float lane_w(float u) { return lerpf(4.0f, 15.0f, u); }
+
+static void band(const Lane* L, float u0, float u1, float w0, float w1, GXColor c) {
+    float x0, y0, x1, y1;
+    lane_pt(L, u0, &x0, &y0);
+    lane_pt(L, u1, &x1, &y1);
+    float q[8] = {x0 + L->nx * w0, y0 + L->ny * w0, x1 + L->nx * w1, y1 + L->ny * w1, x1 - L->nx * w1, y1 - L->ny * w1, x0 - L->nx * w0, y0 - L->ny * w0};
+    d2_poly(q, 4, c);
+}
+
+static void draw_note(const Note* n, float x, float y, float r, float a) {
+    u8 A = (u8)(255 * a);
+    if (n->flags & (NF_ACCENT | NF_UNISON)) spr(SPR_GLOW, x, y, r * 2.1f, rgba(255, 170, 80, (u8)(90 * a)));
+    if (n->uni >= 0) spr(SPR_RING_THIN, x, y, r + 5.5f, rgba(255, 214, 102, (u8)(240 * a)));
+    if (n->type == HIT_CENTER || n->kind == NT_ROLL) spr(SPR_CENTRE, x, y + 0.5f, r + 1.5f, rgba(255, 255, 255, A));
+    else spr((n->flags & NF_SLAP) ? SPR_SLAP : SPR_RIM, x, y + 0.5f, r + 1.5f, rgba(255, 255, 255, A));
+}
+
+static void draw_lane(int i) {
+    Player* P = &B.pl[i];
+    ArtSeat* S = &g_art.seat[i];
+    Lane L = lane_of(i);
+    if (!L.ok) return;
+    // a guest's lane only shows while they call or solo, in a neutral tone so it never reads as a player
+    bool guest = !P->scoring;
+    GXColor pc = guest ? rgba(214, 196, 176, (u8)(255 * S->spot)) : PLAYER_COLORS[i];
+    if (guest && S->spot < 0.05f) return;
+    // drawn on the console clock: a tv that delays the picture delays the sound with it
+    float now = B.beat, ab = beat_approach();
+    float spot = S->spot, ga = guest ? 0.75f * spot : 1.0f;
+    // the track: a dark band that widens toward the drum, ruled on every beat
+    band(&L, 0, 1, lane_w(0), lane_w(1), rgba(14, 9, 6, (u8)((88 + 30 * spot) * ga)));
+    band(&L, 0.55f, 1, lane_w(0.55f) * 0.18f, lane_w(1) * 0.18f, with_alpha(pc, 0.22f + 0.25f * spot));
+    for (float bt = ceilf(now); bt < now + ab; bt += 1) {
+        float u = 1 - (bt - now) / ab;
+        if (u < 0.04f) continue;
+        bool bar = fmodf(bt, 4.0f) < 0.01f;
+        float x, y, w = lane_w(u);
+        lane_pt(&L, u, &x, &y);
+        d2_line(x - L.nx * w, y - L.ny * w, x + L.nx * w, y + L.ny * w, bar ? 1.6f : 1.0f,
+                rgba(255, 230, 200, (u8)((bar ? 70 : 34) * ga * smoothstep(0.04f, 0.2f, u))));
+    }
+    // the target: the drumhead's rim in the player's colour, brighter as a note closes in
+    float near = 0;
+    if (P->next < B.nn[i]) near = 1 - saturate(fabsf(B.note[i][P->next].beat - now) / 0.5f);
+    float hit = P->grade_t < 0.22f && P->last_grade >= 0 && P->last_grade != G_MISS ? 1 - P->grade_t / 0.22f : 0;
+    float R = 15;
+    // a dark halo outside the rim for contrast; the drumhead itself stays clear so its flash reads
+    spr(SPR_RING, L.hx, L.hy, R + 5.5f, rgba(10, 6, 4, (u8)(110 * ga)));
+    spr(SPR_RING, L.hx, L.hy, R + 3.5f, with_alpha(pc, (0.8f + 0.2f * near) * ga));
+    spr(SPR_RING_THIN, L.hx, L.hy, R - 2.0f, rgba(255, 248, 236, (u8)((110 + 120 * near) * ga)));
+    if (hit > 0) spr(SPR_RING_THIN, L.hx, L.hy, R + 5 + 15 * (1 - hit), rgba(255, 236, 190, (u8)(220 * hit)));
+    // rolls under the notes
+    for (int k = P->next > 0 ? P->next - 1 : 0; k < B.nn[i]; k++) {
+        const Note* n = &B.note[i][k];
+        if (n->beat > now + ab) break;
+        if (n->kind != NT_ROLL || n->end < now - 0.1f) continue;
+        float u0 = 1 - (n->end - now) / ab, u1 = 1 - (n->beat - now) / ab;
+        u0 = clampf(u0, 0.02f, 1);
+        u1 = clampf(u1, 0.02f, 1);
+        bool live = P->rolling && P->roll == k;
+        float a = smoothstep(0.0f, 0.15f, u0);
+        float w = 6.5f;
+        GXColor c = live ? rgba(255, 196, 96, (u8)(235 * a)) : rgba(236, 120, 44, (u8)(190 * a));
+        band(&L, u0, u1, w * lerpf(0.7f, 1, u0), w * lerpf(0.7f, 1, u1), c);
+        float x, y;
+        lane_pt(&L, u0, &x, &y);
+        spr(SPR_DISC, x, y, w * lerpf(0.7f, 1, u0) + 1, c);
+        // the stripes of a roll scroll toward the drum
+        for (float s = ceilf(now * 4) / 4; s <= n->end; s += 0.25f) {
+            if (s < n->beat) continue;
+            float u = 1 - (s - now) / ab;
+            if (u < u0 || u > u1) continue;
+            float sx, sy;
+            lane_pt(&L, u, &sx, &sy);
+            float ww = w * lerpf(0.7f, 1, u) * 0.8f;
+            d2_line(sx - L.nx * ww, sy - L.ny * ww, sx + L.nx * ww, sy + L.ny * ww, 1.4f, rgba(255, 240, 200, (u8)(140 * a)));
+        }
+    }
+    // notes, far first so near ones sit on top
+    int last = P->next;
+    while (last < B.nn[i] && B.note[i][last].beat <= now + ab) last++;
+    for (int k = last - 1; k >= P->next; k--) {
+        if (P->judged[k]) continue;
+        const Note* n = &B.note[i][k];
+        float db = n->beat - now;
+        if (db < -W_MISS / beat_spb()) continue;
+        float u = 1 - db / ab;
+        float x, y;
+        lane_pt(&L, minf(u, 1.08f), &x, &y);
+        float a = smoothstep(0.0f, 0.14f, u) * (db < 0 ? saturate(1 + db / (W_MISS / beat_spb())) : 1);
+        if (guest) a *= 0.7f * S->spot;
+        // sparse guides: the note fades halfway and the ear does the rest
+        if (B.sparse) a *= 1 - smoothstep(0.38f, 0.6f, u);
+        if (a <= 0.01f) continue;
+        float r = ((n->flags & (NF_ACCENT | NF_UNISON)) ? 11.5f : 9.5f) * lerpf(0.62f, 1.0f, saturate(u));
+        if (n->flags & NF_SOLO) r *= 1.1f;
+        draw_note(n, x, y, r, a);
+    }
+}
+
+// judgement: the grade over the drum, a quiet early / late with it. callouts go through the label
+// stacker so they never sit on each other or on a tag
+static void add_grade(int i) {
+    Player* P = &B.pl[i];
+    if (P->last_grade < 0 || P->grade_t >= 0.7f) return;
+    Lane L = lane_of(i);
+    if (!L.ok) return;
+    float t = P->grade_t, a = 1 - smoothstep(0.45f, 0.7f, t);
+    char txt[24];
+    if (P->last_grade == G_GREAT || P->last_grade == G_GOOD)
+        snprintf(txt, sizeof txt, "%s  %s", GRADE_NAME[P->last_grade], P->last_err < 0 ? "early" : "late");
+    else
+        snprintf(txt, sizeof txt, "%s", GRADE_NAME[P->last_grade]);
+    GXColor bg = color_scale(GRADE_COL[P->last_grade], 0.55f);
+    labels_add(10 + i, L.hx, L.hy - 20 - 5 * ease_out_cubic(saturate(t / 0.2f)), txt, bg, WHITE, 4, a);
+}
+
+// ---------------------------------------------------------------- tags over the drummers
+
+static void draw_tags(void) {
+    labels_begin();
+    for (int i = 0; i < B.n; i++) add_grade(i);
+    // names over heads while the song settles in; after that only the call and the solo are tagged
+    bool intro = B.beat < B.ch.lead_in * 4 + 6;
+    const Section* S = B.sec >= 0 ? &B.ch.sec[B.sec] : NULL;
+    int bar = S ? (int)floorf(B.beat / 4.0f) - S->bar0 : -1;
+    for (int i = 0; i < SEATS; i++) {
+        ArtSeat* A = &g_art.seat[i];
+        Player* P = &B.pl[i];
+        float x, y;
+        if (!gfx_project(circ_w(art_head(i)), &x, &y)) continue;
+        // tags stay inside the title-safe area
+        if (x < UI_SAFE_X + 30 || x > UI_W - UI_SAFE_X - 30 || y < UI_SAFE_Y + 70 || y > HUD_CHIPS_TOP - 10) continue;
+        const char* role = NULL;
+        if (S && B.phase == PH_PLAY && bar >= 0 && bar < 4) {
+            if (S->role == SEC_SOLO && S->solo[bar] == i) role = "SOLO";
+            if (S->role == SEC_CALL && (bar & 1) == 0 && S->lead == i) role = "CALL";
+        }
+        char txt[16];
+        if (P->scoring && (intro || role || P->autop)) {
+            if (role) snprintf(txt, sizeof txt, "%s", role);
+            else if (P->autop) snprintf(txt, sizeof txt, "CPU P%d", i + 1);
+            else snprintf(txt, sizeof txt, P->human ? "P%d" : "CPU", i + 1);
+            labels_add(i, x, y, txt, PLAYER_COLORS[i], WHITE, role ? 3 : 2, role ? 1.0f : 0.85f);
+        } else if (role) {
+            labels_add(i, x, y, role, rgb(70, 60, 56), WHITE, 1, 0.9f * A->spot);
+        }
+    }
+    labels_draw();
+}
+
+// ---------------------------------------------------------------- the fire meter
+
+static void draw_fire_meter(void) {
+    float w = 196, h = 9, x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 16;
+    float pop = B.tier_t < 0.4f && B.tier_dir > 0 ? 1 - B.tier_t / 0.4f : 0;
+    d2_shadow(x - 12, y - 11, w + 76, 31, 6, 10, rgba(0, 0, 0, 90));
+    d2_rrect(x - 12, y - 11, w + 76, 31, 6, rgba(22, 16, 14, 205));
+    float fill = saturate(B.heat);
+    d2_rrect(x, y, w, h, 3, rgba(60, 44, 36, 255));
+    if (fill > 0.01f) d2_rrect_grad(x, y, w * fill, h, 3, rgb(255, 196, 92), rgb(222, 92, 30));
+    for (int t = 1; t < 4; t++) {
+        float mx = x + w * FIRE_AT[t];
+        d2_line(mx, y - 2, mx, y + h + 2, 1.5f, B.heat >= FIRE_AT[t] ? rgba(255, 240, 210, 220) : rgba(150, 130, 120, 200));
+    }
+    text_font(FONT_UI);
+    text_draw("FIRE", x, y - 5.5f, 8.5f, ALIGN_LEFT, rgba(236, 210, 180, 210), NO_OUTLINE);
+    char m[16];
+    snprintf(m, sizeof m, "x%d", clampi(B.tier + 1, 1, 4));
+    text_font(FONT_DISPLAY);
+    GXColor mc = B.tier >= 3 ? rgb(255, 214, 102) : B.tier >= 1 ? rgb(255, 170, 90) : rgb(220, 200, 186);
+    text_draw(m, x + w + 34, y + 4.5f, 22 * (1 + 0.3f * pop), ALIGN_CENTER, mc, rgba(30, 14, 8, 220));
+    text_font(FONT_UI);
+}
+
+// ---------------------------------------------------------------- section calls
+
+static void draw_caption(void) {
+    if (B.phase != PH_PLAY || B.sec < 0) return;
+    const Section* S = &B.ch.sec[B.sec];
+    float b = B.beat;
+    int bar = (int)floorf(b / 4.0f) - S->bar0;
+    char line[48] = {0}, sub[48] = {0};
+    float t = B.sec_t;
+    if (S->role == SEC_CALL) {
+        snprintf(line, sizeof line, "CALL AND ANSWER");
+        snprintf(sub, sizeof sub, "%s calls, the circle answers", seat_name(S->lead));
+    } else if (S->role == SEC_SOLO && bar >= 0 && bar < 4) {
+        snprintf(line, sizeof line, "SOLOS");
+        if (S->solo[bar] >= 0) snprintf(sub, sizeof sub, "%s takes the solo", seat_name(S->solo[bar]));
+        else snprintf(sub, sizeof sub, "Everyone together");
+        // each new soloist gets the caption back for a moment
+        float bt = (b / 4.0f - floorf(b / 4.0f)) * 4 * beat_spb();
+        if (bar > 0) t = minf(t, bt + 0.6f);
+    } else if (S->role == SEC_FINALE) {
+        snprintf(line, sizeof line, "FINALE");
+        snprintf(sub, sizeof sub, B.fireworks ? "The fire is roaring. Bring it home" : "Bring it home together");
+    } else {
+        return;
+    }
+    float a = saturate(t * 5) * (1 - smoothstep(2.6f, 3.2f, t));
+    if (a <= 0.01f) return;
+    float y = UI_SAFE_Y + 58;
+    float slide = 14 * (1 - ease_out_cubic(saturate(t * 4)));
+    text_font(FONT_DISPLAY);
+    float tw = text_width(line, 21);
+    d2_skew_rect(UI_W * 0.5f - tw * 0.5f - 18 + slide, y - 13, tw + 36, 26, 8, rgba(24, 16, 12, (u8)(190 * a)));
+    d2_skew_rect(UI_W * 0.5f - tw * 0.5f - 18 + slide, y + 11, tw + 36, 2.5f, 1, rgba(240, 130, 52, (u8)(230 * a)));
+    text_draw(line, UI_W * 0.5f + slide, y, 21, ALIGN_CENTER, rgba(255, 238, 214, (u8)(255 * a)), NO_OUTLINE);
+    text_font(FONT_UI);
+    if (sub[0]) text_draw(sub, UI_W * 0.5f, y + 25, 11.5f, ALIGN_CENTER, rgba(255, 236, 214, (u8)(230 * a)), rgba(16, 10, 6, (u8)(170 * a)));
+}
+
+static void draw_together(void) {
+    if (B.uni_t > 1.1f || !B.uni_last_ok || B.phase != PH_PLAY) return;
+    float t = B.uni_t, a = 1 - smoothstep(0.75f, 1.1f, t);
+    float s = 1 + 0.25f * (1 - ease_out_back(saturate(t / 0.25f)));
+    text_font(FONT_DISPLAY);
+    text_draw_shadowed("TOGETHER", UI_W * 0.5f, UI_H * 0.30f, 34 * s, ALIGN_CENTER, rgba(255, 222, 120, (u8)(255 * a)), rgba(90, 36, 10, (u8)(255 * a)));
+    text_font(FONT_UI);
+    // the bonus every player just shared
+    char pp[24];
+    int bonus = B.pl[0].pop_pts;
+    if (bonus >= 1000) snprintf(pp, sizeof pp, "+%d,%03d each", bonus / 1000, bonus % 1000);
+    else snprintf(pp, sizeof pp, "+%d each", bonus);
+    text_draw(pp, UI_W * 0.5f, UI_H * 0.30f + 26, 13, ALIGN_CENTER, rgba(255, 236, 200, (u8)(240 * a)), rgba(40, 18, 8, (u8)(200 * a)));
+}
+
+static void draw_count_in(void) {
+    // the song's own count-in bar: big numbers on its four clicks
+    float c0 = (B.ch.lead_in - 1) * 4.0f, b = B.beat;
+    if (!B.live || b < c0 || b >= c0 + 4 || B.phase != PH_PLAY) return;
+    int k = (int)floorf(b - c0);
+    float f = b - c0 - k;
+    char s[2] = {(char)('4' - clampi(k, 0, 3)), 0};
+    float sc = 1 + 0.25f * (1 - ease_out_cubic(saturate(f / 0.25f)));
+    text_font(FONT_DISPLAY);
+    text_draw_shadowed(s, UI_W * 0.5f, UI_H * 0.36f, 64 * sc, ALIGN_CENTER, with_alpha(rgb(255, 240, 220), 1 - smoothstep(0.6f, 1.0f, f)), rgba(110, 44, 16, 255));
+    text_font(FONT_UI);
+}
+
+static void draw_song_card(void) {
+    // the song's name over the intro, lower left
+    if (B.phase != PH_PLAY && B.phase != PH_WAIT) return;
+    float t = B.live ? B.beat * beat_spb() : 0;
+    float a = saturate((t - 0.4f) * 3) * (1 - smoothstep(5.0f, 6.0f, t));
+    if (a <= 0.01f) return;
+    float x = UI_SAFE_X + 14 - 10 * (1 - ease_out_cubic(saturate((t - 0.4f) * 2))), y = HUD_CHIPS_TOP - 112;
+    char bpm[24];
+    snprintf(bpm, sizeof bpm, "%.0f BPM%s", B.bpm * B.tempo, B.ladder ? "" : "");
+    text_font(FONT_DISPLAY);
+    float tw = text_width(song_title(B.song), 30);
+    d2_skew_rect(x - 8, y - 20, tw + 40, 40, 10, rgba(20, 14, 12, (u8)(180 * a)));
+    d2_skew_rect(x - 8, y + 20, tw + 40, 3, 1, rgba(240, 130, 52, (u8)(230 * a)));
+    text_draw(song_title(B.song), x + 6, y, 30, ALIGN_LEFT, rgba(255, 240, 222, (u8)(255 * a)), NO_OUTLINE);
+    text_font(FONT_UI);
+    text_draw(bpm, x + 8, y + 33, 11, ALIGN_LEFT, rgba(240, 220, 200, (u8)(220 * a)), rgba(16, 10, 6, (u8)(150 * a)));
+}
+
+// ---------------------------------------------------------------- ladder and calibration cards
+
+static void panel(float cx, float cy, float w, float h, float a) {
+    d2_shadow(cx - w * 0.5f, cy - h * 0.5f + 6, w, h, 8, 20, rgba(0, 0, 0, (u8)(120 * a)));
+    d2_rrect(cx - w * 0.5f, cy - h * 0.5f, w, h, 8, rgba(250, 246, 240, (u8)(242 * a)));
+    d2_rect(cx - w * 0.5f + 8, cy - h * 0.5f, w - 16, 3, rgba(232, 120, 48, (u8)(255 * a)));
+}
+
+static void draw_stage_card(void) {
+    if (B.phase != PH_STAGE) return;
+    float a = saturate(B.pt * 4) * (1 - smoothstep(3.0f, 3.4f, B.pt));
+    float cx = UI_W * 0.5f, cy = UI_H * 0.42f;
+    panel(cx, cy, 380, 150, a);
+    char top[32];
+    snprintf(top, sizeof top, "STAGE %d OF %d", B.stage + 1, beat_stage_count());
+    text_draw(top, cx, cy - 50, 12, ALIGN_CENTER, rgba(150, 110, 90, (u8)(255 * a)), NO_OUTLINE);
+    text_font(FONT_DISPLAY);
+    text_draw(beat_stage_name(), cx, cy - 22, 32, ALIGN_CENTER, rgba(40, 30, 28, (u8)(255 * a)), NO_OUTLINE);
+    text_font(FONT_UI);
+    text_draw(beat_stage_goal(), cx, cy + 12, 15, ALIGN_CENTER, rgba(70, 60, 56, (u8)(255 * a)), NO_OUTLINE);
+    const MusicId song = B.stage < 4 ? MUS_BEAT_1 : B.stage < 8 ? MUS_BEAT_2 : MUS_BEAT_3;
+    char s[40];
+    snprintf(s, sizeof s, "%s", song_title(song));
+    text_draw(s, cx, cy + 38, 12, ALIGN_CENTER, rgba(150, 110, 90, (u8)(255 * a)), NO_OUTLINE);
+    hud_hint("[1] Timing setup", a);
+}
+
+static void draw_stage_end(void) {
+    if (B.phase != PH_STAGE_END) return;
+    bool last = B.stage + 1 >= beat_stage_count();
+    const char* t = B.stage_won ? (last ? "LADDER CLEAR" : "STAGE CLEAR") : "LADDER OVER";
+    hud_banner(t, B.pt, B.stage_won ? rgb(232, 120, 48) : rgb(120, 110, 130));
+    if (B.pt > 0.8f) {
+        char p[48];
+        beat_stage_progress(p, sizeof p);
+        float a = saturate((B.pt - 0.8f) * 4);
+        text_draw(p, UI_W * 0.5f, UI_H * 0.62f, 15, ALIGN_CENTER, rgba(255, 240, 222, (u8)(255 * a)), rgba(16, 10, 6, (u8)(200 * a)));
+    }
+}
+
+static void draw_ladder_plate(void) {
+    if (!B.ladder || (B.phase != PH_PLAY && B.phase != PH_WAIT)) return;
+    char a[40], p[48];
+    snprintf(a, sizeof a, "STAGE %d/%d  %s", B.stage + 1, beat_stage_count(), beat_stage_name());
+    beat_stage_progress(p, sizeof p);
+    float x = UI_SAFE_X + 6, y = UI_SAFE_Y + 8;
+    float w = maxf(text_width(a, 12), text_width(p, 11)) + 26;
+    d2_shadow(x, y, w, 40, 6, 10, rgba(0, 0, 0, 80));
+    d2_rrect(x, y, w, 40, 6, rgba(22, 16, 14, 205));
+    d2_rect(x, y + 8, 3, 24, rgb(232, 120, 48));
+    text_draw(a, x + 13, y + 13, 12, ALIGN_LEFT, rgb(255, 238, 220), NO_OUTLINE);
+    text_draw(p, x + 13, y + 28, 11, ALIGN_LEFT, rgba(236, 210, 186, 230), NO_OUTLINE);
+}
+
+static void draw_calib(void) {
+    if (B.phase != PH_CALIB) return;
+    float cx = UI_W * 0.5f, cy = UI_H * 0.44f;
+    panel(cx, cy, 440, 196, 1);
+    text_font(FONT_DISPLAY);
+    text_draw("TIMING SETUP", cx, cy - 72, 26, ALIGN_CENTER, rgb(40, 30, 28), NO_OUTLINE);
+    text_font(FONT_UI);
+    GXColor body = rgb(70, 60, 56);
+    if (B.cal_state == 0) {
+        text_draw("Listen for the drum and tap [A] with every hit you hear.", cx, cy - 40, 13, ALIGN_CENTER, body, NO_OUTLINE);
+        text_draw("Follow the sound, not the picture.", cx, cy - 22, 13, ALIGN_CENTER, body, NO_OUTLINE);
+        // one dot per tap, placed by how late it was
+        float x0 = cx - 170, x1 = cx + 170, y = cy + 26;
+        d2_line(x0, y, x1, y, 2, rgba(180, 160, 150, 255));
+        float zx = x0 + (x1 - x0) * (0.10f / 0.35f);
+        d2_line(zx, y - 10, zx, y + 10, 2, rgb(232, 120, 48));
+        text_draw("on the beat", zx, y + 20, 10, ALIGN_CENTER, rgb(150, 110, 90), NO_OUTLINE);
+        text_draw("later", x1, y + 20, 10, ALIGN_RIGHT, rgb(150, 110, 90), NO_OUTLINE);
+        for (int k = 0; k < B.cal_taps; k++) {
+            float u = saturate((B.cal_err[k] + 0.10f) / 0.35f);
+            spr(SPR_DISC, x0 + (x1 - x0) * u, y, 5, rgba(232, 120, 48, 200));
+        }
+        char c[24];
+        snprintf(c, sizeof c, "%d taps", B.cal_taps);
+        text_draw(c, cx, cy + 66, 12, ALIGN_CENTER, rgb(150, 110, 90), NO_OUTLINE);
+        hud_hint("[A] Tap   [B] Cancel", 1);
+    } else if (B.cal_state == 1) {
+        char r[64];
+        int ms = (int)lrintf(B.cal_result * 1000);
+        if (ms > 8) snprintf(r, sizeof r, "Your TV delivers the sound %d ms late.", ms);
+        else if (ms < -8) snprintf(r, sizeof r, "You play %d ms ahead of the sound.", -ms);
+        else snprintf(r, sizeof r, "Your timing is spot on.");
+        text_draw(r, cx, cy - 26, 15, ALIGN_CENTER, body, NO_OUTLINE);
+        text_draw("Hits will be judged with this in mind.", cx, cy + 0, 13, ALIGN_CENTER, body, NO_OUTLINE);
+        hud_hint("[A] Keep it   [B] Leave it as it was", 1);
+    } else {
+        text_draw("Not enough taps to measure. Try again?", cx, cy - 16, 15, ALIGN_CENTER, body, NO_OUTLINE);
+        hud_hint("[A] Try again   [B] Back", 1);
+    }
+}
+
+// ---------------------------------------------------------------- the lot
+
+void hud_draw_all(void) {
+    bool playing = B.phase == PH_PLAY || B.phase == PH_OUTRO;
+    // the lanes leave with the last note; the outro belongs to the fire and the sky
+    if (B.phase == PH_PLAY || (B.phase == PH_OUTRO && B.pt < 0.6f))
+        for (int i = 0; i < SEATS; i++) draw_lane(i);
+    if (B.phase == PH_PLAY) draw_tags();
+    if (playing || B.phase == PH_WAIT) {
+        char lab[SEATS][40];
+        const char* labels[MAX_PLAYERS] = {0};
+        int best = 0;
+        for (int i = 0; i < B.n; i++) {
+            Player* P = &B.pl[i];
+            int s = P->score;
+            char num[24];
+            s = clampi(s, 0, 9999999);
+            if (s >= 1000) snprintf(num, sizeof num, "%d,%03d", s / 1000, s % 1000);
+            else snprintf(num, sizeof num, "%d", s);
+            if (P->combo >= 8) snprintf(lab[i], sizeof lab[i], "%s  x%d", num, P->combo);
+            else snprintf(lab[i], sizeof lab[i], "%s", num);
+            labels[i] = lab[i];
+            if (P->score > B.pl[best].score) best = i;
+        }
+        hud_scores(&B.set, labels, B.n > 1 && B.pl[best].score > 0 ? 1 << best : 0);
+        draw_fire_meter();
+    }
+    draw_caption();
+    draw_together();
+    draw_count_in();
+    draw_song_card();
+    draw_ladder_plate();
+    if ((B.phase == PH_WAIT || B.phase == PH_PLAY) && B.beat < (B.ch.lead_in - 1) * 4.0f) {
+        float a = B.phase == PH_WAIT ? 1 : 1 - smoothstep((B.ch.lead_in - 1) * 4.0f - 2, (B.ch.lead_in - 1) * 4.0f - 0.5f, B.beat);
+        hud_hint("[A] Centre   [B] Rim   [1] Timing setup", a);
+    }
+    if (B.phase == PH_OUTRO && !B.ladder) hud_banner("FINISH", B.pt, rgb(232, 120, 48));
+    if (B.phase == PH_OUTRO && B.ladder) hud_banner("SONG OVER", B.pt, rgb(232, 120, 48));
+    draw_stage_card();
+    draw_stage_end();
+    draw_calib();
+}

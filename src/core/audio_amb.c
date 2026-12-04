@@ -16,7 +16,7 @@
 #define HN     (AUD_BLOCK / 2)                       // bed samples per block (24 khz)
 #define XFADE  2.0f                                  // seconds
 
-enum { L_NONE, L_SURF_NEAR, L_SURF_FAR, L_WIND, L_WATER, L_SWELL, L_FOUNTAIN, L_SKY, L_ENGINE };
+enum { L_NONE, L_SURF_NEAR, L_SURF_FAR, L_WIND, L_WATER, L_SWELL, L_FOUNTAIN, L_SKY, L_ENGINE, L_FIRE };
 
 typedef struct { uint8_t kind; float level, width; } LayerDef;
 typedef struct {
@@ -131,6 +131,16 @@ static const AmbDef k_amb[AMB_COUNT][2] = {
           EV(AMBX_CREAK, 9, 4, 0.12f, 0.3f, 0.85f, 1.1f, 0.9f, 0), EV(SFX_FOGHORN, 45, 20, 0.35f, 0.5f, 0.95f, 1.0f, 0.6f, 0),
           EV(AMBX_CRICKET, 1.8f, 1.0f, 0.06f, 0.14f, 0.92f, 1.08f, 1.0f, 1), EV(SFX_WAVE_LAP, 5, 2, 0.15f, 0.35f, 0.9f, 1.1f, 0.8f, 0)}, 0},
     },
+    [AMB_BONFIRE] = {
+        {{{L_FIRE, 0.55f, 0.3f}, {L_SURF_NEAR, 0.5f, 0.7f}, {L_SURF_FAR, 0.4f, 0.9f}, {L_WIND, 0.1f, 0.8f}},
+         {EV(AMBX_CRACKLE, 0.32f, 0.26f, 0.12f, 0.42f, 0.85f, 1.15f, 0.25f, 2), EV(AMBX_CRACKLE, 1.7f, 1.2f, 0.3f, 0.6f, 0.7f, 0.95f, 0.2f, 0),
+          EV(AMBX_CRICKET, 1.1f, 0.8f, 0.05f, 0.13f, 0.92f, 1.08f, 1.0f, 1), EV(SFX_WAVE_LAP, 7, 3, 0.1f, 0.2f, 0.9f, 1.05f, 0.8f, 0),
+          EV(SFX_FOGHORN, 75, 30, 0.18f, 0.26f, 0.95f, 1.0f, 0.6f, 0)}, 0},
+        {{{L_FIRE, 0.55f, 0.3f}, {L_SURF_NEAR, 0.5f, 0.7f}, {L_SURF_FAR, 0.4f, 0.9f}, {L_WIND, 0.1f, 0.8f}},
+         {EV(AMBX_CRACKLE, 0.32f, 0.26f, 0.12f, 0.42f, 0.85f, 1.15f, 0.25f, 2), EV(AMBX_CRACKLE, 1.7f, 1.2f, 0.3f, 0.6f, 0.7f, 0.95f, 0.2f, 0),
+          EV(AMBX_CRICKET, 1.1f, 0.8f, 0.05f, 0.13f, 0.92f, 1.08f, 1.0f, 1), EV(SFX_WAVE_LAP, 7, 3, 0.1f, 0.2f, 0.9f, 1.05f, 0.8f, 0),
+          EV(SFX_FOGHORN, 75, 30, 0.18f, 0.26f, 0.95f, 1.0f, 0.6f, 0)}, 0},
+    },
 };
 
 // ---------------------------------------------------------------- bed behaviours (block rate)
@@ -196,6 +206,13 @@ static void behave(Layer* l) {
             amp = (0.2f + 0.8f * w) * (0.25f + 0.75f * p);
             l->amp = amp;   // the chug must not be eased away
             hi = 240 + 120 * w; lo = 40;
+            break;
+        }
+        case L_FIRE: {
+            // the fire's breath: a low roar that flutters with the flames and swells now and then
+            float w = walk(l, 0.11f, 0.045f);
+            float sw = 0.5f + 0.5f * dsp_sinp(l->t * 0.17f - (float)(int)(l->t * 0.17f));
+            amp = 0.35f + 0.4f * w + 0.25f * sw; hi = 700 + 900 * w; lo = 55;
             break;
         }
         default: break;

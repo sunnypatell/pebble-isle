@@ -29,6 +29,8 @@ all notable changes to this project are documented here. the format follows
 - 50 hz pal pacing (two simulation steps on every fifth frame) and the console's burn-in dimming
 - automated detection of text outside the title-safe area and of silent stretches
 - ways to play: games can offer variants (pier puck: two teams or free-for-all) picked on the intro card
+- bonfire beat: a four-player drum circle by the fire at night, charted from the songs themselves, with three songs,
+  cpu drummers, call and answer, solos, a shared fire multiplier, a timing setup and a twelve-stage ladder
 
 ### fixed
 

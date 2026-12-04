@@ -22,7 +22,7 @@
 #define AUD_MAX_AVOICES 10           // ambience one-shots and loops (own pool, own gain stage)
 
 // private ambience samples live after the public ids, so sfx_play can never reach them
-enum { AMBX_MURMUR = SFX_COUNT, AMBX_CRICKET, AMBX_LAUGH, AMBX_CREAK, AMBX_CLINK, AMBX_KNOCK, AMBX_HALYARD, AUD_SFX_TOTAL };
+enum { AMBX_MURMUR = SFX_COUNT, AMBX_CRICKET, AMBX_LAUGH, AMBX_CREAK, AMBX_CLINK, AMBX_KNOCK, AMBX_HALYARD, AMBX_CRACKLE, AUD_SFX_TOTAL };
 
 // ---- pcm samples (mono s16, pre-rendered at init) ----
 typedef struct {

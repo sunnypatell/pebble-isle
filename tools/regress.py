@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GAMES = ["paint", "bumper", "toss", "glide", "spot", "puck", "skiff"]
+GAMES = ["paint", "bumper", "toss", "glide", "spot", "puck", "skiff", "beat"]
 # test mii databases from tools/mii/mkdb.py; dtest checks each run against <db>.expect.json
 MII_DBS = ["normal", "full", "hostile", "empty", "badcrc", "short", "long", "ff"]
 
@@ -89,7 +89,7 @@ def run(name, script, timeout, flags):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-build", action="store_true")
-    ap.add_argument("-k", default="", help="only scenarios whose name contains this")
+    ap.add_argument("-k", default="", help="only scenarios whose name contains this (comma-separated: any of them)")
     ap.add_argument("-j", type=int, default=4, help="concurrent dolphin instances")
     a = ap.parse_args()
 
@@ -102,7 +102,8 @@ def main():
         if b.returncode != 0:
             print(b.stdout[-3000:] + b.stderr[-3000:])
             sys.exit("build failed")
-    picked = [s for s in SCENARIOS if a.k in s[0]]
+    keys = [k for k in a.k.split(",") if k] or [""]
+    picked = [s for s in SCENARIOS if any(k in s[0] for k in keys)]
     if any(s[0].startswith("mii_") for s in picked):
         subprocess.run([sys.executable, str(ROOT / "tools/mii/mkdb.py"), "--out", str(ROOT / "build/mii")], cwd=ROOT,
                        check=True, capture_output=True)

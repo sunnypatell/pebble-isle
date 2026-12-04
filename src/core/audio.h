@@ -50,6 +50,10 @@ typedef enum {
     SFX_LUNGE,            // quick body or arm lunge whoosh
     SFX_GASP,             // crowd gasp
     SFX_APPLAUSE,         // crowd applause, ~2 s
+    // hand drums
+    SFX_DRUM_CENTRE,      // open bass stroke in the middle of a goblet drum
+    SFX_DRUM_RIM,         // ringing tone stroke at the edge of the drumhead
+    SFX_CLAP,             // one hand clap
     SFX_COUNT
 } SfxId;
 
@@ -65,6 +69,7 @@ typedef enum {
     AMB_SKY,              // high-altitude wind (gliding)
     AMB_MENU,             // soft, low island bed under menus
     AMB_HARBOR,           // sunset harbour: halyards tapping masts, hull knocks, a distant engine
+    AMB_BONFIRE,          // beach fire at night: crackle and the fire's breath, surf in the dark, faint wind
     AMB_COUNT
 } AmbienceId;
 

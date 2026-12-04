@@ -131,7 +131,7 @@ static void do_music(void) {
 }
 
 static const char* sfx_name(int id) {
-    static const char* const amb[] = {"amb_murmur", "amb_cricket", "amb_laugh", "amb_creak", "amb_clink", "amb_knock", "amb_halyard"};
+    static const char* const amb[] = {"amb_murmur", "amb_cricket", "amb_laugh", "amb_creak", "amb_clink", "amb_knock", "amb_halyard", "amb_crackle"};
     return id < SFX_COUNT ? k_sfx_names[id] : amb[id - SFX_COUNT];
 }
 

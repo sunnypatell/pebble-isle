@@ -25,7 +25,7 @@
 
 > [!NOTE]
 > **In active development.** The engine, test pipeline, characters, island, menus and music are in place
-> and seven of the eleven games are playable; the other four are being built now. The first playable
+> and eight of the eleven games are playable; the other three are being built now. The first playable
 > release will be published under [Releases](https://github.com/sunnypatell/pebble-isle/releases).
 
 > [!CAUTION]
@@ -60,7 +60,7 @@ the whole game ships as a single `boot.dol`.
 | **Beach Bocce** | Turn-based precision on the sand: land closest to the jack, knock rivals away, read the slope. | designed |
 | **Reel Deal** | Cast, read the bite, play the fish against the line. Biggest haul off the pier wins. | designed |
 | **River Run** | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. | designed |
-| **Bonfire Beat** | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. | designed |
+| **Bonfire Beat** | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. Three songs and a twelve-stage ladder. | playable |
 
 Seven games are playable today; the four marked *designed* are in development. Changes land in the
 [changelog](CHANGELOG.md).
