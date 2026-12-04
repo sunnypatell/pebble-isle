@@ -690,7 +690,8 @@ static void raft_mtx(const Raft* r, Mtx m, V3 off) {
 
 static V3 xform(Mtx m, V3 p) { return mtx_apply(m, p); }
 
-static void draw_paddle(Mtx raft, const Raft* r, int crew, GXColor col, const PebPose* pose) {
+// the paddle's t-grip and blade in raft space for this crew member's pose and stroke
+static void paddle_points(const Raft* r, int crew, const PebPose* pose, V3* grip_out, V3* blade_out) {
     float side = crew == 0 ? 1.0f : -1.0f;
     float seat_z = crew == 0 ? -0.66f : 0.42f, seat_x = crew == 0 ? 0.16f : -0.16f;
     V3 grip, blade;
@@ -714,6 +715,13 @@ static void draw_paddle(Mtx raft, const Raft* r, int crew, GXColor col, const Pe
         grip = v3(seat_x - side * 0.08f, 0.88f - lean * 0.18f, seat_z + 0.28f + lean * 0.3f);
         blade = v3(side * 0.95f, by, seat_z + bz);
     }
+    *grip_out = grip;
+    *blade_out = blade;
+}
+
+static void draw_paddle(Mtx raft, const Raft* r, int crew, GXColor col, const PebPose* pose) {
+    V3 grip, blade;
+    paddle_points(r, crew, pose, &grip, &blade);
     V3 gw = xform(raft, grip), bw = xform(raft, blade);
     V3 ax = v3_norm(v3_sub(gw, bw));
     V3 tip = v3_sub(gw, v3_scale(ax, 1.45f));
@@ -751,6 +759,20 @@ static void draw_raft_body(int i, bool silhouette) {
         Mtx l, pm;
         mtx_trs(l, v3(seat_x, sink, seat_z), c == 0 ? 0.12f : -0.12f, v3(1.12f, 1.12f, 1.12f));
         mtx_mul(pm, m, l);
+        // hands on the paddle: the top hand caps the t-grip, the lower one holds the shaft on the
+        // paddling side (crew 0 paddles on the left, crew 1 on the right)
+        if (pose.anim != PEB_SIT && pose.anim != PEB_FALL) {
+            V3 grip, blade;
+            paddle_points(r, c, &pose, &grip, &blade);
+            Mtx inv;
+            guMtxInverse(l, inv);
+            float hip = peb_hip_height(s_crew[i][c]);
+            V3 g = mtx_apply(inv, grip), sh = mtx_apply(inv, v3_lerp(grip, blade, 0.36f));
+            int top = c == 0 ? 0 : 1;
+            pose.hand_at[top] = v3(g.x, g.y - hip, g.z);
+            pose.hand_at[1 - top] = v3(sh.x, sh.y - hip, sh.z);
+            pose.hand_w[0] = pose.hand_w[1] = 1;
+        }
         V3 wp = xform(m, v3(seat_x, 0, seat_z));
         int lod = silhouette ? 2 : peb_lod_for(wp);
         peb_draw_lod(s_crew[i][c], &pose, pm, lod);

@@ -145,6 +145,8 @@ typedef struct PebInst {
     V3    head_prev, head_vel;
     V3    spring, spring_v;
     float t_prev;
+    V3    hand_w[2];          // where each hand was last drawn, world space
+    u32   hand_frame;
 } PebInst;
 PebInst* inst_get(const Peb* p, u32 hash, V3 wpos);
 void inst_frame(void);

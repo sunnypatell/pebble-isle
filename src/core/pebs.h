@@ -81,6 +81,9 @@ void pose_reset(PebPose* pose);
 void  peb_draw(const Peb* p, const PebPose* pose, Mtx world);
 float peb_height(const Peb* p);
 float peb_hip_height(const Peb* p);   // the origin of PebPose.hand_at, above the feet
+// where a character's hand ([0] right, [1] left) was drawn this frame or the last, in world space,
+// for props held in it; near is where the character was drawn. false if it has not been drawn
+bool peb_hand_world(const Peb* p, V3 near, int hand, V3* out);
 GXColor peb_favorite_color(const Peb* p);
 // head-and-shoulders portrait in a ui rect (uses gfx_inset; call during 2d drawing)
 void peb_portrait(const Peb* p, PebFace face, float x, float y, float w, float h, float t);

@@ -457,6 +457,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         V3 hand = mtx_apply(bl, r.hand[i]);
         V3 pole = mtx_apply_dir(bl, r.elbow_pole[i]);
         V3 el = ik2(sh, &hand, b.upper_arm, b.forearm, pole);
+        if (inst) inst->hand_w[i] = mtx_apply(c.root, hand);
         if (far) {
             limb_mtx(&c, wa[i], LIMB_UPPER_ARM, sh, hand, (b.upper_arm + b.forearm) * 0.55f, b.limb_w);
             continue;
@@ -476,6 +477,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         mtx_basis(hm, v3_scale(x, hsz), v3_scale(y, hsz), v3_scale(z, hsz), hand);
         mtx_mul(wh[i], c.root, hm);
     }
+    if (inst) inst->hand_frame = gfx_frame_count();
     pair_part(&c, g_pm.limb_pair[LIMB_UPPER_ARM][lod], wa, sleeve, 0.6f);
     if (!far) {
         pair_part(&c, g_pm.limb_pair[LIMB_FOREARM][lod], wf, long_sleeve ? sleeve : skin, 0.6f);

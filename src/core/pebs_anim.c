@@ -536,6 +536,21 @@ static u32 s_inst_frame;
 
 void inst_frame(void) { s_inst_frame = gfx_frame_count(); }
 
+bool peb_hand_world(const Peb* p, V3 near, int hand, V3* out) {
+    u32 fr = gfx_frame_count(), h = peb_hash(p);
+    PebInst* best = NULL;
+    float bestd = 2.0f;
+    for (int i = 0; i < INST_MAX; i++) {
+        PebInst* e = &s_inst[i];
+        if (!e->used || e->ptr != p || e->hash != h || e->hand_frame + 1 < fr) continue;
+        float d = v3_dist(e->wpos, near);
+        if (d < bestd) { best = e; bestd = d; }
+    }
+    if (!best) return false;
+    *out = best->hand_w[hand & 1];
+    return true;
+}
+
 PebInst* inst_get(const Peb* p, u32 hash, V3 wpos) {
     u32 fr = gfx_frame_count();
     PebInst* best = NULL;

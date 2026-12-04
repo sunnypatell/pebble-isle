@@ -924,6 +924,16 @@ static PebPose pose_of(int i) {
         pose.lean = 0;
         pose.face = g_ang[i].best_sp >= 0 ? FACE_GRIN : FACE_AUTO;
         pose.t = g_pt + i * 0.3f;
+    } else if (g_ang[i].active && g_ang[i].st != A_SHOW) {
+        // both hands on the rod: the right on the grip, the left a hand's width up the blank
+        Mtx w, inv;
+        peb_mtx(i, w);
+        guMtxInverse(w, inv);
+        float hip = peb_hip_height(peb_of(i));
+        V3 rb = mtx_apply(inv, rod_butt(i)), ru = mtx_apply(inv, v3_lerp(rod_butt(i), rod_tip(i), 0.1f));
+        pose.hand_at[0] = v3(rb.x, rb.y - hip, rb.z);
+        pose.hand_at[1] = v3(ru.x, ru.y - hip, ru.z);
+        pose.hand_w[0] = pose.hand_w[1] = 1;
     }
     return pose;
 }
