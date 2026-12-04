@@ -38,6 +38,8 @@ SCENARIOS = [
     *[(f"{g}_hard", ["mode=game", f"game={g}", "players=4", "humans=0", "skill=2", "seed=11"], 420, []) for g in GAMES],
     # same seed twice must give identical digests: catches uninitialised memory and timing dependence
     *[(f"{g}_det", ["mode=game", f"game={g}", "players=4", "humans=1", "seed=21"], 420, ["--repeat", "2"]) for g in GAMES],
+    # a 4:3 set: every word must still sit inside the title-safe area
+    *[(f"{g}_4x3", ["mode=game", f"game={g}", "players=4", "humans=1", "seed=5"], 420, ["--aspect", "4:3"]) for g in GAMES],
     # init, play, shutdown twice: the heap must return to the same level
     *[(f"{g}_leak", ["mode=game", f"game={g}", "players=4", "leakcheck=1"], 600, []) for g in GAMES],
     # a pal console whose tv only takes 50 hz: same game speed, two steps on every fifth frame
@@ -66,8 +68,9 @@ SCENARIOS = [
           ("480p", ["expect_scan=p"], ["SYSCONF.IPL.PGS=True"]),
       ]],
     ("gallery_480i", ["mode=gallery"], 90, ["--config", "SYSCONF.IPL.PGS=False"]),
-    ("flow", ["mode=flow"], 900, []),
-    ("flow_4x3", ["mode=flow"], 900, ["--aspect", "4:3"]),
+    ("flow", ["mode=flow", "max_frames=43200"], 1500, []),
+    ("flow_4x3", ["mode=flow", "max_frames=43200"], 1500, ["--aspect", "4:3"]),
+    ("flow_party", ["mode=flow", "party=1", "max_frames=43200"], 1500, []),
 ]
 
 

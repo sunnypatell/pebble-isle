@@ -52,6 +52,8 @@ int main(void) {
         devrun_default_setup(&setup, test_get_int("players", 4), test_get_int("humans", 0));
         setup.cpu_skill = test_get_int("skill", 1);
         setup.variant = test_get_int("variant", 0);
+        // promo captures: the owner's own character as player one
+        if (test_get_int("owner", 0)) setup.peb[0] = *peb_owner();
         first = devrun_scene(g, &setup);
     } else if (!strcmp(mode, "texlab")) {
         first = &scene_texlab;
