@@ -28,13 +28,14 @@ typedef struct {
     float lunge;      // chance to lunge on a strike
     float heavy;      // chance to plant for power on a slow puck
     float feint;      // chance a wind-up starts with a fake to one side
+    float corner;     // how far it aims into the side of the mouth the guard is not covering
 } Style;
 
 static const Style STYLES[ST_COUNT] = {
-    {0.22f, 0.45f, 0.15f, 0.05f, 0.50f, 0.00f},   // wall
-    {0.30f, 0.70f, 0.42f, 0.12f, 0.45f, 0.08f},   // sniper
-    {0.40f, 0.95f, 0.20f, 0.45f, 0.15f, 0.05f},   // rusher
-    {0.34f, 0.75f, 0.32f, 0.25f, 0.20f, 0.38f},   // trickster
+    {0.22f, 0.36f, 0.15f, 0.05f, 0.50f, 0.00f, 0.20f},   // wall
+    {0.30f, 0.70f, 0.42f, 0.12f, 0.45f, 0.08f, 0.55f},   // sniper
+    {0.40f, 0.95f, 0.20f, 0.45f, 0.15f, 0.05f, 0.15f},   // rusher
+    {0.34f, 0.75f, 0.32f, 0.25f, 0.20f, 0.38f, 0.80f},   // trickster
 };
 
 typedef struct {
@@ -111,6 +112,22 @@ static V2 pick_target(Brain* b, V2 from) {
     return best;
 }
 
+// shift the aim along the goal mouth, away from whoever guards it
+static V2 open_side(const Brain* b, int self, V2 aim) {
+    float gd = 1e9f;
+    V2 guard = aim;
+    for (int k = 0; k < g_ph.nmal; k++) {
+        if (k == self) continue;
+        float d = v2_len(v2_sub(g_ph.mal[k].p, aim));
+        if (d < gd) gd = d, guard = g_ph.mal[k].p;
+    }
+    if (gd > 0.9f) return aim;
+    float k = b->st->corner * GOAL_HW * 0.6f;
+    if (fabsf(aim.x) > fabsf(aim.z)) aim.z += guard.z > aim.z ? -k : k;
+    else aim.x += guard.x > aim.x ? -k : k;
+    return aim;
+}
+
 AiOut ai_update(int slot) {
     Brain* b = &s_b[slot];
     const Mallet* m = &g_ph.mal[slot];
@@ -141,7 +158,7 @@ AiOut ai_update(int slot) {
         b->keen = rng_f(&b->rng) < 0.1f + b->st->attack + (g_mode == MODE_FFA ? 0.3f : 0);
         if (pick >= 0) b->att_c = pick_target(b, s->p[pick]);
         if (rng_f(&b->rng) < b->st->feint) {
-            b->feint_t = 0.35f;
+            b->feint_t = 0.24f;
             b->feint_side = rng_f(&b->rng) < 0.5f ? -1.0f : 1.0f;
         }
     }
@@ -169,7 +186,7 @@ AiOut ai_update(int slot) {
             float dist = v2_len(v2_sub(P, m->p));
             float tr = dist / (MALLET_VMAX * 0.7f) * b->k->read;
             V2 Pp = predict(P, V, tr);
-            V2 aim = b->att_c;
+            V2 aim = open_side(b, slot, b->att_c);
             if (b->bank_now) {
                 // bank: aim at the goal's image through a rail running toward it
                 if (fabsf(aim.x) > fabsf(aim.z)) aim.z = b->bank_side * (2 * (HW - PUCK_R)) - aim.z;
@@ -185,7 +202,8 @@ AiOut ai_update(int slot) {
                 // on the wrong side of the puck: swing round it, not through it
                 float side = v2_cross(dir, rel) >= 0 ? 1.0f : -1.0f;
                 want = v2_add(v2_sub(Pp, v2_scale(dir, R + 0.06f)), v2_scale(v2_perp(dir), side * (R + 0.05f)));
-            } else if (b->feint_t > 0) {
+            } else if (b->feint_t > 0 && spd < 0.9f) {
+                // only a loose puck leaves time to sell a fake
                 b->feint_t -= DT;
                 want = v2_add(behind, v2_scale(v2_perp(dir), b->feint_side * 0.12f));
             } else {
