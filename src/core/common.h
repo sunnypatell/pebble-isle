@@ -93,6 +93,41 @@ static inline float pi_sqrtf(float x) {
 #define sqrtf pi_sqrtf
 #endif
 
+// newlib's sinf/cosf switch to a slow multi-precision reduction above ~201 rad, which every
+// animation driven by session time reaches within minutes. one-step reduction to [-pi, pi], then
+// polynomials on [-pi/2, pi/2] (error under 1e-7 there)
+static inline float pi_trig_reduce(float x) {
+    float k = x * 0.159154943f;
+    k = (float)(int)(k + (k >= 0.0f ? 0.5f : -0.5f));
+    return (x - k * 6.28125f) - k * 1.93530717e-3f;   // tau split so k * hi stays exact
+}
+static inline float pi_sin_poly(float r) {
+    float r2 = r * r;
+    return r * (1.0f + r2 * (-1.66666667e-1f + r2 * (8.33333333e-3f + r2 * (-1.98412698e-4f + r2 * (2.75573192e-6f + r2 * -2.50521084e-8f)))));
+}
+static inline float pi_cos_poly(float r) {
+    float r2 = r * r;
+    return 1.0f + r2 * (-0.5f + r2 * (4.16666667e-2f + r2 * (-1.38888889e-3f + r2 * (2.48015873e-5f + r2 * (-2.75573192e-7f + r2 * 2.08767570e-9f)))));
+}
+static inline float pi_sinf(float x) {
+    if (!(fabsf(x) < 1.0e7f)) return x != x ? x : 0.0f;
+    float r = pi_trig_reduce(x);
+    if (r > 1.57079633f) r = 3.14159265f - r;
+    else if (r < -1.57079633f) r = -3.14159265f - r;
+    return pi_sin_poly(r);
+}
+static inline float pi_cosf(float x) {
+    if (!(fabsf(x) < 1.0e7f)) return x != x ? x : 1.0f;
+    float r = fabsf(pi_trig_reduce(x));
+    return r > 1.57079633f ? -pi_cos_poly(3.14159265f - r) : pi_cos_poly(r);
+}
+#ifndef PI_LIBM_TRIG
+#undef sinf
+#undef cosf
+#define sinf pi_sinf
+#define cosf pi_cosf
+#endif
+
 #define PI_F   3.14159265f
 #define TAU_F  6.28318531f
 #define DT     (1.0f / 60.0f)
