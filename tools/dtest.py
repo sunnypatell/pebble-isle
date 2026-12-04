@@ -10,12 +10,17 @@ results into build/test/<name>/ (shots/*.png, contact.png, log.txt).
 
   python tools/dtest.py build/pebble-isle.dol mode=game game=paint
   python tools/dtest.py build/pebble-isle.dol mode=flow --name flow --timeout 400
+  python tools/dtest.py build/pebble-isle.dol mode=world --name world3x --hires 3
+
+--hires N replays the scenario a second time with dolphin rendering at N x internal resolution
+(4x msaa, 16x anisotropic) and keeps dolphin's own frame dump of every in-game shot in
+<out>/hires/. it shows how the game holds up on a pc; shots/ stays the console's 640x480 frame.
 """
-import argparse, json, os, re, shutil, subprocess, sys, time
+import argparse, json, os, re, shutil, subprocess, sys, threading, time
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageDraw, ImageFont
+    from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageStat
 except ImportError:
     Image = None
 
@@ -247,6 +252,164 @@ def check_miis(log_text: str, db: Path):
     return errs
 
 
+def write_profile(user: Path, sd: Path, a, hires=0):
+    """throwaway dolphin user dir + sd card folder holding the autotest script."""
+    (user / "Config").mkdir(parents=True)
+    (sd / "pebble").mkdir(parents=True)
+    (sd / "pebble" / "autotest.txt").write_text("\n".join(a.script) + "\n")
+    if a.mii_card:
+        shutil.copyfile(a.mii_card, sd / "pebble" / "RFL_DB.dat")
+    if a.mii_db:
+        # dolphin's nand root is <user>/Wii; only ever the throwaway profile, never the user's own
+        facelib = user / "Wii" / "shared2" / "menu" / "FaceLib"
+        facelib.mkdir(parents=True)
+        shutil.copyfile(a.mii_db, facelib / "RFL_DB.dat")
+
+    main_ini = {
+        "Core": {"GFXBackend": "Vulkan", "EmulationSpeed": a.speed, "WiiSDCard": "True",
+                 "WiiSDCardEnableFolderSync": "True", "WiiSDCardAllowWrites": "True", "SkipIPL": "True",
+                 # explicit size: unset, dolphin pads every run's sd image to 512 mb, which thrashed the disk
+                 "WiiSDCardFilesize": str(256 * 1024 * 1024)},
+        "General": {"WiiSDCardSyncFolder": str(sd)},
+        # no modal panic dialogs: they block headless runs. faults go to the log and fail the test
+        "Interface": {"ConfirmStop": "False", "PauseOnFocusLost": "False", "UsePanicHandlers": "False"},
+        "Analytics": {"PermissionAsked": "True", "Enabled": "False"},
+        "AutoUpdate": {"UpdateTrack": ""},
+        "DSP": {"Backend": "No Audio Output", "DumpAudio": str(a.audio_dump and not hires), "DumpAudioSilent": "True"},
+    }
+    gfx_ini = {
+        "Settings": {"InternalResolution": "1", "ShaderCompilationMode": "0"},
+        "Hacks": {"EFBToTextureEnable": "False"},
+    }
+    if hires:
+        # every presented frame goes to Dump/Frames as a png at the raw internal resolution.
+        # png level 1: dolphin encodes on one thread, so higher levels only slow the run down
+        main_ini["Movie"] = {"DumpFrames": "True", "DumpFramesSilent": "True"}
+        gfx_ini["Settings"].update({"InternalResolution": str(hires), "MSAA": "4", "SSAA": "False",
+                                    "DumpFramesAsImages": "True", "FrameDumpsResolutionType": "2",
+                                    "PNGCompressionLevel": "1"})
+        gfx_ini["Enhancements"] = {"MaxAnisotropy": "4"}  # log2: 16x
+    write_ini(user / "Config" / "Dolphin.ini", main_ini)
+    write_ini(user / "Config" / "GFX.ini", gfx_ini)
+    write_ini(user / "Config" / "Logger.ini", {
+        "Options": {"WriteToFile": "True", "WriteToConsole": "False", "WriteToWindow": "False", "Verbosity": "3"},
+        "Logs": {k: "True" for k in ("MASTER", "MEMMAP", "POWERPC", "OSREPORT", "OSREPORT_HLE", "VIDEO", "EXPANSIONINTERFACE")},
+    })
+
+
+class HiresCollector(threading.Thread):
+    """prunes dolphin's frame dumps while it runs. dumping every frame of a match at 3x is tens of
+    gigabytes, so each dump is compared with the in-game shots as it lands and deleted unless it is
+    the closest match so far for one of them (or an every-nth filmstrip frame)."""
+
+    THUMB = (96, 72)
+
+    def __init__(self, frames: Path, shots, every=0):
+        super().__init__(daemon=True)
+        self.frames, self.every = frames, every
+        self.refs = [(p.stem, self.thumb(Image.open(p))) for p in shots]
+        self.best = {}      # shot name -> (distance, dump index)
+        self.strip = []     # dump indices kept for the filmstrip
+        self.seen = 0       # highest dump index handled
+        self.count = 0
+        self.size = None
+        self.finished = threading.Event()
+
+    @classmethod
+    def thumb(cls, im):
+        im = im.convert("RGB")
+        k = max(1, im.width // (cls.THUMB[0] * 2))
+        return (im.reduce(k) if k > 1 else im).resize(cls.THUMB, Image.BILINEAR)
+
+    def path(self, i):
+        return self.frames / f"framedump_{i}.png"
+
+    def held(self):
+        return {i for _, i in self.best.values()} | set(self.strip)
+
+    def take(self, i):
+        with Image.open(self.path(i)) as im:
+            self.size = im.size
+            t = self.thumb(im)
+        self.count += 1
+        before = self.held()
+        for name, ref in self.refs:
+            d = sum(ImageStat.Stat(ImageChops.difference(t, ref)).mean) / 3
+            if name not in self.best or d < self.best[name][0]:
+                self.best[name] = (d, i)
+        if self.every and self.count % self.every == 0:
+            self.strip.append(i)
+        for dead in (before | {i}) - self.held():
+            self.path(dead).unlink(missing_ok=True)
+
+    def sweep(self, final):
+        idx = sorted(int(p.stem.split("_")[1]) for p in self.frames.glob("framedump_*.png"))
+        # the newest dump may still be open in dolphin: leave it until a newer one exists
+        for i in idx if final else idx[:-1]:
+            if i > self.seen:
+                try:
+                    self.take(i)
+                except OSError:
+                    if not final:
+                        return
+                self.seen = i
+
+    def run(self):
+        while not self.finished.is_set():
+            self.sweep(False)
+            self.finished.wait(0.1)
+        self.sweep(True)
+
+    def collect(self, dest: Path, widescreen):
+        """moves the kept dumps to dest, named after their shot; returns [(name, distance)]."""
+        dest.mkdir(exist_ok=True)
+
+        def save(i, name):
+            src = self.path(i)
+            if not src.exists():
+                return False
+            if widescreen:
+                # the dump is the anamorphic framebuffer; stretch it the way shots/ are stretched
+                with Image.open(src) as im:
+                    im = im.convert("RGB").resize((round(im.height * 16 / 9), im.height), Image.LANCZOS)
+                    im.save(dest / name, compress_level=3)
+            else:
+                shutil.copy(src, dest / name)
+            return True
+
+        out = [(name, d) for name, (d, i) in sorted(self.best.items()) if save(i, f"{name}.png")]
+        for i in self.strip:
+            save(i, f"f{i:06d}.png")
+        return out
+
+
+def hires_pass(a, out: Path, dol, shots, overrides, widescreen):
+    """second run of the same scenario at a.hires x internal resolution; fills <out>/hires/."""
+    user, sd = out / "hires-user", out / "hires-sd"
+    write_profile(user, sd, a, hires=a.hires)
+    frames = user / "Dump" / "Frames"
+    frames.mkdir(parents=True)
+    col = HiresCollector(frames, shots, a.hires_every)
+    col.start()
+    t0 = time.time()
+    cmd = [a.dolphin, "-u", str(user), "-b", *[x for o in overrides for x in ("-C", o)], "-e", dol]
+    # encoding a png per frame makes this run many times slower than the unthrottled one
+    timed_out = run_dolphin(cmd, a.timeout * 10, a.visible)
+    col.finished.set()
+    col.join()
+    kept = col.collect(out / "hires", widescreen)
+    if not a.keep_profile:
+        for heavy in (user, sd):
+            shutil.rmtree(heavy, ignore_errors=True)
+    w, h = col.size or (0, 0)
+    print(f"hires: {len(kept)}/{len(shots)} shots + {len(col.strip)} filmstrip frames at {a.hires}x ({w}x{h}) from "
+          f"{col.count} dumped frames in {time.time() - t0:.1f}s{' (TIMEOUT)' if timed_out else ''} -> {out / 'hires'}")
+    # a shot with no close dump means dolphin skipped that frame; the nearest neighbour is kept instead
+    for name, d in kept:
+        if d > 6.0:
+            print(f"hires: {name} has no exact frame (difference {d:.1f}); nearest kept")
+
+
 def contact_sheet(pngs, dest: Path, cols=3, tw=427, th=240):
     if not pngs:
         return
@@ -281,7 +444,14 @@ def main():
                     "before boot; a FILE.expect.json beside it (tools/mii/mkdb.py) is checked against the log")
     ap.add_argument("--mii-card", metavar="FILE", help="copied to the sd card as pebble/RFL_DB.dat, the way a player "
                     "brings an exported database; checked against FILE.expect.json like --mii-db")
+    ap.add_argument("--hires", type=int, default=0, metavar="N",
+                    help="replay at N x internal resolution with msaa and anisotropic filtering and keep "
+                         "dolphin's frame dump of every shot in <out>/hires/ (slow: every frame is encoded)")
+    ap.add_argument("--hires-every", type=int, default=0, metavar="K",
+                    help="with --hires: also keep every Kth dumped frame as hires/f<index>.png (filmstrips)")
     a = ap.parse_args()
+    if a.hires and (a.repeat > 1 or Image is None):
+        ap.error("--hires needs pillow and cannot be combined with --repeat")
 
     kv = dict(s.split("=", 1) for s in a.script if "=" in s)
     name = a.name or kv.get("game") or kv.get("mode") or "run"
@@ -291,39 +461,7 @@ def main():
     if out.exists():
         shutil.rmtree(out, ignore_errors=True)
     user, sd = out / "dolphin-user", out / "sd"
-    (user / "Config").mkdir(parents=True)
-    (sd / "pebble").mkdir(parents=True)
-    (sd / "pebble" / "autotest.txt").write_text("\n".join(a.script) + "\n")
-
-    if a.mii_card:
-        shutil.copyfile(a.mii_card, sd / "pebble" / "RFL_DB.dat")
-    if a.mii_db:
-        # dolphin's nand root is <user>/Wii; only ever the throwaway profile, never the user's own
-        facelib = user / "Wii" / "shared2" / "menu" / "FaceLib"
-        facelib.mkdir(parents=True)
-        shutil.copyfile(a.mii_db, facelib / "RFL_DB.dat")
-
-    write_ini(user / "Config" / "Dolphin.ini", {
-        "Core": {"GFXBackend": "Vulkan", "EmulationSpeed": a.speed, "WiiSDCard": "True",
-                 "WiiSDCardEnableFolderSync": "True", "WiiSDCardAllowWrites": "True", "SkipIPL": "True",
-                 # explicit size: unset, dolphin pads every run's sd image to 512 mb, which thrashed the disk
-                 "WiiSDCardFilesize": str(256 * 1024 * 1024)},
-        "General": {"WiiSDCardSyncFolder": str(sd)},
-        # no modal panic dialogs: they block headless runs. faults go to the log and fail the test
-        "Interface": {"ConfirmStop": "False", "PauseOnFocusLost": "False", "UsePanicHandlers": "False"},
-        "Analytics": {"PermissionAsked": "True", "Enabled": "False"},
-        "AutoUpdate": {"UpdateTrack": ""},
-        "DSP": {"Backend": "No Audio Output", "DumpAudio": str(a.audio_dump), "DumpAudioSilent": "True"},
-    })
-    write_ini(user / "Config" / "GFX.ini", {
-        "Settings": {"InternalResolution": "1", "ShaderCompilationMode": "0"},
-        "Hacks": {"EFBToTextureEnable": "False"},
-    })
-
-    write_ini(user / "Config" / "Logger.ini", {
-        "Options": {"WriteToFile": "True", "WriteToConsole": "False", "WriteToWindow": "False", "Verbosity": "3"},
-        "Logs": {k: "True" for k in ("MASTER", "MEMMAP", "POWERPC", "OSREPORT", "OSREPORT_HLE", "VIDEO", "EXPANSIONINTERFACE")},
-    })
+    write_profile(user, sd, a)
 
     dol = str(Path(a.dol).resolve())
     with DolphinSlot():
@@ -355,6 +493,10 @@ def main():
             im.save(p)
             pngs.append(p)
         contact_sheet(pngs, out / "contact.png")
+
+    if a.hires and pngs:
+        with DolphinSlot():
+            hires_pass(a, out, dol, pngs, overrides, widescreen)
 
     if a.audio_dump:
         # dolphin starts a new dump file when the dsp sample rate changes; the largest holds the session
