@@ -657,7 +657,7 @@ static const CapStyle CAPS[PEB_HAIRS] = {
     // crew cut with a short part
     {0.66f, 0.14f, -0.5f, 0.05f, 0, 0.03f, 0.04f, 3, 0.8f, 0.5f, 1, 0, 0.08f, 0.2f, 0.004f, false, 0.5f},
     // tousled waves with a messy fringe, shorter sides
-    {0.5f, -0.04f, -0.55f, 0.06f, 0, 0.17f, 0.06f, 5, 1.05f, 0.35f, 1, 0, 0.0f, 0.2f, 0.03f},
+    {0.5f, -0.12f, -0.55f, 0.08f, 0.18f, 0.11f, 0.06f, 5, 1.05f, 0.35f, 1, 0, 0.0f, 0.2f, 0.03f},
     // long waves
     {0.58f, -0.6f, -0.75f, 0.075f, 0.05f, 0.04f, 0.03f, 0, 1.0f, 0.9f, 1, 0, 0.05f, 0, 0.02f},
     // pixie
@@ -684,7 +684,7 @@ static const CapStyle CAPS[PEB_HAIRS] = {
 
 static const float HAIR_TOP[PEB_HAIRS] = {HY, HY * 1.1f, HY * 1.12f, HY * 1.08f, HY * 1.14f, HY * 1.12f,
                                           HY * 1.36f, HY * 1.32f, HY * 1.38f, HY * 1.52f,
-                                          HY * 1.03f, HY * 1.08f, HY * 1.25f, HY * 1.12f, HY * 1.13f, HY * 1.42f,
+                                          HY * 1.03f, HY * 1.08f, HY * 1.21f, HY * 1.12f, HY * 1.13f, HY * 1.42f,
                                           HY * 1.08f, HY * 1.07f, HY * 1.12f, HY * 1.11f, HY * 1.12f, HY * 1.5f,
                                           HY * 1.1f, HY * 1.1f};
 static const float HAIR_SHELL[PEB_HAIRS] = {1.0f, 1.08f, 1.11f, 1.07f, 1.09f, 1.1f, 1.07f, 1.2f, 1.12f, 1.04f,
@@ -887,9 +887,14 @@ static void hair_inline(int style, bool trimmed, int lod) {
                     {-0.26f, 1.12f, -0.16f, 0.2f, 0.04f, 0.06f}, {-0.08f, 1.14f, 0.1f, 0.17f, 0.042f, -0.05f},
                     {0.1f, 1.12f, 0.2f, 0.23f, 0.04f, 0.05f}, {0.28f, 1.1f, 0.42f, 0.2f, 0.038f, -0.06f},
                     {0.46f, 1.06f, 0.52f, 0.31f, 0.035f, 0.04f}, {0.64f, 1.0f, 0.57f, 0.43f, 0.031f, -0.03f}};
-                int nc = far ? 0 : lod == PL_MED ? 5 : 8, nf = far ? 4 : lod == PL_MED ? 6 : 8;
+                // fuller at the temples: a pair of locks falls over each side toward the ear
+                static const float side[4][6] = {
+                    {1.0f, 1.12f, 1.22f, 0.42f, 0.042f, 0.04f}, {-1.0f, 1.12f, -1.22f, 0.44f, 0.042f, -0.04f},
+                    {1.42f, 1.18f, 1.62f, 0.5f, 0.04f, -0.03f}, {-1.42f, 1.18f, -1.62f, 0.52f, 0.04f, 0.03f}};
+                int nc = far ? 0 : lod == PL_MED ? 5 : 8, nf = far ? 4 : lod == PL_MED ? 6 : 8, ns = far ? 0 : lod == PL_MED ? 2 : 4;
                 int ls = lod == PL_HERO ? 8 : lod == PL_FULL ? 5 : 4, ln = lod <= PL_FULL ? 8 : 5;
-                for (int i = 0; i < nc; i++) hair_lock(&CAPS[12], crown[i], -0.012f, 0.04f, 0.022f, ls, ln, grey(0.92f + 0.06f * sinf(i * 1.9f)));
+                for (int i = 0; i < nc; i++) hair_lock(&CAPS[12], crown[i], -0.012f, 0.03f, 0.02f, ls, ln, grey(0.92f + 0.06f * sinf(i * 1.9f)));
+                for (int i = 0; i < ns; i++) hair_lock(&CAPS[12], side[i], -0.012f, 0.034f, 0.03f, ls, ln, grey(0.9f + 0.05f * sinf(i * 2.3f)));
                 for (int i = 0; i < nf; i++) {
                     static const int ORDER[8] = {0, 7, 2, 5, 3, 4, 1, 6};
                     const float* L = fr[far || lod == PL_MED ? ORDER[i] : i];
