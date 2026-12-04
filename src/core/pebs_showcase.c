@@ -18,7 +18,7 @@ static float s_pt;
 static bool s_stress;
 
 static const char* ANIM_NAMES[PEB_ANIM_COUNT] = {"idle", "walk", "run", "jump", "fall", "throw", "cheer", "sad",
-                                                 "dizzy", "sit", "glide", "wave", "push", "swim", "celebrate"};
+                                                 "dizzy", "sit", "glide", "wave", "push", "swim", "celebrate", "bowl"};
 static const char* FACE_NAMES[FACE_COUNT] = {"auto", "happy", "grin", "surprised", "sad", "determined", "dizzy",
                                              "sleepy", "wink", "shout"};
 
@@ -295,7 +295,7 @@ static void anim_pose(PebPose* pose, PebAnim a, float t) {
     if (a == PEB_WALK) pose->speed = 1.2f;
     if (a == PEB_RUN) pose->speed = 3.4f;
     if (a == PEB_PUSH) pose->speed = 0.6f;
-    if (a == PEB_THROW) {
+    if (a == PEB_THROW || a == PEB_BOWL) {
         // wind up for 0.9 s, release, follow through, repeat
         float u = fmodf(t, 1.8f);
         pose->charge = u < 0.9f ? ease_in_out(u / 0.9f) : -(1 - smoothstep(1.2f, 1.75f, u));
@@ -750,14 +750,20 @@ static void enter(void) {
     test_log("pebs showcase: %d pages, cast of %d", page_count(), peb_sample_count());
     mii_selftest();
     skip_unwanted();
+    if (s_page >= page_count()) {
+        s_page = page_count() - 1;
+        test_finish(false, "page_filter matched no page");
+    }
 }
 
 static float page_dur(int i) { return i < ARRAY_LEN(PAGES) ? PAGES[i].dur : 2.4f; }
 
-// page_filter=<prefix> runs only matching pages ("anim" matches the animation pages)
+// page_filter=<prefix> runs only matching pages ("anim" matches every animation page, "anim_bowl" one)
 static bool page_wanted(int i) {
     const char* f = test_get("page_filter", "");
-    const char* name = i < ARRAY_LEN(PAGES) ? PAGES[i].name : "anim";
+    char an[24];
+    if (i >= ARRAY_LEN(PAGES)) snprintf(an, sizeof an, "anim_%s", ANIM_NAMES[(i - ARRAY_LEN(PAGES)) % PEB_ANIM_COUNT]);
+    const char* name = i < ARRAY_LEN(PAGES) ? PAGES[i].name : an;
     // fit sheets draw eight hero busts: only on request (page_filter=fit), never in the budgeted run
     if (!f[0]) return strncmp(name, "fit_", 4) != 0;
     return !strncmp(name, f, strlen(f));

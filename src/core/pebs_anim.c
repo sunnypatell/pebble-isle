@@ -263,6 +263,46 @@ static void anim_throw(const Build* b, float charge, float release_t, bool have_
     r->elbow_pole[0] = v3(-0.8f, -0.6f, -0.4f);
 }
 
+// underarm, the way a bocce or bowls player delivers: step in, crouch over the front knee, the arm
+// swings back past the hip on the charge and through low and forward on the release
+static void anim_bowl(const Build* b, float charge, float release_t, bool have_t, Rig* r) {
+    float sy = b->shoulder_y - b->hip_y, sx = b->shoulder_x;
+    float arm = (b->upper_arm + b->forearm) * 0.94f;
+    V3 sh = v3(-sx, sy, 0);
+    float c = saturate(charge), th, crouch;
+    // stance: left foot steps forward, right foot stays back
+    r->foot[0] = v3(-b->foot_x * 1.05f, 0, -0.12f);
+    r->foot[1] = v3(b->foot_x * 1.05f, 0, 0.16f);
+    r->knee_pole = v3(0, 0.3f, 1);
+    if (charge >= 0) {
+        th = lerpf(0.05f, -1.2f, ease_io(c));   // arm angle from straight down toward the front
+        crouch = 0.4f + 0.6f * c;
+        r->yaw = 0.18f * c;
+        r->face = c > 0.3f ? FACE_DETERMINED : FACE_AUTO;
+    } else {
+        float f = saturate(-charge);
+        float k = have_t ? smoothstep(0.0f, 0.22f, release_t) : 1;
+        th = lerpf(0.05f, lerpf(-1.2f, 1.95f, ease_out_cubic(k)), f);
+        crouch = lerpf(0.4f, 1.0f - 0.35f * k, f);
+        r->yaw = lerpf(0.18f, -0.12f, k) * f;
+        r->face = f > 0.4f ? FACE_DETERMINED : FACE_AUTO;
+        r->foot[0].y = 0.02f * k * f;
+        r->foot_pitch[0] = 0.25f * k * f;
+    }
+    r->root.y = -0.07f * crouch;
+    r->root.z = 0.03f * crouch;
+    r->pitch = 0.08f + 0.26f * crouch;
+    r->head_pitch = -0.22f * crouch;   // eyes stay on the jack
+    r->head_yaw = -r->yaw * 0.8f;
+    // the lead arm floats out for balance
+    r->hand[1] = v3(sx + 0.1f, sy - 0.16f + 0.04f * crouch, 0.1f);
+    r->thumb[1] = v3(0, 1, 0.2f);
+    V3 dir = v3(-0.12f * sinf(th), -cosf(th), sinf(th));
+    hand_at(r, 0, v3_add(sh, v3_scale(v3_norm(dir), arm)));
+    r->thumb[0] = v3(0.2f, 0.4f, 1);
+    r->elbow_pole[0] = v3(-0.6f, 0.2f, -0.8f);
+}
+
 static void anim_cheer(const Build* b, float t, Rig* r) {
     float sy = b->shoulder_y - b->hip_y, sx = b->shoulder_x;
     float ph = fmodf(t * 1.9f, 1.0f);
@@ -549,6 +589,7 @@ static void eval_target(const Peb* p, const PebPose* pose, const Build* b, float
         case PEB_JUMP: anim_jump(b, t, r); break;
         case PEB_FALL: anim_fall(b, t, r); break;
         case PEB_THROW: anim_throw(b, pose->charge, release_t, have_t, r); break;
+        case PEB_BOWL: anim_bowl(b, pose->charge, release_t, have_t, r); break;
         case PEB_CHEER: anim_cheer(b, t, r); break;
         case PEB_SAD: anim_sad(b, t, r); break;
         case PEB_DIZZY: anim_dizzy(b, t, r); break;
@@ -567,7 +608,7 @@ static void eval_target(const Peb* p, const PebPose* pose, const Build* b, float
         for (int i = 0; i < 2; i++) r->foot[i].y += maxf(0, r->root.y);
     if (pose->anim != PEB_GLIDE) r->pitch += pose->lean;
     r->sq += pose->squash;
-    if (pose->anim != PEB_THROW && pose->anim != PEB_CHEER && pose->anim != PEB_CELEBRATE && r->face == FACE_AUTO)
+    if (pose->anim != PEB_THROW && pose->anim != PEB_BOWL && pose->anim != PEB_CHEER && pose->anim != PEB_CELEBRATE && r->face == FACE_AUTO)
         r->face = auto_face(pose->anim);
     // an explicit face from the caller wins, except while dizzy
     if (pose->face != FACE_AUTO && pose->anim != PEB_DIZZY) r->face = pose->face;
@@ -599,7 +640,7 @@ void rig_eval(const Peb* p, const PebPose* pose, const Build* b, PebInst* inst, 
         float stride;
         inst->phase += dt * gait_rate(pose->anim, pose->speed, &stride);
         if (inst->phase > 1000) inst->phase -= 1000;
-        if (pose->anim == PEB_THROW && pose->charge < 0 && inst->charge_prev >= 0) inst->release_t = 0;
+        if ((pose->anim == PEB_THROW || pose->anim == PEB_BOWL) && pose->charge < 0 && inst->charge_prev >= 0) inst->release_t = 0;
         else inst->release_t += dt;
         inst->charge_prev = pose->charge;
         if (pose->anim != inst->anim) {

@@ -165,24 +165,26 @@ static void update_player(int i) {
     PebPose* q = &P->pose;
     PebAnim anim = PEB_IDLE;
     PebFace face = FACE_AUTO;
-    float lean = 0, speed = 0, squash = 0;
+    float lean = 0, speed = 0, squash = 0, charge = -1;
     bool thrower = i == G.turn;
     P->follow = approach(P->follow, 0, 1.8f);
     if (thrower && G.phase == PH_WALK) {
         anim = PEB_WALK;
         speed = 1.05f;
     } else if (thrower && G.phase == PH_AIM) {
-        // the set: weight forward, ball held low, a deeper crouch as the throw builds
+        // the set: step in over the front knee, ball low; the arm swings back as the throw builds
         float c = P->charging || P->swinging ? P->needle : 0;
         P->set_t += DT;
-        lean = 0.1f * smoothstep(0.0f, 0.4f, P->set_t) + 0.3f * ease_out_cubic(c);
-        squash = -0.06f * c;
+        anim = PEB_BOWL;
+        charge = c;
+        lean = 0.04f * smoothstep(0.0f, 0.4f, P->set_t);
+        squash = -0.03f * c;
         face = c > 0.15f ? FACE_DETERMINED : FACE_AUTO;
     } else if (thrower && G.phase == PH_ROLL && P->follow > 0.3f) {
-        // the release: the throw rig's follow-through (arm long and low after the ball) blended in
-        // from the crouch reads as the underarm swing; the hold follows the ball
-        anim = PEB_THROW;
-        lean = 0.18f * P->follow;
+        // the release: the arm swings through low after the ball and holds the follow-through
+        anim = PEB_BOWL;
+        charge = -saturate(P->follow * 1.3f);
+        lean = 0.05f * P->follow;
         face = FACE_DETERMINED;
     } else if (P->mood_t > 0) {
         anim = P->mood_anim;
@@ -229,8 +231,7 @@ static void update_player(int i) {
     set_anim(q, anim);
     q->t += DT;
     q->speed = speed;
-    // kept below zero so the rig never replays its overhand wind-up: only the follow-through shows
-    q->charge = -1;
+    q->charge = charge;
     q->lean = approach(q->lean, lean, 9.0f);
     q->squash = approach(q->squash, squash, 9.0f);
     q->face = face;

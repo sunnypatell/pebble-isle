@@ -44,6 +44,7 @@ enum { PEB_SKINS = 8, PEB_OUTFITS = 13, PEB_BODIES = 4, PEB_EYES = 16, PEB_BROWS
 typedef enum {
     PEB_IDLE, PEB_WALK, PEB_RUN, PEB_JUMP, PEB_FALL, PEB_THROW, PEB_CHEER, PEB_SAD,
     PEB_DIZZY, PEB_SIT, PEB_GLIDE, PEB_WAVE, PEB_PUSH, PEB_SWIM, PEB_CELEBRATE,
+    PEB_BOWL,         // underarm: charge swings the arm back, the release swings it through low
     PEB_ANIM_COUNT
 } PebAnim;
 
@@ -61,7 +62,7 @@ typedef struct {
     PebFace face;
     float   squash;       // >0 stretch, <0 squash; decays on the caller's side
     float   lean;         // extra forward lean, radians
-    float   charge;       // 0..1 wind-up for PEB_THROW (1 = fully drawn back); <0 = release follow-through
+    float   charge;       // 0..1 wind-up for PEB_THROW / PEB_BOWL (1 = fully drawn back); <0 = release follow-through
     float   look_x, look_y; // eye direction -1..1
     GXColor paint;        // overlay tint (paint splats etc.), alpha = strength
     // optional hand placement over the animation (a drumhead, a rail, a tiller), in body space:
