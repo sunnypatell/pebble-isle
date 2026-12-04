@@ -33,6 +33,8 @@ all notable changes to this project are documented here. the format follows
   cpu drummers, call and answer, solos, a shared fire multiplier, a timing setup and a twelve-stage ladder
 - beach bocce: turn-based precision on sand that rolls differently dry, wet and trodden, with a measuring tape,
   four cpu personalities, a physical underarm throw and fifteen trick-shot stages
+- island life: strollers, sitters, swimmers, anglers and a market by a daily rhythm, boats and wildlife, and
+  onlookers that gather round a game and cheer, gasp and applaud; the player's own miis walk the island
 
 ### fixed
 
