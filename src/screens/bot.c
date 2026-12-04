@@ -334,7 +334,7 @@ static bool run_step(BStep* st) {
         case B_SHOT: {
             char n[64];
             expand(n, sizeof n, st->s);
-            test_shot(n);
+            test_shot_flow(n);
             return true;
         }
         case B_CLICK: return run_click(st->s, true);
@@ -413,7 +413,7 @@ void bot_tick(void) {
                 char why[160];
                 snprintf(why, sizeof why, "bot stuck at step %d (kind %d, '%s') in scene %s", s_pc, st->kind, st->s ? st->s : "",
                          app_scene()->name);
-                test_shot("stuck");
+                test_shot_flow("stuck");
                 test_finish(false, why);
                 s_pc = s_ns;
             }

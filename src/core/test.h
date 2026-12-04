@@ -19,6 +19,8 @@ int  test_get_int(const char* key, int def);
 
 void test_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void test_shot(const char* name);     // captures the frame currently being drawn
+void test_shot_flow(const char* name); // the menu flow's own shots, never capped per match
+void test_mute_shots(bool on);         // drop shot requests (a leak check's replay of the same match)
 void test_expect(bool cond, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 void test_finish(bool pass, const char* reason);  // at the end of this frame: summary, power off
 void test_finish_now(bool pass, const char* reason);  // immediately (outside the frame loop)

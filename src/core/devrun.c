@@ -67,6 +67,8 @@ static void update(void) {
                 shutdown_game();
                 s_heap_after_first = pi_heap_used();
                 test_exempt_frame();   // the replay's init is a loading frame like the first one
+                // the replay repeats the first match's shots: keep the run's shot budget for real views
+                test_mute_shots(true);
                 s_game->init(&s_setup);
                 s_live = true;
                 s_cycle = 1;

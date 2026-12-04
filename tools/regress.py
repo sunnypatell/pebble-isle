@@ -41,7 +41,7 @@ SCENARIOS = [
     # a 4:3 set: every word must still sit inside the title-safe area
     *[(f"{g}_4x3", ["mode=game", f"game={g}", "players=4", "humans=1", "seed=5"], 420, ["--aspect", "4:3"]) for g in GAMES],
     # init, play, shutdown twice: the heap must return to the same level
-    *[(f"{g}_leak", ["mode=game", f"game={g}", "players=4", "leakcheck=1"], 600, []) for g in GAMES],
+    *[(f"{g}_leak", ["mode=game", f"game={g}", "players=4", "leakcheck=1", "max_frames=43200"], 600, []) for g in GAMES],
     # a pal console whose tv only takes 50 hz: same game speed, two steps on every fifth frame
     ("gallery_pal50", ["mode=gallery"], 90, ["--config", "Dolphin.Core.FallbackRegion=2", "--config", "SYSCONF.IPL.E60=False"]),
     ("toss_pal50", ["mode=game", "game=toss", "players=4", "humans=1", "seed=3"], 420,

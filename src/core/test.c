@@ -149,8 +149,29 @@ void test_expect(bool cond, const char* fmt, ...) {
 // run fails loudly instead of filling the card and losing its own result line
 #define MAX_SHOTS 240
 
+// a menu flow visits every game: each match keeps ten of its own shots, so the run's shot budget
+// goes to the flow itself rather than to whichever game captures the most
+static int s_match_shots;
+static float s_match_t;
+static bool s_shot_from_flow, s_shots_muted;
+
+void test_mute_shots(bool on) { s_shots_muted = on; }
+
+void test_shot_flow(const char* name) {
+    s_shot_from_flow = true;
+    test_shot(name);
+    s_shot_from_flow = false;
+}
+
 void test_shot(const char* name) {
-    if (!s_active || s_npending >= MAX_PENDING) return;
+    if (!s_active || s_npending >= MAX_PENDING || s_shots_muted) return;
+    const Scene* sc = app_scene();
+    if (!s_shot_from_flow && sc && !strcmp(sc->name, "match") && !strcmp(test_get("mode", ""), "flow")) {
+        // every match is the same scene: a scene clock that went backwards means a new one
+        if (app_scene_time() < s_match_t) s_match_shots = 0;
+        s_match_t = app_scene_time();
+        if (++s_match_shots > 10) return;
+    }
     if (s_shots >= MAX_SHOTS) {
         if (s_shots == MAX_SHOTS) test_expect(false, "more than %d screenshots in one run; split the scenario", MAX_SHOTS);
         s_shots++;
