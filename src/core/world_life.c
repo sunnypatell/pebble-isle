@@ -1894,7 +1894,7 @@ enum { FP_W0, FP_W1, FP_BODY, FP_COUNT };
 enum { XP_FISH, XP_SPL, XP_COUNT };
 enum { OP_ROD, OP_LINE, OP_COUNT };
 // critter colour roles
-enum { K_WHITE, K_GREY, K_DARK, K_BEAK, K_LEG, K_CRAB, K_CRAB2, K_WING, K_WING2, K_FISH, K_FOAM, K_ROD, K_LINE, K_LGLASS, K_LFRAME, K_COUNT };
+enum { K_WHITE, K_GREY, K_DARK, K_BEAK, K_LEG, K_CRAB, K_CRAB2, K_WING, K_WING2, K_FISH, K_FOAM, K_ROD, K_LINE, K_LGLASS, K_LFRAME, K_SPLB, K_COUNT };
 static Tpl *s_tGull, *s_tCrab, *s_tFly, *s_tFish, *s_tRod, *s_tLant;
 static Dyn *s_dGull, *s_dCrab, *s_dFly, *s_dFish, *s_dRod, *s_dLant;
 
@@ -2003,19 +2003,19 @@ static void build_fly_tpl(void) {
 }
 
 static void build_fish_tpl(void) {
-    Tpl* t = s_tFish = tpl_new(40, 40);
+    Tpl* t = s_tFish = tpl_new(48, 40);
     // a flat silvery fish, both faces
     int n = tv(t, 0, 0, 1, 0, 1, 0, XP_FISH, K_FISH), u = tv(t, 0, 0.32f, 0.1f, 0, 1, 0, XP_FISH, K_FISH);
     int d = tv(t, 0, -0.26f, 0.1f, 0, 1, 0, XP_FISH, K_WHITE), k = tv(t, 0, 0, -0.6f, 0, 1, 0, XP_FISH, K_FISH);
     int t0 = tv(t, 0, 0.3f, -1.0f, 0, 1, 0, XP_FISH, K_GREY), t1 = tv(t, 0, -0.3f, -1.0f, 0, 1, 0, XP_FISH, K_GREY);
     tt(t, n, u, k); tt(t, n, k, u); tt(t, n, k, d); tt(t, n, d, k);
     tt(t, k, t0, t1); tt(t, k, t1, t0);
-    // splash: a crown of white spikes round the entry point (part x/z the ring, y up)
-    for (int s = 0; s < 8; s++) {
-        float a = TAU_F * s / 8, a1 = a + 0.25f;
-        int p0 = tv(t, sinf(a), 0, cosf(a), sinf(a), 0.5f, cosf(a), XP_SPL, K_FOAM);
-        int p1 = tv(t, sinf(a1), 0, cosf(a1), sinf(a1), 0.5f, cosf(a1), XP_SPL, K_FOAM);
-        int p2 = tv(t, sinf(a + 0.12f) * 1.25f, 1, cosf(a + 0.12f) * 1.25f, sinf(a), 0.5f, cosf(a), XP_SPL, K_FOAM);
+    // splash: a crown of uneven jets round the entry point, water-coloured at the root (part x/z the ring, y up)
+    for (int s = 0; s < 10; s++) {
+        float a = TAU_F * s / 10, a1 = a + 0.2f, h = (s & 1) ? 0.62f : 1.0f;
+        int p0 = tv(t, sinf(a), 0, cosf(a), sinf(a), 0.5f, cosf(a), XP_SPL, K_SPLB);
+        int p1 = tv(t, sinf(a1), 0, cosf(a1), sinf(a1), 0.5f, cosf(a1), XP_SPL, K_SPLB);
+        int p2 = tv(t, sinf(a + 0.1f) * (1 + 0.3f * h), h, cosf(a + 0.1f) * (1 + 0.3f * h), sinf(a), 0.5f, cosf(a), XP_SPL, K_FOAM);
         tt(t, p0, p1, p2);
         tt(t, p0, p2, p1);
     }
@@ -2044,6 +2044,7 @@ static GXColor crit_col(int role) {
         [K_CRAB2] = {236, 186, 140, 255}, [K_WING] = {246, 222, 92, 255}, [K_WING2] = {236, 150, 60, 255},
         [K_FISH] = {150, 172, 186, 255}, [K_FOAM] = {244, 248, 250, 255}, [K_ROD] = {60, 58, 56, 255},
         [K_LINE] = {226, 226, 220, 255}, [K_LGLASS] = {255, 214, 140, 255}, [K_LFRAME] = {50, 46, 44, 255},
+        [K_SPLB] = {150, 196, 208, 255},
     };
     return K[role];
 }
@@ -3309,13 +3310,15 @@ static void write_fish(const Camera* cam) {
         V3 fwd = v3_add(v3_scale(dir, cosf(pitch)), v3(0, sinf(pitch), 0)), up = v3_cross(fwd, right);
         if (f->t > f->dur) part_frame(&q[XP_FISH], v3(p.x, -50, p.z), right, up, fwd, 0.001f, 0.001f, 0.001f);
         else part_frame(&q[XP_FISH], p, right, up, fwd, 0.03f, 0.09f, 0.16f);
-        // splash crowns where it leaves and where it comes down, sinking as they fade
+        // splash crowns where it leaves and where it comes down: jets rise, spread and fall back
         bool out = f->t < f->dur * 0.5f;
         V3 sp = out ? f->a : f->b;
-        float st = out ? f->t : f->t - f->dur;
-        float k = st < 0 ? 0 : saturate(1 - st / 0.7f);
-        float rr = 0.12f + (1 - k) * 0.25f;
-        part_frame(&q[XP_SPL], v3(sp.x, ws_wave(sp.x, sp.z) * 0.6f + 0.01f - (1 - k) * 0.12f, sp.z), v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), rr, 0.2f * k + 0.001f, rr);
+        float u = (out ? f->t : f->t - f->dur) / 0.7f;
+        if (u < 0 || u > 1) part_frame(&q[XP_SPL], v3(sp.x, -50, sp.z), v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), 0.001f, 0.001f, 0.001f);
+        else {
+            float rr = 0.08f + 0.3f * sqrtf(u), hh = 0.26f * sinf(PI_F * sqrtf(u)) * (1 - 0.3f * u) + 0.001f;
+            part_frame(&q[XP_SPL], v3(sp.x, ws_wave(sp.x, sp.z) * 0.6f - 0.02f, sp.z), v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), rr, hh, rr);
+        }
         dyn_write(s_dFish, i, q);
     }
 }
