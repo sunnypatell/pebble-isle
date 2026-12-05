@@ -6,7 +6,7 @@
 // single source of truth for authorship and build facts shown in-game (splash, about,
 // pause menu, credits). PI_GIT is injected by the build (tools/build.sh, ci)
 #define PI_TITLE      "Pebble Isle"
-#define PI_VERSION    "0.1.0"
+#define PI_VERSION    "1.0.0"
 #define PI_AUTHOR     "Sunny Patel"
 #define PI_YEAR       "2026"
 #define PI_COPYRIGHT  "\xA9 " PI_YEAR " " PI_AUTHOR ". All rights reserved."

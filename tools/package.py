@@ -6,13 +6,14 @@
   python tools/package.py   ->  build/dist/apps/pebble-isle/{boot.dol, meta.xml, icon.png}
                                build/dist/pebble-isle.zip (copy the apps folder to the sd root)
 """
-import datetime, shutil, zipfile
+import datetime, re, shutil, zipfile
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "1.0"
+# the game and the package carry one version: src/core/version.h
+VERSION = re.search(r'#define PI_VERSION\s+"([^"]+)"', (ROOT / "src/core/version.h").read_text()).group(1)
 
 
 def icon(dest: Path):
@@ -48,11 +49,12 @@ META = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <version>{version}</version>
   <release_date>{date}</release_date>
   <short_description>Island party games for 1-4 players</short_description>
-  <long_description>Five pointer party games at an island resort, starring the Pebs.
-Paint Panic, Bumper Bay, Tiki Toss, Sky Hoops and Spot On!
-Make your own Peb in Peb Studio, play solo against the sample cast or with up to 4 friends.
+  <long_description>Eleven pointer party games at an island resort, starring the Pebs.
+Paint Panic, Bumper Bay, Tiki Toss, Sky Hoops, Spot On!, Harbor Havoc, Pier Puck, Bonfire Beat,
+Beach Bocce, River Run and Reel Deal, with a party mode, medals and a solo ladder in every game.
+Make your own Peb in Peb Studio or bring your Miis, then play solo or with up to 4 friends.
 
-Controls: Wii Remote pointer + A/B. Saves to sd:/pebble/.
+Controls: Wii Remote pointer + A/B. Saves to sd:/pebble/ (or usb:/pebble/).
 
 Copyright (c) 2026 Sunny Patel. All rights reserved. See LICENSE.txt and THIRD_PARTY_NOTICES.md.</long_description>
   <ahb_access/>
