@@ -81,6 +81,14 @@ Captured from the game running in Dolphin, with the owner's own Peb as player on
 <tr><td width="50%"><img src="./docs/assets/shots/spot.jpg" alt="Spot On!: players search a plaza crowd of Pebs for the one whose expression is different."><br><sub><b>Spot On!</b></sub></td><td width="50%"><img src="./docs/assets/shots/studio.jpg" alt="Peb Studio: the editor with a new Peb named Sunny, the on-screen keyboard and the character preview."><br><sub><b>Peb Studio</b></sub></td></tr>
 </table>
 
+## Box art
+
+<p align="center">
+  <img src="./docs/assets/boxart/set.jpg" alt="Pebble Isle box art: the navy back cover with screenshots and features, the white and blue front cover with four screenshots under the Pebble Isle wordmark and an 11 games burst, and the disc with island art." width="860" />
+</p>
+
+<p align="center"><a href="./docs/assets/boxart/front.jpg">Front cover</a> · <a href="./docs/assets/boxart/back.jpg">Back cover</a> · <a href="./docs/assets/boxart/disc.png">Disc</a></p>
+
 ## Highlights
 
 - **Peb Studio.** A full character creator (body, face, hair, hats, colours, proportions) with a live 3D
