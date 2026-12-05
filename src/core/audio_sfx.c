@@ -2003,6 +2003,55 @@ static int s_rod_creak(float* o, float sr) {
 }
 
 // the line parting: a crack, a falling twang and the slack whipping back
+// ---------------------------------------------------------------- beach bocce
+
+// a heavy ball landing in dry sand: a soft low thump, then the grains spraying out
+static int s_sand_thud(float* o, float sr) {
+    int n = (int)(0.32f * sr);
+    add_chirp(o, n, sr, 0.0f, 0.12f, 120.0f * VARF(0.06f), 70.0f, 0.75f, 0.0015f, 0.04f, 0.2f);
+    add_noise(o, n, sr, 0.0f, 0.55f, 0.002f, 0.03f, 520.0f * VARF(0.12f), 1.4f, 0, SEED(0xb0c1));
+    add_noise(o, n, sr, 0.006f, 0.22f, 0.004f, 0.09f, 3600.0f * VARF(0.1f), 1.1f, 0, SEED(0xb0c2));
+    dsp_fade(o, n, 0, (int)(0.08f * sr));
+    return n;
+}
+
+// a ball rolling through sand: a low rumble with sparse crunches, crossfaded into a seamless loop
+static int s_sand_roll(float* o, float sr) {
+    const float L = 1.0f;
+    int n = (int)(L * sr), x = (int)(0.2f * sr);
+    uint32_t s = SEED(0xb0c3);
+    DspBiquad lp, bp;
+    bq_lp(&lp, 900.0f, 0.7f, sr);
+    bq_bp(&bp, 2600.0f, 1.2f, sr);
+    static float tail[8000];
+    if (x > 8000) x = 8000;
+    float g = 0;
+    for (int i = 0; i < n + x; i++) {
+        float nz = dsp_noise(&s);
+        if (dsp_rand01(&s) < 0.004f) g = 1.0f;
+        g *= 0.995f;
+        float y = bq_run(&lp, nz) * 0.6f + bq_run(&bp, nz) * (0.12f + 0.5f * g);
+        if (i < n) o[i] = y; else tail[i - n] = y;
+    }
+    for (int i = 0; i < x; i++) {
+        float u = (float)i / (float)x;
+        o[i] = o[i] * u + tail[i] * (1 - u);
+    }
+    return n;
+}
+
+// a measuring tape running out: quick metal ticks, slowing a touch, over the blade's hiss
+static int s_tape(float* o, float sr) {
+    int n = (int)(0.5f * sr);
+    for (int k = 0; k < 14; k++) {
+        float t0 = 0.012f + k * 0.026f * (1 + 0.02f * k);
+        add_noise(o, n, sr, t0, 0.5f - 0.02f * k, 0.0002f, 0.004f, 4200.0f * VARF(0.05f), 4.0f, 0, SEED(0xb0c4) + (uint32_t)k);
+    }
+    add_noise(o, n, sr, 0.0f, 0.12f, 0.02f, 0.3f, 6000.0f, 0.8f, 0, SEED(0xb0c5));
+    dsp_fade(o, n, 0, (int)(0.05f * sr));
+    return n;
+}
+
 static int s_line_snap(float* o, float sr) {
     int n = (int)(0.6f * sr);
     uint32_t s = SEED(0x8081);
@@ -2111,6 +2160,9 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_PLOP]         = {s_plop,         24000, 0.340f, 0.08f, 0,     4, 0, 2, 0.06f},
     [SFX_ROD_CREAK]    = {s_rod_creak,    16000, 0.280f, 0.08f, 0,     3, 0, 2, 0.06f},
     [SFX_LINE_SNAP]    = {s_line_snap,    24000, 0.320f, 0.10f, 0.08f, 2, 0, 1, 0.03f},
+    [SFX_SAND_THUD]    = {s_sand_thud,    16000, 0.300f, 0.05f, 0,     3, 0, 2, 0.06f},
+    [SFX_SAND_ROLL]    = {s_sand_roll,    16000, 0.200f, 0.02f, 0,     2, 1, 1, 0.00f},
+    [SFX_TAPE]         = {s_tape,         32000, 0.220f, 0.04f, 0,     2, 0, 1, 0.03f},
     [AMBX_HALYARD]     = {s_halyard,      24000, 0.342f, 0.15f, 0,     3, 0, 2, 0.05f},
     [SFX_DRUM_CENTRE]  = {s_drum_centre,  32000, 0.386f, 0.05f, 0,     6, 0, 3, 0.015f},
     [SFX_DRUM_RIM]     = {s_drum_rim,     32000, 0.381f, 0.05f, 0,     6, 0, 3, 0.015f},

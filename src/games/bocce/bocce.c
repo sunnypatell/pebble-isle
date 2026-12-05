@@ -330,7 +330,7 @@ static void end_of_end(void) {
         G.phase = PH_MEASURE;
         G.pt = 0;
         s_tapes_n++;
-        sfx_play(SFX_UI_SLIDE, 0.5f, 0.8f, 0);
+        sfx_play(SFX_TAPE, 0.55f, 1.0f, 0);
         return;
     }
     to_tally();
@@ -645,7 +645,7 @@ static void handle_events(bool quiet) {
         switch (e->kind) {
             case EV_LAND: {
                 float v = saturate(e->speed / 6.0f);
-                if (!quiet) sfx_play(SFX_THUNK, 0.25f + 0.55f * v, 0.58f + 0.1f * v, pan);
+                if (!quiet) sfx_play(SFX_SAND_THUD, 0.3f + 0.6f * v, 0.92f + 0.12f * v, pan);
                 if (e->speed > 1.0f) {
                     V3 w = cw(v3(e->at.x, court_h(e->at.x, e->at.z) + 0.03f, e->at.z));
                     fx_burst(FX_PUFF, w, 3 + (int)(5 * v), 0.4f + 0.6f * v, rgba(226, 206, 168, 150), 0.12f + 0.1f * v);
@@ -772,7 +772,7 @@ static void after_rest(void) {
         G.tape_t = 0;
         s_look_measure = true;
         s_tapes_n++;
-        sfx_play(SFX_UI_SLIDE, 0.5f, 0.8f, 0);
+        sfx_play(SFX_TAPE, 0.55f, 1.0f, 0);
     }
 }
 
@@ -834,8 +834,8 @@ static void update_audio(void) {
     }
     // the hiss of a ball rolling through sand
     float vol = 0.16f * smoothstep(0.05f, 2.5f, sp) * (G.ff ? 0.3f : 1);
-    if (s_roll_loop < 0 && vol > 0.01f) s_roll_loop = sfx_loop(SFX_WIND, 0, 1);
-    if (s_roll_loop >= 0) sfx_loop_set(s_roll_loop, vol, (1.5f + 0.3f * saturate(sp / 4)) * lerpf(0.75f, 1.0f, G.slow), 0);
+    if (s_roll_loop < 0 && vol > 0.01f) s_roll_loop = sfx_loop(SFX_SAND_ROLL, 0, 1);
+    if (s_roll_loop >= 0) sfx_loop_set(s_roll_loop, vol * 1.6f, (0.85f + 0.3f * saturate(sp / 4)) * lerpf(0.75f, 1.0f, G.slow), 0);
 }
 
 // ---------------------------------------------------------------- bots and fuzz

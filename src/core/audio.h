@@ -67,6 +67,10 @@ typedef enum {
     SFX_PLOP,             // a float landing on the water
     SFX_ROD_CREAK,        // a loaded rod and reel straining
     SFX_LINE_SNAP,        // the line parting under too much load
+    // beach bocce
+    SFX_SAND_THUD,        // a heavy ball landing in dry sand: a soft low thump and a spray of grains
+    SFX_SAND_ROLL,        // a ball rolling through sand (loop): low rumble with sparse crunches
+    SFX_TAPE,             // a measuring tape running out: quick metal ticks over the blade's hiss
     SFX_COUNT
 } SfxId;
 

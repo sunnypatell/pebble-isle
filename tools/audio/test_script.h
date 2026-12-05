@@ -32,7 +32,7 @@ static const char* const k_sfx_names[SFX_COUNT] = {
     "gull", "wave_lap", "foghorn", "bell", "splash_small", "rustle",
     "cannon", "skip", "splinter", "hull_scrape", "stone_clank", "mine_blast", "arm_beep", "motor_loop",
     "sting", "clack", "rail_ting", "goal_horn", "thunk", "plant", "lunge", "gasp", "applause", "drum_centre", "drum_rim", "clap", "paddle", "raft_rock", "gate_chime", "cast_whoosh", "line_zip",
-                                                   "reel_click", "strike_splash", "fish_flop", "plop", "rod_creak", "line_snap"};
+                                                   "reel_click", "strike_splash", "fish_flop", "plop", "rod_creak", "line_snap", "sand_thud", "sand_roll", "tape"};
 static const char* const k_amb_names[AMB_COUNT] = {"beach", "plaza", "pier", "bay", "hilltop", "sky", "menu", "harbor", "bonfire", "river"};
 
 static uint32_t ts_sfx_at[SFX_COUNT];   // buffer index each sfx fires in the sfx phase
