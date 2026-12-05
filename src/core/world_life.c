@@ -1434,6 +1434,14 @@ static void part_frame(PartT* q, V3 o, V3 right, V3 up, V3 fwd, float sx, float 
 // ================================================================ skeletons
 
 // the same proportions and gait as the real characters, cheap enough for a crowd
+// how high a seated person sits above the ground: benches and cafe chairs, nothing for towels
+static float seat_height(const Agent* a) {
+    if (a->kind != AK_SIT || a->seat < 0) return 0;
+    u8 k = L->seat[a->seat].kind;
+    if (k != SK_BENCH && k != SK_CAFE) return 0;
+    return maxf(0, a->y - world_island_height(a->x, a->z));
+}
+
 static void fig_skel(const Agent* a, PebAnim anim, Skel* s, bool far) {
     const Build* b = &a->b;
     float sy = b->shoulder_y - b->hip_y, arm = b->upper_arm + b->forearm, leg = b->thigh + b->shin;
@@ -1475,7 +1483,21 @@ static void fig_skel(const Agent* a, PebAnim anim, Skel* s, bool far) {
             pitch = run ? 0.16f : 0.05f;
             break;
         }
-        case PEB_SIT:
+        case PEB_SIT: {
+            float sh = seat_height(a);
+            if (sh > 0.05f) {
+                // a bench or cafe chair: feet down toward the ground, hands on the thighs
+                root = v3(0, -(b->hip_y - 0.06f), -0.06f);
+                for (int i = 0; i < 2; i++) {
+                    float sg = i ? 1.0f : -1.0f;
+                    foot[i] = v3(sg * b->foot_x * 1.1f, -sh, b->thigh * 0.95f);
+                    hand[i] = v3(sg * (b->hip_x + 0.03f), 0.035f, b->thigh * 0.62f);
+                    ep[i] = v3(sg * 0.8f, -0.4f, -0.3f);
+                }
+                kp = v3(0, 0.4f, 1);
+                pitch = 0.05f;
+                break;
+            }
             root = v3(0, -(b->hip_y - 0.075f), -0.05f);
             for (int i = 0; i < 2; i++) {
                 float sg = i ? 1.0f : -1.0f;
@@ -1486,6 +1508,7 @@ static void fig_skel(const Agent* a, PebAnim anim, Skel* s, bool far) {
             kp = v3(0, 1, 0.3f);
             pitch = 0.06f;
             break;
+        }
         case PEB_CHEER: case PEB_CELEBRATE: {
             float ph = fmodf(t * 1.9f, 1.0f), hop = sinf(ph * PI_F);
             root.y = 0.06f * hop - 0.02f;
@@ -3025,6 +3048,7 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
         pose.look_x = a->look_x;
         pose.look_y = a->look_y;
         pose.lean = a->lean;
+        pose.seat_h = seat_height(a);
         Mtx m;
         mtx_trs(m, v3(a->x, a->y, a->z), a->yaw, v3(1, 1, 1));
         peb_draw_lod(&a->peb, &pose, m, a->lod);

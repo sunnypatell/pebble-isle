@@ -396,8 +396,26 @@ static void anim_dizzy(const Build* b, float t, Rig* r) {
     r->stars = 1;
 }
 
-static void anim_sit(const Build* b, float t, Rig* r) {
+static void anim_sit(const Build* b, float t, float seat_h, Rig* r) {
     float br = sinf(t * 1.4f);
+    if (seat_h > 0.05f) {
+        // on a seat: thighs along it, shins down toward the ground, hands resting on the thighs
+        r->root.y = -(b->hip_y - 0.06f);
+        r->root.z = -0.06f;
+        r->pitch = 0.05f + 0.008f * br;
+        r->head_pitch = -0.06f;
+        r->head_yaw = 0.25f * wander(77, t * 0.25f);
+        for (int i = 0; i < 2; i++) {
+            float s = i ? 1.0f : -1.0f;
+            r->foot[i] = v3(s * b->foot_x * 1.1f, -seat_h, b->thigh * 0.95f);
+            r->foot_pitch[i] = 0;
+            r->hand[i] = v3(s * (b->hip_x + 0.03f), 0.035f + 0.004f * br, b->thigh * 0.62f);
+            r->thumb[i] = v3(s * -0.3f, 0.3f, 1);
+            r->elbow_pole[i] = v3(s * 0.8f, -0.4f, -0.3f);
+        }
+        r->knee_pole = v3(0, 0.4f, 1);
+        return;
+    }
     // sitting on the ground: feet well out in front so the knees rise clear of the body,
     // hands resting on the knees, a slow breath
     r->root.y = -(b->hip_y - 0.075f);
@@ -608,7 +626,7 @@ static void eval_target(const Peb* p, const PebPose* pose, const Build* b, float
         case PEB_CHEER: anim_cheer(b, t, r); break;
         case PEB_SAD: anim_sad(b, t, r); break;
         case PEB_DIZZY: anim_dizzy(b, t, r); break;
-        case PEB_SIT: anim_sit(b, t, r); break;
+        case PEB_SIT: anim_sit(b, t, pose->seat_h, r); break;
         case PEB_GLIDE: anim_glide(b, t, pose->lean, r); break;
         case PEB_WAVE: anim_wave(b, t, r); break;
         case PEB_PUSH: anim_push(b, ph, pose->speed, t, r); break;

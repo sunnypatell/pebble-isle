@@ -70,6 +70,7 @@ typedef struct {
     // 0..1 from the animated hand to hand_at; zero leaves the animation alone
     V3      hand_at[2];   // [0] right, [1] left
     float   hand_w[2];
+    float   seat_h;       // PEB_SIT on a bench or chair: seat height above the ground, body units (0: on the ground)
 } PebPose;
 
 void pebs_init(void);
