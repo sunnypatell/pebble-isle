@@ -1450,4 +1450,5 @@ const GameDef game_beat = {
     icon,
     format_score,
     VARIANTS,
+    true,
 };

@@ -16,8 +16,18 @@ void dsp_tables_init(void);
 // ---------------------------------------------------------------- command ring (spsc)
 
 enum { C_SFX_PLAY, C_SFX_STOP, C_SFX_LOOP, C_SFX_SET, C_MUS_PLAY, C_MUS_STOP, C_MUS_TEMPO, C_VOLUME, C_AMB, C_AMB_VOL,
-       C_MUS_LAYER };
-typedef struct { uint8_t op, id; int16_t pad; int32_t h; float a, b, c; } Cmd;
+       C_MUS_LAYER, C_MUS_PAUSE };
+// a held song stops where it is (beat clock included) and its voices fade out; release picks up there
+static int s_mus_held;
+static float s_mus_hold_g = 1.0f;
+typedef struct { uint8_t op, id; int16_t pad; int32_t h; float a, b, c; uint32_t t; } Cmd;   // t: issue time, us
+// one-shots start exactly one buffer after they were asked for, never on whichever block the next
+// render happens to begin with: a constant latency the ear and a rhythm game can trust
+typedef struct { int id; float vol, pitch, pan; int32_t h; int at; } Pend;
+#define NPEND 32
+static Pend s_pend[NPEND];
+static int s_npend;
+static uint32_t s_render_us, s_prev_render_us;
 #define CMDQ 512
 static Cmd s_q[CMDQ];
 static volatile uint32_t s_qw, s_qr;
@@ -546,7 +556,7 @@ static void mus_play(int id) {
 
 // ---------------------------------------------------------------- sfx
 
-static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle, int loop) {
+static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle, int loop, int delay) {
     const AudSfx* fx = aud_sfx_get(id);
     if (!fx || !aud_sfx_ready(id) || !fx->s.data) return;
     // keep at most max_inst copies of the same sound: fade the oldest
@@ -589,7 +599,7 @@ static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle,
         p *= 1.0f + fx->vary * (xr01() * 2.0f - 1.0f);
         g *= 1.0f + 0.12f * (xr01() * 2.0f - 1.0f);
     }
-    voice_start(v, smp, p * smp->rate / (float)AUD_RATE, g, pan, fx->rev, 0, NULL, OWN_SFX, 0, 0, 0);
+    voice_start(v, smp, p * smp->rate / (float)AUD_RATE, g, pan, fx->rev, 0, NULL, OWN_SFX, 0, 0, delay);
     v->half = smp->rate <= 24000.0f;
     if (!loop && v->loop) {
         // sfx_play is fire-and-forget: a loop sample (wind) plays once and fades out at its end
@@ -669,8 +679,16 @@ static void process_commands(void) {
         __sync_synchronize();
         s_qr++;
         switch (c.op) {
-            case C_SFX_PLAY: sfx_start(c.id, c.a, c.b, c.c, c.h, 0); break;
-            case C_SFX_LOOP: sfx_start(c.id, c.a, c.b, 0, c.h, 1); break;
+            case C_SFX_PLAY: {
+                // where in this buffer the call falls, measured from the previous render's start
+                uint32_t dt = c.t - s_prev_render_us;
+                int at = (c.t && s_prev_render_us && dt < 1000000u) ? (int)((uint64_t)dt * AUD_RATE / 1000000u) : 0;
+                if (at > 4095) at = 4095;   // later than this buffer: it starts in the last block
+                if (s_npend < NPEND) s_pend[s_npend++] = (Pend){c.id, c.a, c.b, c.c, c.h, at};
+                else sfx_start(c.id, c.a, c.b, c.c, c.h, 0, 0);
+                break;
+            }
+            case C_SFX_LOOP: sfx_start(c.id, c.a, c.b, 0, c.h, 1, 0); break;
             case C_SFX_STOP: { Voice* v = sfx_find(c.h); if (v) { v->stage = ST_KILL; v->rel_k = expf(-(float)BLK / (0.02f * AUD_RATE)); } break; }
             case C_SFX_SET: {
                 Voice* v = sfx_find(c.h);
@@ -694,6 +712,7 @@ static void process_commands(void) {
                 break;
             case C_MUS_TEMPO: s_tempo_target = clampf_(c.a, 0.25f, 4.0f); break;
             case C_MUS_LAYER: s_layer_t = clampf_(c.a, 0, 1); break;
+            case C_MUS_PAUSE: s_mus_held = c.a > 0.5f; break;
             case C_VOLUME: s_mvol_t = clampf_(c.a, 0, 1); s_svol_t = clampf_(c.b, 0, 1); break;
             case C_AMB: aud_amb_set(c.id == 0xff ? AMB_NONE : (int)c.id, c.h); break;
             case C_AMB_VOL: s_avol_t = clampf_(c.a, 0, 1); break;
@@ -845,8 +864,11 @@ static void render_block(int16_t* out) {
     float lay[3] = {1.0f, sinf(s_layer * 1.5707963f), cosf(s_layer * 1.5707963f)};
     s_mvol += (s_mvol_t - s_mvol) * 0.2f;
     s_svol += (s_svol_t - s_svol) * 0.2f;
-    player_block(0);
-    player_block(1);
+    s_mus_hold_g += ((s_mus_held ? 0.0f : 1.0f) - s_mus_hold_g) * 0.25f;
+    if (!s_mus_held) {
+        player_block(0);
+        player_block(1);
+    }
     // music ducks under big moments (fanfare, horn, crowd)
     float duck = 0;
     for (int i = 0; i < AUD_MAX_SVOICES; i++) {
@@ -866,7 +888,7 @@ static void render_block(int16_t* out) {
     for (int p = 0; p < 2; p++) {
         const AudSong* sg = s_pl[p].song;
         for (int k = 0; k < AUD_MAX_PARTS; k++)
-            pg[p][k] = sg && k < sg->nparts ? sg->part[k].vol * sg->gain * s_pl[p].gain * s_mvol * s_duck * lay[sg->part[k].layer % 3] : 0;
+            pg[p][k] = sg && k < sg->nparts ? sg->part[k].vol * sg->gain * s_pl[p].gain * s_mvol * s_mus_hold_g * s_duck * lay[sg->part[k].layer % 3] : 0;
     }
     for (int i = 0; i < AUD_MAX_MVOICES; i++) {
         Voice* v = &s_mv[i];
@@ -914,6 +936,8 @@ static int cur_player(void) {
 
 void aud_render(int16_t* out, int frames) {
     if (!s_inited) { memset(out, 0, sizeof(int16_t) * 2 * (size_t)frames); return; }
+    s_prev_render_us = s_render_us;
+    s_render_us = aud_platform_now_us();
     process_commands();
     if (s_pend_mus >= 0 && s_music_ready) { mus_play(s_pend_mus); s_pend_mus = -1; }
     // commands only land here, so a new track always starts on an anchor boundary at beat 0
@@ -926,6 +950,13 @@ void aud_render(int16_t* out, int frames) {
     a->b0 = cp >= 0 ? (float)(s_pl[cp].tick / AUD_PPQ) : 0;
     int done = 0;
     while (done + BLK <= frames) {
+        // one-shots whose moment falls inside this block start there, delayed to the sample
+        for (int k = 0; k < s_npend; k++) {
+            Pend* q = &s_pend[k];
+            if (q->at >= done + BLK && done + BLK < frames) continue;
+            sfx_start(q->id, q->vol, q->pitch, q->pan, q->h, 0, q->at > done ? q->at - done : 0);
+            s_pend[k--] = s_pend[--s_npend];
+        }
         render_block(out + 2 * done);
         level_block(out + 2 * done);
         done += BLK;
@@ -1032,7 +1063,8 @@ int aud_sfx_play(int id, float vol, float pitch, float pan) {
     if (s_burst_mark[id] != mark) { s_burst_mark[id] = mark; s_burst_n[id] = 0; }
     if (s_burst_n[id] >= 3) return -1;
     s_burst_n[id]++;
-    Cmd c = {C_SFX_PLAY, (uint8_t)id, 0, new_handle(), clampf_(vol, 0, 2), clampf_(finite_or(pitch, 1), 0.25f, 4.0f), clampf_(finite_or(pan, 0), -1, 1)};
+    Cmd c = {C_SFX_PLAY, (uint8_t)id, 0, new_handle(), clampf_(vol, 0, 2), clampf_(finite_or(pitch, 1), 0.25f, 4.0f), clampf_(finite_or(pan, 0), -1, 1),
+             aud_platform_now_us()};
     return push(&c) ? c.h : -1;
 }
 
@@ -1073,6 +1105,12 @@ void aud_music_stop(float fade_seconds) {
 void aud_music_set_layer(float intensity) {
     if (!s_inited) return;
     Cmd c = {C_MUS_LAYER, 0, 0, 0, clampf_(finite_or(intensity, 0), 0, 1), 0, 0};
+    push(&c);
+}
+
+void aud_music_pause(int held) {
+    if (!s_inited) return;
+    Cmd c = {C_MUS_PAUSE, 0, 0, 0, held ? 1.0f : 0.0f, 0, 0};
     push(&c);
 }
 

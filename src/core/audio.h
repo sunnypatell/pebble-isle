@@ -125,6 +125,7 @@ MusicId music_current(void);
 // 0..1: crossfades the current track's intensity stem in (and its calm-only parts out) when it
 // has one; resets to 0 whenever a new track starts
 void music_set_layer(float intensity);
+void music_pause(bool held);             // hold the song where it is (beat clock too); false resumes it
 
 void audio_set_volume(float music, float sfx);
 

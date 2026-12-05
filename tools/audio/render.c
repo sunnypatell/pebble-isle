@@ -28,6 +28,7 @@ void* aud_platform_alloc(uint32_t bytes) {
     return p ? (void*)(((uintptr_t)p + 31) & ~(uintptr_t)31) : NULL;   // leaks the offset: tool only
 }
 void aud_platform_free(void* p) { (void)p; }
+uint32_t aud_platform_now_us(void) { return 0; }
 
 static double now_s(void) {
     struct timespec ts;

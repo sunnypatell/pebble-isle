@@ -55,6 +55,8 @@ typedef struct GameDef {
     // optional: ways to play, ended by a {NULL} entry. the intro card offers the ones that fit
     // the lineup when there are two or more; the game reads MatchSetup.variant
     const GameVariant* variants;
+    // true: the pause menu holds the song where it is instead of ducking it (a chart is locked to it)
+    bool hold_music_on_pause;
 } GameDef;
 
 extern const GameDef* const g_games[];

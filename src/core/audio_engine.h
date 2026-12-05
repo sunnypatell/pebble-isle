@@ -127,6 +127,7 @@ typedef struct {
 // ---- platform hooks: memory comes from the platform layer (audio.c on the wii,
 // tools/audio/render.c natively). only aud_init allocates; nothing allocates while mixing.
 void* aud_platform_alloc(uint32_t bytes);   // 32-byte aligned, zero-filled not required
+uint32_t aud_platform_now_us(void);          // a monotonic microsecond clock; 0 where there is none (offline renders)
 void aud_platform_free(void* p);
 
 // ---- internal cross-file api (engine only) ----
@@ -156,6 +157,7 @@ void aud_sfx_loop_set(int handle, float vol, float pitch, float pan);
 void aud_music_play(int id);
 void aud_music_stop(float fade_seconds);
 void aud_music_set_tempo(float scale);
+void aud_music_pause(int held);
 void aud_music_set_layer(float intensity);
 const BeatMap* aud_music_beatmap(int id);
 int  aud_music_current(void);

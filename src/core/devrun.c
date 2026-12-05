@@ -96,6 +96,8 @@ static void update(void) {
         if (s_match_frames == s_pause_at) { s_paused = true; test_log("devrun: scripted pause"); test_shot("paused"); }
         if (s_match_frames == s_pause_at + s_pause_for) { s_paused = false; test_log("devrun: scripted resume"); }
     }
+    static bool held;
+    if (s_game->hold_music_on_pause && held != s_paused) { music_pause(s_paused); held = s_paused; }
     if (s_paused) return;
     if (s_game->update()) {
         s_done = true;

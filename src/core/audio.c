@@ -159,6 +159,7 @@ void audio_init(void) {
 
 // engine memory (only during audio_init: instrument/sfx banks, songs, a temporary scratch)
 void* aud_platform_alloc(uint32_t bytes) { return pi_alloc(bytes, 32, "audio"); }
+uint32_t aud_platform_now_us(void) { uint32_t t = (uint32_t)ticks_to_microsecs(gettime()); return t ? t : 1; }
 void aud_platform_free(void* p) { pi_free(p); }
 
 void audio_update(void) { aud_frame(); }
@@ -175,6 +176,7 @@ void music_play(MusicId id) {
 void music_stop(float fade_seconds) { aud_music_stop(fade_seconds); }
 void music_set_tempo(float scale) { aud_music_set_tempo(scale); }
 void music_set_layer(float intensity) { aud_music_set_layer(intensity); }
+void music_pause(bool held) { aud_music_pause(held); }
 MusicId music_current(void) { return (MusicId)aud_music_current(); }
 void audio_set_volume(float music, float sfx) { aud_set_volume(music, sfx); }
 

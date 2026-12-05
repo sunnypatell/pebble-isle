@@ -27,6 +27,7 @@ static void apply_volume(float music_scale) {
 static void start_game(void) {
     fx_clear();
     music_set_tempo(1);
+    music_pause(false);
     s_g->init(&g_flow.setup);
     s_running = true;
     music_play(s_g->music);
@@ -49,6 +50,7 @@ static void leave(void) {
     if (s_running) s_g->shutdown();
     s_running = false;
     music_set_tempo(1);
+    music_pause(false);
     apply_volume(1);
     audio_ambience_volume(1);
     g_bot_paused = false;
@@ -74,6 +76,7 @@ static void pause(int pad) {
     s_nav.quiet_click = true;
     layout();
     apply_volume(0.35f);
+    if (s_g->hold_music_on_pause) music_pause(true);
     audio_ambience_volume(0.35f);
     ui_whoosh();
 }
@@ -81,6 +84,7 @@ static void pause(int pad) {
 static void resume(void) {
     s_paused = false;
     s_lost = -1;
+    music_pause(false);
     apply_volume(1);
     audio_ambience_volume(1);
     sfx_play(SFX_UI_BACK, 0.6f, 1.1f, 0);
