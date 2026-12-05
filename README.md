@@ -62,11 +62,24 @@ the whole game ships as a single `boot.dol`.
 | **River Run** | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. Twelve stretches of the gorge. | playable |
 | **Bonfire Beat** | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. Three songs and a twelve-stage ladder. | playable |
 
-Seven games are playable today; the four marked *designed* are in development. Changes land in the
-[changelog](CHANGELOG.md).
+All eleven are playable, and games that have more than one way to play (teams or free-for-all, a song, a
+stretch of river) offer it on the intro card. Changes land in the [changelog](CHANGELOG.md).
 
 Each game has CPU opponents with distinct play styles at three difficulty levels and a solo **challenge
 ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock new gear in Peb Studio.
+
+## Screenshots
+
+Captured from the game running in Dolphin, with the owner's own Peb as player one against CPU rivals.
+
+<table>
+<tr><td width="50%"><img src="./docs/assets/shots/paint.jpg" alt="Paint Panic: four players splat the plaza red, blue, yellow and green, with Sunny ahead on 28 percent."><br><sub><b>Paint Panic</b></sub></td><td width="50%"><img src="./docs/assets/shots/bumper.jpg" alt="Bumper Bay: four bumper tubes clash in the middle of a round pontoon on bright blue water."><br><sub><b>Bumper Bay</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/glide.jpg" alt="Sky Hoops: a hang glider lines up a golden ring above a wooden pier and open sea."><br><sub><b>Sky Hoops</b></sub></td><td width="50%"><img src="./docs/assets/shots/rapids.jpg" alt="River Run: four inflatable rafts race side by side down a gorge river."><br><sub><b>River Run</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/beat.jpg" alt="Bonfire Beat: four drummers ring a roaring bonfire at night while Sunny takes the solo."><br><sub><b>Bonfire Beat</b></sub></td><td width="50%"><img src="./docs/assets/shots/toss.jpg" alt="Tiki Toss: a golden-hour boardwalk gallery of tiki targets, with four players aiming at once."><br><sub><b>Tiki Toss</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/puck.jpg" alt="Pier Puck: a two-on-two game on a lacquered table at the end of the pier, watched by a crowd."><br><sub><b>Pier Puck</b></sub></td><td width="50%"><img src="./docs/assets/shots/skiff.jpg" alt="Harbor Havoc: two motor skiffs duel with deck cannons inside a walled harbour at dusk."><br><sub><b>Harbor Havoc</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/bocce.jpg" alt="Beach Bocce: Sunny lines up an underarm throw on the sand at sunset, power meter charging."><br><sub><b>Beach Bocce</b></sub></td><td width="50%"><img src="./docs/assets/shots/reel.jpg" alt="Reel Deal: four anglers fish off the pier as a needle barracuda comes in for 509 points."><br><sub><b>Reel Deal</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/spot.jpg" alt="Spot On!: players search a plaza crowd of Pebs for the one whose expression is different."><br><sub><b>Spot On!</b></sub></td><td width="50%"><img src="./docs/assets/shots/studio.jpg" alt="Peb Studio: the editor with a new Peb named Sunny, the on-screen keyboard and the character preview."><br><sub><b>Peb Studio</b></sub></td></tr>
+</table>
 
 ## Highlights
 
@@ -77,6 +90,8 @@ ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock 
   Kana and hangul names are romanized. See [compatibility](docs/COMPATIBILITY.md) for every console,
   video mode and region the game supports.
 - **Party mode.** Every game in a row, placement points, standings between rounds and a trophy ceremony.
+- **A living island.** Strollers, swimmers, anglers and a market by a daily rhythm, boats and gulls, and a
+  crowd that gathers round your game to cheer, gasp and applaud. Your own Miis walk the island too.
 - **Made for the couch.** Pointer and A/B controls that also work with Dolphin's default mouse mapping,
   16:9 and 4:3, 480p, and labels that never overlap when characters bunch up.
 - **Lit like a real place.** Characters and props throw their true outline onto the ground along the sun
@@ -94,6 +109,10 @@ ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock 
 **On a Wii** with the Homebrew Channel: download `pebble-isle.zip` from the latest
 [release](https://github.com/sunnypatell/pebble-isle/releases), copy its `apps` folder to the root of your SD
 card and launch **Pebble Isle** from the Homebrew Channel. Saves go to `sd:/pebble/`.
+
+**From a USB loader**: WiiFlow and USB Loader GX list homebrew from the same `apps` folder, so the zip
+works there too. Pebble Isle ships as a Homebrew Channel app rather than a disc image: a disc image would need
+Nintendo's keys and signing, which this project does not use or distribute.
 
 **In Dolphin**: open `boot.dol` from the same zip (*File → Open*). For the best picture use the Vulkan
 backend with a high internal resolution.
@@ -139,8 +158,11 @@ flowchart LR
 ```
 
 A run fails on any failed expectation, any CPU fault Dolphin reports (each one is mapped to the faulting
-function and line), or any frame over the real-hardware budget: 60k triangles, 1,200 draws, and a CPU
-estimate of 6 ms average and 12 ms peak.
+function and line), any frame over the real-hardware budget (60k triangles, 1,200 draws, and a CPU
+estimate of 6 ms average and 12 ms peak), any word outside the TV's title-safe area, or any stretch of
+silence. `tools/regress.py` runs the whole matrix: every game with four players and against hard CPUs, on
+a 4:3 set, twice over for identical results and again for leaks; the full menu flow and party mode; PAL
+50 Hz; and Mii databases from every region, hostile ones included.
 
 ```bash
 python tools/dtest.py build/pebble-isle.dol mode=game game=paint players=4 skill=2 seed=7
@@ -153,13 +175,13 @@ python tools/dtest.py build/pebble-isle.dol mode=flow party=1 --timeout 900
 flowchart TB
     main[main.c] --> app[app: scenes, fixed 60 Hz loop]
     app --> screens[screens: title, menus, party, results, Peb Studio]
-    app --> games[games: paint, bumper, toss, glide, spot]
+    app --> games[games: paint, bumper, toss, glide, spot, puck,<br/>skiff, beat, bocce, rapids, reel]
     screens & games --> core
     subgraph core [engine]
         gfx[gfx: GX renderer, toon ramp, mesh builder]
         d2[draw2d: anti-aliased UI, text]
         pebs[pebs: characters, faces, animation, LOD]
-        world[world: island, sea, sky, time of day]
+        world[world: island, sea, sky, time of day, island life]
         audio[audio: synthesized music and SFX]
         input[input: Wii Remote, synthetic bots]
         misc[fx, hud, labels, progress, save, test]

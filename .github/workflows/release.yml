@@ -56,4 +56,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" build/dist/pebble-isle.zip --title "Pebble Isle $TAG" --generate-notes --verify-tag
+        run: gh release create "$TAG" build/dist/pebble-isle.zip --title "Pebble Isle $TAG" --notes-file .github/release-notes.md --generate-notes --verify-tag

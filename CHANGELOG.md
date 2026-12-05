@@ -6,6 +6,8 @@ all notable changes to this project are documented here. the format follows
 
 ## [unreleased]
 
+## [1.0.0] - 2026-12-04
+
 ### added
 
 - gx engine: toon-ramp lighting with soft terminator, inverted-hull outlines, procedural mesh builder,
@@ -29,6 +31,9 @@ all notable changes to this project are documented here. the format follows
 - 50 hz pal pacing (two simulation steps on every fifth frame) and the console's burn-in dimming
 - automated detection of text outside the title-safe area and of silent stretches
 - ways to play: games can offer variants (pier puck: two teams or free-for-all) picked on the intro card
+- characters can hold things: drummers strike with alternating hands, anglers hold their rods, rafters their
+  paddles, and an underarm bowling animation gives beach bocce its real throw
+- the plaza's regulars gather to watch paint panic; spot on keeps passers-by out of its crowds
 - bonfire beat: a four-player drum circle by the fire at night, charted from the songs themselves, with three songs,
   cpu drummers, call and answer, solos, a shared fire multiplier, a timing setup and a twelve-stage ladder
 - beach bocce: turn-based precision on sand that rolls differently dry, wet and trodden, with a measuring tape,
@@ -47,5 +52,13 @@ all notable changes to this project are documented here. the format follows
 - name tags and score pop-ups stay inside the title-safe area, and matches now fail any run that puts text outside it
 - overlong taglines no longer shrink to unreadable text on the intro card
 - harbor havoc's harbour water reads as deep teal water at sunset instead of a grey haze
+- records page six games at a time instead of running off the screen
+- banners shrink long names to fit a 4:3 set, and button icons fade with the hint around them
+- island life takes only the triangles a scene leaves under the frame budget
+- peb studio's colour swatches sit centred in their ring instead of crowding its top edge
+- fish splashes rise and fall back as jets of water instead of popping in as a white crown
 - frames no longer get heavier as a session goes on: sine and cosine of session time fell onto newlib's slow
   reduction after a few minutes; a fast reduction cut average frame cpu by a third
+
+[unreleased]: https://github.com/sunnypatell/pebble-isle/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/sunnypatell/pebble-isle/releases/tag/v1.0.0
