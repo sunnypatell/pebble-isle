@@ -127,6 +127,8 @@ static void draw(void) {
     world_draw_sea(0);
     fx_draw();
     d2_begin();
+    // footage: the crane shot alone, without type or pointers (title_clean=1)
+    if (test_active() && test_get_int("title_clean", 0)) return;
     // cinematic grade: letterbox-soft top and bottom so white type reads on any sky
     d2_rect_grad(0, 0, UI_W, 230, rgba(6, 16, 36, 110), rgba(6, 16, 36, 0));
     d2_rect_grad(0, UI_H - 150, UI_W, 150, rgba(6, 16, 36, 0), rgba(6, 16, 36, 130));
