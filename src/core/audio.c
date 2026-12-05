@@ -27,6 +27,7 @@
 #include <unistd.h>
 
 #include "audio.h"
+#include "test.h"
 #include "mem.h"
 #include "audio_backend.h"
 #include "audio_engine.h"
@@ -178,7 +179,11 @@ void music_set_tempo(float scale) { aud_music_set_tempo(scale); }
 void music_set_layer(float intensity) { aud_music_set_layer(intensity); }
 void music_pause(bool held) { aud_music_pause(held); }
 MusicId music_current(void) { return (MusicId)aud_music_current(); }
-void audio_set_volume(float music, float sfx) { aud_set_volume(music, sfx); }
+void audio_set_volume(float music, float sfx) {
+    // footage: game sounds without the score, for a trailer's own soundtrack (music_mute=1)
+    if (test_active() && test_get_int("music_mute", 0)) music = 0;
+    aud_set_volume(music, sfx);
+}
 
 void audio_backend_stats(AudioBackendStats* out) { *out = s_st; }
 void audio_backend_set_hook(void (*hook)(uint32_t n, uint64_t last)) { s_hook = hook; }
