@@ -275,7 +275,7 @@ def write_profile(user: Path, sd: Path, a, hires=0):
         "Interface": {"ConfirmStop": "False", "PauseOnFocusLost": "False", "UsePanicHandlers": "False"},
         "Analytics": {"PermissionAsked": "True", "Enabled": "False"},
         "AutoUpdate": {"UpdateTrack": ""},
-        "DSP": {"Backend": "No Audio Output", "DumpAudio": str(a.audio_dump and not hires), "DumpAudioSilent": "True"},
+        "DSP": {"Backend": "No Audio Output", "DumpAudio": str((a.audio_dump or a.video > 0) and not hires), "DumpAudioSilent": "True"},
     }
     gfx_ini = {
         "Settings": {"InternalResolution": "1", "ShaderCompilationMode": "0"},
@@ -289,6 +289,13 @@ def write_profile(user: Path, sd: Path, a, hires=0):
                                     "DumpFramesAsImages": "True", "FrameDumpsResolutionType": "2",
                                     "PNGCompressionLevel": "1"})
         gfx_ini["Enhancements"] = {"MaxAnisotropy": "4"}  # log2: 16x
+    elif a.video > 0:
+        # footage: the whole run as one compressed video at n x, aspect corrected, beside the audio dump
+        main_ini["Movie"] = {"DumpFrames": "True", "DumpFramesSilent": "True"}
+        gfx_ini["Settings"].update({"InternalResolution": str(a.video), "MSAA": "4", "SSAA": "False",
+                                    "DumpFramesAsImages": "False", "FrameDumpsResolutionType": "1",
+                                    "BitrateKbps": "60000"})
+        gfx_ini["Enhancements"] = {"MaxAnisotropy": "4"}
     write_ini(user / "Config" / "Dolphin.ini", main_ini)
     write_ini(user / "Config" / "GFX.ini", gfx_ini)
     write_ini(user / "Config" / "Logger.ini", {
@@ -432,6 +439,8 @@ def main():
     ap.add_argument("--timeout", type=float, default=300)
     ap.add_argument("--speed", default="0", help="emulation speed, 0 = unlimited, 1 = realtime")
     ap.add_argument("--audio-dump", action="store_true", help="dump dsp audio to <out>/audio.wav")
+    ap.add_argument("--video", type=int, default=0, metavar="N",
+                    help="record the run as <out>/video.mp4 at N x internal resolution with its audio (footage)")
     ap.add_argument("--dolphin", default=str(DEFAULT_DOLPHIN))
     ap.add_argument("--out-root", default="build/test")
     ap.add_argument("--visible", action="store_true", help="show the dolphin window instead of the hidden desktop")
@@ -498,11 +507,23 @@ def main():
         with DolphinSlot():
             hires_pass(a, out, dol, pngs, overrides, widescreen)
 
-    if a.audio_dump:
+    if a.audio_dump or a.video > 0:
         # dolphin starts a new dump file when the dsp sample rate changes; the largest holds the session
         dumps = sorted((user / "Dump" / "Audio").glob("*dspdump*.wav"), key=lambda p: p.stat().st_size)
         if dumps:
             shutil.copy(dumps[-1], out / "audio.wav")
+    if a.video > 0:
+        clips = sorted((user / "Dump" / "Frames").glob("*.avi"), key=lambda p: p.stat().st_size)
+        if clips:
+            # one edit-ready file: picture and the game's own sound, lightly compressed
+            cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clips[-1])]
+            if (out / "audio.wav").exists():
+                cmd += ["-i", str(out / "audio.wav"), "-c:a", "aac", "-b:a", "256k", "-shortest"]
+            cmd += ["-c:v", "libx264", "-preset", "slow", "-crf", "14", "-pix_fmt", "yuv420p", str(out / "video.mp4")]
+            subprocess.run(cmd, check=False)
+            print(f"video: {out / 'video.mp4'}")
+        else:
+            print("video: dolphin wrote no frame dump")
 
     dlog = user / "Logs" / "dolphin.log"
     faults = scan_faults(dlog, Path(a.dol).resolve().with_suffix(".elf"))
