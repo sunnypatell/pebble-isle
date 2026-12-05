@@ -18,6 +18,8 @@ void d2_rrect_outline(float x, float y, float w, float h, float r, float thick, 
 void d2_shadow(float x, float y, float w, float h, float r, float blur, GXColor c);   // soft drop shadow
 void d2_circle(float cx, float cy, float r, GXColor c);
 void d2_circle_grad(float cx, float cy, float r, GXColor inner, GXColor outer);
+// a disc at (cx, cy) whose gradient peaks at (hx, hy), which must lie inside it
+void d2_circle_grad_at(float cx, float cy, float r, float hx, float hy, GXColor inner, GXColor outer);
 // arc band from angle a0 to a1 (radians, 0 = up, clockwise)
 void d2_ring(float cx, float cy, float r, float thick, float a0, float a1, GXColor c);
 void d2_line(float x0, float y0, float x1, float y1, float w, GXColor c);

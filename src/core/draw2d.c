@@ -226,6 +226,16 @@ void d2_circle_grad(float cx, float cy, float r, GXColor inner, GXColor outer) {
     GX_End();
 }
 
+void d2_circle_grad_at(float cx, float cy, float r, float hx, float hy, GXColor inner, GXColor outer) {
+    static float xy[MAXP * 2];
+    int n = circle_pts(xy, cx, cy, r);
+    use_tex(&g_tex_white);
+    GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT1, n + 2);
+    v(hx, hy, inner, 0, 0);
+    for (int i = 0; i <= n; i++) v(xy[(i % n) * 2], xy[(i % n) * 2 + 1], outer, 0, 0);
+    GX_End();
+}
+
 void d2_ring(float cx, float cy, float r, float t, float a0, float a1, GXColor c) {
     if (a1 < a0) { float tmp = a0; a0 = a1; a1 = tmp; }
     int n = clampi((int)((a1 - a0) / TAU_F * (r * 0.6f + 16)) + 2, 2, 96);

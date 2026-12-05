@@ -361,7 +361,7 @@ static int swatches(int group, const GXColor* pal, int off, int n, float x, floa
         if (i == selected) d2_circle(cx, cy, r + 5, SU_ACCENT);
         else if (st.hot > 0.02f) d2_circle(cx, cy, r + 4, with_alpha(SU_ACCENT, st.hot * 0.7f));
         d2_circle(cx, cy, r + 2, WHITE);
-        d2_circle_grad(cx, cy - r * 0.2f, r, color_scale(cols[i], 1.08f), cols[i]);
+        d2_circle_grad_at(cx, cy, r, cx, cy - r * 0.35f, color_scale(cols[i], 1.08f), cols[i]);
         if (lk) {
             d2_circle(cx, cy, r, rgba(44, 50, 62, 150));
             su_lock_badge(cx, cy - 2, d * 0.42f);
