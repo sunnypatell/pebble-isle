@@ -929,6 +929,29 @@ static const Step BOT_MAIN[] = {
     {B_WAIT, 0, 0.5f, 0}, {B_FN, 0, 8, 0}, {B_SHOT, 0, 0, "roster_final"}, {B_FN, 0, 99, 0},
 };
 
+// footage: the owner made from scratch at a watchable pace (studio_demo=1)
+static const Step BOT_DEMO[] = {
+    {B_FN, 0, 20, 0}, {B_WAIT, 0, 1.4f, 0},
+    {B_CLICK, ID_NEW, 0, 0}, {B_WAIT, 0, 0.1f, 0}, {B_FN, 0, 21, 0}, {B_WAIT, 0, 1.1f, 0},
+    {B_CLICK, OPT(G_BODY, 3), 0, 0}, {B_WAIT, 0, 0.8f, 0},
+    {B_CLICK, ID_TAB + T_FACE, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_SKIN, 3), 0, 0}, {B_WAIT, 0, 0.6f, 0},
+    {B_CLICK, OPT(G_TOGGLE, 1), 1, 0}, {B_CLICK, OPT(G_TOGGLE, 1), 1, 0}, {B_CLICK, OPT(G_TOGGLE, 1), 1, 0},
+    {B_CLICK, OPT(G_TOGGLE, 1), 1, 0}, {B_CLICK, OPT(G_TOGGLE, 1), 1, 0}, {B_CLICK, OPT(G_TOGGLE, 1), 1, 0},
+    {B_WAIT, 0, 0.3f, 0}, {B_CLICK, OPT(G_TOGGLE, 6), 0, 0}, {B_WAIT, 0, 0.6f, 0},
+    {B_CLICK, ID_TAB + T_EYES, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_EYES, 4), 0, 0}, {B_WAIT, 0, 0.6f, 0},
+    {B_CLICK, ID_TAB + T_BROWS, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_BROWS, 6), 0, 0}, {B_WAIT, 0, 0.6f, 0},
+    {B_CLICK, ID_TAB + T_MOUTH, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_MOUTH, 6), 0, 0}, {B_WAIT, 0, 0.6f, 0},
+    {B_CLICK, ID_TAB + T_HAIR, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, ID_HAIR_NEXT, 0, 0}, {B_WAIT, 0, 0.3f, 0},
+    {B_CLICK, OPT(G_HAIR, 12), 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_CLICK, OPT(G_HAIRC, 0), 0, 0}, {B_WAIT, 0, 0.8f, 0},
+    {B_CLICK, ID_TAB + T_SIZE, 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_DRAG, ID_SLIDER_H, 0.63f, 0}, {B_DRAG, ID_SLIDER_W, 0.47f, 0},
+    {B_FN, 0, 22, 0}, {B_WAIT, 0, 0.5f, 0},
+    {B_CLICK, ID_TAB + T_NAME, 0, 0}, {B_WAIT, 0, 0.4f, 0},
+    {B_CLICK, ID_KEY + 'S', 0, 0}, {B_CLICK, ID_KEY + 'U', 0, 0}, {B_CLICK, ID_KEY + 'N', 0, 0},
+    {B_CLICK, ID_KEY + 'N', 0, 0}, {B_CLICK, ID_KEY + 'Y', 0, 0}, {B_WAIT, 0, 0.7f, 0},
+    {B_DRAG, ID_PREVIEW, 0.9f, 0}, {B_WAIT, 0, 1.2f, 0},
+    {B_CLICK, ID_SAVE, 0, 0}, {B_WAIT, 0, 2.5f, 0}, {B_FN, 0, 99, 0},
+};
+
 static const Step BOT_LOCKED[] = {
     {B_WAIT, 0, 0.9f, 0}, {B_CLICK, ID_CARD + 0, 0, 0}, {B_CLICK, ID_DLG + 0, 0, 0}, {B_WAIT, 0, 0.4f, 0},
     {B_CLICK, ID_TAB + T_HAT, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_SHOT, 0, 0, "locked_hats"},
@@ -998,16 +1021,34 @@ static void fn_check(int which) {
             break;
         }
         case 16: test_expect(s_view == V_ROSTER, "studio: cancelling an untouched cast copy returns to the roster"); break;
+        case 20:
+            // the demo builds the owner, so the roster starts without them
+            peb_random(&g_save.roster[0], 97);
+            break;
+        case 21: {
+            // everything the demo doesn't click is already the owner's, the rest starts plain
+            Peb b = *peb_owner();
+            b.name[0] = 0;
+            b.body = 0; b.skin = 1; b.eyes = 0; b.brows = 0; b.mouth = 0; b.hair = 1; b.hair_color = 3;
+            b.facial_hair = 0; b.flags = 0; b.height = 128; b.width = 128;
+            s_edit = b;
+            s_shift = true;
+            break;
+        }
+        case 22: s_edit.height = peb_owner()->height; s_edit.width = peb_owner()->width; break;
         case 99: test_finish(true, NULL); break;
     }
 }
 
 static void bot(void) {
-    const Step* steps = test_get_int("studio_locked", 0) ? BOT_LOCKED : BOT_MAIN;
-    int n = test_get_int("studio_locked", 0) ? ARRAY_LEN(BOT_LOCKED) : ARRAY_LEN(BOT_MAIN);
+    bool demo = test_get_int("studio_demo", 0);
+    const Step* steps = demo ? BOT_DEMO : test_get_int("studio_locked", 0) ? BOT_LOCKED : BOT_MAIN;
+    int n = demo ? ARRAY_LEN(BOT_DEMO) : test_get_int("studio_locked", 0) ? ARRAY_LEN(BOT_LOCKED) : ARRAY_LEN(BOT_MAIN);
     sim_connect(0, true);
     if (s_step >= n) { sim_hold(0, 0); return; }
     const Step* st = &steps[s_step];
+    // the demo moves like a person; a click step's a > 0 marks a quick repeat
+    float pace = demo ? (st->op == B_CLICK && st->a > 0 ? 1.4f : 2.4f) : 1.0f;
     s_bt += DT;
     u32 hold = 0;
     switch (st->op) {
@@ -1049,20 +1090,20 @@ static void bot(void) {
                 s_fx = s_bx; s_fy = s_by; s_bphase = 1; s_bt = 0;
             }
             if (s_bphase == 1) {
-                float k = ease_in_out(saturate(s_bt / 0.16f));
+                float k = ease_in_out(saturate(s_bt / (0.16f * pace)));
                 s_bx = lerpf(s_fx, tx, k); s_by = lerpf(s_fy, ty, k);
-                if (s_bt >= 0.18f) { s_bphase = 2; s_bt = 0; }
+                if (s_bt >= 0.18f * pace) { s_bphase = 2; s_bt = 0; }
             } else if (s_bphase == 2) {
                 hold = BTN_A;
                 if (st->op == B_DRAG) {
-                    float k = saturate(s_bt / 0.35f);
+                    float k = ease_in_out(saturate(s_bt / (0.35f * pace)));
                     s_bx = lerpf(tx, rx0 + rw * st->a, k);
-                    if (s_bt >= 0.42f) { s_bphase = 3; s_bt = 0; }
+                    if (s_bt >= 0.42f * pace) { s_bphase = 3; s_bt = 0; }
                 } else if (s_bt >= 0.06f) {
                     s_bphase = 3; s_bt = 0;
                 }
             } else if (s_bphase == 3) {
-                if (s_bt >= 0.1f) { s_bphase = 0; s_step++; s_bt = 0; }
+                if (s_bt >= 0.1f * pace) { s_bphase = 0; s_step++; s_bt = 0; }
             }
             break;
         }
