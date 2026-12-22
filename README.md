@@ -23,10 +23,9 @@
 
 </div>
 
-> [!NOTE]
-> **In active development.** The engine, test pipeline, characters, island, menus and music are in place
-> and all eleven games are playable. The first playable
-> release will be published under [Releases](https://github.com/sunnypatell/pebble-isle/releases).
+> [!TIP]
+> **Ready to play.** Download the [latest release](https://github.com/sunnypatell/pebble-isle/releases/latest)
+> for the Homebrew Channel, a USB loader or Dolphin. All eleven games are in it.
 
 > [!CAUTION]
 > **Unofficial and independent.** Pebble Isle is an original work. It contains no Nintendo code, art, audio,
@@ -114,9 +113,9 @@ Captured from the game running in Dolphin, with the owner's own Peb as player on
 
 ## Play it
 
-**On a Wii** with the Homebrew Channel: download `pebble-isle.zip` from the latest
-[release](https://github.com/sunnypatell/pebble-isle/releases), copy its `apps` folder to the root of your SD
-card and launch **Pebble Isle** from the Homebrew Channel. Saves go to `sd:/pebble/`.
+**On a Wii** with the Homebrew Channel: download `pebble-isle.zip` from the
+[latest release](https://github.com/sunnypatell/pebble-isle/releases/latest), copy its `apps` folder to the root
+of your SD card and launch **Pebble Isle** from the Homebrew Channel. Saves go to `sd:/pebble/`.
 
 **From a USB loader**: WiiFlow and USB Loader GX list homebrew from the same `apps` folder, so the zip
 works there too. Pebble Isle ships as a Homebrew Channel app rather than a disc image: a disc image would need
@@ -202,7 +201,7 @@ flowchart TB
 | `src/screens/` | title, menus, player setup, party mode, results, Peb Studio |
 | `src/games/<id>/` | one folder per minigame, each implementing the `GameDef` contract in `game.h` |
 | `src/gen/` | generated font atlases (Barlow, SIL OFL) |
-| `tools/` | Docker build wrapper, Dolphin test harness, font and art generators, packaging, licence checks |
+| `tools/` | Docker build wrapper, Dolphin test harness, font and art generators, packaging, license checks |
 | `DESIGN.md` | the design and engineering bible every contributor works from |
 
 ## Contributing
@@ -218,7 +217,7 @@ Pebble Isle is **source-available, not open source**. You may read the code, and
 personal, non-commercial use. Modification, redistribution and commercial use require written permission.
 See [LICENSE](LICENSE) for the full terms, [NOTICE](NOTICE) for trademarks, and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the libraries and fonts the game uses under their own
-licences.
+licenses.
 
 <div align="center">
 <sub>Built by <a href="https://www.sunnypatel.net">Sunny Patel</a>.</sub>
