@@ -232,7 +232,7 @@ static void make_textures(void) {
             float in = fabsf(u) < half * (0.55f + 0.45f * leaflet) ? 1.0f : 0.0f;
             if (fabsf(u) < 0.05f) in = 1;
             float g = 0.75f + 0.25f * rn_noise2(x * 0.3f, y * 0.3f, 107);
-            put(64, x, y, 0.36f * g, 0.58f * g, 0.26f * g, in);
+            put(64, x, y, 0.5f * g, 0.78f * g, 0.35f * g, in);
         }
     tex_create_mip(&g_tx_fern, 64, 64, s_tmp, GX_TF_RGB5A3, false, 4);
     // light beam: bright core, soft edges, fading toward the water
@@ -445,28 +445,39 @@ static void build_raft(void) {
     mtx_trs_local(m, v3(0, 0.12f, 0), v3(0, 0, 0), v3(0.225f, 0.06f, 0.225f));
     mb_cylinder(m, 10, false, rgb(214, 52, 58));
     s_buoy = mb_end(0);
-    // a fallen log: bark-dark cylinder along +x with a root plate at x = 0 and a couple of stubs
+    // a fallen log along +x, one unit long and stretched to size: root plate at x = 0, broken off at x = 1
     mb_begin(0);
-    for (int i = 0; i <= 8; i++) {
-        float x = i / 8.0f;
-        for (int j = 0; j <= 8; j++) {
-            float a = TAU_F * j / 8;
-            float r = 1.0f + 0.12f * rn_noise2(x * 6, a * 1.3f, 301) - 0.25f * x;
-            V3 n = v3(0, cosf(a), sinf(a));
-            GXColor c = color_scale(rgb(108, 86, 64), 0.7f + 0.3f * rn_noise2(x * 20, a * 2, 303));
-            if (n.y < -0.2f) c = color_scale(c, 0.6f);
-            mb_vert(v3(x, n.y * r, n.z * r), n, c);
+    static const float LX[] = {0, 0.02f, 0.05f, 0.1f, 0.2f, 0.36f, 0.52f, 0.68f, 0.84f, 1.0f};
+    enum { LN = ARRAY_LEN(LX), LA = 10 };
+    for (int i = 0; i < LN; i++)
+        for (int j = 0; j <= LA; j++) {
+            float x = LX[i], a = TAU_F * j / LA;
+            float r = 1.0f - 0.2f * x + 0.1f * rn_noise2(x * 7, (j % LA) * 0.9f, 301) + 1.1f * expf(-x * 30.0f) * (0.75f + 0.25f * cosf(a * 5.0f));
+            // dry and mossy on top, wet below
+            GXColor c = color_lerp(rgb(168, 138, 104), rgb(112, 128, 72), smoothstep(0.0f, 0.5f, rn_noise2(x * 5 + cosf(a), sinf(a) * 1.5f, 303)) * saturate(cosf(a) * 1.4f));
+            c = color_scale(c, cosf(a) < 0.1f ? 0.6f : 1.0f);
+            mb_vert_uv(v3(x, cosf(a) * r, sinf(a) * r), v3(0, cosf(a), sinf(a)), c, x * 1.3f, (float)j / LA * 3.0f);
+        }
+    for (int i = 0; i + 1 < LN; i++)
+        for (int j = 0; j < LA; j++) {
+            u16 q = (u16)(i * (LA + 1) + j);
+            mb_quad(q, (u16)(q + 1), (u16)(q + LA + 2), (u16)(q + LA + 1));
+        }
+    for (int e = 0; e < 2; e++) {
+        u16 mid = mb_vert_uv(v3((float)e, 0, 0), v3(e ? 1 : -1, 0, 0), rgb(222, 186, 138), 0, 0), rim = 0;
+        for (int j = 0; j <= LA; j++) {
+            float a = TAU_F * j / LA, r = e ? 0.82f : 1.7f;
+            u16 q = mb_vert_uv(v3((float)e, cosf(a) * r, sinf(a) * r), v3(e ? 1 : -1, 0, 0), e ? rgb(196, 158, 112) : rgb(120, 92, 66), 0.2f * cosf(a), 0.2f * sinf(a));
+            if (j == 0) rim = q;
+            else if (e) mb_tri(mid, (u16)(rim + j - 1), (u16)(rim + j));
+            else mb_tri(mid, (u16)(rim + j), (u16)(rim + j - 1));
         }
     }
-    for (int i = 0; i < 8; i++)
-        for (int j = 0; j < 8; j++) {
-            u16 a = (u16)(i * 9 + j), b = (u16)(a + 1), c = (u16)(a + 10), d = (u16)(a + 9);
-            mb_quad(a, b, c, d);
-        }
-    mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, PI_F * 0.5f), v3(2.2f, 0.3f, 2.2f));
-    mb_cylinder(m, 9, true, rgb(92, 72, 52));
-    mtx_trs_local(m, v3(0.55f, 0.7f, 0.2f), v3(0.4f, 0, -0.5f), v3(0.25f, 2.2f, 0.25f));
-    mb_cone(m, 6, false, rgb(100, 80, 60));
+    // two snapped-off boughs, thin along x because the log is stretched that way
+    for (int k = 0; k < 2; k++) {
+        mtx_trs_local(m, v3(k ? 0.72f : 0.4f, 0.6f, k ? -0.35f : 0.4f), v3(k ? -0.8f : 0.7f, 0, 0), v3(0.013f, k ? 0.62f : 0.8f, 0.3f));
+        mb_cylinder(m, 7, true, rgb(176, 144, 106));
+    }
     s_log = mb_end(0);
     // overhanging tree: trunk out of the bank, arching over the water (local +x reaches over)
     mb_begin(0);
@@ -478,21 +489,21 @@ static void build_raft(void) {
         for (int j = 0; j <= 6; j++) {
             float a = TAU_F * j / 6;
             V3 n = v3(-0.3f, cosf(a), sinf(a));
-            mb_vert(v3_add(c, v3(0, cosf(a) * r, sinf(a) * r)), v3_norm(n), color_scale(rgb(104, 88, 70), 0.75f + 0.25f * cosf(a)));
+            mb_vert_uv(v3_add(c, v3(0, cosf(a) * r, sinf(a) * r)), v3_norm(n), color_scale(rgb(168, 140, 108), 0.7f + 0.3f * cosf(a)), t * 1.3f, j / 2.0f);
         }
     }
     for (int i = 0; i < TR; i++)
         for (int j = 0; j < 6; j++) {
             u16 a = (u16)(i * 7 + j), b = (u16)(a + 1), c = (u16)(a + 8), d = (u16)(a + 7);
-            mb_quad(a, d, c, b);
+            mb_quad(a, b, c, d);
         }
     s_trunk = mb_end(0);
-    // hanging leaf cards along the reach
+    // a curtain of leaves hanging along the reach
     mb_begin(0);
-    for (int k = 0; k < 14; k++) {
-        float t = 0.35f + 0.65f * k / 13.0f;
-        V3 c = v3(t * 6.0f + hf(k, 1, 307) * 0.4f, 0.4f + 2.6f * sinf(t * PI_F * 0.6f) - 0.6f * t * t - 0.3f, hf(k, 2, 307) * 0.9f);
-        float yaw = hf(k, 3, 307) * PI_F, w = 0.7f + 0.3f * hf(k, 4, 307), h = 1.3f + 0.4f * hf(k, 5, 307);
+    for (int k = 0; k < 36; k++) {
+        float t = 0.32f + 0.68f * k / 35.0f;
+        V3 c = v3(t * 6.0f + hf(k, 1, 307) * 0.4f, 0.4f + 2.6f * sinf(t * PI_F * 0.6f) - 0.6f * t * t - 0.3f, hf(k, 2, 307) * 0.4f);
+        float yaw = hf(k, 3, 307) * PI_F, w = 0.24f + 0.08f * hf(k, 4, 307), h = 1.35f + 0.6f * hf(k, 5, 307);
         V3 ax = v3(cosf(yaw) * w, 0, sinf(yaw) * w);
         u16 b = mb_count();
         GXColor col = color_scale(WHITE, 0.85f + 0.15f * hf(k, 6, 307));
@@ -1052,10 +1063,12 @@ static void draw_logs_branches(void) {
         if (!fr_visible(a, len + 2)) continue;
         float yaw = atan2f(dx, dz) - PI_F * 0.5f;
         Mtx m;
-        mtx_trs_local(m, a, v3(0, yaw, 0.04f), v3(len, l->r, l->r));
-        gfx_draw_soft(s_log, m, WHITE);
+        mtx_trs_local(m, a, v3(0, yaw, 0), v3(len, l->r, l->r));
+        gfx_draw_tex2(s_log, m, &g_tx_rock, &g_tx_grain, 3.0f, WHITE, true);
         gfx_shadow_blob(v3(l->x0 + dx * 0.5f, l->y - 0.1f, l->z0 + dz * 0.5f), len * 0.4f, 0.25f);
     }
+    // thin leaves let the light through: they are lit from every side
+    GXColor leaf = light_rgb(WHITE, v3(0, 1, 0), 0.9f);
     for (int i = 0; i < C->nbranch; i++) {
         const Branch* b = &C->branch[i];
         CSample c;
@@ -1069,10 +1082,10 @@ static void draw_logs_branches(void) {
         float reach = v3_dist_xz(root, tip) / 6.0f;
         Mtx m;
         mtx_trs_local(m, v3(root.x, c.y - 0.2f, root.z), v3(0, yaw, 0), v3(reach, 1, 1));
-        gfx_draw_soft(s_trunk, m, WHITE);
+        gfx_draw_tex2(s_trunk, m, &g_tx_rock, &g_tx_grain, 3.0f, WHITE, true);
         gfx_cull(GX_CULL_NONE);
         gfx_alpha_cutout(true);
-        gfx_draw_tex(s_leaves, m, &g_tx_fern, rgb(220, 236, 210), true);
+        gfx_draw_tex(s_leaves, m, &g_tx_fern, leaf, false);
         gfx_alpha_cutout(false);
         gfx_cull(GX_CULL_BACK);
     }
