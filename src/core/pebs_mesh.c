@@ -239,34 +239,58 @@ static float nose_height(const float* n, float x, float y) {
     return (maxf(tip, slope) * 0.60f + tip * 0.30f + bridge + wing) * n[2] * 0.128f;
 }
 
+static V3 face_normal(float yaw, float pitch) {
+    float e = 0.02f;
+    return v3_norm(v3_cross(v3_sub(skull(yaw + e, pitch, 1), skull(yaw - e, pitch, 1)), v3_sub(skull(yaw, pitch + e, 1), skull(yaw, pitch - e, 1))));
+}
+
+// the head's own flat facet at a direction, and the normal it is shaded with there
+static V3 on_facet(int lod, float yaw, float pitch, V3* nrm) {
+    const float* row = ROWS[lod];
+    int nu = SEG_HEAD[lod], j = 0;
+    float u = (yaw / TAU_F + 0.5f) * nu, i = floorf(u), s = u - i;
+    while (j + 2 < NROWS[lod] && row[j + 1] <= pitch) j++;
+    float t = (pitch - row[j]) / (row[j + 1] - row[j]);
+    // the two corners every facet of this cell shares, then the one on its side of the diagonal
+    float w[3] = {1 - maxf(s, t), minf(s, t), fabsf(s - t)}, ci[3] = {0, 1, s >= t}, cj[3] = {0, 1, s < t};
+    V3 p = v3(0, 0, 0), n = p;
+    for (int k = 0; k < 3; k++) {
+        float cy = ((i + ci[k]) / nu - 0.5f) * TAU_F, cp = row[j + (int)cj[k]];
+        p = v3_add(p, v3_scale(skull(cy, cp, 1), w[k]));
+        n = v3_add(n, v3_scale(face_normal(cy, cp), w[k]));
+    }
+    *nrm = v3_norm(n);
+    return p;
+}
+
 static Mesh* nose_mesh(int style, int lod) {
     const float* n = NOSE[style];
     int nx = lod == PL_HERO ? 16 : lod == PL_FULL ? 6 : 4, ny = lod == PL_HERO ? 16 : lod == PL_FULL ? 7 : 3;
     float w = 0.115f * n[0] + 0.025f;
     static float flat[17 * 17];
+    static V3 face[17 * 17];
     pb_begin(NULL);
     for (int j = 0; j <= ny; j++)
         for (int i = 0; i <= nx; i++) {
-            // closer rows toward the tip
-            float x = lerpf(-w, w, (float)i / nx), y = lerpf(-0.40f, 0.06f, powf((float)j / ny, 1.25f));
+            // closer rows toward the tip, and always one on it
+            float x = lerpf(-w, w, (float)i / nx), y = lerpf(-0.40f, 0.06f, powf((float)j / ny, lod == PL_MED ? 1.10f : 1.25f));
             float yy = (y - NOSE_TOP) / n[1] + NOSE_TOP, t = (NOSE_TOP - yy) / (NOSE_TOP - NOSE_BASE);
-            float h = nose_height(n, x, yy);
+            float h = nose_height(n, x, yy) * (lod == PL_MED ? 1.5f : 1);   // few facets need more height to catch the light
             bool rim = i == 0 || j == 0 || i == nx || j == ny;
-            // the rim sinks just below the head's facets
-            float f = 1.0f + (rim ? -0.014f : h - 0.010f * (1 - smoothstep(0.0f, 0.030f, h)));
+            // the flat part lies just under the head's facets, so the nose grows out of the face with no edge
+            float f = rim ? -0.008f : h - 0.0035f * (1 - smoothstep(0.0f, 0.020f, h));
             float under = smoothstep(0.86f, 0.98f, t) * (1 - smoothstep(1.0f, 1.12f, t)) * bump(x, 0.06f * n[0]);
+            float yaw = x / cosf(y), pitch = y + n[3];
+            V3 at = on_facet(lod, yaw, pitch, &face[pb_count()]);
             flat[pb_count()] = rim ? 1 : 1 - smoothstep(0.004f, 0.022f, h);
-            pb_v(skull(x / cosf(y), y + n[3], f), grey(1 - 0.18f * under));
+            pb_v(v3_add(at, skull(yaw, pitch, f)), grey(1 - 0.18f * under));
         }
     for (int j = 0; j < ny; j++) pb_rows(j * (nx + 1), (j + 1) * (nx + 1), nx + 1, false);
     Mesh* m = pb_end();
     // where it is level with the face it shades like the face, so no edge shows
     for (int i = 0; i < m->nverts; i++) {
-        const float* q = &m->pos[i * 3];
         float* k = &m->nrm[i * 3];
-        float yaw = atan2f(q[0] / HX, q[2] / HZ), pitch = asinf(clampf(q[1] / HY, -1, 1)), e = 0.02f;
-        V3 face = v3_norm(v3_cross(v3_sub(skull(yaw + e, pitch, 1), skull(yaw - e, pitch, 1)), v3_sub(skull(yaw, pitch + e, 1), skull(yaw, pitch - e, 1))));
-        V3 r = v3_norm(v3_lerp(v3(k[0], k[1], k[2]), face, 0.2f + 0.8f * flat[i]));
+        V3 r = v3_norm(v3_lerp(v3(k[0], k[1], k[2]), face[i], 0.2f + 0.8f * flat[i]));
         k[0] = r.x; k[1] = r.y; k[2] = r.z;
     }
     DCFlushRange(m->nrm, m->nverts * 12);
