@@ -1021,6 +1021,13 @@ static void tev_konst_stage(u8 stage, GXColor tint) {
     GX_SetTevAlphaOp(stage, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
+// a white tint changes nothing and every stage costs fill time; toon draws keep theirs, characters retint it
+static u8 tint_stage(u8 stage, GXColor tint) {
+    if ((tint.r & tint.g & tint.b & tint.a) == 255) return stage;
+    tev_konst_stage(stage, tint);
+    return stage + 1;
+}
+
 static void tev_modulate_stage(u8 stage, u8 coord, u8 map, u8 chan) {
     GX_SetTevOrder(stage, coord, map, chan);
     GX_SetTevSwapMode(stage, GX_TEV_SWAP0, GX_TEV_SWAP0);
@@ -1148,8 +1155,7 @@ void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint) {
     GX_SetNumChans(1);
     chan_lambert();
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    tev_konst_stage(GX_TEVSTAGE1, tint);
-    finish_material(2, 0);
+    finish_material(tint_stage(GX_TEVSTAGE1, tint), 0);
     draw_dl(m);
 }
 
@@ -1161,8 +1167,7 @@ void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint) {
     GX_SetNumChans(1);
     chan_unlit(GX_COLOR0A0);
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    tev_konst_stage(GX_TEVSTAGE1, tint);
-    finish_material(2, 0);
+    finish_material(tint_stage(GX_TEVSTAGE1, tint), 0);
     draw_dl(m);
 }
 
@@ -1191,8 +1196,7 @@ void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture*
     GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
     GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    tev_konst_stage(GX_TEVSTAGE2, tint);
-    finish_material(3, 2);
+    finish_material(tint_stage(GX_TEVSTAGE2, tint), 2);
     draw_dl(m);
 }
 
@@ -1213,8 +1217,7 @@ void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
     tex_bind(t, GX_TEXMAP0);
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
-    tev_konst_stage(GX_TEVSTAGE1, tint);
-    finish_material(2, 1);
+    finish_material(tint_stage(GX_TEVSTAGE1, tint), 1);
     draw_dl(m);
 }
 
