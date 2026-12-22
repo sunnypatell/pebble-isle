@@ -616,7 +616,7 @@ static void begin_take(Fish* f) {
     fx_burst(FX_SPLASH, A->lure, 6, 1.1f, rgba(240, 248, 255, 210), 0.05f);
     sfx_play(SFX_SPLASH_SMALL, A->human ? 0.6f : 0.3f, 1.25f, pan_of(A->lure.x));
     // a bell on the rod tip, so nobody mistakes a rival's bite for their own
-    if (A->human) sfx_play(SFX_RAIL_TING, 0.6f, 1.5f, pan_of(A->at.x));
+    if (A->human) sfx_play(SFX_RAIL_TING, 1.2f, 1.5f, pan_of(A->at.x));
 }
 
 static void think_bait(Fish* f, int idx) {

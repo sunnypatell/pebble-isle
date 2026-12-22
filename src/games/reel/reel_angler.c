@@ -674,7 +674,7 @@ static void wait_step(int i) {
     if (bf >= 0 && g_fish[bf].state == F_TAKE) {
         // the float is dragged under and away with the fish
         A->strike_t += DT;
-        if (A->human && A->strike_t >= 0.12f && A->strike_t < 0.12f + DT) sfx_play(SFX_RAIL_TING, 0.5f, 1.5f, pan_of(A->at.x));
+        if (A->human && A->strike_t >= 0.12f && A->strike_t < 0.12f + DT) sfx_play(SFX_RAIL_TING, 1.0f, 1.5f, pan_of(A->at.x));
         Fish* f = &g_fish[bf];
         A->lure.x = approach(A->lure.x, f->p.x, 6);
         A->lure.z = approach(A->lure.z, f->p.z, 6);
