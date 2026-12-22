@@ -271,11 +271,11 @@ static void flower(V3 c, V3 n, float r, GXColor petal, float turn, int lod) {
         #define AT(ang, rad, lift) v3_add(c, v3_add(v3_scale(n, lift), v3_add(v3_scale(bx, cosf(ang) * (rad)), v3_scale(by, sinf(ang) * (rad)))))
         int m = pb_v(AT(a, 0.0f, 0.001f), color_scale(petal, 0.76f)), l = pb_v(AT(a + w, r * 0.80f, r * 0.14f), petal), t = pb_v(AT(a, r * 1.02f, r * 0.24f), petal), q = pb_v(AT(a - w, r * 0.80f, r * 0.14f), petal);
         int hub = pb_v(AT(a, r * 0.55f, r * 0.03f), color_scale(petal, 0.92f));
-        pb_tri(m, hub, l); pb_tri(l, hub, t); pb_tri(t, hub, q); pb_tri(q, hub, m);
+        pb_tri(m, l, hub); pb_tri(l, t, hub); pb_tri(t, q, hub); pb_tri(q, m, hub);
         if (lod > PL_HERO) continue;
         // seen edge on from behind as well
         int m2 = pb_copy(m, 0.8f), l2 = pb_copy(l, 0.8f), t2 = pb_copy(t, 0.8f), q2 = pb_copy(q, 0.8f);
-        pb_quad(m2, l2, t2, q2);
+        pb_quad(m2, q2, t2, l2);
         #undef AT
     }
     ball(v3_add(c, v3_scale(n, r * 0.10f)), v3(r * 0.27f, r * 0.27f, r * 0.27f), lod == PL_HERO ? 7 : 4, rgb(246, 202, 84), 0);
@@ -321,7 +321,7 @@ static void headphones(PartMesh* pm, int lod) {
                 pb_v(v3(sinf(a) * (HX * out + 0.004f + SY[q]), cosf(a) * (HY + 0.004f + SY[q]) - 0.012f, SX[q]), rgb(58, 60, 70));
             }
         }
-        for (int i = 0; i < na; i++) pb_quad(base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2);
+        for (int i = 0; i < na; i++) pb_quad(base + i * 2, base + i * 2 + 2, base + i * 2 + 3, base + i * 2 + 1);
     }
     // cushions against the ears, then the shells
     static const float CU[3][3] = {{0.92f, 0.030f, 0.30f}, {0.97f, 0.040f, 0.36f}, {1.17f, 0.040f, 0.40f}}, SHELL[4][3] = {{1.15f, 0.041f, 0.8f}, {1.18f, 0.045f, 1.0f}, {1.30f, 0.041f, 1.0f}, {1.36f, 0.027f, 0.96f}};
