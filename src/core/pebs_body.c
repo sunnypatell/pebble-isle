@@ -167,13 +167,13 @@ static void front_strip(float w0, float w1, float y0, float y1, float grow, floa
     for (int j = 0; j <= TROWS; j++) {
         float y = j == 0 ? y0 : j == TROWS ? y1 : TORSO[j].y;
         if (j && j < TROWS && (TORSO[j].lod < lod || y < y0 + 0.02f || y > y1 - 0.02f)) continue;
-        int b = pb_count();
+        int b = pb_count(), wall = lod < PL_MED;   // up close its sides reach down to the cloth
         float w = lerpf(w0, w1, (y - y0) / (y1 - y0));
-        for (int i = 0; i <= nu; i++) {
-            float phi = front_phi(lerpf(-w, w, (float)i / nu), y);
-            bb_v(torso_on(phi, y, grow, dip, lod), hem_bone(phi, y), ink, sh * torso_shade(phi, y));
+        for (int i = -wall; i <= nu + wall; i++) {
+            float phi = front_phi(clampf((float)i / nu * 2 - 1, -1, 1) * w, y);
+            bb_v(torso_on(phi, y, i < 0 || i > nu ? grow - 0.0045f : grow, dip, lod), hem_bone(phi, y), ink, sh * torso_shade(phi, y));
         }
-        for (int i = 0; prev >= 0 && i < nu; i++) pb_quad(prev + i, prev + i + 1, b + i + 1, b + i);
+        for (int i = 0; prev >= 0 && i < nu + 2 * wall; i++) pb_quad(prev + i, prev + i + 1, b + i + 1, b + i);
         prev = b;
     }
 }
@@ -251,7 +251,7 @@ static void v_skin(int lod) {
 static void fold_collar(int seg, int lod, float dip) {
     enum { ROWS = 6 };
     static const u8 L[ROWS] = {PL_MED, PL_HERO, PL_MED, PL_HERO, PL_MED, PL_MED};
-    int prev = -1;
+    int prev = -1, row[ROWS], nr = 0;
     for (int j = 0; j < ROWS; j++) {
         if (L[j] < lod) continue;
         int b = pb_count();
@@ -267,7 +267,8 @@ static void fold_collar(int seg, int lod, float dip) {
             else if (j < 3) { p.y += rise * (j == 1 ? 0.75f : 1); p = v3(p.x * (j == 1 ? 0.97f : 1.05f), p.y, p.z * (j == 1 ? 0.97f : 1.05f)); }
             else {
                 // walk across the cloth by the leaf's length: square to the seam, straight down at the points and behind
-                float want = leaf * (j == 3 ? 0.5f : 1), y = y0, gone = 0, off_cloth = lod == PL_MED ? 0.0125f : 0.0060f;
+                float want = leaf * (j == 3 ? 0.5f : 1), y = y0, gone = 0;
+                float off_cloth = lerpf(0.0030f, lod == PL_MED ? 0.0125f : 0.0060f, smoothstep(V_APEX, 0.5f, off));   // the front edges lie flat
                 float slope = (v_seam(off + 0.01f) - v_seam(off - 0.01f)) * 50 * (phi < PI_F ? 1 : -1);
                 V3 u = v3_scale(v3_sub(torso_at(phi + 0.02f, y0, 0, 0), torso_at(phi - 0.02f, y0, 0, 0)), 25);
                 V3 v = v3_scale(v3_sub(torso_at(phi, y0, 0, 0), torso_at(phi, y0 - 0.02f, 0, 0)), 50);
@@ -289,7 +290,11 @@ static void fold_collar(int seg, int lod, float dip) {
             bb_v(p, BU_TORSO, INK_CLOTH, SH[j]);
         }
         if (prev >= 0) pb_rows(b, prev, seg + 1, false);
-        prev = b;
+        prev = row[nr++] = b;
+    }
+    for (int k = 1; k < nr - 1; k++) {
+        pb_tri(row[0], row[k + 1], row[k]);
+        pb_tri(row[0] + seg, row[k] + seg, row[k + 1] + seg);
     }
 }
 
