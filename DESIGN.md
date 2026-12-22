@@ -108,7 +108,8 @@ also work with the d-pad. a remote that drops mid-match hands its slot to a cpu 
 | `hud.h` | shared match hud (countdown, timer, score chips, banners, popups, tags, hints) |
 | `game.h` | `GameDef` (the minigame contract), `MatchSetup`, `MatchResult` |
 | `app.h` | scenes with fade transitions; fixed 60 hz step |
-| `save.h` | roster of saved pebs, records, volumes on sd:/pebble/save.dat |
+| `save.h` | roster of saved pebs, records, volumes on sd:/pebble/save.dat, written in the background |
+| `strip.h` | joins triangles into strips and packs them as display lists (`mb_end` does this for every built mesh) |
 | `test.h` | autotest: script keys, `test_shot`, `test_log`, `test_expect`, `test_finish`, determinism digests, `test_exempt_frame` |
 | `labels.h` | world-anchored tags that stack instead of overlapping |
 | `progress.h` | medals, stars and studio unlocks |

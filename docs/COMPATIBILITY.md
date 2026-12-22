@@ -52,15 +52,26 @@ hardware read are aligned to 32 bytes and may live in either memory region.
 
 Saves live in a `pebble` folder on the SD card, or on a USB drive when there is no card. A save
 is checksummed, written beside the old file and swapped in only once complete, and the previous
-file is kept as a backup. Without any storage the game still runs; progress is simply not kept,
-and the menu says so once.
+file is kept as a backup. Writing happens in the background, so it never holds up a frame.
+
+Without any storage the game still runs; progress is simply not kept, and the menu says so once.
+A card that is full, locked or pulled out is noticed too, and put to use again once it is back. A
+card that already holds somebody else's progress is left alone.
 
 ## Controllers
 
 A Wii Remote is all the game needs: pointer, A and B. A Wii Remote Plus works the same way. A
 Nunchuk is used where a game offers stick steering. Motion gestures are always a second way to
 do something the pointer and buttons can also do. A remote that drops mid-match pauses the game
-with a reconnect prompt.
+with a reconnect prompt, and one that was never calibrated reads as being at rest instead of
+sending the game impossible values.
+
+## Leaving the game
+
+Quit, the reset button and the power button all finish pending saves, stop the motors and let go
+of the card first. Quit and reset return to the Homebrew Channel or whatever else launched the
+game. Running out of memory goes back there as well, and a crash shows its report for 15 seconds
+and then does the same, so nothing ends in having to pull the plug.
 
 ## Miis
 
@@ -73,7 +84,7 @@ Two sources are read, in this order:
    on every console and the only one on a Wii Mini.
 2. **The console's own Mii database.**
 
-Either way the file must have the right size, signature and checksum, and every Mii is checked
+Either way the file must be complete, with the right signature and checksum, and every Mii is checked
 field by field before it becomes a character: out-of-range values hide that Mii or are clamped,
 so a damaged database cannot crash the game. If the console's copy cannot be read, the studio
 says so and the card path still works.

@@ -55,7 +55,7 @@ all notable changes to this project are documented here. the format follows
 - records page six games at a time instead of running off the screen
 - banners shrink long names to fit a 4:3 set, and button icons fade with the hint around them
 - island life takes only the triangles a scene leaves under the frame budget
-- peb studio's color swatches sit centerd in their ring instead of crowding its top edge
+- peb studio's color swatches sit centered in their ring instead of crowding its top edge
 - fish splashes rise and fall back as jets of water instead of popping in as a white crown
 - frames no longer get heavier as a session goes on: sine and cosine of session time fell onto newlib's slow
   reduction after a few minutes; a fast reduction cut average frame cpu by a third
