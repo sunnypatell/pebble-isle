@@ -433,7 +433,8 @@ static Mesh* upper_body(int body, int lod) {
         static const CRow R[] = {{0.0105f, -0.0050f, 0.80f, PL_MED, 0}, {0.0090f, 0.0010f, 0.86f, PL_HERO, 0}, {0.0035f, 0.0035f, 0.86f, PL_MED, 0},
                                  {-0.0080f, -0.0030f, 0.5f, PL_FULL, 0}};
         if (lod < PL_FAR) {
-            float off = body == 3 ? -0.004f : 0;
+            // few sides at medium range: the rib sits deeper so its corners stay inside the jacket's collar
+            float off = body < 3 ? 0 : lod == PL_MED ? -0.0095f : -0.004f;
             CRow q[ARRAY_LEN(R)];
             for (int i = 0; i < ARRAY_LEN(R); i++) { q[i] = R[i]; q[i].out += off; if (body == 3) q[i].sh *= 1.08f; }
             collar(q, ARRAY_LEN(R), cs, lod, 0, body == 3 ? 0.050f : dip, 0, body == 3 ? INK_TRIM : INK_CLOTH);
