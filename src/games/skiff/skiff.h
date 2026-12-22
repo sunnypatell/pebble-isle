@@ -73,14 +73,6 @@ typedef struct {
 extern Arena g_arena;
 extern V3 g_org;                   // arena origin in the world
 
-// broadway has no hardware square root: estimate plus one newton step (~1e-4 relative)
-static inline float sk_rsqrt(float x) {
-    double y;
-    __asm__("frsqrte %0,%1" : "=f"(y) : "f"((double)x));
-    float f = (float)y;
-    return f * (1.5f - 0.5f * x * f * f);
-}
-
 static inline V3 to_world(float x, float y, float z) { return v3(g_org.x + x, g_org.y + y, g_org.z + z); }
 
 // key light for the play area: the world sun's bearing and colour, lifted so decks and wall

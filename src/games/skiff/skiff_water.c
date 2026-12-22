@@ -18,12 +18,29 @@
 
 static float s_ha[NV], s_hb[NV];
 static float *s_h = s_ha, *s_hp = s_hb;
-static float s_foam[NV], s_tmp[NV];
+static float s_foam_a[NV], s_foam_b[NV];
+static float *s_foam = s_foam_a, *s_foam_next = s_foam_b;
 static u8 s_solid[NV];
-static float s_edge[NV], s_shade[NV], s_sun[NV], s_refl[NV], s_sand[NV];
-static float s_warm[NV], s_lref[NV];   // lamplight on the water, and where each lantern mirrors toward the camera
+static float s_sand[NV];
+
+// what the shading needs to know about a vertex's place, a cache line each
+typedef struct {
+    float edge, shade;             // nearness to a wall, and contact darkening at its foot
+    float sun, band;               // low sun past the walls, and the strip of ripples it rakes
+    float refl;                    // stonework mirrored
+    float warm, lref;              // lamplight on the water, and where each lantern mirrors toward the camera
+    float inv;                     // 1 / distance to the camera
+} Spot;
+static Spot s_spot[NV] ATTRIBUTE_ALIGN(32);
+static V3 s_eye;
+
+typedef struct { u16 at, n; } Span;
+static Span s_open[NV / 2];        // open water, row by row
+static int s_nopen;
+static u8 s_from[WG_VZ], s_to[WG_VZ];   // the vertices of each row that a quad uses
+
 static Mesh* s_mesh;
-static u8 s_foam_clr[NV * 4] ATTRIBUTE_ALIGN(32);   // the foam layer: the water's own mesh in other colors
+static u32 s_foam_clr[NV] ATTRIBUTE_ALIGN(32);   // the foam layer: the water's own mesh in other colors
 static u32 s_steps;
 
 #define SUN_TO g_key_to
@@ -39,13 +56,22 @@ static void splat(float x, float z, float r, float* field, float amount, bool ri
 static inline float vx(int i) { return WG_X0 + i * WG_CELL; }
 static inline float vz(int j) { return WG_Z0 + j * WG_CELL; }
 
+// out of sight: under the masonry, or behind the quay. a pontoon has open water below it
+static bool buried(int i, int j) {
+    float x = vx(i), z = vz(j);
+    return fabsf(x) > ARENA_HX || fabsf(z) > ARENA_HZ || arena_point_masonry(x, z);
+}
+
 void water_init(void) {
     // solid mask and distance-to-wall terms from the arena layout
+    s_nopen = 0;
     for (int j = 0; j < WG_VZ; j++)
         for (int i = 0; i < WG_VX; i++) {
-            float x = vx(i), z = vz(j);
             bool edge_cell = i == 0 || j == 0 || i == WG_VX - 1 || j == WG_VZ - 1;
-            s_solid[IDX(i, j)] = edge_cell || arena_point_solid(x, z, 0.05f);
+            s_solid[IDX(i, j)] = edge_cell || arena_point_solid(vx(i), vz(j), 0.05f);
+            if (s_solid[IDX(i, j)]) continue;
+            if (s_solid[IDX(i, j) - 1]) s_open[s_nopen++] = (Span){(u16)IDX(i, j), 0};
+            s_open[s_nopen - 1].n++;
         }
     for (int j = 0; j < WG_VZ; j++)
         for (int i = 0; i < WG_VX; i++) {
@@ -55,21 +81,24 @@ void water_init(void) {
                     int a = clampi(i + di, 0, WG_VX - 1), b = clampi(j + dj, 0, WG_VZ - 1);
                     if (s_solid[IDX(a, b)]) best = minf(best, sqrtf((float)(di * di + dj * dj)) * WG_CELL);
                 }
-            s_edge[IDX(i, j)] = s_solid[IDX(i, j)] ? 1.0f : smoothstep(0.75f, 0.1f, best);
+            s_spot[IDX(i, j)].edge = s_solid[IDX(i, j)] ? 1.0f : smoothstep(0.75f, 0.1f, best);
             // contact darkening at the foot of walls and under the pontoon lips
-            s_shade[IDX(i, j)] = 1.0f - 0.32f * smoothstep(1.4f, 0.0f, best);
+            s_spot[IDX(i, j)].shade = 1.0f - 0.32f * smoothstep(1.4f, 0.0f, best);
             s_sand[IDX(i, j)] = arena_shallow(vx(i), vz(j));
         }
     mb_begin(0);
     for (int j = 0; j < WG_VZ; j++)
         for (int i = 0; i < WG_VX; i++) mb_vert(v3(vx(i), 0, vz(j)), v3(0, 1, 0), rgba(30, 70, 90, 230));
+    memset(s_from, WG_VX, sizeof s_from);
+    memset(s_to, 0, sizeof s_to);
     for (int j = 0; j < WG_NZ; j++)
         for (int i = 0; i < WG_NX; i++) {
-            // skip cells buried under masonry: nobody can see them. a pontoon has open water below it
-            if (arena_point_masonry(vx(i), vz(j)) && arena_point_masonry(vx(i + 1), vz(j)) && arena_point_masonry(vx(i), vz(j + 1)) &&
-                arena_point_masonry(vx(i + 1), vz(j + 1)))
-                continue;
+            if (buried(i, j) && buried(i + 1, j) && buried(i, j + 1) && buried(i + 1, j + 1)) continue;
             mb_quad(IDX(i, j + 1), IDX(i + 1, j + 1), IDX(i + 1, j), IDX(i, j));
+            for (int e = j; e <= j + 1; e++) {
+                if (i < s_from[e]) s_from[e] = (u8)i;
+                if (i >= s_to[e]) s_to[e] = (u8)(i + 1);
+            }
         }
     s_mesh = mb_end(0);
     sky_lut();
@@ -103,8 +132,8 @@ void water_bake_view(V3 eye_world) {
                         break;
                     }
             }
-            s_tmp[k] = sun;
-            s_refl[k] = refl;
+            s_hp[k] = sun;
+            s_spot[k].refl = refl;
         }
     // soften the shadow edge a touch
     for (int j = 0; j < WG_VZ; j++)
@@ -113,23 +142,27 @@ void water_bake_view(V3 eye_world) {
             for (int dj = -1; dj <= 1; dj++)
                 for (int di = -1; di <= 1; di++) {
                     int a_i = clampi(i + di, 0, WG_VX - 1), a_j = clampi(j + dj, 0, WG_VZ - 1);
-                    a += s_tmp[IDX(a_i, a_j)];
+                    a += s_hp[IDX(a_i, a_j)];
                     n += 1;
                 }
-            s_sun[IDX(i, j)] = a / n;
+            // the low sun reaches in from the west wall
+            float bd = (vx(i) + 0.45f * vz(j) + 3.0f) * 0.14f;
+            s_spot[IDX(i, j)].sun = a / n;
+            s_spot[IDX(i, j)].band = expf(-bd * bd) * a / n;
         }
-    memset(s_tmp, 0, sizeof s_tmp);
+    water_reset();
     // each lantern: a soft warm pool at its foot, and a narrow streak where the surface mirrors it
     for (int k = 0; k < NV; k++) {
         float x = vx(k % WG_VX), z = vz(k / WG_VX);
-        s_warm[k] = s_lref[k] = 0;
+        Spot* v = &s_spot[k];
+        v->warm = v->lref = 0;
         for (int l = 0; l < g_arena.nlamps && !s_solid[k]; l++) {
             V3 L = g_arena.lamps[l];
             float dx = x - L.x, dz = z - L.z, ex = eye.x - L.x, ez = eye.z - L.z, el = sqrtf(ex * ex + ez * ez) + 1e-4f;
-            s_warm[k] = minf(1, s_warm[k] + expf(-(dx * dx + dz * dz) * 0.22f));
+            v->warm = minf(1, v->warm + expf(-(dx * dx + dz * dz) * 0.22f));
             float along = (dx * ex + dz * ez) / el - el * L.y / (L.y + eye.y), across = (dx * ez - dz * ex) / el;
             float ka = along > 0 ? 0.16f : 0.8f;
-            s_lref[k] = maxf(s_lref[k], expf(-across * across * 4.5f - along * along * ka));
+            v->lref = maxf(v->lref, expf(-across * across * 4.5f - along * along * ka));
         }
     }
 }
@@ -142,53 +175,47 @@ void water_free(void) {
 void water_reset(void) {
     memset(s_ha, 0, sizeof s_ha);
     memset(s_hb, 0, sizeof s_hb);
-    memset(s_foam, 0, sizeof s_foam);
-    s_h = s_ha;
-    s_hp = s_hb;
+    memset(s_foam_a, 0, sizeof s_foam_a);
+    memset(s_foam_b, 0, sizeof s_foam_b);
     s_steps = 0;
 }
 
 void water_step(void) {
-    // explicit wave equation; the new field overwrites the previous one in place
-    for (int j = 1; j < WG_VZ - 1; j++)
-        for (int i = 1; i < WG_VX - 1; i++) {
-            int k = IDX(i, j);
-            if (s_solid[k]) {
-                s_hp[k] = 0;
-                continue;
-            }
-            float h = s_h[k];
-            float lap = s_h[k - 1] + s_h[k + 1] + s_h[k - WG_VX] + s_h[k + WG_VX] - 4 * h;
-            s_hp[k] = clampf(h + (h - s_hp[k]) * WAVE_DAMP + WAVE_A * lap, -DIP_MAX, 0.6f);
+    // explicit wave equation; the new field overwrites the previous one in place. foam spreads a little and fades
+    for (const Span* w = s_open; w < s_open + s_nopen; w++) {
+        const float *h = s_h + w->at, *f = s_foam + w->at;
+        float *hp = s_hp + w->at, *next = s_foam_next + w->at;
+        for (int i = 0; i < w->n; i++) {
+            float lap = h[i - 1] + h[i + 1] + h[i - WG_VX] + h[i + WG_VX] - 4 * h[i];
+            hp[i] = clampf(h[i] + (h[i] - hp[i]) * WAVE_DAMP + WAVE_A * lap, -DIP_MAX, 0.6f);
+            next[i] = (f[i] * (1 - 4 * FOAM_SPREAD) + (f[i + 1] + f[i - WG_VX] + f[i + WG_VX] + f[i - 1]) * FOAM_SPREAD) * FOAM_KEEP;
         }
+    }
     float* t = s_h;
     s_h = s_hp;
     s_hp = t;
-    // foam spreads a little and fades
-    for (int j = 1; j < WG_VZ - 1; j++)
-        for (int i = 1; i < WG_VX - 1; i++) {
-            int k = IDX(i, j);
-            float f = s_foam[k] * (1 - 4 * FOAM_SPREAD) + (s_foam[k - 1] + s_foam[k + 1] + s_foam[k - WG_VX] + s_foam[k + WG_VX]) * FOAM_SPREAD;
-            s_tmp[k] = s_solid[k] ? 0 : f * FOAM_KEEP;
-        }
-    for (int j = 1; j < WG_VZ - 1; j++) memcpy(&s_foam[IDX(1, j)], &s_tmp[IDX(1, j)], sizeof(float) * (WG_VX - 2));
+    t = s_foam;
+    s_foam = s_foam_next;
+    s_foam_next = t;
     // the eddy carries the foam: sample upstream, and seed thin streaks off the jetty tips and corners
     if (g_arena.current > 0) {
-        for (int j = 1; j < WG_VZ - 1; j++)
-            for (int i = 1; i < WG_VX - 1; i++) {
-                float cx, cz;
-                arena_current(vx(i), vz(j), &cx, &cz);
-                float sx = vx(i) - cx * DT * 2.0f, sz = vz(j) - cz * DT * 2.0f;
-                int a, b;
-                float fx, fz;
-                if (!s_solid[IDX(i, j)] && cell_of(sx, sz, &a, &b, &fx, &fz)) {
-                    int q = IDX(a, b);
-                    s_tmp[IDX(i, j)] = lerpf(lerpf(s_foam[q], s_foam[q + 1], fx), lerpf(s_foam[q + WG_VX], s_foam[q + WG_VX + 1], fx), fz);
-                } else {
-                    s_tmp[IDX(i, j)] = s_foam[IDX(i, j)];
-                }
+        // the drift along x only changes by row and the one along z only by column, both under a cell a step
+        const float per = DT * 2.0f / WG_CELL;
+        float dx[WG_VZ], dz[WG_VX], u;
+        for (int j = 0; j < WG_VZ; j++) arena_current(0, vz(j), &dx[j], &u);
+        for (int i = 0; i < WG_VX; i++) arena_current(vx(i), 0, &u, &dz[i]);
+        for (const Span* w = s_open; w < s_open + s_nopen; w++) {
+            float ox = dx[w->at / WG_VX] * per, fx = ox > 0 ? 1 - ox : -ox;
+            const float* oz = dz + w->at % WG_VX;
+            for (int i = 0; i < w->n; i++) {
+                float o = oz[i] * per, fz = o > 0 ? 1 - o : -o;
+                const float* f = s_foam + w->at + i - (ox > 0) - (o > 0 ? WG_VX : 0);
+                s_foam_next[w->at + i] = lerpf(lerpf(f[0], f[1], fx), lerpf(f[WG_VX], f[WG_VX + 1], fx), fz);
             }
-        for (int j = 1; j < WG_VZ - 1; j++) memcpy(&s_foam[IDX(1, j)], &s_tmp[IDX(1, j)], sizeof(float) * (WG_VX - 2));
+        }
+        t = s_foam;
+        s_foam = s_foam_next;
+        s_foam_next = t;
         static const float SEED[6][2] = {{-11.5f, -6.0f}, {11.5f, 6.0f}, {-11.0f, 5.5f}, {11.0f, -5.5f}, {-4.0f, -3.5f}, {4.0f, 3.5f}};
         for (int k = 0; k < 6; k++) splat(SEED[k][0], SEED[k][1], 0.35f, s_foam, 0.06f * g_arena.current, false);
     }
@@ -220,7 +247,7 @@ float water_level(float x, float z) {
     float fx, fz;
     if (!cell_of(x, z, &i, &j, &fx, &fz)) return h;
     for (int w = 0; w < NW; w++) hs += SW[w][3] * sinf(SW[w][0] * x + SW[w][1] * z + SW[w][2] * g_time);
-    return h + hs * (1 - s_edge[IDX(i, j)] * 0.6f);
+    return h + hs * (1 - s_spot[IDX(i, j)].edge * 0.6f);
 }
 
 // the highest the surface stands within r of a point: flat decals laid above it are never cut by a wave
@@ -276,8 +303,9 @@ u32 water_digest(void) {
 
 // ---------------------------------------------------------------- shading
 
-static float s_sx[NW + 1][WG_VX], s_cx[NW + 1][WG_VX], s_sz[NW + 1][WG_VZ], s_cz[NW + 1][WG_VZ];
-static u8 s_sky[33][3];
+static float s_col[WG_VX][NW + 1][2], s_row[WG_VZ][NW + 1][2];   // sine and cosine of each swell along x and z
+static float s_sky[33][3];
+static u32 s_foam_lit[320];            // the foam's color by the light on it, 256 = full
 
 static void sky_lut(void) {
     // reflected elevation -> the dusk sky: warm at the horizon, mauve, then deep blue overhead
@@ -291,9 +319,13 @@ static void sky_lut(void) {
         s_sky[k][1] = c.g;
         s_sky[k][2] = c.b;
     }
+    for (int k = 0; k < ARRAY_LEN(s_foam_lit); k++) {
+        float l = (k + 0.5f) / 256;
+        s_foam_lit[k] = (u32)minf(250 * l, 255) << 24 | (u32)minf(232 * l, 255) << 16 | (u32)minf(216 * l, 255) << 8;
+    }
 }
 
-static float s_bx[NW + 1][WG_VX], s_bxc[NW + 1][WG_VX];
+static float s_still[WG_VX][NW + 1][2];
 static bool s_tables;
 
 static void swell_tables(float t) {
@@ -301,34 +333,30 @@ static void swell_tables(float t) {
     if (!s_tables) {
         for (int w = 0; w <= NW; w++) {
             float kx = w < NW ? SW[w][0] : 1.7f, kz = w < NW ? SW[w][1] : 2.3f;
-            for (int i = 0; i < WG_VX; i++) {
-                s_bx[w][i] = sinf(kx * vx(i));
-                s_bxc[w][i] = cosf(kx * vx(i));
-            }
-            for (int j = 0; j < WG_VZ; j++) {
-                s_sz[w][j] = sinf(kz * vz(j));
-                s_cz[w][j] = cosf(kz * vz(j));
-            }
+            for (int i = 0; i < WG_VX; i++) s_still[i][w][0] = sinf(kx * vx(i)), s_still[i][w][1] = cosf(kx * vx(i));
+            for (int j = 0; j < WG_VZ; j++) s_row[j][w][0] = sinf(kz * vz(j)), s_row[j][w][1] = cosf(kz * vz(j));
         }
         s_tables = true;
     }
     for (int w = 0; w <= NW; w++) {
         float om = w < NW ? SW[w][2] : 1.4f, st = sinf(om * t), ct = cosf(om * t);
         for (int i = 0; i < WG_VX; i++) {
-            s_sx[w][i] = s_bx[w][i] * ct + s_bxc[w][i] * st;
-            s_cx[w][i] = s_bxc[w][i] * ct - s_bx[w][i] * st;
+            const float* b = s_still[i][w];
+            s_col[i][w][0] = b[0] * ct + b[1] * st;
+            s_col[i][w][1] = b[1] * ct - b[0] * st;
         }
     }
 }
 
 static void update_mesh(float t) {
-    const Camera* cam = gfx_current_camera();
-    V3 eye = v3_sub(cam->eye, g_org);
+    V3 eye = v3_sub(gfx_current_camera()->eye, g_org);
     swell_tables(t);
+    // a newton step an update keeps each vertex's distance to the camera true as it drifts; only a cut takes the roots
+    if (v3_dist(eye, s_eye) > 0.05f * eye.y)
+        for (int k = 0; k < NV; k++) s_spot[k].inv = 1.0f / v3_dist(eye, v3(vx(k % WG_VX), 0, vz(k / WG_VX)));
+    s_eye = eye;
     const float deep[3] = {20, 72, 90}, mid[3] = {36, 112, 126};
     const float GX_ = g_glint_to.x, GZ_ = g_glint_to.z;
-    const float foam[3] = {250, 232, 216};
-    const float wall[3] = {96, 90, 92};
     const float LX = SUN_TO.x, LY = SUN_TO.y, LZ = SUN_TO.z;
     f32* pos = s_mesh->pos;
     u8* clr = s_mesh->clr;
@@ -336,92 +364,82 @@ static void update_mesh(float t) {
     static u32 parity;
     parity ^= 1;
     for (int j = (int)parity; j < WG_VZ; j += 2) {
-        float z = vz(j);
-        float bz = 0.35f + 0.65f * saturate((z + ARENA_HZ) / (2 * ARENA_HZ));
-        float row[3] = {lerpf(deep[0], mid[0], bz), lerpf(deep[1], mid[1], bz), lerpf(deep[2], mid[2], bz)};
-        for (int i = 0; i < WG_VX; i++) {
-            int k = IDX(i, j);
-            float x = vx(i);
-            float hs = 0, sdx = 0, sdz = 0;
-            float body[3] = {row[0], row[1], row[2]};
-            // over the sandbar the bottom shows through: turquoise where it shelves, then gold sand
-            float sd = s_sand[k];
-            if (sd > 0) {
-                float u = saturate(sd * 2.2f), v = smoothstep(0.35f, 0.95f, sd) * 0.86f;
-                static const float TURQ[3] = {74, 168, 158}, SAND[3] = {206, 178, 122};
-                for (int c = 0; c < 3; c++) body[c] = lerpf(lerpf(body[c], TURQ[c], u * 0.8f), SAND[c], v);
-            }
-            for (int w = 0; w < NW; w++) {
-                float sn = s_sx[w][i] * s_cz[w][j] + s_cx[w][i] * s_sz[w][j];
-                float cs = s_cx[w][i] * s_cz[w][j] - s_sx[w][i] * s_sz[w][j];
-                hs += SW[w][3] * sn;
-                sdx += SW[w][3] * SW[w][0] * cs;
-                sdz += SW[w][3] * SW[w][1] * cs;
-            }
-            float calm = 1 - s_edge[k] * 0.6f;
-            hs *= calm;
-            float gx = 0, gz = 0;
-            if (i > 0 && i < WG_VX - 1 && j > 0 && j < WG_VZ - 1) {
-                gx = (s_h[k + 1] - s_h[k - 1]) * (0.5f / WG_CELL);
-                gz = (s_h[k + WG_VX] - s_h[k - WG_VX]) * (0.5f / WG_CELL);
-            }
-            float h = s_h[k] + hs;
+        float bz = 0.35f + 0.65f * saturate((vz(j) + ARENA_HZ) / (2 * ARENA_HZ));
+        const float row[3] = {lerpf(deep[0], mid[0], bz), lerpf(deep[1], mid[1], bz), lerpf(deep[2], mid[2], bz)};
+        const float (*rw)[2] = s_row[j];
+        const float s0 = SW[0][3] * rw[0][0], c0 = SW[0][3] * rw[0][1], s1 = SW[1][3] * rw[1][0], c1 = SW[1][3] * rw[1][1];
+        const float s2 = SW[2][3] * rw[2][0], c2 = SW[2][3] * rw[2][1], s3 = rw[NW][0], c3 = rw[NW][1];
+        const float ez = vz(j) - eye.z;
+        float ex = vx(s_from[j]) - eye.x;
+        for (int i = s_from[j], k = IDX(i, j); i <= s_to[j]; i++, k++, ex += WG_CELL) {
+            Spot* v = &s_spot[k];
+            const float (*cl)[2] = s_col[i], *hh = s_h + k;
+            float shade = v->shade, sun = v->sun, calm = 1 - v->edge * 0.6f;
+            float hs = cl[0][0] * c0 + cl[0][1] * s0 + cl[1][0] * c1 + cl[1][1] * s1 + cl[2][0] * c2 + cl[2][1] * s2;
+            float d0 = cl[0][1] * c0 - cl[0][0] * s0, d1 = cl[1][1] * c1 - cl[1][0] * s1, d2 = cl[2][1] * c2 - cl[2][0] * s2;
+            float h = hh[0] + hs * calm;
             pos[k * 3 + 1] = h;
             // exaggerated slopes read better from the high camera
-            float nx = -(gx * 2.6f + sdx * 3.0f * calm), nz = -(gz * 2.6f + sdz * 3.0f * calm);
-            float ni = sk_rsqrt(nx * nx + 1 + nz * nz);
-            float ny = ni;
-            nx *= ni;
-            nz *= ni;
-            float px = x - eye.x, py = h - eye.y, pz = z - eye.z;
-            float vi = sk_rsqrt(px * px + py * py + pz * pz);
-            px *= vi;
-            py *= vi;
-            pz *= vi;
-            float vn = px * nx + py * ny + pz * nz;
-            float rx = px - 2 * vn * nx, ry = py - 2 * vn * ny, rz = pz - 2 * vn * nz;
-            float c = saturate(-vn), oc = 1 - c;
-            float shade = s_shade[k];
+            float sx = SW[0][0] * d0 + SW[1][0] * d1 + SW[2][0] * d2, sz = SW[0][1] * d0 + SW[1][1] * d1 + SW[2][1] * d2;
+            float nx = -((hh[1] - hh[-1]) * (1.3f / WG_CELL) + sx * 3.0f * calm), nz = -((hh[WG_VX] - hh[-WG_VX]) * (1.3f / WG_CELL) + sz * 3.0f * calm);
+            // 1 / sqrt(1 + q): a cubic is within 2e-4 on all but the steepest splashes
+            float q = nx * nx + nz * nz;
+            float ny = q < 0.75f ? 0.99982f + q * (-0.491169f + q * (0.305187f - q * 0.112266f)) : 1.0f / sqrtf(1 + q);
+            nx *= ny;
+            nz *= ny;
+            float py = h - eye.y, inv = v->inv;
+            inv *= 1.5f - 0.5f * inv * inv * (ex * ex + py * py + ez * ez);
+            v->inv = inv;
+            float px = ex * inv, pz = ez * inv;
+            py *= inv;
+            float vn = px * nx + py * ny + pz * nz, nl = nx * LX + ny * LY + nz * LZ, ndl = nl - LY;
+            float ry = py - 2 * vn * ny, rl = px * LX + py * LY + pz * LZ - 2 * vn * nl;
             // looking down into a harbour you see the water itself; the sky only takes over at grazing angles
-            float fres = clampf(0.14f + 1.6f * oc * oc, 0, 0.62f) * (0.7f + 0.3f * shade);
-            int e = (int)(saturate(ry) * 32.0f);
-            float sr = s_sky[e][0], sg = s_sky[e][1], sb = s_sky[e][2];
-            // the stonework mirrored at its foot, broken up by the ripples
-            float rw = s_refl[k] * clampf(1.0f - (fabsf(nx) + fabsf(nz)) * 2.5f, 0.35f, 1.0f);
-            sr += (wall[0] - sr) * rw;
-            sg += (wall[1] - sg) * rw;
-            sb += (wall[2] - sb) * rw;
-            fres += (0.62f - fres) * rw;
-            float ndl = nx * LX + ny * LY + nz * LZ - LY;
+            float oc = 1 - saturate(-vn), fres = minf(0.14f + 1.6f * oc * oc, 0.62f) * (0.7f + 0.3f * shade);
+            const float* sky = s_sky[(int)(saturate(ry) * 32.0f)];
+            float sr = sky[0], sg = sky[1], sb = sky[2];
+            if (v->refl > 0) {
+                // the stonework mirrored at its foot, broken up by the ripples
+                float m = v->refl * maxf(1.0f - (fabsf(nx) + fabsf(nz)) * 2.5f, 0.35f);
+                sr += (96 - sr) * m;
+                sg += (90 - sg) * m;
+                sb += (92 - sb) * m;
+                fres += (0.62f - fres) * m;
+            }
+            float br = row[0], bg = row[1], bb = row[2], sd = s_sand[k];
+            if (sd > 0) {
+                // over the sandbar the bottom shows through: turquoise where it shelves, then gold sand
+                float a = saturate(sd * 2.2f) * 0.8f, b = smoothstep(0.35f, 0.95f, sd) * 0.86f;
+                br = lerpf(lerpf(br, 74, a), 206, b);
+                bg = lerpf(lerpf(bg, 168, a), 178, b);
+                bb = lerpf(lerpf(bb, 158, a), 122, b);
+            }
             // wave faces turned to the low sun catch warm light; backs fall into shadow
-            float lit = 0.66f + 0.34f * s_sun[k];
-            float k2 = shade * lit * clampf(1.0f + 1.5f * ndl * lit, 0.7f, 1.32f);
-            float sp = saturate(rx * LX + ry * LY + rz * LZ);
+            float lit = 0.66f + 0.34f * sun, tone = shade * lit * clampf(1.0f + 1.5f * ndl * lit, 0.7f, 1.32f);
+            float sp = saturate(rl);
             sp *= sp;
             sp *= sp;
             sp *= sp;
             sp *= sp;
-            sp *= sp * 1.4f * s_sun[k];
-            // the low sun reaches in from the west wall and lights only the ripples tilted toward it
-            float bd = (x + 0.45f * z + 3.0f) * 0.14f;
-            float tilt = saturate((nx * GX_ + nz * GZ_) * 9.0f - 0.1f);
-            float sunny = expf(-bd * bd) * s_sun[k] * tilt, warm = s_warm[k] * (0.7f + 6.0f * nz);
-            float r = (body[0] + (sr - body[0]) * fres) * k2 + sp * 255 + warm * 78, g = (body[1] + (sg - body[1]) * fres) * k2 + sp * 190 + warm * 46,
-                  b = (body[2] + (sb - body[2]) * fres) * k2 + sp * 130 + warm * 16, gk = sunny * 0.42f;
-            clr[k * 4] = (u8)clampf(r + (236 - r) * gk, 0, 255);
-            clr[k * 4 + 1] = (u8)clampf(g + (156 - g) * gk, 0, 255);
-            clr[k * 4 + 2] = (u8)clampf(b + (92 - b) * gk, 0, 255);
-            clr[k * 4 + 3] = (u8)(saturate(maxf(sunny * 1.3f, s_lref[k] * (0.9f + 5.0f * (nx + nz)))) * 255);
+            sp *= sp * 1.4f * sun;
+            // it lights only the ripples tilted toward it
+            float sunny = v->band * saturate((nx * GX_ + nz * GZ_) * 9.0f - 0.1f), gk = sunny * 0.42f, warm = v->warm * (0.7f + 6.0f * nz);
+            float r = (br + (sr - br) * fres) * tone + sp * 255 + warm * 78, g = (bg + (sg - bg) * fres) * tone + sp * 190 + warm * 46,
+                  b = (bb + (sb - bb) * fres) * tone + sp * 130 + warm * 16;
+            u8* c = &clr[k * 4];
+            c[0] = (u8)clampf(r + (236 - r) * gk, 0, 255);
+            c[1] = (u8)clampf(g + (156 - g) * gk, 0, 255);
+            c[2] = (u8)clampf(b + (92 - b) * gk, 0, 255);
+            c[3] = (u8)(saturate(maxf(sunny * 1.3f, v->lref * (0.9f + 5.0f * (nx + nz)))) * 255);
             // foam: the sim's field plus the wash at every wall, at half scale to match the texture
-            float wash = s_sx[NW][i] * s_cz[NW][j] + s_cx[NW][i] * s_sz[NW][j];
-            float lap = s_solid[k] ? 0.0f : s_edge[k] * (0.60f + 0.30f * wash);
-            if (sd > 0) lap = maxf(lap, (1 - fabsf(sd - 0.3f) * 5.0f) * (0.62f + 0.3f * wash));
-            float fl = clampf(0.9f + 1.5f * ndl, 0.75f, 1.1f) * (0.74f + 0.26f * s_sun[k]) + 0.12f * s_warm[k];
-            u8* fc = &s_foam_clr[k * 4];
-            fc[0] = (u8)clampf(foam[0] * fl, 0, 255);
-            fc[1] = (u8)clampf(foam[1] * fl, 0, 255);
-            fc[2] = (u8)clampf(foam[2] * fl, 0, 255);
-            fc[3] = (u8)(clampf(maxf(s_foam[k], lap), 0, 1.3f) * 127);
+            float foam = s_foam[k];
+            if (v->edge > 0 || sd > 0) {
+                float wash = cl[NW][0] * c3 + cl[NW][1] * s3;
+                if (!s_solid[k]) foam = maxf(foam, v->edge * (0.60f + 0.30f * wash));
+                if (sd > 0) foam = maxf(foam, (1 - fabsf(sd - 0.3f) * 5.0f) * (0.62f + 0.3f * wash));
+            }
+            float fl = clampf(0.9f + 1.5f * ndl, 0.75f, 1.1f) * (0.74f + 0.26f * sun) + 0.12f * v->warm;
+            s_foam_clr[k] = s_foam_lit[(int)(fl * 256)] | (u32)(minf(foam, 1.3f) * 127);
         }
     }
     DCFlushRange(pos, NV * 12);
