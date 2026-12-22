@@ -93,8 +93,8 @@ void input_update(void) {
             p->py = d->ir.y * UI_H / g_rmode->xfbHeight;
         }
         p->gx = sane(d->gforce.x, 0); p->gy = sane(d->gforce.y, 0); p->gz = sane(d->gforce.z, 1);
-        p->roll = d->orient.roll * PI_F / 180.0f;
-        p->pitch = d->orient.pitch * PI_F / 180.0f;
+        p->roll = sane(d->orient.roll, 0) * PI_F / 180.0f;
+        p->pitch = sane(d->orient.pitch, 0) * PI_F / 180.0f;
         if (p->nunchuk) {
             float a = sane(d->exp.nunchuk.js.ang, 0) * PI_F / 180.0f, m = clampf(sane(d->exp.nunchuk.js.mag, 0), 0, 1);
             p->stick_x = m * sinf(a);
