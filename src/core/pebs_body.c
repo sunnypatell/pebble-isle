@@ -238,7 +238,7 @@ static void v_skin(int lod) {
 // longest at its points
 static void fold_collar(int seg, int lod, float dip) {
     enum { ROWS = 6 };
-    static const u8 L[ROWS] = {PL_MED, PL_HERO, PL_MED, PL_HERO, PL_MED, PL_HERO};
+    static const u8 L[ROWS] = {PL_MED, PL_HERO, PL_MED, PL_HERO, PL_MED, PL_MED};
     int prev = -1;
     for (int j = 0; j < ROWS; j++) {
         if (L[j] < lod) continue;
@@ -255,17 +255,18 @@ static void fold_collar(int seg, int lod, float dip) {
             else if (j < 3) { p.y += rise * (j == 1 ? 0.75f : 1); p = v3(p.x * (j == 1 ? 0.97f : 1.05f), p.y, p.z * (j == 1 ? 0.97f : 1.05f)); }
             else {
                 // walk down the cloth from the seam by the leaf's length
-                float want = leaf * (j == 3 ? 0.5f : 1), y = y0, gone = 0, off_cloth = lod == PL_MED ? 0.0085f : 0.0060f;
+                float want = leaf * (j == 3 ? 0.5f : 1), y = y0, gone = 0, off_cloth = lod == PL_MED ? 0.0125f : 0.0060f;
+                float turn = (phi < PI_F ? 1 : -1) * 0.35f * front;
                 V3 at = torso_at(phi, y, off_cloth, dip * (1 - front));
                 while (gone < want && y > 0.8f) {
                     y -= 0.008f;
-                    V3 q = torso_at(phi + (phi < PI_F ? 1 : -1) * 0.35f * front * (y0 - y), y, off_cloth, dip * (1 - front));
+                    V3 q = torso_at(phi + turn * (y0 - y), y, off_cloth, dip * (1 - front));
                     gone += v3_dist(q, at);
                     at = q;
                 }
                 p = at;
                 if (j == 3) p.y += 0.0025f * (1 - front);
-                if (j == 5) p = v3(p.x * 0.985f, p.y - 0.001f, p.z - 0.004f);
+                if (j == 5) p = torso_at(phi + turn * (y0 - y), y, -0.006f, dip * (1 - front));   // meets the shirt
             }
             static const float SH[ROWS] = {0.42f, 0.80f, 0.96f, 0.94f, 0.90f, 0.55f};
             bb_v(p, BU_TORSO, INK_CLOTH, SH[j]);
