@@ -85,11 +85,15 @@ u32 peb_hash(const Peb* p) {
 
 GXColor peb_skin(const Peb* p) { return PEB_SKIN[p->skin % PEB_SKINS]; }
 GXColor peb_hair_color(const Peb* p) { return PEB_HAIR_RGB[p->hair_color % PEB_HAIR_COLORS]; }
+static float luma(GXColor c) { return 0.299f * c.r + 0.587f * c.g + 0.114f * c.b; }
+
 GXColor peb_brow_color(const Peb* p) {
     GXColor h = peb_hair_color(p);
     // brows read a touch darker than the hair; very light hair keeps some contrast
-    float k = (h.r + h.g + h.b) > 560 ? 0.72f : 0.82f;
-    return color_scale(h, k);
+    GXColor c = color_scale(h, (h.r + h.g + h.b) > 560 ? 0.72f : 0.82f);
+    // and never sink into the skin
+    float skin = luma(peb_skin(p)), k = luma(c);
+    return fabsf(k - skin) < 24 ? color_scale(c, (skin - 26) / k) : c;
 }
 GXColor peb_favorite_color(const Peb* p) { return PEB_OUTFIT[p->outfit % PEB_OUTFITS]; }
 
