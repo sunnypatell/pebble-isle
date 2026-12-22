@@ -37,6 +37,7 @@ typedef struct {
     bool human, bot, autop;
     int pad, style, skill;
     float lost_t, auto_time;
+    float away_t;                    // since the pointer was last on the screen
     bool a_was;                      // bot: A held last frame
     int place;
     float popup_t;
@@ -450,6 +451,7 @@ static void init(const MatchSetup* setup) {
         P->pad = setup->pad[i];
         P->style = (int)((setup->seed + i * 3) % STYLE_COUNT);
         P->skill = P->human ? bot_skill : setup->cpu_skill;
+        P->away_t = 9;
         // lanes go round from match to match: whichever way the first bend turns favours one of them
         int lane = (i + (int)(setup->seed / STYLE_COUNT % MAX_RAFTS)) % s_n;
         float d = (lane - (s_n - 1) * 0.5f) * START_LANE, s = crs_start_s(d);
@@ -574,6 +576,7 @@ static void control(int i) {
         art_set_aim(i, false, 0, 0);
     } else {
         const Pad* pad = &g_pad[P->pad];
+        P->away_t = pad->ptr_valid ? 0 : P->away_t + DT;
         if (pad->ptr_valid) {
             V3 hit;
             cam_pick(pad->px, pad->py, r->p.y, &hit);
@@ -581,8 +584,8 @@ static void control(int i) {
             r->aim_valid = dx * dx + dz * dz > 0.8f * 0.8f;
             if (r->aim_valid) r->aim_yaw = atan2f(dx, dz);
             art_set_aim(i, live, hit.x, hit.z);
-        } else if (pad->connected && !input_is_synthetic()) {
-            // remote held flat: roll steers relative to the river
+        } else if (pad->connected && P->away_t > 0.5f && !input_is_synthetic()) {
+            // remote held flat: roll steers relative to the river. a pointer that only slipped off keeps its course
             CSample c;
             crs_sample(r->s, &c);
             // roll right turns right (screen right is a falling yaw); a small dead zone holds the line
