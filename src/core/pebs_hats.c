@@ -548,7 +548,7 @@ void build_glasses(int st) {
 
 void build_earrings(void) {
     for (int lod = 0; lod < PL_MED; lod++) {
-        int seg = lod == PL_HERO ? 12 : 6, nv = seg * 2 / 3;
+        int seg = lod == PL_HERO ? 12 : 5, nv = lod == PL_HERO ? 8 : 3;
         pb_begin(NULL);
         for (int sd = -1; sd <= 1; sd += 2) {
             V3 o = ear_lobe(sd);

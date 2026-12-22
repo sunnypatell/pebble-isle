@@ -461,7 +461,8 @@ static int hands_for(const PebPose* pose) {
 static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int face_lod, int flags) {
     bool stateless = flags & DRAW_STATELESS, bust = flags & DRAW_BUST;
     // a cast shadow is a 64 texel silhouette: the far model fills it
-    if (gfx_in_shadow_pass()) lod = PL_FAR;
+    bool shadow = gfx_in_shadow_pass();
+    if (shadow) lod = PL_FAR;
     u64 pt0 = gettime();
     Build b;
     peb_build(p, &b);
@@ -593,7 +594,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     draw_nose(&c, p, lod, skin);
     if (hs) {
         const PartMesh* pm = &g_pm.hair[hs][hat_covers_hair(ht) ? 1 : ht == 4 ? 2 : 0][lod];
-        bool flip = (p->flags & PEB_FLAG_HAIR_FLIP) && !gfx_in_shadow_pass();
+        bool flip = (p->flags & PEB_FLAG_HAIR_FLIP) && !shadow;
         Mtx m;
         mtx_trs(m, v3(0, 0, 0), 0, v3(flip ? -1 : 1, 1, 1));
         mtx_mul(m, c.head, m);
@@ -605,7 +606,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     if ((p->flags & PEB_FLAG_EARRINGS) && ears && lod < PL_MED) part(&c, g_pm.earrings[lod], NULL, c.head, WHITE, 0.2f);
     // the face shader sets up its own state; only matte parts after this need the plain prime
     if (!s_rec) lean_plain(false);
-    if (gl) {
+    if (gl && !shadow) {
         // the frames follow the eyes' placement
         FrEyeMetrics em;
         fr_eye_metrics(0, &em);
