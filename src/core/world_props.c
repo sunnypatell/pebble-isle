@@ -166,7 +166,7 @@ static void vref_mark(u16 from, u16 to, float x, float z, u16 site) {
     for (u32 v = from; v < to; v++) { s_vref[v] = r; s_vsite[v] = s_vsite[v] == SITE_TOP ? site | SITE_TOP : site; }
 }
 
-// a canopy is lit from above, never dimmed by the shadow it throws itself
+// a canopy is lit from above, never dimmed by the shadow it throws itself and only halfway by a palm over it
 static void open_air(u16 from) { for (u32 v = from; v < mb_count(); v++) s_vsite[v] = SITE_TOP; }
 
 // the inside of a canopy from the pole out to its rim: daylight comes through the cloth or straw
@@ -251,7 +251,7 @@ static void bake_range(Baked* b, int v0, int v1) {
         float ndl = n[0] * L.x + n[1] * L.y + n[2] * L.z;
         u16 st = b->site[v];
         float sh = st == 0xffff ? wsm_ground(m->pos[v * 3], m->pos[v * 3 + 2]) :
-                   wsm_site_shade(st & ~SITE_TOP, st & SITE_TOP ? 1e9f : m->pos[v * 3 + 1]);
+                   st & SITE_TOP ? lerpf(0.5f, 1, wsm_site_shade(st & ~SITE_TOP, 1e9f)) : wsm_site_shade(st, m->pos[v * 3 + 1]);
         float k = smoothstep(-0.3f, 0.6f, ndl);
         const float* sm = s_bk.tab[(int)(sh * 32 + 0.5f)];
         float hi = (0.96f + 0.06f * k) * b->ao[v] * (1.0f / 255);
