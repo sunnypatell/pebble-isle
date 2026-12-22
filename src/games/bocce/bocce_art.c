@@ -652,7 +652,7 @@ static void build_camp(void) {
                 float x = TW[t].x + p[q].x * c + p[q].z * sn, z = TW[t].z - p[q].x * sn + p[q].z * c;
                 // the cloth sags into the sand and ruckles a little
                 float y = ground_y_local(x, z) + 0.008f + 0.006f * sinf(x * 11 + z * 7);
-                id[q] = mb_vert(v3(x, y, z), v3(0, 1, 0), bake_light(col, v3(0, 1, 0), 1));
+                id[q] = mb_vert(v3(x, y, z), v3(0, 1, 0), col);
             }
             mb_quad(id[0], id[3], id[2], id[1]);
         }
@@ -1064,10 +1064,9 @@ void art_draw_tape(int a, int b, float t) {
     DCFlushRange(m->clr, m->nverts * 4);
     DCFlushRange(m->uv, m->nverts * 8);
     GX_InvVtxCache();
+    // unlit: under so low a sun a blade lying flat would shade to brown
     gfx_cull(GX_CULL_NONE);
-    gfx_gloss(0.5f);
-    gfx_draw_tex(m, g_court, &s_tx_tape, WHITE, true);
-    gfx_gloss(0);
+    gfx_draw_tex(m, g_court, &s_tx_tape, rgb(255, 236, 210), false);
     gfx_cull(GX_CULL_BACK);
     // the case rides out with the first blade and rests beside the ball
     int i = ids[0] > 0 ? ids[0] : ids[1];
