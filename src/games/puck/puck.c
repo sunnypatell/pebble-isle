@@ -1310,7 +1310,7 @@ static void fit_text(char* out, int n, const char* s, float size, float w) {
 }
 
 static void draw_scorebug(void) {
-    // plates either side of the clock: colour bar, name, big score
+    // plates either side of the clock: colour bar on the outer edge, name, big score
     int nl = (s_nside + 1) / 2, nr = s_nside - nl;
     float gap = 8, h = 46, y = 14, inner = 80;
     for (int s = 0; s < s_nside; s++) {
@@ -1321,10 +1321,10 @@ static void draw_scorebug(void) {
         float x = left ? UI_W * 0.5f - inner - (cnt - k) * w - (cnt - 1 - k) * gap : UI_W * 0.5f + inner + k * (w + gap);
         d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 12, 30, 60));
         d2_skew_rect_grad(x, y, w, h, 10, rgba(252, 252, 250, 240), rgba(236, 239, 243, 240));
-        float bx = left ? x + 2 : x + w - 10;
+        float bx = left ? x : x + w - 8;
         if (g_mode == MODE_TEAMS) {
-            d2_skew_rect(bx, y, 8, h * 0.5f, 5, PLAYER_COLORS[s]);
-            d2_skew_rect(bx - 5, y + h * 0.5f, 8, h * 0.5f, 5, PLAYER_COLORS[s + 2]);
+            d2_skew_rect(bx + 5, y, 8, h * 0.5f, 5, PLAYER_COLORS[s]);
+            d2_skew_rect(bx, y + h * 0.5f, 8, h * 0.5f, 5, PLAYER_COLORS[s + 2]);
         } else {
             d2_skew_rect(bx, y, 8, h, 10, s_side_col[s]);
         }
@@ -1361,8 +1361,8 @@ static void draw_tags(void) {
         char tag[40];
         if (s_pl[i].human) snprintf(tag, sizeof tag, "P%d  %s", i + 1, peb_of(i)->name);
         else snprintf(tag, sizeof tag, "%s  \x7c  %s", peb_of(i)->name, STYLE_NAME[s_pl[i].style]);
-        if (view_project(&s_vdraw, v3_add(s_pl[i].at, v3(0, peb_height(peb_of(i)) * PEB_SCALE + 0.2f, 0)), &x, &y))
-            labels_add(i, x, maxf(y, 96.0f), tag, PLAYER_COLORS_DARK[i], WHITE, 2, a);   // never up into the scorebug
+        if (view_project(&s_vdraw, v3_add(s_pl[i].at, v3(0, peb_height(peb_of(i)) * PEB_SCALE + 0.06f, 0)), &x, &y))
+            labels_add(i, x, y, tag, PLAYER_COLORS_DARK[i], WHITE, 2, a);
     }
     labels_draw();
 }
@@ -1436,18 +1436,17 @@ static void draw_stage_hud(void) {
         text_draw(buf, x + w * 0.5f, y + 69, 15, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
         return;
     }
-    // a small plate bottom left: where you are on the ladder
-    float w = 230, h = 40, x = UI_SAFE_X, y = UI_H - UI_SAFE_Y - h;
-    panel(x, y, w, h, 0.92f);
-    d2_skew_rect(x, y, 70, h, 8, rgb(30, 46, 78));
+    // a small plate in the free corner beside the score: where you are on the ladder
+    float w = 106, h = 46, x = UI_SAFE_X, y = 14;
+    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 12, 30, 60));
+    d2_rrect(x, y, w, h, 4, rgba(250, 250, 248, 240));
     text_font(FONT_DISPLAY);
     char buf[24];
-    snprintf(buf, sizeof buf, "%d/%d", s_stage + 1, (int)N_STAGES);
-    text_draw(buf, x + 34, y + h * 0.5f, 20, ALIGN_CENTER, WHITE, NO_OUTLINE);
+    snprintf(buf, sizeof buf, "STAGE %d/%d", s_stage + 1, (int)N_STAGES);
+    text_draw(buf, x + 10, y + 15, 18, ALIGN_LEFT, C_INK, NO_OUTLINE);
     text_font(FONT_UI);
-    char nm[28];
-    fit_text(nm, sizeof nm, st->name, 15, w - 90);
-    text_draw(nm, x + 82, y + h * 0.5f, 15, ALIGN_LEFT, rgb(50, 56, 72), NO_OUTLINE);
+    float ns = 12 * minf(1, (w - 20) / text_width(st->name, 12));
+    text_draw(st->name, x + 10, y + 34, ns, ALIGN_LEFT, rgb(80, 88, 108), NO_OUTLINE);
 }
 
 static void draw_ladder_tally(void) {
@@ -1482,11 +1481,19 @@ static void draw_hud(void) {
     draw_tags();
     draw_shot_rings();
     float limit = s_ladder ? LADDER_TIME : PLAY_TIME;
-    if (s_phase != PH_TALLY) hud_timer(s_overtime ? 0 : (s_phase == PH_INTRO ? limit : limit - s_clock));
+    // the introductions have the top of the picture to themselves
+    if (s_phase != PH_INTRO || s_pt > 2.6f || (s_ladder && s_stage != s_stage0)) {
+        draw_scorebug();
+        if (s_phase != PH_TALLY) hud_timer(s_overtime ? 0 : limit - s_clock);
+    }
     draw_announce();
     if (s_phase == PH_INTRO && (!s_ladder || s_stage == s_stage0)) hud_countdown(s_pt);
     else if (s_phase == PH_PLAY && s_pt < 1.2f && s_clock < 1.3f) hud_countdown(INTRO_TIME + s_pt);
-    if (s_phase == PH_GOAL) hud_banner("GOAL", s_pt, s_last_scorer >= 0 ? s_side_col[s_last_scorer] : rgb(110, 116, 132));
+    // the drop is seen before the banner sweeps in, and the banner is gone before the serve
+    float bt = s_pt - 0.35f;
+    if (s_phase == PH_GOAL && !s_won)
+        hud_banner(s_last_scorer >= 0 ? s_own_goal ? "OWN GOAL" : "GOAL" : "NO POINT", bt < 1.0f ? bt : bt + 0.75f,
+                   s_last_scorer >= 0 ? s_side_col[s_last_scorer] : rgb(110, 116, 132));
     const char* fin = s_ladder ? (s_beaten >= (int)N_STAGES ? "LADDER CLEAR" : "LADDER OVER") : s_time_up ? "TIME UP" : "FINISH";
     if (s_phase == PH_FINISH) hud_banner(fin, s_pt, rgb(214, 104, 46));
     if (s_phase == PH_CLEAR) hud_banner("STAGE CLEAR", s_pt, rgb(36, 116, 118));
