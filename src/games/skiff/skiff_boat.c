@@ -563,7 +563,7 @@ static void sink(int i, int killer, int cause) {
 
 static void damage(int i, int by, int cause) {
     Boat* b = &g_boat[i];
-    if (!b->alive) return;
+    if (!b->alive || g_truce) return;
     b->hp--;
     b->hit_t = 0.6f;
     b->roll_v += rr(-5, 5);
@@ -875,6 +875,10 @@ static void end_ball(Ball* B, bool splash) {
     }
 }
 
+void balls_spend(void) {
+    for (int k = 0; k < MAX_BALLS; k++) g_ball[k].life = minf(g_ball[k].life, g_ball[k].t + 0.3f);
+}
+
 static void balls_step(void) {
     for (int k = 0; k < MAX_BALLS; k++) {
         Ball* B = &g_ball[k];
@@ -928,7 +932,7 @@ static void balls_step(void) {
                 sfx_play(SFX_STONE_CLANK, 0.7f, 1.0f, pan_of(B->x));
             }
             // boats
-            for (int i = 0; i < g_nboats && B->used; i++) {
+            for (int i = 0; i < g_nboats && B->used && !g_truce; i++) {
                 Boat* b = &g_boat[i];
                 if (!b->used || !b->alive) continue;
                 if (i == B->owner && B->bounces == 0 && B->t < 0.6f) continue;
@@ -939,7 +943,7 @@ static void balls_step(void) {
                 }
             }
             // mines
-            for (int m = 0; m < MAX_MINES && B->used; m++) {
+            for (int m = 0; m < MAX_MINES && B->used && !g_truce; m++) {
                 Mine* M = &g_mine[m];
                 if (M->used && (M->x - B->x) * (M->x - B->x) + (M->z - B->z) * (M->z - B->z) < (MINE_R + BALL_R) * (MINE_R + BALL_R)) {
                     end_ball(B, false);
@@ -988,7 +992,7 @@ static void mines_step(void) {
                 m->vz -= 1.5f * vn * nz;
             }
         }
-        if (!m->armed && m->t >= MINE_ARM) {
+        if (!m->armed && m->t >= MINE_ARM && !g_truce) {
             m->armed = true;
             sfx_play(SFX_ARM_BEEP, 0.5f, 1.0f, pan_of(m->x));
         }
@@ -998,7 +1002,7 @@ static void mines_step(void) {
                 Boat* b = &g_boat[i];
                 if (b->used && b->alive && hull_dist(b, m->x, m->z) < boat_radius(b) + MINE_R) boom = true;
             }
-        if (boom) explode_mine(k);
+        if (boom && !g_truce) explode_mine(k);
     }
 }
 
@@ -1086,14 +1090,9 @@ void boats_step(bool live) {
         b->in_fire = b->in_mine = false;
     }
     boats_collide();
-    if (live) {
-        balls_step();
-        mines_step();
-        shells_step();
-    } else {
-        for (int k = 0; k < MAX_BALLS; k++)
-            if (g_ball[k].used && (g_ball[k].t += DT) > g_ball[k].life) end_ball(&g_ball[k], true);
-    }
+    balls_step();
+    mines_step();
+    shells_step();
     debris_step();
     for (int o = 0; o < g_arena.nobs; o++) g_arena.obs[o].hit_t = maxf(0, g_arena.obs[o].hit_t - DT);
 }

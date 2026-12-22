@@ -176,6 +176,7 @@ extern Mine g_mine[MAX_MINES];
 extern Rng g_srng;
 extern int g_freeze;
 extern bool g_live;              // the round is on: helms, triggers and reload timers run
+extern bool g_truce;             // the round is decided: what is still in the air does no harm
 extern float g_shake, g_time;
 extern const GXColor HULL_PAINT[MAX_PLAYERS];
 
@@ -192,6 +193,7 @@ void boat_draw_aim(int i, float alpha);
 float boat_max_speed(void);
 void boat_muzzle(const Boat* b, float* x, float* z);
 int  balls_of(int owner);
+void balls_spend(void);           // everything still flying drops into the water
 float boat_radius(const Boat* b);
 #define MAX_SHELLS 8
 typedef struct { bool used; int owner; float x0, z0, x1, z1, t, dur; } Shell;

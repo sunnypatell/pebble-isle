@@ -32,11 +32,13 @@ static void pf_mark(int k) {
 
 #define INTRO_TIME   3.0f
 #define ROUND_TIME   45.0f
+#define TRADE_T      0.4f          // shots already in the air this long after the last sinking still count
 #define ROUND_END_T  2.6f
-#define FINISH_T     2.4f
-#define TALLY_T      4.0f
+#define FINISH_T     2.3f
+#define TALLY_T      3.6f
+#define MAX_ROUNDS   9
 
-enum { PH_INTRO, PH_PLAY, PH_ROUND_END, PH_FINISH, PH_TALLY, PH_DONE };
+enum { PH_INTRO, PH_PLAY, PH_ROUND_END, PH_FINISH, PH_TALLY };
 
 // ---- the solo ladder: handcrafted missions against mission craft, three lives, a card before each
 #define MISSION_TIME 120.0f
@@ -115,13 +117,13 @@ typedef struct {
 
 Rng g_srng;
 int g_freeze;
-bool g_live;
+bool g_live, g_truce;
 float g_shake, g_time;
 
 static MatchSetup s_set;
 static Player s_pl[MAX_PLAYERS];
 static int s_n, s_phase, s_round, s_need, s_round_winner;
-static bool s_solo;
+static bool s_solo, s_time_up;
 static int s_layout = -1;
 static int s_mission, s_lives, s_cleared, s_nboats_total;
 static float s_pt, s_clock, s_total;
@@ -248,6 +250,23 @@ static int alive_count(int* last) {
     return n;
 }
 
+static bool match_over(void) {
+    for (int i = 0; i < s_n; i++)
+        if (s_pl[i].wins >= s_need) return true;
+    return s_round >= MAX_ROUNDS - 1;
+}
+
+// the slot leading on rounds won, then sinkings; -1 when that is shared
+static int match_winner(void) {
+    int best = -1, top = -1;
+    for (int i = 0; i < s_n; i++) {
+        int sc = s_pl[i].wins * 100 + s_pl[i].sinks;
+        if (sc > top) top = sc, best = i;
+        else if (sc == top) best = -1;
+    }
+    return best;
+}
+
 // the harbour geometry, its meshes and the water's baked view all follow the layout
 static void load_layout(int layout) {
     if (layout == s_layout) return;
@@ -300,6 +319,7 @@ static void round_begin(void) {
     s_pt = 0;
     s_clock = 0;
     s_settle = 0;
+    s_time_up = g_truce = false;
     arena_booms_update(0);
 }
 
@@ -451,7 +471,7 @@ static void pose_update(int i) {
     PebAnim anim = PEB_IDLE;
     PebFace face = FACE_AUTO;
     if (s_phase == PH_TALLY || s_phase == PH_ROUND_END || s_phase == PH_FINISH) {
-        bool win = (s_phase == PH_TALLY) ? (s_solo ? i == 0 && s_cleared > 0 : i < s_n && s_pl[i].wins == s_need) : s_round_winner == i;
+        bool win = s_phase == PH_TALLY && !s_solo ? i == match_winner() : s_round_winner == i;
         if (win && b->alive) anim = PEB_CELEBRATE, face = FACE_GRIN;
     } else if (b->recoil > 0.3f) {
         face = FACE_DETERMINED;
@@ -536,10 +556,13 @@ static void init(const MatchSetup* setup) {
 static void end_round(void) {
     int last = -1, n = alive_count(&last);
     s_round_winner = n == 1 ? last : -1;
+    g_truce = true;
+    balls_spend();
     if (s_solo) {
         int foes = 0;
         for (int i = 1; i < g_nboats; i++) foes += g_boat[i].alive;
         s_round_winner = (foes == 0 && g_boat[0].alive) ? 0 : -1;
+        s_time_up = foes > 0 && g_boat[0].alive;
         if (s_round_winner == 0) {
             s_cleared++;
             // a spare life every third mission
@@ -554,7 +577,8 @@ static void end_round(void) {
         return;
     }
     // on the clock with several afloat, the round goes to the one who sank the most this round
-    if (n > 1) {
+    s_time_up = n > 1;
+    if (s_time_up) {
         int best = -1, top = -1;
         bool tie = false;
         for (int i = 0; i < g_nboats; i++) {
@@ -563,12 +587,41 @@ static void end_round(void) {
             else if (g_boat[i].sinks == top) tie = true;
         }
         if (!tie && top > 0) s_round_winner = best;
+        char msg[64];
+        if (s_round_winner >= 0) snprintf(msg, sizeof msg, "Time's up. %s sank the most.", name_of(s_round_winner));
+        else snprintf(msg, sizeof msg, "Time's up. Nobody takes the round.");
+        announce(msg);
     }
     if (s_round_winner >= 0 && s_round_winner < s_n) s_pl[s_round_winner].wins++;
-    s_phase = PH_ROUND_END;
+    // the round that decides the match goes straight to the finish
+    s_phase = match_over() ? PH_FINISH : PH_ROUND_END;
     s_pt = 0;
-    sfx_play(s_round_winner >= 0 ? SFX_WHISTLE : SFX_TIMEUP, 0.8f, 1.0f, 0);
+    sfx_play(s_phase == PH_FINISH ? SFX_TIMEUP : SFX_WHISTLE, 0.85f, 1.0f, 0);
     test_log("skiff round %d: winner %d after %.1fs", s_round + 1, s_round_winner, s_clock);
+}
+
+static int craft_afloat(void) {
+    int n = 0;
+    for (int i = 1; i < g_nboats; i++) n += g_boat[i].alive;
+    return n;
+}
+
+static bool skip_pressed(void) {
+    for (int i = 0; i < s_n; i++)
+        if (s_pl[i].human && !s_pl[i].bot && (g_pad[s_pl[i].pad].down & BTN_A)) return true;
+    return false;
+}
+
+static void begin_tally(void) {
+    s_phase = PH_TALLY;
+    s_pt = 0;
+    int w = s_solo ? (s_cleared > 0 ? 0 : -1) : match_winner();
+    bool all = s_solo && s_mission >= (int)N_MISSIONS;
+    sfx_play(s_solo && !all ? SFX_WHISTLE : SFX_FANFARE, 0.8f, 1.0f, 0);
+    if (w < 0 || !g_boat[w].alive || (s_solo && !all)) return;
+    sfx_play(SFX_CHEER, 0.7f, 1.0f, 0);
+    fx_burst(FX_CONFETTI, to_world(g_boat[w].x, 2.6f, g_boat[w].z), 60, 5.0f, WHITE, 0.2f);
+    game_rumble(w, 20);
 }
 
 static void log_summary(void) {
@@ -744,35 +797,22 @@ static bool update(void) {
                 announce("The log booms are swinging shut");
                 sfx_play(SFX_FOGHORN, 0.7f, 1.0f, 0);
             }
-            int n = alive_count(NULL);
-            // a short beat after the last sinking before the round is called
-            if (s_solo) {
-                int foes = 0;
-                for (int i = 1; i < g_nboats; i++) foes += g_boat[i].alive;
-                if (foes == 0 || !g_boat[0].alive || s_clock >= MISSION_TIME) {
-                    s_settle += DT;
-                    if (s_settle > 1.2f || s_clock >= MISSION_TIME) end_round();
-                }
-            } else if (n <= 1 || s_clock >= ROUND_TIME) {
-                s_settle += DT;
-                if (s_settle > 1.0f || s_clock >= ROUND_TIME) end_round();
+            // shots already on their way can still trade; after that whoever is left is safe
+            bool decided = s_solo ? craft_afloat() == 0 || !g_boat[0].alive : alive_count(NULL) <= 1;
+            bool clock_out = s_clock >= (s_solo ? MISSION_TIME : ROUND_TIME);
+            if (decided) s_settle += DT;
+            if (s_settle > TRADE_T && !g_truce) {
+                g_truce = true;
+                balls_spend();
             }
+            if (s_settle > 1.0f || clock_out) end_round();
             break;
         }
         case PH_ROUND_END: {
             if (s_pt >= ROUND_END_T) {
-                bool over = false;
-                for (int i = 0; i < s_n; i++) over |= s_pl[i].wins >= s_need;
-                if (s_round >= 8) over = true;
-                if (s_solo) {
-                    if (s_round_winner == 0) s_mission++;
-                    over = s_lives <= 0 || s_mission >= (int)N_MISSIONS || s_round >= test_get_int("max_rounds", 60);
-                }
-                if (over) {
-                    s_phase = PH_FINISH;
-                    s_pt = 0;
-                    sfx_play(SFX_TIMEUP, 0.9f, 1.0f, 0);
-                } else {
+                if (s_solo && s_round_winner == 0) s_mission++;
+                if (s_solo && (s_lives <= 0 || s_mission >= (int)N_MISSIONS || s_round >= test_get_int("max_rounds", 60))) begin_tally();
+                else {
                     s_round++;
                     round_begin();
                 }
@@ -780,20 +820,14 @@ static bool update(void) {
             break;
         }
         case PH_FINISH:
-            if (s_pt >= FINISH_T) {
-                s_phase = PH_TALLY;
-                s_pt = 0;
-                sfx_play(SFX_FANFARE, 0.8f, 1.0f, 0);
-            }
+            if (s_pt >= FINISH_T) begin_tally();
             break;
         case PH_TALLY:
-            if (s_pt >= TALLY_T) {
-                s_phase = PH_DONE;
+            if (s_pt >= TALLY_T || (s_pt > 0.8f && skip_pressed())) {
                 if (test_active()) log_summary();
-                return true;
+                return true;   // still in the tally: the fade to the results draws this view
             }
             break;
-        default: return true;
     }
     pf_mark(PF_INPUT);
     if (g_freeze > 0) {
@@ -959,12 +993,12 @@ static void draw_hud(void) {
     }
     if (s_phase == PH_ROUND_END) {
         char r[40];
-        if (s_solo) snprintf(r, sizeof r, s_round_winner == 0 ? "MISSION CLEAR" : s_lives > 0 ? "SUNK" : "GAME OVER");
+        if (s_solo) snprintf(r, sizeof r, "%s", s_round_winner == 0 ? "MISSION CLEAR" : s_lives <= 0 ? "GAME OVER" : s_time_up ? "TIME UP" : "SUNK");
         else if (s_round_winner >= 0) {
             snprintf(r, sizeof r, "%s TAKES IT", s_set.peb[s_round_winner].name);
             for (char* c = r; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
         }
-        else snprintf(r, sizeof r, "NO SURVIVORS");
+        else snprintf(r, sizeof r, "%s", s_time_up ? "TIME UP" : "NO SURVIVORS");
         GXColor bc = s_solo ? (s_round_winner == 0 ? rgb(36, 116, 118) : rgb(150, 60, 52))
                             : s_round_winner >= 0 ? PLAYER_COLORS_DARK[s_round_winner] : rgb(90, 96, 110);
         hud_banner(r, s_pt, bc);
