@@ -611,7 +611,8 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         mtx_mul(m, m, down);
         mtx_mul(low[BL_FOOT_R + i], c.root, m);
     }
-    lift[0][0] = lift[1][0] = maxf(lift[0][0], lift[1][0]);   // no step in the middle
+    // no step in the middle, and no point hanging down between two raised thighs
+    lift[0][0] = lift[1][0] = maxf(maxf(lift[0][0], lift[1][0]), 0.85f * minf(lift[0][1], lift[1][1]));
     for (int i = 0; i < 2; i++) {
         Mtx m;
         hem_mtx(m, i ? 1.0f : -1.0f, lift[i], hem_low, &b);
