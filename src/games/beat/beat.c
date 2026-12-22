@@ -865,7 +865,7 @@ static void calib_update(void) {
             if (best > -0.15f && best < 0.30f) B.cal_err[B.cal_taps++] = best;
             play_drum(0, HIT_CENTER, 0.8f);
         }
-        if (B.live && (B.cal_taps >= 20 || b > 52.0f)) {
+        if (B.live && (B.cal_taps >= CAL_TAPS || b > 52.0f)) {
             if (B.cal_taps >= 8) {
                 float tmp[32];
                 memcpy(tmp, B.cal_err, sizeof(float) * (size_t)B.cal_taps);

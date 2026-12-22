@@ -145,6 +145,7 @@ enum { PH_WAIT, PH_PLAY, PH_OUTRO, PH_CALIB, PH_STAGE, PH_STAGE_END, PH_DONE };
 #define W_GREAT   0.070f
 #define W_GOOD    0.110f
 #define W_MISS    0.140f
+#define CAL_TAPS  20               // taps the timing setup wants
 #define STAGE_CARD_TIME 3.0f       // the card before a ladder song
 #define STAGE_END_TIME  3.0f       // the result after it
 

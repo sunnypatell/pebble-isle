@@ -335,24 +335,24 @@ static void draw_tags(void) {
 // ---------------------------------------------------------------- the fire meter
 
 static void draw_fire_meter(void) {
-    float w = 196, h = 9, x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 16;
+    const float PW = 288, PH = 30, w = 168, h = 10, px = UI_W * 0.5f - PW * 0.5f, py = UI_SAFE_Y + 2;
+    float x = px + 60, y = py + (PH - h) * 0.5f;
     float pop = B.tier_t < 0.4f && B.tier_dir > 0 ? 1 - B.tier_t / 0.4f : 0;
-    d2_shadow(x - 12, y - 11, w + 76, 31, 6, 10, rgba(0, 0, 0, 90));
-    d2_rrect(x - 12, y - 11, w + 76, 31, 6, rgba(22, 16, 14, 205));
+    d2_shadow(px, py + 3, PW, PH, 6, 10, rgba(0, 0, 0, 90));
+    d2_rrect(px, py, PW, PH, 6, rgba(22, 16, 14, 212));
+    text_font(FONT_DISPLAY);
+    text_draw("FIRE", px + 14, py + PH * 0.5f + 1, 18, ALIGN_LEFT, rgb(244, 218, 188), NO_OUTLINE);
     float fill = saturate(B.heat);
-    d2_rrect(x, y, w, h, 3, rgba(60, 44, 36, 255));
-    if (fill > 0.01f) d2_rrect_grad(x, y, w * fill, h, 3, rgb(255, 196, 92), rgb(222, 92, 30));
+    d2_rrect(x, y, w, h, 3, rgba(66, 48, 40, 255));
+    if (fill > 0.02f) d2_rrect_grad(x, y, w * fill, h, 3, rgb(255, 196, 92), rgb(222, 92, 30));
     for (int t = 1; t < 4; t++) {
         float mx = x + w * FIRE_AT[t];
         d2_line(mx, y - 2, mx, y + h + 2, 1.5f, B.heat >= FIRE_AT[t] ? rgba(255, 240, 210, 220) : rgba(150, 130, 120, 200));
     }
-    text_font(FONT_UI);
-    text_draw("FIRE", x, y - 5.5f, 8.5f, ALIGN_LEFT, rgba(236, 210, 180, 210), NO_OUTLINE);
     char m[16];
     snprintf(m, sizeof m, "x%d", clampi(B.tier + 1, 1, 4));
-    text_font(FONT_DISPLAY);
     GXColor mc = B.tier >= 3 ? rgb(255, 214, 102) : B.tier >= 1 ? rgb(255, 170, 90) : rgb(220, 200, 186);
-    text_draw(m, x + w + 34, y + 4.5f, 22 * (1 + 0.3f * pop), ALIGN_CENTER, mc, rgba(30, 14, 8, 220));
+    text_draw(m, px + PW - 30, py + PH * 0.5f + 1, 24 * (1 + 0.3f * pop), ALIGN_CENTER, mc, rgba(30, 14, 8, 220));
     text_font(FONT_UI);
 }
 
@@ -391,7 +391,7 @@ static void draw_caption(void) {
     d2_skew_rect(UI_W * 0.5f - tw * 0.5f - 18 + slide, y + 11, tw + 36, 2.5f, 1, rgba(240, 130, 52, (u8)(230 * a)));
     text_draw(line, UI_W * 0.5f + slide, y, 21, ALIGN_CENTER, rgba(255, 238, 214, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_UI);
-    if (sub[0]) text_draw(sub, UI_W * 0.5f, y + 25, 11.5f, ALIGN_CENTER, rgba(255, 236, 214, (u8)(230 * a)), rgba(16, 10, 6, (u8)(170 * a)));
+    if (sub[0]) text_draw(sub, UI_W * 0.5f, y + 26, 14, ALIGN_CENTER, rgba(255, 236, 214, (u8)(240 * a)), rgba(16, 10, 6, (u8)(190 * a)));
 }
 
 static void draw_together(void) {
@@ -406,7 +406,7 @@ static void draw_together(void) {
     int bonus = B.pl[0].pop_pts;
     if (bonus >= 1000) snprintf(pp, sizeof pp, "+%d,%03d each", bonus / 1000, bonus % 1000);
     else snprintf(pp, sizeof pp, "+%d each", bonus);
-    text_draw(pp, UI_W * 0.5f, UI_H * 0.30f + 26, 13, ALIGN_CENTER, rgba(255, 236, 200, (u8)(240 * a)), rgba(40, 18, 8, (u8)(200 * a)));
+    text_draw(pp, UI_W * 0.5f, UI_H * 0.30f + 27, 15, ALIGN_CENTER, rgba(255, 236, 200, (u8)(240 * a)), rgba(40, 18, 8, (u8)(200 * a)));
 }
 
 static void draw_count_in(void) {
@@ -426,21 +426,35 @@ static void draw_count_in(void) {
 }
 
 static void draw_song_card(void) {
-    // the song's name over the intro, lower left
-    if (B.phase != PH_PLAY && B.phase != PH_WAIT) return;
+    // the song's name over the opening shot. a ladder stage has already introduced its own
+    if (B.ladder || (B.phase != PH_PLAY && B.phase != PH_WAIT)) return;
     float t = B.live ? B.beat * beat_spb() : 0;
     float a = saturate((t - 0.4f) * 3) * (1 - smoothstep(5.0f, 6.0f, t));
     if (a <= 0.01f) return;
-    float x = UI_SAFE_X + 14 - 10 * (1 - ease_out_cubic(saturate((t - 0.4f) * 2))), y = HUD_CHIPS_TOP - 112;
+    float x = UI_SAFE_X + 14 - 10 * (1 - ease_out_cubic(saturate((t - 0.4f) * 2))), y = UI_SAFE_Y + 74;
     char bpm[24];
-    snprintf(bpm, sizeof bpm, "%.0f BPM%s", B.bpm * B.tempo, B.ladder ? "" : "");
+    snprintf(bpm, sizeof bpm, "%.0f BPM", B.bpm * B.tempo);
     text_font(FONT_DISPLAY);
-    float tw = text_width(song_title(B.song), 30);
-    d2_skew_rect(x - 8, y - 20, tw + 40, 40, 10, rgba(20, 14, 12, (u8)(180 * a)));
-    d2_skew_rect(x - 8, y + 20, tw + 40, 3, 1, rgba(240, 130, 52, (u8)(230 * a)));
-    text_draw(song_title(B.song), x + 6, y, 30, ALIGN_LEFT, rgba(255, 240, 222, (u8)(255 * a)), NO_OUTLINE);
+    float tw = text_width(song_title(B.song), 32);
+    d2_skew_shadow(x - 8, y - 17, tw + 40, 43, 10, 0, 12, rgba(0, 0, 0, (u8)(90 * a)));
+    d2_skew_rect(x - 8, y - 21, tw + 40, 42, 10, rgba(20, 14, 12, (u8)(200 * a)));
+    d2_skew_rect(x - 8, y + 21, tw + 40, 3, 1, rgba(240, 130, 52, (u8)(230 * a)));
+    text_draw(song_title(B.song), x + 6, y, 32, ALIGN_LEFT, rgba(255, 240, 222, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(bpm, x + 8, y + 33, 11, ALIGN_LEFT, rgba(240, 220, 200, (u8)(220 * a)), rgba(16, 10, 6, (u8)(150 * a)));
+    text_draw(bpm, x + 6, y + 37, 14, ALIGN_LEFT, rgba(250, 230, 208, (u8)(240 * a)), rgba(16, 10, 6, (u8)(190 * a)));
+}
+
+// the controls, each beside the note it answers
+static void draw_legend(float a) {
+    if (a <= 0.01f) return;
+    static const char* const LINE = "       [A] Center         [B] Rim     [1] Timing setup";
+    hud_hint(LINE, a);
+    float x = UI_W * 0.5f - hud_glyph_text_width(LINE, 18) * 0.5f, y = HUD_CHIPS_TOP - 28;
+    float lead = hud_glyph_text_width("       [A] Center         ", 18);
+    Note n = {.type = HIT_CENTER, .uni = -1};
+    draw_note(&n, x + 13, y, 9.5f, a);
+    n.type = HIT_RIM;
+    draw_note(&n, x + lead - 17, y, 9.5f, a);
 }
 
 // ---------------------------------------------------------------- ladder and calibration cards
@@ -458,11 +472,11 @@ static void draw_stage_card(void) {
     panel(cx, cy, 380, 150, a);
     char top[32];
     snprintf(top, sizeof top, "STAGE %d OF %d", B.stage + 1, beat_stage_count());
-    text_draw(top, cx, cy - 50, 12, ALIGN_CENTER, rgba(150, 110, 90, (u8)(255 * a)), NO_OUTLINE);
+    text_draw(top, cx, cy - 50, 14, ALIGN_CENTER, rgba(150, 104, 80, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_DISPLAY);
     text_draw(beat_stage_name(), cx, cy - 22, 32, ALIGN_CENTER, rgba(40, 30, 28, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(beat_stage_goal(), cx, cy + 12, 15, ALIGN_CENTER, rgba(70, 60, 56, (u8)(255 * a)), NO_OUTLINE);
+    text_draw(beat_stage_goal(), cx, cy + 12, 17, ALIGN_CENTER, rgba(70, 60, 56, (u8)(255 * a)), NO_OUTLINE);
     char s[40];
     snprintf(s, sizeof s, "%s, %.0f BPM", song_title(beat_stage_song()), music_beatmap(beat_stage_song()) ? music_beatmap(beat_stage_song())->bpm * beat_stage_tempo() : 0);
     text_draw(s, cx, cy + 40, 14, ALIGN_CENTER, rgba(150, 104, 80, (u8)(255 * a)), NO_OUTLINE);
@@ -500,28 +514,29 @@ static void draw_ladder_plate(void) {
 static void draw_calib(void) {
     if (B.phase != PH_CALIB) return;
     float cx = UI_W * 0.5f, cy = UI_H * 0.44f;
-    panel(cx, cy, 440, 196, 1);
+    panel(cx, cy, 480, 204, 1);
     text_font(FONT_DISPLAY);
-    text_draw("TIMING SETUP", cx, cy - 72, 26, ALIGN_CENTER, rgb(40, 30, 28), NO_OUTLINE);
+    text_draw("TIMING SETUP", cx, cy - 74, 28, ALIGN_CENTER, rgb(40, 30, 28), NO_OUTLINE);
     text_font(FONT_UI);
     GXColor body = rgb(70, 60, 56);
     if (B.cal_state == 0) {
-        text_draw("Listen for the drum and tap [A] with every hit you hear.", cx, cy - 40, 13, ALIGN_CENTER, body, NO_OUTLINE);
-        text_draw("Follow the sound, not the picture.", cx, cy - 22, 13, ALIGN_CENTER, body, NO_OUTLINE);
+        hud_glyph_text("Listen for the drum and tap [A] with every hit you hear.", cx, cy - 42, 16, ALIGN_CENTER, body, NO_OUTLINE);
+        text_draw("Follow the sound, not the picture.", cx, cy - 20, 16, ALIGN_CENTER, body, NO_OUTLINE);
         // one dot per tap, placed by how late it was
         float x0 = cx - 170, x1 = cx + 170, y = cy + 26;
         d2_line(x0, y, x1, y, 2, rgba(180, 160, 150, 255));
         float zx = x0 + (x1 - x0) * (0.10f / 0.35f);
         d2_line(zx, y - 10, zx, y + 10, 2, rgb(232, 120, 48));
-        text_draw("on the beat", zx, y + 20, 10, ALIGN_CENTER, rgb(150, 110, 90), NO_OUTLINE);
-        text_draw("later", x1, y + 20, 10, ALIGN_RIGHT, rgb(150, 110, 90), NO_OUTLINE);
+        text_draw("on the beat", zx, y + 21, 14, ALIGN_CENTER, rgb(150, 104, 80), NO_OUTLINE);
+        text_draw("later", x1, y + 21, 14, ALIGN_RIGHT, rgb(150, 104, 80), NO_OUTLINE);
         for (int k = 0; k < B.cal_taps; k++) {
             float u = saturate((B.cal_err[k] + 0.10f) / 0.35f);
             spr(SPR_DISC, x0 + (x1 - x0) * u, y, 5, rgba(232, 120, 48, 200));
         }
-        char c[24];
-        snprintf(c, sizeof c, "%d taps", B.cal_taps);
-        text_draw(c, cx, cy + 66, 12, ALIGN_CENTER, rgb(150, 110, 90), NO_OUTLINE);
+        char c[40];
+        if (B.beat < 15.0f) snprintf(c, sizeof c, "The drum comes in after the intro.");
+        else snprintf(c, sizeof c, "%d of %d taps", B.cal_taps, CAL_TAPS);
+        text_draw(c, cx, cy + 76, 15, ALIGN_CENTER, rgb(150, 104, 80), NO_OUTLINE);
         hud_hint("[A] Tap   [B] Cancel", 1);
     } else if (B.cal_state == 1) {
         char r[64];
@@ -529,11 +544,11 @@ static void draw_calib(void) {
         if (ms > 8) snprintf(r, sizeof r, "Your TV delivers the sound %d ms late.", ms);
         else if (ms < -8) snprintf(r, sizeof r, "You play %d ms ahead of the sound.", -ms);
         else snprintf(r, sizeof r, "Your timing is spot on.");
-        text_draw(r, cx, cy - 26, 15, ALIGN_CENTER, body, NO_OUTLINE);
-        text_draw("Hits will be judged with this in mind.", cx, cy + 0, 13, ALIGN_CENTER, body, NO_OUTLINE);
+        text_draw(r, cx, cy - 20, 18, ALIGN_CENTER, body, NO_OUTLINE);
+        text_draw("Hits will be judged with this in mind.", cx, cy + 10, 16, ALIGN_CENTER, body, NO_OUTLINE);
         hud_hint("[A] Keep it   [B] Leave it as it was", 1);
     } else {
-        text_draw("Not enough taps to measure. Try again?", cx, cy - 16, 15, ALIGN_CENTER, body, NO_OUTLINE);
+        text_draw("Not enough taps to measure. Try again?", cx, cy - 10, 18, ALIGN_CENTER, body, NO_OUTLINE);
         hud_hint("[A] Try again   [B] Back", 1);
     }
 }
@@ -563,7 +578,8 @@ void hud_draw_all(void) {
             if (P->score > B.pl[best].score) best = i;
         }
         hud_scores(&B.set, labels, B.n > 1 && B.pl[best].score > 0 ? 1 << best : 0);
-        draw_fire_meter();
+        // the outro belongs to the fire itself and the sky over it
+        if (B.phase != PH_OUTRO) draw_fire_meter();
     }
     draw_caption();
     draw_together();
@@ -571,8 +587,7 @@ void hud_draw_all(void) {
     draw_song_card();
     draw_ladder_plate();
     if ((B.phase == PH_WAIT || B.phase == PH_PLAY) && B.beat < (B.ch.lead_in - 1) * 4.0f) {
-        float a = B.phase == PH_WAIT ? 1 : 1 - smoothstep((B.ch.lead_in - 1) * 4.0f - 2, (B.ch.lead_in - 1) * 4.0f - 0.5f, B.beat);
-        hud_hint("[A] Center   [B] Rim   [1] Timing setup", a);
+        draw_legend(B.phase == PH_WAIT ? 1 : 1 - smoothstep((B.ch.lead_in - 1) * 4.0f - 1.5f, (B.ch.lead_in - 1) * 4.0f - 0.2f, B.beat));
     }
     // a ladder song goes straight to its result
     if (B.phase == PH_OUTRO && !B.ladder) hud_banner("FINISH", B.pt, rgb(232, 120, 48));
