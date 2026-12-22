@@ -58,6 +58,7 @@ static Mesh* s_caus;
 static Mesh* s_weed;
 static Mesh* s_grass;
 static Mesh* s_jetty;
+static Mesh* s_bar;
 typedef struct { V3 p; float yaw, s, ph; int kind; } Clump;
 #define MAX_CLUMPS 40
 static Clump s_clump[MAX_CLUMPS];
@@ -386,14 +387,16 @@ static void build_weed(void) {
 }
 
 // the old jetty: a line of weathered posts off the pier's east corner, algae at the waterline
+#define NPOST 6
+static const float POST[NPOST][4] = {      // x, z, top, radius
+    {87.6f, 49.4f, 1.15f, 0.19f}, {88.3f, 51.6f, 0.95f, 0.18f}, {88.9f, 53.9f, 0.55f, 0.17f},
+    {89.7f, 56.2f, 0.82f, 0.18f}, {90.3f, 58.3f, 0.35f, 0.16f}, {86.5f, 52.4f, 0.25f, 0.15f},
+};
+
 static void build_jetty(void) {
     mb_begin(0);
-    static const float P[][4] = {
-        {87.6f, 49.4f, 1.15f, 0.19f}, {88.3f, 51.6f, 0.95f, 0.18f}, {88.9f, 53.9f, 0.55f, 0.17f},
-        {89.7f, 56.2f, 0.82f, 0.18f}, {90.3f, 58.3f, 0.35f, 0.16f}, {86.5f, 52.4f, 0.25f, 0.15f},
-    };
-    for (int p = 0; p < ARRAY_LEN(P); p++) {
-        float x = P[p][0], z = P[p][1], top = P[p][2], r = P[p][3];
+    for (int p = 0; p < NPOST; p++) {
+        float x = POST[p][0], z = POST[p][1], top = POST[p][2], r = POST[p][3];
         float bed = bed_y(x, z) - 0.2f;
         const int SEG = 10, RINGS = 9;
         u16 base = mb_count();
@@ -408,8 +411,6 @@ static void build_jetty(void) {
                 GXColor c = color_lerp(rgb(132, 116, 96), rgb(108, 96, 82), h01(s, k, p));
                 c = color_lerp(c, rgb(40, 56, 34), alg * 0.85f);
                 if (y > 0.0f && y < 0.18f && h01(s * 7, k, p) > 0.6f) c = rgb(214, 208, 190);   // barnacles
-                // seen through the water the post fades into the blue below
-                if (y < 0) c = color_lerp(c, rgb(16, 86, 104), saturate(-y * 0.45f));
                 mb_vert(v3(x + n.x * r * wob, y, z + n.z * r * wob), n, c);
             }
         }
@@ -435,6 +436,30 @@ static void build_jetty(void) {
     s_jetty = mb_end(0);
 }
 
+// the sandbar's dry crown: pale sand with wind ripples, fading out where the water thins over it
+#define BAR_X 64.8f
+#define BAR_Z 72.2f
+static void build_bar(void) {
+    enum { RINGS = 7, SEG = 28 };
+    mb_begin(0);
+    for (int k = 0; k <= RINGS; k++)
+        for (int s = 0; s <= SEG; s++) {
+            float a = s * TAU_F / SEG, r = 3.6f * k / RINGS;
+            float x = BAR_X + cosf(a) * r, z = BAR_Z + sinf(a) * r * 1.15f, h = world_island_height(x, z);
+            float dry = smoothstep(-0.05f, 0.10f, h + 0.03f * sinf(a * 5 + r));
+            float ripple = 0.96f + 0.05f * sinf(x * 9.0f + 2.0f * sinf(z * 1.7f));
+            GXColor c = color_scale(color_lerp(rgb(196, 176, 142), rgb(240, 222, 188), dry), ripple);
+            c.a = (u8)(255 * smoothstep(-0.12f, 0.0f, h) * (1.0f - smoothstep(0.8f, 1.0f, k / (float)RINGS)));
+            mb_vert(v3(x, maxf(h, 0) + 0.03f, z), v3(0, 1, 0), c);
+        }
+    for (int k = 0; k < RINGS; k++)
+        for (int s = 0; s < SEG; s++) {
+            int a = k * (SEG + 1) + s;
+            mb_quad(a, a + 1, a + SEG + 2, a + SEG + 1);
+        }
+    s_bar = mb_end(0);
+}
+
 static void place_clumps(void) {
     Rng r = {0xc1a5};
     s_nclump = 0;
@@ -443,7 +468,8 @@ static void place_clumps(void) {
         float a = rng_range(&r, 0, TAU_F), d = sqrtf(rng_f(&r));
         float x = 66.5f + cosf(a) * d * 4.4f, z = 55.5f + sinf(a) * d * 3.2f;
         if (water_depth(x, z) < 0.7f) continue;
-        s_clump[s_nclump++] = (Clump){v3(x, bed_y(x, z) - 0.05f, z), rng_range(&r, 0, TAU_F), rng_range(&r, 0.75f, 1.25f), rng_range(&r, 0, TAU_F), 0};
+        float fit = (water_depth(x, z) - 0.05f) / 1.6f;      // no blade breaks the surface
+        s_clump[s_nclump++] = (Clump){v3(x, bed_y(x, z) - 0.05f, z), rng_range(&r, 0, TAU_F), minf(rng_range(&r, 0.75f, 1.25f), fit), rng_range(&r, 0, TAU_F), 0};
     }
     // a few at the foot of the pilings and the old posts
     static const float P[][2] = {{72.6f, 46.6f}, {79.4f, 46.7f}, {83.0f, 47.0f}, {88.6f, 51.9f}, {89.4f, 55.6f}, {69.2f, 46.9f}};
@@ -454,7 +480,7 @@ static void place_clumps(void) {
         float x = rng_range(&r, 58.0f, 68.0f), z = rng_range(&r, 61.0f, 78.0f);
         float d = water_depth(x, z);
         if (d < 0.3f || d > 2.2f) continue;
-        s_clump[s_nclump++] = (Clump){v3(x, bed_y(x, z) - 0.02f, z), rng_range(&r, 0, TAU_F), rng_range(&r, 1.2f, 2.2f), rng_range(&r, 0, TAU_F), 1};
+        s_clump[s_nclump++] = (Clump){v3(x, bed_y(x, z) - 0.02f, z), rng_range(&r, 0, TAU_F), minf(rng_range(&r, 1.2f, 2.2f), d / 0.4f), rng_range(&r, 0, TAU_F), 1};
     }
 }
 
@@ -476,6 +502,7 @@ void water_init(void) {
     build_caustics();
     build_weed();
     build_jetty();
+    build_bar();
     place_clumps();
     build_sky_lut();
     s_tint = rgb(18, 86, 104);
@@ -488,7 +515,8 @@ void water_free(void) {
     mesh_free(s_weed);
     mesh_free(s_grass);
     mesh_free(s_jetty);
-    s_surf = s_caus = s_weed = s_grass = s_jetty = NULL;
+    mesh_free(s_bar);
+    s_surf = s_caus = s_weed = s_grass = s_jetty = s_bar = NULL;
     pi_free(s_gd);
     s_gd = NULL;
     pi_free(s_depth);
@@ -683,6 +711,14 @@ static void load_identity_model(void) {
     GX_SetCurrentMtx(GX_PNMTX0);
 }
 
+// drawn before the surface, which then closes round its waterline
+static void draw_buoy(void) {
+    Mtx b;
+    float bob = sinf(g_time * 1.3f) * 0.05f;
+    mtx_trs(b, v3(96.5f, water_height(96.5f, 66.0f) + bob - 0.12f, 66.0f), 0.3f, v3(0.55f, 0.55f, 0.55f));
+    world_draw_buoy(b, bob);
+}
+
 static void draw_clumps(void) {
     gfx_cull(GX_CULL_NONE);
     for (int k = 0; k < s_nclump; k++) {
@@ -701,6 +737,7 @@ void water_draw_under(void) {
     Mtx id;
     mtx_identity(id);
     gfx_draw(s_jetty, id, WHITE);
+    draw_buoy();
     draw_clumps();
     // caustics: two drifting webs multiplied, added onto the sand
     load_identity_model();
@@ -737,15 +774,18 @@ void water_draw_under(void) {
 }
 
 void water_draw_decor(void) {
+    Mtx id;
+    mtx_identity(id);
     if (!g_under_view) {
-        Mtx id;
-        mtx_identity(id);
         gfx_draw(s_jetty, id, WHITE);
+        draw_buoy();
+        return;
     }
-    Mtx b;
-    float bob = sinf(g_time * 1.3f) * 0.05f;
-    mtx_trs(b, v3(96.5f, bob - 0.15f, 66.0f), 0.3f, v3(0.55f, 0.55f, 0.55f));
-    world_draw_buoy(b, bob);
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_draw_unlit(s_bar, id, WHITE);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
 }
 
 void water_draw_surface(void) {
@@ -819,15 +859,27 @@ void water_draw_surface(void) {
     gfx_blend(BLEND_OFF);
 }
 
+static void ring_quad(V3 p, float r, GXColor c) {
+    dd_v(v3(p.x - r, p.y, p.z - r), c, 0, 0);
+    dd_v(v3(p.x + r, p.y, p.z - r), c, 1, 0);
+    dd_v(v3(p.x + r, p.y, p.z + r), c, 1, 1);
+    dd_v(v3(p.x - r, p.y, p.z + r), c, 0, 1);
+}
+
 void water_draw_over(void) {
     if (!g_under_view) return;
-    int n = 0;
+    int n = NPOST + 1;
     for (int k = 0; k < MAX_RINGS; k++)
         if (g_ring[k].age < g_ring[k].life) n++;
-    if (!n) return;
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
     dd_begin(&g_tx_ring, GX_QUADS, n * 4);
+    // the swell laps round the old posts and the buoy
+    for (int k = 0; k <= NPOST; k++) {
+        float x = k < NPOST ? POST[k][0] : 96.5f, z = k < NPOST ? POST[k][1] : 66.0f, r = k < NPOST ? POST[k][3] : 0.30f;
+        float w = water_height(x, z), s = r * (1.75f + 0.25f * sinf(g_time * 1.6f + k * 2.1f)) + w;
+        ring_quad(v3(x, w + 0.012f, z), s, rgba(236, 246, 250, 150));
+    }
     for (int k = 0; k < MAX_RINGS; k++) {
         Ring* r = &g_ring[k];
         if (r->age >= r->life) continue;
@@ -835,11 +887,7 @@ void water_draw_over(void) {
         float rad = r->size * (0.25f + 0.9f * ease_out_cubic(u));
         float a = r->alpha * (1 - u) * (1 - u) * smoothstep(0.0f, 0.08f, u);
         GXColor c = r->kind ? rgba(230, 244, 250, (u8)(a * 170)) : rgba(248, 252, 255, (u8)(a * 230));
-        float y = water_height(r->p.x, r->p.z) + 0.015f;
-        dd_v(v3(r->p.x - rad, y, r->p.z - rad), c, 0, 0);
-        dd_v(v3(r->p.x + rad, y, r->p.z - rad), c, 1, 0);
-        dd_v(v3(r->p.x + rad, y, r->p.z + rad), c, 1, 1);
-        dd_v(v3(r->p.x - rad, y, r->p.z + rad), c, 0, 1);
+        ring_quad(v3(r->p.x, water_height(r->p.x, r->p.z) + 0.015f, r->p.z), rad, c);
     }
     dd_end();
     gfx_depth(true, true);
