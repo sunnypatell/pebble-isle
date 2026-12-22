@@ -684,6 +684,7 @@ static void handle_events(void) {
                 sfx_play(SFX_GATE_CHIME, me ? 0.6f : 0.35f * maxf(vol, 0.2f), 1.0f + 0.06f * r->gates, pan);
                 fx_burst(FX_SPARK, e->at, 10, 2.0f, PLAYER_COLORS[e->raft], 0.12f);
                 popup(e->raft, "+GATE", PLAYER_COLORS[e->raft]);
+                art_gate_taken(e->raft, e->other);
                 rumble(e->raft, 3);
                 break;
             case EV_PEEL:

@@ -189,6 +189,7 @@ void art_draw_effects(void);         // mist, spray, light shafts (after particl
 void art_raft_pose(int i, int crew, PebPose* out);
 void art_set_crew(int i, const Peb* stern, const Peb* bow);
 void art_ghost(bool on, float x, float z, float y, float yaw);
+void art_gate_taken(int i, int gate);
 void art_set_aim(int i, bool on, float x, float z);
 float art_cave_light(V3 p);          // 0..1 how much daylight reaches p
 void  art_log_cost(void);

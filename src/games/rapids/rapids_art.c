@@ -257,16 +257,13 @@ static void make_textures(void) {
     // banners: speed gate chevrons on top, chequered finish below
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 64; x++) {
-            float r, g, b;
+            float i;
             if (y < 16) {
-                int band = ((x + (y < 8 ? y : 15 - y)) / 6) & 1;
-                if (band) { r = 0.16f; g = 0.71f; b = 0.93f; } else { r = g = b = 0.98f; }
-                if (y == 0 || y == 15) r = g = b = 0.12f;
-            } else {
-                int c = ((x / 8) + ((y - 16) / 8)) & 1;
-                r = g = b = c ? 0.1f : 0.97f;
-            }
-            put(64, x, y, r, g, b, 1);
+                // two arrows to a repeat, pointing down at the water: this way, under here
+                int fx = x % 32, tip = y + (fx < 16 ? 15 - fx : fx - 16);
+                i = y == 0 || y == 15 ? 0.3f : tip % 16 < 8 ? 1.0f : 0.58f;
+            } else i = ((x / 8) + ((y - 16) / 8)) & 1 ? 0.1f : 0.97f;
+            put(64, x, y, i, i, i, 1);
         }
     tex_create_mip(&g_tx_banner, 64, 32, s_tmp, GX_TF_RGB565, true, 3);
     pi_free(s_tmp);
@@ -282,7 +279,7 @@ static void free_textures(void) {
 
 #define ROCK_U 12
 static float s_rim[4][ROCK_U + 1];   // each boulder's outline at the waterline
-static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_lid, *s_shaft, *s_blade, *s_pole, *s_banner, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_beam;
+static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_lid, *s_shaft, *s_blade, *s_pole, *s_banner, *s_finish, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_beam;
 
 static void mtx_basis(Mtx m, V3 x, V3 y, V3 z, V3 p) {
     m[0][0] = x.x; m[0][1] = y.x; m[0][2] = z.x; m[0][3] = p.x;
@@ -361,6 +358,18 @@ static Mesh* build_tube(int NA, int NT, bool thwarts) {
     return mb_end(0);
 }
 
+// a cloth panel one unit wide hanging from y = 0; v picks the pattern, u how often it repeats
+static Mesh* build_banner(float repeats, float v0, float drop, float sag) {
+    mb_begin(0);
+    for (int k = 0; k <= 8; k++) {
+        float x = k / 8.0f, y = -sag * sinf(PI_F * x);
+        mb_vert_uv(v3(x - 0.5f, y, 0), v3(0, 0, -1), WHITE, x * repeats, v0);
+        mb_vert_uv(v3(x - 0.5f, y - drop, 0), v3(0, 0, -1), WHITE, x * repeats, v0 + 0.49f);
+    }
+    for (int k = 0; k < 8; k++) mb_quad((u16)(k * 2), (u16)(k * 2 + 1), (u16)(k * 2 + 3), (u16)(k * 2 + 2));
+    return mb_end(0);
+}
+
 static void build_raft(void) {
     const int NA = 24;
     // tube: a swept circle round a rounded oval, kicked up at bow and stern
@@ -425,17 +434,9 @@ static void build_raft(void) {
     mtx_trs_local(m, v3(0, 0.05f, 0), v3(0, 0, 0), v3(0.32f, 0.22f, 0.32f));
     mb_sphere(m, 10, 6, rgb(244, 120, 40));
     s_pole = mb_end(0);
-    mb_begin(0);
-    for (int k = 0; k <= 8; k++) {
-        float x = -0.5f + k / 8.0f, sag = 0.18f * sinf(PI_F * k / 8.0f);
-        mb_vert_uv(v3(x, -sag, 0), v3(0, 0, -1), WHITE, k * 1.5f, 0.0f);
-        mb_vert_uv(v3(x, -sag - 0.42f, 0), v3(0, 0, -1), WHITE, k * 1.5f, 0.49f);
-    }
-    for (int k = 0; k < 8; k++) {
-        u16 a = (u16)(k * 2), b = (u16)(k * 2 + 1), c = (u16)(k * 2 + 3), d = (u16)(k * 2 + 2);
-        mb_quad(a, b, c, d);
-    }
-    s_banner = mb_end(0);
+    // gates average four metres across and hang one panel a crew, arrows as wide as they are tall
+    s_banner = build_banner(1.7f / g_nraft, 0.0f, 0.6f, 0.05f);
+    s_finish = build_banner(5.0f, 0.5f, 0.92f, 0.4f);
     // start buoy
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0.02f, 0), v3(0, 0, 0), v3(0.22f, 0.18f, 0.22f));
@@ -615,6 +616,9 @@ typedef struct { float s, d, flow, age; } Swirl;
 static Swirl s_swirl[SWIRL_N];
 static int s_swirl_next;
 static float s_sunlit[MAX_RAFTS];    // how much sun reaches each raft between the walls
+static int s_gate_last[MAX_RAFTS];   // the gate each crew took last, and how long ago
+static float s_gate_t[MAX_RAFTS];
+void art_gate_taken(int i, int gate) { s_gate_last[i] = gate; s_gate_t[i] = 0; }
 static const Peb* s_crew[MAX_RAFTS][2];
 static PebPose s_pose[MAX_RAFTS][2];
 static int s_shadow[MAX_RAFTS];
@@ -662,6 +666,7 @@ void art_init(void) {
     memset(s_swirl, 0, sizeof s_swirl);
     for (int i = 0; i < MAX_RAFTS; i++) {
         s_sunlit[i] = 1;
+        s_gate_last[i] = -1;
         for (int k = 0; k < WAKE_N; k++) s_wake[i][k].age = WAKE_T;
     }
     for (int k = 0; k < SWIRL_N; k++) s_swirl[k].age = SWIRL_T;
@@ -684,7 +689,7 @@ void art_free(void) {
             if (s_rock[v][m]) mesh_free(s_rock[v][m]);
             s_rock[v][m] = NULL;
         }
-    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_lid, &s_shaft, &s_blade, &s_pole, &s_banner, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_beam};
+    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_lid, &s_shaft, &s_blade, &s_pole, &s_banner, &s_finish, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_beam};
     for (int i = 0; i < ARRAY_LEN(ms); i++) {
         if (*ms[i]) mesh_free(*ms[i]);
         *ms[i] = NULL;
@@ -955,24 +960,19 @@ static void draw_gates(void) {
             mtx_trs(m, p, g->th, v3(1, 1, 1));
             gfx_draw_soft(s_pole, m, WHITE);
         }
-        // the banner flashes white for a moment after each crew takes the gate
-        int taken = 0;
-        for (int j = 0; j < g_nraft; j++)
-            if (g_raft[j].gate_mask & (1u << i)) taken++;
-        Mtx b;
-        mtx_trs_local(b, v3_add(c, v3(0, 2.95f, 0)), v3(0, g->th, 0), v3((g->hw + 0.12f) * 2, 1, 1));
+        // one panel a crew: arrows down while it is still to come, their colour once taken, grey once missed
+        float w = (g->hw + 0.12f) * 2 / g_nraft;
         gfx_cull(GX_CULL_NONE);
-        gfx_draw_tex(s_banner, b, &g_tx_banner, taken ? rgb(255, 255, 255) : rgb(232, 236, 240), false);
-        gfx_cull(GX_CULL_BACK);
-        // a pip per crew that took it, in their colour
-        float x0 = -(g_nraft - 1) * 0.22f;
         for (int j = 0; j < g_nraft; j++) {
-            if (!(g_raft[j].gate_mask & (1u << i))) continue;
-            Mtx pm;
-            V3 pp = v3_add(v3_add(c, v3(0, 3.28f, 0)), v3_scale(side, x0 + j * 0.44f));
-            mtx_trs(pm, pp, 0, v3(0.13f, 0.13f, 0.13f));
-            gfx_draw(s_buoy, pm, PLAYER_COLORS[j]);
+            const Raft* r = &g_raft[j];
+            bool took = r->gate_mask & (1u << i), missed = !took && r->s > g->s + 0.4f;
+            float pop = took && s_gate_last[j] == i ? 0.35f * sinf(PI_F * saturate(s_gate_t[j] / 0.4f)) : 0;
+            Mtx b;
+            mtx_trs_local(b, v3_add(v3_add(c, v3(0, 2.96f + pop * 0.3f, 0)), v3_scale(side, (j - (g_nraft - 1) * 0.5f) * w)), v3(0, g->th, 0),
+                          v3(w * (0.96f + pop * 0.5f), 1 + pop, 1));
+            gfx_draw_tex(s_banner, b, &g_tx_banner, took ? PLAYER_COLORS[j] : missed ? rgb(126, 132, 142) : rgb(108, 214, 255), false);
         }
+        gfx_cull(GX_CULL_BACK);
     }
     // the start line: a string of floats across the pool
     CSample c;
@@ -998,9 +998,9 @@ static void draw_gates(void) {
             gfx_draw_soft(s_pole, m, WHITE);
         }
         Mtx b;
-        mtx_trs_local(b, v3_add(fc, v3(0, 4.6f, 0)), v3(0, c.th, 0), v3(w * 2, 2.2f, 1));
+        mtx_trs_local(b, v3_add(fc, v3(0, 4.6f, 0)), v3(0, c.th, 0), v3(w * 2, 1, 1));
         gfx_cull(GX_CULL_NONE);
-        gfx_draw_tex(s_banner, b, &g_tx_banner, WHITE, false);
+        gfx_draw_tex(s_finish, b, &g_tx_banner, WHITE, false);
         gfx_cull(GX_CULL_BACK);
     }
 }
@@ -1411,6 +1411,7 @@ static void draw_aims(void) {
 }
 
 void art_update(void) {
+    for (int i = 0; i < g_nraft; i++) s_gate_t[i] += DT;
     update_wakes();
     update_mist();
 }
