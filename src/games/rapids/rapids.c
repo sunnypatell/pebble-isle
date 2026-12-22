@@ -20,7 +20,7 @@
 
 #include <stdio.h>
 
-#define INTRO_T      (s_set.party ? 1.4f : 2.4f)   // party runs get a shorter look at the falls
+#define INTRO_T      (s_set.party ? 1.8f : 2.4f)   // party runs get a shorter look at the falls
 #define COUNT_T      3.0f
 #define FINISH_HOLD  2.6f
 #define TALLY_T      2.4f
@@ -1142,17 +1142,17 @@ static void draw_progress(void) {
 
 static void draw_course_card(float a) {
     if (a <= 0) return;
-    float w = 360, h = 64, x = UI_SAFE_X + 8, y = UI_H - UI_SAFE_Y - h - (s_solo ? 8 : HUD_CHIPS_H + 18);
+    float w = 360, h = 76, x = UI_SAFE_X + 8, y = UI_SAFE_Y + 84;
     d2_shadow(x, y + 4, w, h, 4, 14, rgba(0, 16, 40, (u8)(60 * a)));
     d2_rect_grad(x, y, w, h, rgba(255, 255, 255, (u8)(242 * a)), rgba(238, 241, 245, (u8)(242 * a)));
     d2_skew_rect(x - 6, y, 10, h, 8, with_alpha(C_ACCENT, a));
     char buf[48];
-    snprintf(buf, sizeof buf, "COURSE %d  /  %s", s_course + 1, s_solo ? "TIME TRIAL" : "RACE");
-    text_draw(buf, x + 20, y + 16, 13, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
+    snprintf(buf, sizeof buf, "STRETCH %d  \xb7  %s", s_course + 1, s_solo ? "TIME TRIAL" : "RACE");
+    text_draw(buf, x + 20, y + 17, 13, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
     text_font(FONT_DISPLAY);
-    text_draw(g_crs.name, x + 20, y + 38, 26, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+    text_draw(g_crs.name, x + 20, y + 39, 26, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(g_crs.note, x + 20, y + 56, 12, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
+    text_draw(g_crs.note, x + 20, y + 61, 13, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
 }
 
 // a crew the camera cannot frame (round a bend, far behind) gets a marker at the screen edge
@@ -1312,14 +1312,14 @@ static void draw_tally(float a) {
 
 static void draw_hud(void) {
     d2_begin();
-    if (s_phase == PH_INTRO || s_phase == PH_COUNT) draw_course_card(s_phase == PH_INTRO ? saturate(s_pt * 3) : 1.0f - saturate((s_pt - 1.6f) * 2));
+    if (s_phase == PH_INTRO || s_phase == PH_COUNT) draw_course_card(s_phase == PH_INTRO ? saturate(s_pt * 4) : 1.0f - saturate(s_pt * 4));
     if (s_phase >= PH_COUNT && s_phase <= PH_FINISH) {
         draw_tags();
         draw_clock();
         draw_progress();
         if (s_solo && s_phase != PH_FINISH) draw_solo_panel();
     }
-    if (s_phase == PH_COUNT) hud_countdown(s_pt);
+    if (s_phase == PH_COUNT || (s_phase == PH_RACE && g_time < 1.0f)) hud_countdown(s_phase == PH_COUNT ? s_pt : COUNT_T + g_time);
     if (hint_alpha() > 0) {
         static const char* H[] = {"[PTR] Point down the river to steer   [A] Stroke when the ring turns gold", "Take the gates for a push and 4 points",
                                   "[B] Back-paddle to turn tight round the rocks", "[A] Stroke right at the lip to jump the drop"};
