@@ -62,6 +62,7 @@ static int s_dlg, s_dlg_card;
 static char s_dlg_title[32];
 static char s_toast[64];
 static float s_toast_t = 9;
+static float s_plate_x, s_plate_end;     // the plate beside the title
 static bool s_shift = true;
 static Peb s_found[MII_DB_MAX];
 static int s_nfound, s_page;
@@ -116,7 +117,7 @@ static void saved_toast(const char* what) {
     char b[64];
     bool ok = flow_save();
     if (ok) snprintf(b, sizeof b, "%s", what);
-    else snprintf(b, sizeof b, save_available() ? "Couldn't write to the SD card" : "Kept until you quit: no SD card");
+    else snprintf(b, sizeof b, flow_card() ? "Couldn't write to the SD card" : "Kept until you quit: no SD card");
     toast(b);
     if (!ok) sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
 }
@@ -160,7 +161,7 @@ static void open_editor(int index) {
 static void open_editor_from(const Peb* src) {
     open_editor(-1);
     s_edit = *src;
-    if (free_parts(&s_edit)) toast("Locked items swapped for free ones");
+    if (free_parts(&s_edit)) toast("Locked items swapped out");
     s_orig = s_edit;
     s_hair_page = s_edit.hair / 12;
     s_shift = false;
@@ -250,16 +251,22 @@ static void backdrop(const char* title, const char* sub) {
         d2_skew_rect_grad(UI_W * 0.62f, 0, 70, UI_H, 150, rgba(110, 180, 230, 16), rgba(110, 180, 230, 0));
     }
     ui_header(title, sub);
+    s_plate_x = UI_MX + ui_display_width(title, 30) + 52;
+    s_plate_end = sub ? s_plate_x + text_width(sub, 16) + 42 : 0;
 }
 
 static void draw_toast(void) {
     if (s_toast_t > 2.2f) return;
     float e = ease_out_cubic(s_toast_t * 5), a = saturate(s_toast_t * 7) * (1 - smoothstep(1.9f, 2.2f, s_toast_t));
-    float w = ui_display_width(s_toast, 21) + 52, h = 38, x = UI_W - UI_MX - w - 9 + (1 - e) * 30, y = UI_SAFE_Y + 4;
+    float w = ui_display_width(s_toast, 21) + 52, h = 38, x = UI_W - UI_MX - w - 9, y = UI_SAFE_Y + 4;
+    // on 4:3 a long one takes the place of the plate beside the title instead of half covering it
+    bool over = x - 14 < s_plate_end;
+    if (over) { w += x - s_plate_x; x = s_plate_x; }
+    else x += (1 - e) * 30;
     ui_skew_shadow(x, y, w, h, 9, a);
     d2_skew_rect(x, y, w, h, 9, ui_fade(UI_DARK, a));
-    d2_skew_rect(x - 10, y, 6, h, 9, ui_fade(UI_ACCENT, a));
-    ui_display(s_toast, x + w * 0.5f + 4, y + h * 0.5f, 21, ALIGN_CENTER, ui_fade(WHITE, a), NO_OUTLINE);
+    if (!over) d2_skew_rect(x - 10, y, 6, h, 9, ui_fade(UI_ACCENT, a));
+    ui_display(s_toast, x + w * 0.5f + 4, y + h * 0.5f, ui_display_fit(s_toast, 21, w - 32), ALIGN_CENTER, ui_fade(WHITE, a), NO_OUTLINE);
 }
 
 static bool plate(int id, float x, float y, float w, float h, int icon, bool light_plate, bool on) {
