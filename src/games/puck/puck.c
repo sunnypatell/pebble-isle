@@ -558,7 +558,8 @@ static void control(int i) {
     AiOut o = {m->p, false, false};
     if (cpu || P->bot) o = ai_update(i);
     if (P->bot && !P->autop) bot_drive(i, o);
-    bool live = s_phase == PH_PLAY || s_phase == PH_SERVE;
+    // a mallet follows its player whenever the table is in view; only strikes wait for play
+    bool live = s_phase == PH_PLAY || s_phase == PH_SERVE, follow = live || (s_phase == PH_INTRO && !cpu) || (s_phase == PH_GOAL && !s_won);
     bool lunge_now = false;
     if (cpu) {
         P->aim = o.target;
@@ -574,7 +575,7 @@ static void control(int i) {
         P->a_held = false;
         lunge_now = false;
     }
-    m->target = live ? P->aim : m->p;
+    m->target = follow ? P->aim : m->p;
     if (P->a_held && !m->heavy) {
         sfx_play(SFX_PLANT, 0.45f, 1.0f, pan_x(m->p.x));
         rumble(i, 2);
@@ -1096,14 +1097,13 @@ static bool update(void) {
     }
 
     bool replay = s_phase == PH_REPLAY;
-    bool sim = s_phase == PH_PLAY || s_phase == PH_SERVE || s_phase == PH_GOAL || s_phase == PH_FINISH;
+    bool sim = s_phase == PH_INTRO || s_phase == PH_PLAY || s_phase == PH_SERVE || s_phase == PH_GOAL || s_phase == PH_FINISH;
+    g_ph.held = s_phase == PH_INTRO;
     if (s_freeze > 0) {
         s_freeze--;
         sim = false;
     }
     if (sim) {
-        if (s_phase != PH_PLAY && s_phase != PH_SERVE)
-            for (int i = 0; i < s_nmal; i++) g_ph.mal[i].target = g_ph.mal[i].p;
         phys_step();
         handle_events();
         count_goals();

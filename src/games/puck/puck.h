@@ -122,6 +122,7 @@ typedef struct {
     Puck puck[MAX_PUCKS];
     Mallet mal[MAX_MALLETS];
     int nmal;
+    bool held;                 // countdown: mallets move, pucks do not
     Event ev[MAX_EVENTS];
     int nev, ev_dropped;
     int iter_cap_hits;         // substeps that ran out of event iterations (robustness metric)

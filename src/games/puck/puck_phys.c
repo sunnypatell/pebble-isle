@@ -307,6 +307,12 @@ static void mallet_move(Mallet* m) {
     V2 p = v2_add(m->p, v2_scale(m->v, H_SUB));
     p = zone_clamp(&m->zone, p);
     push_out(&p, NULL, m->r, NULL);
+    // before the start the pucks sit fast on their dots: mallets warm up round them
+    for (int i = 0; i < MAX_PUCKS && g_ph.held; i++) {
+        V2 d = v2_sub(p, g_ph.puck[i].p);
+        float l = v2_len(d), R = m->r + PUCK_R;
+        if (g_ph.puck[i].live && l < R && l > 1e-6f) p = v2_add(g_ph.puck[i].p, v2_scale(d, R / l));
+    }
     m->p1 = p;
     m->v = v2_scale(v2_sub(p, m->p0), 1.0f / H_SUB);
 }
@@ -418,6 +424,10 @@ static void resolve_mallet(Puck* P, int pi, int mi, float t) {
 static void substep(void) {
     Table* T = &g_ph.t;
     for (int i = 0; i < g_ph.nmal; i++) mallet_move(&g_ph.mal[i]);
+    if (g_ph.held) {
+        for (int i = 0; i < g_ph.nmal; i++) g_ph.mal[i].p = g_ph.mal[i].p1;
+        return;
+    }
     float t = 0;
     int iter = 0;
     for (; iter < ITER_CAP && t < H_SUB; iter++) {
@@ -632,7 +642,7 @@ static void keep_alive(void) {
 void phys_step(void) {
     g_ph.nev = 0;
     for (int s = 0; s < SUB; s++) substep();
-    keep_alive();
+    if (!g_ph.held) keep_alive();
     for (int i = 0; i < g_ph.nmal; i++) {
         Mallet* m = &g_ph.mal[i];
         if (m->lunge_cd > 0) m->lunge_cd -= DT;
