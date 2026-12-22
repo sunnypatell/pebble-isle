@@ -61,7 +61,7 @@ static const Stage STAGES[] = {
 // ---------------------------------------------------------------- state
 
 static Rng s_rng;
-static Peb s_guest[SEATS], s_dancer[DANCERS];
+static Peb s_guest[SEATS + DANCERS];   // drummers filling the circle, then the dancers
 static TimeOfDay s_prev_time;
 static int s_sync;                 // autotest: perfect bot, logs the clock against the audio
 static u32 s_tris_peak, s_draws_peak, s_tris_sum, s_frames;
@@ -1090,6 +1090,19 @@ static void checks(void) {
 
 // ---------------------------------------------------------------- init
 
+// the next guest who is neither playing nor already round the fire: nobody meets their twin
+static const Peb* new_guest(int* at, int used) {
+    int n = peb_guest_count();
+    for (int k = 0; k < n; k++) {
+        const Peb* p = peb_guest((*at)++ % n);
+        bool taken = false;
+        for (int i = 0; i < B.n; i++) taken = taken || !strcmp(p->name, B.set.peb[i].name);
+        for (int i = 0; i < used; i++) taken = taken || !strcmp(p->name, s_guest[i].name);
+        if (!taken) return p;
+    }
+    return n > 0 ? peb_guest(*at % n) : &B.set.peb[0];
+}
+
 static void init(const MatchSetup* setup) {
     test_exempt_frame();
     memset(&B, 0, sizeof B);
@@ -1135,9 +1148,7 @@ static void init(const MatchSetup* setup) {
     mtx_trs(g_circle, spot, world_spot_yaw(SPOT_BEACH) + PI_F, v3(1, 1, 1));
     world_life_focus(spot, 6.0f);
 
-    int ng = peb_guest_count();
-    // the circle and the dancers: guests that are not already playing
-    int gi = (int)(setup->seed % 7u);
+    int gi = (int)(setup->seed % 4096u), used = 0;
     const Peb* dancers[DANCERS];
     for (int i = 0; i < SEATS; i++) {
         Player* P = &B.pl[i];
@@ -1152,15 +1163,15 @@ static void init(const MatchSetup* setup) {
             S->peb = &B.set.peb[i];
             brain_init(&P->brain, P->human ? STYLE_HUMAN : style, P->bot ? s_bot_skill : P->human ? 1 : setup->cpu_skill, setup->seed + 31u * (u32)i);
         } else {
-            s_guest[i] = ng > 0 ? *peb_guest((gi++ * 3 + i) % ng) : B.set.peb[0];
-            S->peb = &s_guest[i];
+            s_guest[used] = *new_guest(&gi, used);
+            S->peb = &s_guest[used++];
             brain_init(&P->brain, style, 1, setup->seed + 31u * (u32)i);
         }
         S->pose.t = i * 0.7f;
     }
     for (int d = 0; d < DANCERS; d++) {
-        s_dancer[d] = ng > 0 ? *peb_guest((gi++ * 5 + 11 + d) % ng) : B.set.peb[0];
-        dancers[d] = &s_dancer[d];
+        s_guest[used] = *new_guest(&gi, used);
+        dancers[d] = &s_guest[used++];
     }
     art_init(setup->seed, dancers);
     hud_sprites_init();
