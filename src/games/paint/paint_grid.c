@@ -10,6 +10,10 @@ static u8* s_cell;                       // owner code per cell: 0 empty, slot +
 // whose paint a cell shows: covered cells mirror the floor beside them, so paint runs right up to the stone
 #define SHOWN 0x8000
 static u16 s_show[GRID * GRID];
+// that paint as owner codes, with an empty margin so a tile reads its surroundings without range checks
+#define MARGIN 2
+#define SPAN (GRID + MARGIN * 2)
+static u8 s_code[SPAN * SPAN] ATTRIBUTE_ALIGN(32);
 static int s_count[MAX_PLAYERS + 1];
 static int s_paintable;
 static u16 s_reg[REGN * REGN][MAX_PLAYERS + 2];
@@ -25,12 +29,11 @@ GXColor paint_color(int slot) {
     const u8* c = PAINT_RGB[slot & 3];
     return rgb(c[0], c[1], c[2]);
 }
-// texels hold each owner's coverage (r, g, b, a = slots 0..3) from a radius-2 tent over 4 cells;
-// even texels start at cell offset -2, odd ones at -1
-static const u8 W1[2][4] = {{1, 5, 7, 3}, {3, 7, 5, 1}};
-static const int W1O[2] = {-2, -1};
+// a texel's bytes in gx order: alpha, red, green, blue hold the coverage of slots 3, 0, 1, 2
+static const u32 LANE[MAX_PLAYERS + 1] = {0, 1 << 16, 1 << 8, 1, 1 << 24};
 
 static inline float cell_cx(int cx) { return -ARENA_HALF + (cx + 0.5f) * CELL; }
+static inline int cell_idx(float v) { return clampi((int)floorf((v + ARENA_HALF) / CELL), 0, GRID - 1); }
 
 float arena_sdf(float x, float z) {
     float k = ARENA_HALF - ARENA_CORNER;
@@ -252,48 +255,66 @@ static inline void mark_dirty(int cx, int cz) {
     int r = s_show[cz * GRID + cx] & SHOWN ? 4 : 2;
     int x0 = cx - r < 0 ? 0 : (cx - r) / TILE, x1 = cx + r >= GRID ? NT - 1 : (cx + r) / TILE;
     int z0 = cz - r < 0 ? 0 : (cz - r) / TILE, z1 = cz + r >= GRID ? NT - 1 : (cz + r) / TILE;
-    for (int z = z0; z <= z1; z++)
-        for (int x = x0; x <= x1; x++) s_dirty[z * NT + x] = 1;
+    s_dirty[z0 * NT + x0] = s_dirty[z0 * NT + x1] = s_dirty[z1 * NT + x0] = s_dirty[z1 * NT + x1] = 1;
 }
 
-static inline u8 code_at(int cx, int cz) {
-    if ((unsigned)cx >= GRID || (unsigned)cz >= GRID) return 0;
-    u8 c = s_cell[s_show[cz * GRID + cx] & ~SHOWN];
-    return IS_SOLID(c) ? 0 : c;
+// repaints a cell and every covered cell that mirrors it
+static void show_code(int cx, int cz, u8 code) {
+    s_code[(cz + MARGIN) * SPAN + cx + MARGIN] = code;
+    int at = cz * GRID + cx;
+    if (!(s_show[at] & SHOWN)) return;
+    for (int z = cz < 2 ? 0 : cz - 2; z <= cz + 2 && z < GRID; z++)
+        for (int x = cx < 2 ? 0 : cx - 2; x <= cx + 2 && x < GRID; x++)
+            if ((s_show[z * GRID + x] & ~SHOWN) == at) s_code[(z + MARGIN) * SPAN + x + MARGIN] = code;
 }
 
-// the radius-2 tent splits into a pass along the rows and one across them; two owners share a word
+// each texel is a radius-2 tent over 4x4 cells. the tent splits into a pass along the rows and one across
+// them, and the four owners share a word
 static void rebuild_tile(int tix, int tiz) {
-    static const u32 LA[MAX_PLAYERS + 1] = {0, 1, 0, 1 << 16, 0}, LB[MAX_PLAYERS + 1] = {0, 0, 1, 0, 1 << 16};
-    u32 row[TILE + 4][TILE * 2][2];
-    for (int j = 0; j < TILE + 4; j++) {
-        u8 code[TILE + 4];
-        for (int i = 0; i < TILE + 4; i++) code[i] = code_at(tix * TILE - 2 + i, tiz * TILE - 2 + j);
-        for (int t = 0; t < TILE * 2; t++) {
-            const u8 *w = W1[t & 1], *c = code + (t >> 1) + W1O[t & 1] + 2;
-            row[j][t][0] = w[0] * LA[c[0]] + w[1] * LA[c[1]] + w[2] * LA[c[2]] + w[3] * LA[c[3]];
-            row[j][t][1] = w[0] * LB[c[0]] + w[1] * LB[c[1]] + w[2] * LB[c[2]] + w[3] * LB[c[3]];
-        }
+    const u32 stride = (TEXN >> 2) * 64;
+    u8* data = (u8*)s_tex.data + tiz * (TILE / 2) * stride + tix * (TILE / 2) * 64;
+    const u8* win = s_code + tiz * TILE * SPAN + tix * TILE;
+    u32 one = win[0] * 0x01010101u, mixed = 0;
+    for (int j = 0; j < TILE + 4 && !mixed; j++) {
+        const u32* w = (const u32*)(win + j * SPAN);
+        mixed = (w[0] ^ one) | (w[1] ^ one) | (w[2] ^ one);
     }
-    // gx stores 4x4 blocks: alpha and red pairs, then green and blue
-    u8* data = (u8*)s_tex.data;
-    for (int bz = 0; bz < TILE / 2; bz++)
-        for (int bx = 0; bx < TILE / 2; bx++) {
-            u8* o = data + (((tiz * TILE / 2 + bz) * (TEXN >> 2) + tix * TILE / 2 + bx) << 6);
-            for (int k = 0; k < 16; k++) {
-                int tx = bx * 4 + (k & 3), tz = bz * 4 + (k >> 2), j = (tz >> 1) + W1O[tz & 1] + 2;
-                const u8* w = W1[tz & 1];
-                u32 a = w[0] * row[j][tx][0] + w[1] * row[j + 1][tx][0] + w[2] * row[j + 2][tx][0] + w[3] * row[j + 3][tx][0];
-                u32 b = w[0] * row[j][tx][1] + w[1] * row[j + 1][tx][1] + w[2] * row[j + 2][tx][1] + w[3] * row[j + 3][tx][1];
-                // full coverage is 256: fold it to 255
-                a -= (a >> 8) & 0x00010001;
-                b -= (b >> 8) & 0x00010001;
-                o[k * 2] = (u8)(b >> 16); o[k * 2 + 1] = (u8)a;
-                o[32 + k * 2] = (u8)b; o[32 + k * 2 + 1] = (u8)(a >> 16);
+    if (!mixed) {
+        u32 full = LANE[win[0]] * 255, ar = (full >> 16) * 0x00010001u, gb = (full & 0xffff) * 0x00010001u;
+        for (int bz = 0; bz < TILE / 2; bz++) {
+            u32* o = (u32*)(data + bz * stride);
+            for (int b = 0; b < TILE / 2; b++, o += 16)
+                for (int k = 0; k < 8; k++) o[k] = ar, o[k + 8] = gb;
+        }
+    } else {
+        u32 row[TILE + 4][TILE * 2];
+        for (int j = 0; j < TILE + 4; j++) {
+            const u8* c = win + j * SPAN;
+            u32 a = LANE[c[0]], b = LANE[c[1]], d = LANE[c[2]], e = LANE[c[3]];
+            for (int i = 0; i < TILE; i++) {
+                u32 f = LANE[c[i + 4]];
+                row[j][i * 2] = a + 5 * b + 7 * d + 3 * e;
+                row[j][i * 2 + 1] = 3 * b + 7 * d + 5 * e + f;
+                a = b, b = d, d = e, e = f;
             }
         }
-    // the tile's 4x4 gx blocks sit in 4 block rows, 256 contiguous bytes each
-    for (int br = tiz * 4; br < tiz * 4 + 4; br++) DCFlushRange(data + (br * (TEXN >> 2) + tix * 4) * 64, 256);
+        for (int tz = 0; tz < TILE * 2; tz++) {
+            const u32 *a = row[(tz + 1) >> 1], *b = a + TILE * 2, *c = b + TILE * 2, *d = c + TILE * 2;
+            u32 wa = tz & 1 ? 3 : 1, wb = tz & 1 ? 7 : 5, wc = tz & 1 ? 5 : 7, wd = tz & 1 ? 1 : 3;
+            // gx stores 4x4 blocks: alpha and red pairs, then green and blue
+            u16* o = (u16*)(data + (tz >> 2) * stride) + (tz & 3) * 4;
+            for (int tx = 0; tx < TILE * 2; tx++) {
+                u32 v = wa * a[tx] + wb * b[tx] + wc * c[tx] + wd * d[tx];
+                // full coverage is 256 and would carry: it reads 255
+                u32 full = a[tx] & b[tx] & c[tx] & d[tx] & 0x10101010u;
+                if (full) v = (full << 4) - (full >> 4);
+                u16* t = o + (tx >> 2) * 32 + (tx & 3);
+                t[0] = (u16)(v >> 16);
+                t[16] = (u16)v;
+            }
+        }
+    }
+    for (int bz = 0; bz < TILE / 2; bz++) DCFlushRange(data + bz * stride, TILE / 2 * 64);
     s_texels_last += TILE * TILE * 4;
 }
 
@@ -306,6 +327,7 @@ void grid_init(const Obstacle* obs, int n) {
     memset(s_count, 0, sizeof s_count);
     memset(s_reg, 0, sizeof s_reg);
     memset(s_show, 0, sizeof s_show);
+    memset(s_code, 0, sizeof s_code);
     s_paintable = 0;
     // the curb first, then each prop only over its own footprint (keeps stage loads cheap)
     for (int cz = 0; cz < GRID; cz++)
@@ -313,8 +335,7 @@ void grid_init(const Obstacle* obs, int n) {
     for (int k = 0; k < n; k++) {
         const Obstacle* o = &obs[k];
         float ex = (o->kind == OB_FOUNTAIN ? o->r : o->hx + o->r) + 0.1f, ez = (o->kind == OB_FOUNTAIN ? o->r : o->hz + o->r) + 0.1f;
-        int x0 = clampi((int)floorf((o->x - ex + ARENA_HALF) / CELL), 0, GRID - 1), x1 = clampi((int)floorf((o->x + ex + ARENA_HALF) / CELL), 0, GRID - 1);
-        int z0 = clampi((int)floorf((o->z - ez + ARENA_HALF) / CELL), 0, GRID - 1), z1 = clampi((int)floorf((o->z + ez + ARENA_HALF) / CELL), 0, GRID - 1);
+        int x0 = cell_idx(o->x - ex), x1 = cell_idx(o->x + ex), z0 = cell_idx(o->z - ez), z1 = cell_idx(o->z + ez);
         for (int cz = z0; cz <= z1; cz++)
             for (int cx = x0; cx <= x1; cx++)
                 if (ob_sdf(o, cell_cx(cx), cell_cx(cz)) < 0.03f && s_cell[cz * GRID + cx] != CELL_SOLID) s_cell[cz * GRID + cx] = CELL_PROP;
@@ -379,6 +400,7 @@ static inline void set_cell(int cx, int cz, int code, PaintResult* res) {
     s_reg[r][c]--;
     s_reg[r][code]++;
     s_cell[i] = (u8)code;
+    show_code(cx, cz, (u8)code);
     if (res) {
         res->gained++;
         if (c) { res->stolen++; res->from[c - 1]++; }
@@ -419,7 +441,34 @@ static inline float fast_atan2(float y, float x) {
     return y < 0 ? -r : r;
 }
 
-typedef struct { float x0, z0, x1, z1, r, bx0, bz0, bx1, bz1; } Drip;
+typedef struct { float x0, z0, x1, z1, r; } Drip;
+
+// a prop close enough to shade part of a splat: where a cell has to be, from the splat's center, to lie behind it
+typedef struct { const Obstacle* o; float rx, rz, hx, hz, lox, hix, loz, hiz; } Shade;
+
+static int find_shades(Shade* out, float x, float z, float ext) {
+    int n = 0;
+    if (obstacles_sdf(x, z) <= 0) return 0;
+    for (int k = 0; k < s_nobs; k++) {
+        const Obstacle* o = &s_obs[k];
+        if (ob_sdf(o, x, z) >= ext) continue;
+        bool round = o->kind == OB_FOUNTAIN;
+        float hx = round ? o->r : o->hx + o->r, hz = round ? o->r : o->hz + o->r, rx = o->x - x, rz = o->z - z;
+        out[n++] = (Shade){o, rx, rz, hx, hz, rx > hx ? rx - hx : -1e9f, rx < -hx ? rx + hx : 1e9f, rz > hz ? rz - hz : -1e9f, rz < -hz ? rz + hz : 1e9f};
+    }
+    return n;
+}
+
+static inline bool shaded(const Shade* s, int n, float x, float z, float px, float pz) {
+    float dx = px - x, dz = pz - z;
+    for (int k = 0; k < n; k++, s++) {
+        if (dx < s->lox || dx > s->hix || dz < s->loz || dz > s->hiz) continue;
+        // most of the rest pass to one side of it, which takes no divide to see
+        if (fabsf(dx * s->rz - dz * s->rx) > s->hx * fabsf(dz) + s->hz * fabsf(dx)) continue;
+        if (seg_hits(s->o, x, z, px, pz)) return true;
+    }
+    return false;
+}
 
 // organic splat: wobbly rim, radial drips biased along the throw direction and loose droplets
 int grid_splat(float x, float z, float r, int owner, u32 seed, float dir, bool los, PaintResult* res) {
@@ -445,48 +494,43 @@ int grid_splat(float x, float z, float r, int owner, u32 seed, float dir, bool l
         float px = x + cosf(ang) * l, pz = z + sinf(ang) * l;
         d[nd++] = (Drip){px, pz, px, pz, r * rng_range(&rg, 0.06f, 0.12f)};
     }
-    float ext = r * 1.85f;
-    int cx0 = clampi((int)floorf((x - ext + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cx1 = clampi((int)floorf((x + ext + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cz0 = clampi((int)floorf((z - ext + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cz1 = clampi((int)floorf((z + ext + ARENA_HALF) / CELL), 0, GRID - 1);
-    const Obstacle* occ[MAX_OBS];
-    int nocc = 0;
-    if (los && obstacles_sdf(x, z) > 0)
-        for (int k = 0; k < s_nobs; k++)
-            if (ob_sdf(&s_obs[k], x, z) < ext) occ[nocc++] = &s_obs[k];
-    float rin2 = r * r * 0.62f, rout2 = r * r * 1.3f, rmax2 = ext * ext;
-    for (int k = 0; k < nd; k++) {
-        float m = d[k].r * 1.35f;
-        d[k].bx0 = minf(d[k].x0, d[k].x1) - m; d[k].bx1 = maxf(d[k].x0, d[k].x1) + m;
-        d[k].bz0 = minf(d[k].z0, d[k].z1) - m; d[k].bz1 = maxf(d[k].z0, d[k].z1) + m;
-    }
+    float ext = r * 1.85f, rin2 = r * r * 0.62f, rout2 = r * r * 1.3f, rmax2 = ext * ext;
+    Shade sh[MAX_OBS];
+    int nsh = los ? find_shades(sh, x, z, ext) : 0;
+    u8 code = (u8)(owner + 1);
+    int cx0 = cell_idx(x - r * 1.15f), cx1 = cell_idx(x + r * 1.15f), cz0 = cell_idx(z - r * 1.15f), cz1 = cell_idx(z + r * 1.15f);
     for (int cz = cz0; cz <= cz1; cz++) {
         float pz = cell_cx(cz), dz = pz - z;
+        const u8* row = s_cell + cz * GRID;
         for (int cx = cx0; cx <= cx1; cx++) {
-            if (IS_SOLID(s_cell[cz * GRID + cx])) continue;
-            float px = cell_cx(cx), dx = px - x;
-            float d2 = dx * dx + dz * dz;
-            if (d2 > rmax2) continue;
-            bool in = d2 < rin2;
-            if (!in && d2 < rout2) {
+            if (row[cx] == code || IS_SOLID(row[cx])) continue;
+            float px = cell_cx(cx), dx = px - x, d2 = dx * dx + dz * dz;
+            if (d2 >= rout2) continue;
+            if (d2 >= rin2) {
                 float th = fast_atan2(dz, dx);
                 float re = r * (1 + a1 * sinf(3 * th + p1) + a2 * sinf(5 * th + p2) + a3 * sinf(11 * th + p3));
-                in = d2 < re * re;
+                if (d2 >= re * re) continue;
             }
-            for (int k = 0; k < nd && !in; k++) {
-                if (px < d[k].bx0 || px > d[k].bx1 || pz < d[k].bz0 || pz > d[k].bz1) continue;
-                float sx = d[k].x1 - d[k].x0, sz = d[k].z1 - d[k].z0;
-                float l2 = sx * sx + sz * sz;
-                float t = l2 > 1e-6f ? saturate(((px - d[k].x0) * sx + (pz - d[k].z0) * sz) / l2) : 0;
-                float qx = px - (d[k].x0 + sx * t), qz = pz - (d[k].z0 + sz * t);
+            if (!shaded(sh, nsh, x, z, px, pz)) set_cell(cx, cz, code, res);
+        }
+    }
+    for (const Drip* p = d; p < d + nd; p++) {
+        float m = p->r * 1.35f, sx = p->x1 - p->x0, sz = p->z1 - p->z0, l2 = sx * sx + sz * sz;
+        cx0 = cell_idx(minf(p->x0, p->x1) - m), cx1 = cell_idx(maxf(p->x0, p->x1) + m);
+        cz0 = cell_idx(minf(p->z0, p->z1) - m), cz1 = cell_idx(maxf(p->z0, p->z1) + m);
+        for (int cz = cz0; cz <= cz1; cz++) {
+            float pz = cell_cx(cz), dz = pz - z;
+            const u8* row = s_cell + cz * GRID;
+            for (int cx = cx0; cx <= cx1; cx++) {
+                if (row[cx] == code || IS_SOLID(row[cx])) continue;
+                float px = cell_cx(cx), dx = px - x;
+                if (dx * dx + dz * dz > rmax2) continue;
+                float t = l2 > 1e-6f ? saturate(((px - p->x0) * sx + (pz - p->z0) * sz) / l2) : 0;
+                float qx = px - (p->x0 + sx * t), qz = pz - (p->z0 + sz * t);
                 // drips swell into a round bead at the tip
-                float rr = d[k].r * (l2 > 1e-6f ? 0.75f + 0.55f * t * t : 1.0f);
-                in = qx * qx + qz * qz < rr * rr;
+                float rr = p->r * (l2 > 1e-6f ? 0.75f + 0.55f * t * t : 1.0f);
+                if (qx * qx + qz * qz < rr * rr && !shaded(sh, nsh, x, z, px, pz)) set_cell(cx, cz, code, res);
             }
-            for (int k = 0; k < nocc && in; k++)
-                if (seg_hits(occ[k], x, z, px, pz)) in = false;
-            if (in) set_cell(cx, cz, owner + 1, res);
         }
     }
     prof_add(PF_SPLAT, pt0);
@@ -497,10 +541,8 @@ int grid_capsule(float x0, float z0, float x1, float z1, float r, int owner, Pai
     PaintResult local = {0};
     if (!res) res = &local;
     int before = res->gained;
-    int cx0 = clampi((int)floorf((minf(x0, x1) - r + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cx1 = clampi((int)floorf((maxf(x0, x1) + r + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cz0 = clampi((int)floorf((minf(z0, z1) - r + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cz1 = clampi((int)floorf((maxf(z0, z1) + r + ARENA_HALF) / CELL), 0, GRID - 1);
+    int cx0 = cell_idx(minf(x0, x1) - r), cx1 = cell_idx(maxf(x0, x1) + r);
+    int cz0 = cell_idx(minf(z0, z1) - r), cz1 = cell_idx(maxf(z0, z1) + r);
     float sx = x1 - x0, sz = z1 - z0, l2 = sx * sx + sz * sz;
     for (int cz = cz0; cz <= cz1; cz++) {
         float pz = cell_cx(cz);
@@ -514,65 +556,96 @@ int grid_capsule(float x0, float z0, float x1, float z1, float r, int owner, Pai
     return res->gained - before;
 }
 
-// flood-fills every component of non-owner floor; small ones walled in mostly by the
+// a run of floor along a row that isn't the owner's. runs that touch join under the first of them, their pocket
+typedef struct { u8 x0, x1, z; bool open, rival; u16 up; int cells, own, wall; } Run;
+#define WIN 22
+static Run s_run[(WIN + 1) * (WIN * 2 + 1)];
+
+static inline bool claimable(u8 c, u8 code) { return c != code && !IS_SOLID(c); }
+
+static int run_root(int i) {
+    while (s_run[i].up != i) i = s_run[i].up = s_run[s_run[i].up].up;
+    return i;
+}
+
+// only the curb counts against a loop: props inside or along it are fine
+static inline void run_edge(Run* pocket, u8 code, bool inside, const u8* beside) {
+    if (!inside || *beside == CELL_SOLID) pocket->wall++;
+    else if (*beside == code) pocket->own++;
+}
+
+// finds every pocket of floor that isn't the owner's; small ones walled in mostly by the
 // owner's own paint (not just by props and the curb) and holding no rival get claimed
 int grid_encircle(int owner, const float* rivals_xz, int nrivals, int max_cells, PaintResult* res, float* ocx, float* ocz) {
     u64 t0 = prof_now();
-    static u8 seen[GRID * GRID];
-    static u16 q[GRID * GRID];
     u8 code = (u8)(owner + 1);
-    int rcell[MAX_PLAYERS], nr = 0;
-    for (int k = 0; k < nrivals && nr < MAX_PLAYERS; k++) {
-        int cx = clampi((int)floorf((rivals_xz[k * 2] + ARENA_HALF) / CELL), 0, GRID - 1);
-        int cz = clampi((int)floorf((rivals_xz[k * 2 + 1] + ARENA_HALF) / CELL), 0, GRID - 1);
-        rcell[nr++] = cz * GRID + cx;
-    }
-    // search a window around the closure: pockets that reach its edge are open, not enclosed
-    const int WIN = 22;
-    int wx = clampi((int)floorf((*ocx + ARENA_HALF) / CELL), 0, GRID - 1), wz = clampi((int)floorf((*ocz + ARENA_HALF) / CELL), 0, GRID - 1);
-    int x0 = maxf(0, wx - WIN), x1 = minf(GRID - 1, wx + WIN), z0 = maxf(0, wz - WIN), z1 = minf(GRID - 1, wz + WIN);
-    for (int z = z0; z <= z1; z++) memset(seen + z * GRID + x0, 0, x1 - x0 + 1);
-    int claimed = 0, best = 0;
-    for (int start = z0 * GRID + x0; start <= z1 * GRID + x1; start++) {
-        if (start % GRID < x0 || start % GRID > x1) continue;
-        u8 c0 = s_cell[start];
-        if (seen[start] || c0 == code || IS_SOLID(c0)) continue;
-        int head = 0, tail = 0, own = 0, wall = 0;
-        bool rival = false, open = false;
-        seen[start] = 1;
-        q[tail++] = (u16)start;
-        while (head < tail) {
-            int i = q[head++];
-            for (int k = 0; k < nr; k++) rival |= rcell[k] == i;
-            int cx = i % GRID, cz = i / GRID;
-            static const int dx[4] = {1, -1, 0, 0}, dz[4] = {0, 0, 1, -1};
-            for (int d = 0; d < 4; d++) {
-                int x = cx + dx[d], z = cz + dz[d];
-                if ((unsigned)x >= GRID || (unsigned)z >= GRID) { wall++; continue; }
-                int j = z * GRID + x;
-                u8 c = s_cell[j];
-                if (c == code) { own++; continue; }
-                // only the curb counts against a loop: props inside or along it are fine
-                if (c == CELL_SOLID) { wall++; continue; }
-                if (c == CELL_PROP) continue;
-                if (x < x0 || x > x1 || z < z0 || z > z1) { open = true; continue; }
-                if (!seen[j]) { seen[j] = 1; q[tail++] = (u16)j; }
+    // search a window around the closure: pockets that carry on past its edge are open, not enclosed
+    int wx = cell_idx(*ocx), wz = cell_idx(*ocz), rx[MAX_PLAYERS], rz[MAX_PLAYERS];
+    for (int k = 0; k < nrivals; k++) rx[k] = cell_idx(rivals_xz[k * 2]), rz[k] = cell_idx(rivals_xz[k * 2 + 1]);
+    int x0 = clampi(wx - WIN, 0, GRID - 1), x1 = clampi(wx + WIN, 0, GRID - 1), z0 = clampi(wz - WIN, 0, GRID - 1), z1 = clampi(wz + WIN, 0, GRID - 1);
+    int n = 0, above = 0;
+    for (int z = z0; z <= z1; z++) {
+        const u8 *row = s_cell + z * GRID, *past = z == z0 && z > 0 ? row - GRID : z == z1 && z < GRID - 1 ? row + GRID : NULL;
+        int first = n;
+        for (int x = x0; x <= x1; x++) {
+            if (!claimable(row[x], code)) continue;
+            Run* r = &s_run[n];
+            *r = (Run){.x0 = (u8)x, .z = (u8)z, .up = (u16)n};
+            while (x < x1 && claimable(row[x + 1], code)) x++;
+            r->x1 = (u8)x;
+            r->cells = x - r->x0 + 1;
+            r->open = (r->x0 == x0 && x0 > 0 && claimable(row[x0 - 1], code)) || (x == x1 && x1 < GRID - 1 && claimable(row[x1 + 1], code));
+            for (int k = r->x0; past && k <= x && !r->open; k++) r->open = claimable(past[k], code);
+            for (int k = 0; k < nrivals; k++) r->rival |= rz[k] == z && rx[k] >= r->x0 && rx[k] <= x;
+            while (above < first && s_run[above].x1 < r->x0) above++;
+            for (int k = above; k < first && s_run[k].x0 <= x; k++) {
+                int a = run_root(k), b = run_root(n);
+                if (a < b) s_run[b].up = (u16)a;
+                else s_run[a].up = (u16)b;
             }
+            n++;
         }
+        above = first;
+    }
+    for (int i = 0; i < n; i++) {
+        Run *r = &s_run[i], *p = &s_run[r->up = s_run[r->up].up];
+        if (p == r) continue;
+        p->cells += r->cells;
+        p->open |= r->open;
+        p->rival |= r->rival;
+    }
+    for (int i = 0; i < n; i++) {
+        const Run* r = &s_run[i];
+        Run* p = &s_run[r->up];
+        if (p->open || p->rival || p->cells > max_cells) continue;
+        const u8* row = s_cell + r->z * GRID;
+        run_edge(p, code, r->x0 > 0, row + r->x0 - 1);
+        run_edge(p, code, r->x1 < GRID - 1, row + r->x1 + 1);
+        for (int x = r->x0; x <= r->x1; x++) {
+            run_edge(p, code, r->z > 0, row + x - GRID);
+            run_edge(p, code, r->z < GRID - 1, row + x + GRID);
+        }
+    }
+    int claimed = 0, best = 0;
+    for (int i = 0; i < n; i++) {
+        const Run* p = &s_run[i];
         // a real loop: mostly walled by our own paint (curb and props alone don't count) and
         // capped per check so claims can't cascade across the plaza
-        if (open || tail > max_cells || rival || own < 6 || own < wall * 3 || claimed + tail > max_cells + 40) continue;
+        if (p->up != i || p->open || p->rival || p->cells > max_cells || p->own < 6 || p->own < p->wall * 3 || claimed + p->cells > max_cells + 40) continue;
         float sx = 0, sz = 0;
-        for (int k = 0; k < tail; k++) {
-            int i = q[k];
-            set_cell(i % GRID, i / GRID, code, res);
-            sx += i % GRID; sz += i / GRID;
+        for (int k = i, left = p->cells; left > 0; k++) {
+            if (s_run[k].up != i) continue;
+            for (int x = s_run[k].x0; x <= s_run[k].x1; x++, left--) {
+                set_cell(x, s_run[k].z, code, res);
+                sx += x;
+                sz += s_run[k].z;
+            }
         }
-        claimed += tail;
-        if (tail > best) {
-            best = tail;
-            *ocx = -ARENA_HALF + (sx / tail + 0.5f) * CELL;
-            *ocz = -ARENA_HALF + (sz / tail + 0.5f) * CELL;
+        claimed += p->cells;
+        if (p->cells > best) {
+            best = p->cells;
+            *ocx = -ARENA_HALF + (sx / best + 0.5f) * CELL;
+            *ocz = -ARENA_HALF + (sz / best + 0.5f) * CELL;
         }
     }
     prof_add(PF_LOOP, t0);
@@ -610,10 +683,7 @@ int grid_paintable(void) { return s_paintable; }
 float grid_pct(int slot) { return s_paintable ? 100.0f * s_count[slot + 1] / s_paintable : 0; }
 
 float grid_splat_value(float x, float z, float r, int me, float w_enemy, int bounty) {
-    int cx0 = clampi((int)floorf((x - r + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cx1 = clampi((int)floorf((x + r + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cz0 = clampi((int)floorf((z - r + ARENA_HALF) / CELL), 0, GRID - 1);
-    int cz1 = clampi((int)floorf((z + r + ARENA_HALF) / CELL), 0, GRID - 1);
+    int cx0 = cell_idx(x - r), cx1 = cell_idx(x + r), cz0 = cell_idx(z - r), cz1 = cell_idx(z + r);
     float v = 0;
     for (int cz = cz0; cz <= cz1; cz += 2) {
         float dz = cell_cx(cz) - z;
