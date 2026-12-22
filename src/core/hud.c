@@ -11,7 +11,8 @@
 // accent, seat colors only where they identify someone. motion is quick ease-out.
 
 static int s_count_last = -1;
-static int s_tick_last = -1;
+static int s_tick_last = -1, s_tick_held;
+static float s_tick_sec;
 
 static const GXColor HUD_INK = {26, 32, 44, 255};
 static const GXColor HUD_SOFT = {106, 114, 128, 255};
@@ -107,15 +108,19 @@ void hud_timer(float sec) {
         if (whole > 10 && s_tick_last >= 0 && s_tick_last <= 10) music_set_tempo(1.0f);   // a new round reset the clock
         s_tick_last = whole;
     }
+    // a clock that was stopped (a pause, a match decided early) settles instead of shaking on
+    s_tick_held = sec == s_tick_sec ? s_tick_held + 1 : 0;
+    s_tick_sec = sec;
+    float live = 1 - saturate((s_tick_held - 2) / 10.0f);
     float frac = sec - floorf(sec);
-    float beat = hurry ? saturate((frac - 0.84f) / 0.16f) : 0;
+    float beat = hurry ? saturate((frac - 0.84f) / 0.16f) * live : 0;
     float kick = 1 + (whole <= 5 && hurry ? 0.12f : 0.07f) * sinf(beat * PI_F);
     float now = app_time();
-    float shake = hurry && whole <= 3 ? 2.2f * (1 - frac) : 0;
+    float shake = hurry && whole <= 3 ? 2.2f * (1 - frac) * live : 0;
     float sx = shake * sinf(now * 71.0f), sy = shake * 0.6f * sinf(now * 53.0f + 1.3f);
     float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f + sx, y = 18 - (kick - 1) * 14 + sy;
     // the red flashes brighter on each new second
-    GXColor box = hurry ? color_lerp(HUD_RED, rgb(255, 104, 92), 1 - saturate((1 - frac) * 4)) : HUD_DARK;
+    GXColor box = hurry ? color_lerp(HUD_RED, rgb(255, 104, 92), (1 - saturate((1 - frac) * 4)) * live) : HUD_DARK;
     d2_skew_shadow(x, y + 4, w + 5, h, 12, 0, 12, HUD_SHADOW);
     d2_skew_rect_grad(x, y, w, h, 12, lighter(box, 0.1f), box);
     d2_skew_rect(x + w - 2, y, 7, h, 12, hurry ? WHITE : HUD_ACCENT);
@@ -130,7 +135,7 @@ void hud_timer(float sec) {
     d2_line(cx, cy, cx + sinf(ha) * (r - 4), cy - cosf(ha) * (r - 4), 2, ic);
     if (hurry && whole <= 5) {
         // the big number pops in on the second and fades while the next one comes
-        float age = 1 - frac, pop = ease_out_back(saturate(age / 0.18f)), fadeo = 1 - smoothstep(0.55f, 0.95f, age);
+        float age = 1 - frac, pop = ease_out_back(saturate(age / 0.18f)), fadeo = (1 - smoothstep(0.55f, 0.95f, age)) * live;
         char n[4];
         snprintf(n, sizeof n, "%d", whole);
         float ds = 78 * (0.7f + 0.3f * pop);
@@ -311,16 +316,18 @@ void hud_glyph_text(const char* line, float x, float y, float size, int align, G
     glyph_walk(line, size, x - w * 0.5f * align, y, fill, outline, true);
 }
 
-void hud_hint(const char* line, float alpha) {
+#define HINT_H 36.0f
+void hud_hint_at(const char* line, float alpha, float y) {
     if (!line || alpha <= 0) return;
     float s = 18, room = UI_W - 2 * UI_SAFE_X - 54;
     float tw = hud_glyph_text_width(line, s);
     if (tw > room) { s *= room / tw; tw = room; }
-    float h = 36, w = tw + 44;
-    // sits just above the score chips, inside the title-safe area
-    float x = UI_W * 0.5f - w * 0.5f, y = HUD_CHIPS_TOP - h - 10;
+    float h = HINT_H, w = tw + 44, x = UI_W * 0.5f - w * 0.5f;
     d2_skew_shadow(x - 9, y + 3, w + 9, h, 8, 0, 10, rgba(0, 16, 40, (u8)(64 * alpha)));
     d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(240 * alpha)));
     d2_skew_rect(x - 9, y, 6, h, 8, fade(HUD_ACCENT, alpha));
     hud_glyph_text(line, x + 22, y + h * 0.5f, s, ALIGN_LEFT, fade(HUD_INK, alpha), NO_OUTLINE);
 }
+
+// just above the score chips, inside the title-safe area
+void hud_hint(const char* line, float alpha) { hud_hint_at(line, alpha, HUD_CHIPS_TOP - HINT_H - 10); }

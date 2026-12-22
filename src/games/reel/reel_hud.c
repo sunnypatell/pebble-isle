@@ -641,16 +641,7 @@ static void draw_hint(void) {
     const char* line = "[PTR] Aim   [A] Hold to load, release to cast   [A] Strike   [B] Bring the bait in";
     float a = saturate((g_pt - 0.4f) / 0.25f) * (1 - smoothstep(4.3f, 4.6f, g_pt));
     if (g_phase != PH_INTRO || a <= 0) return;
-    float s = 16, room = UI_W - 2 * UI_SAFE_X - 54, tw = hud_glyph_text_width(line, s);
-    if (tw > room) {
-        s *= room / tw;
-        tw = room;
-    }
-    float h = 34, w = tw + 44, x = UI_W * 0.5f - w * 0.5f, y = UI_H - UI_SAFE_Y - h - 4;
-    d2_skew_shadow(x - 9, y + 3, w + 9, h, 8, 0, 10, rgba(0, 16, 40, (u8)(64 * a)));
-    d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(240 * a)));
-    d2_skew_rect(x - 9, y, 6, h, 8, with_alpha(C_ACCENT, a));
-    hud_glyph_text(line, x + 24, y + h * 0.5f, s, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+    hud_hint_at(line, a, UI_H - UI_SAFE_Y - 40);
 }
 
 void hud_draw_play(void) {
@@ -669,9 +660,7 @@ void hud_draw_play(void) {
     if (g_phase != PH_TALLY && !reel_front_view()) {
         if (g_ladder) draw_request_panel();
         else draw_scorebug();
-        // a clock stopped in its last seconds would keep shaking behind the banner
-        float left = g_phase == PH_INTRO ? match_limit() : time_left();
-        if (g_phase == PH_PLAY || g_phase == PH_INTRO || left <= 0 || left > 10) hud_timer(left);
+        hud_timer(g_phase == PH_INTRO ? match_limit() : time_left());
     }
     draw_announce();
     if (g_ladder && g_phase == PH_INTRO) {

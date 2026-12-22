@@ -11,7 +11,7 @@
 // "3, 2, 1, GO!" for t = seconds since the countdown started. plays its beeps.
 // returns true once play may begin (t >= 3)
 bool hud_countdown(float t);
-// clock pill at the top center; pulses red and ticks in the last seconds
+// clock pill at the top center; pulses red and ticks in the last seconds, stands still while the time does
 void hud_timer(float seconds_left);
 // the chips' band: keep characters and callouts above HUD_CHIPS_TOP so the chips never hide them
 #define HUD_CHIPS_H 50.0f
@@ -26,6 +26,7 @@ void hud_popup(float x, float y, const char* text, GXColor color, float age);
 void hud_player_tag(float x, float y, int slot, bool human, float alpha);
 // controls hint line with glyph tokens like "[A] Throw" at the bottom center
 void hud_hint(const char* line, float alpha);
+void hud_hint_at(const char* line, float alpha, float y);   // the same with its top edge at y
 
 // ---- appended by the front end ----
 // a line with inline controller glyph tokens ("[A] Throw  [B] Jump"), y = text middle
