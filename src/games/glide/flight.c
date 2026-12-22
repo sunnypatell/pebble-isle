@@ -632,12 +632,11 @@ static void collide(GlRacer* r, int i) {
         r->pos.y = gnd + GL_HANG + 0.12f;
         if (r->bump_t <= 0) {
             bump(r, i, water, at, hard);
-            r->pitch = 0.34f;
             r->vz = 3.5f;
         } else {
-            r->pitch = maxf(r->pitch, 0.18f);
             r->vz = maxf(r->vz, 1.0f);
         }
+        r->flare_t = 0.3f;
     }
     if (r->pos.y > gC.ceiling) {
         r->pos.y = gC.ceiling;
@@ -654,7 +653,7 @@ static void collide(GlRacer* r, int i) {
         // glance off the tower: steer the heading along its surface
         V3 f = gl_racer_fwd(r);
         V3 tang = v3_sub(f, v3_scale(o, v3_dot(f, o)));
-        if (v3_len(tang) > 0.1f) r->yaw = atan2f(tang.x, tang.z);
+        if (v3_len(tang) > 0.1f) r->yaw = wrap_pi(r->yaw + wrap_pi(atan2f(tang.x, tang.z) - r->yaw) * 0.3f);
         bump(r, i, false, v3_add(lh, v3(o.x * GL_LH_R, r->pos.y - lh.y, o.z * GL_LH_R)), 0.6f);
     }
 }
@@ -680,7 +679,8 @@ static void fly(GlRacer* r, int i) {
     float brake = r->braking ? 1.0f : 0.0f;
 
     float bank_max = 0.86f + 0.30f * brake;
-    r->bank = approach(r->bank, c->sx * bank_max, 5.5f);
+    r->jolt = approach(r->jolt, 0, 4.5f);
+    r->bank = approach(r->bank, c->sx * bank_max + r->jolt, 5.5f);
     float turn = (r->bank / 0.86f) * 1.3f * (1.0f + 0.55f * brake);
     turn *= lerpf(1.08f, 0.84f, saturate((r->speed - 16.0f) / 20.0f));
     r->yaw = wrap_pi(r->yaw - turn * DT);
@@ -689,7 +689,9 @@ static void fly(GlRacer* r, int i) {
     float climb_max = lerpf(0.1f, GL_CLIMB_MAX, stall);
     climb_max = lerpf(climb_max, -0.2f, saturate((r->pos.y - (gC.ceiling - 10.0f)) / 10.0f));
     float pt = c->sy >= 0 ? c->sy * GL_CLIMB_MAX : c->sy * GL_DIVE_MAX;
-    r->pitch = approach(r->pitch, minf(pt, climb_max), 3.4f);
+    // touching down flares the nose up for a moment, whatever the pilot holds
+    if (r->flare_t > 0) { r->flare_t -= DT; r->pitch = approach(r->pitch, 0.34f, 13.0f); }
+    else r->pitch = approach(r->pitch, minf(pt, climb_max), 3.4f);
 
     // speed trades with altitude; drag pulls back toward cruise
     float flow = r->perfect_chain >= 3 ? 1.05f : 1.0f;
@@ -756,23 +758,34 @@ static void stars_step(GlRacer* r, int i) {
     }
 }
 
+// wings are wide and thin, so pilots keep clear of each other inside a flat ellipsoid: a glider
+// that drifts into another slides over or under it, and only a square hit knocks both
 static void separate(void) {
+    const float LAT = 4.7f, VERT = 2.6f, FWD = 3.0f;
     for (int i = 0; i < g.n; i++)
         for (int j = i + 1; j < g.n; j++) {
             GlRacer *a = &g.r[i], *b = &g.r[j];
             V3 d = v3_sub(a->pos, b->pos);
-            float l = v3_len(d);
-            const float R = 2.7f;
-            if (l >= R || l < 1e-4f) continue;
-            V3 push = v3_scale(d, (R - l) * 0.5f / l);
+            if (fabsf(d.x) > LAT || fabsf(d.y) > VERT || fabsf(d.z) > LAT) continue;
+            float yaw = b->yaw + wrap_pi(a->yaw - b->yaw) * 0.5f, sy = sinf(yaw), cy = cosf(yaw);
+            float lat = d.x * cy - d.z * sy, fwd = d.x * sy + d.z * cy;
+            float e = sqrtf(lat * lat / (LAT * LAT) + d.y * d.y / (VERT * VERT) + fwd * fwd / (FWD * FWD));
+            if (e >= 1.0f) continue;
+            // out along the nearest side of the ellipsoid; dead level pilots split by slot
+            float up = d.y != 0 ? d.y : 0.01f, gl = lat / (LAT * LAT), gv = up / (VERT * VERT), gf = fwd / (FWD * FWD) * 0.4f;
+            float gn = sqrtf(gl * gl + gv * gv + gf * gf), k = (1.0f - e) * 0.5f / maxf(gn, 1e-5f);
+            V3 push = v3((gl * cy + gf * sy) * k, gv * k, (gf * cy - gl * sy) * k);
             a->pos = v3_add(a->pos, push);
             b->pos = v3_sub(b->pos, push);
-            if (l < R * 0.8f && a->bump_t <= 0 && b->bump_t <= 0) {
-                a->bump_t = b->bump_t = 0.35f;
-                if (audible(i) || audible(j)) sfx_play(SFX_BOING, 0.5f, 1.2f, 0);
+            if (e < 0.5f && a->bump_t <= 0 && b->bump_t <= 0) {
+                a->bump_t = b->bump_t = 0.5f;
+                if (audible(i) || audible(j)) sfx_play(SFX_BOING, 0.5f, 1.2f, audible(i) ? pan_for(i) : pan_for(j));
                 fx_burst(FX_PUFF, v3_lerp(a->pos, b->pos, 0.5f), gl_fxn(6), 2.0f, WHITE, 0.8f);
-                a->bank += push.x > 0 ? 0.25f : -0.25f;
-                b->bank -= push.x > 0 ? 0.25f : -0.25f;
+                float kick = lat > 0 ? -0.5f : 0.5f;
+                a->jolt += kick;
+                b->jolt -= kick;
+                rumble(i, 5);
+                rumble(j, 5);
             }
         }
 }

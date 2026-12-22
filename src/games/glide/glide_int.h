@@ -126,7 +126,7 @@ typedef struct {
     int place, finish_place;
     bool finished, dnf;
     float finish_time, lap_start, lap_time[4];
-    float wrong_t, missed_t, bump_t, freeze_t, star_t, pass_t, perfect_t, lap_flash_t;
+    float wrong_t, missed_t, bump_t, flare_t, freeze_t, star_t, pass_t, perfect_t, lap_flash_t;
     int last_ring;            // ring index passed most recently (for the pop anim)
     V3 pass_vel;              // how the glider was moving as it went through
     int miss_ring;            // ring index missed most recently (greys out and drops)
@@ -154,7 +154,7 @@ typedef struct {
     float face_t;
     PebFace face;
     float flutter, squash;
-    float hip_h, tuck;        // hip height of this pilot, -1 pushed out .. 1 tucked in
+    float hip_h, tuck, jolt;  // hip height of this pilot, -1 pushed out .. 1 tucked in, roll left over from a knock
     V3 scarf[GL_SCARF_N], scarf_old[GL_SCARF_N];
     V3 trail[2][GL_TRAIL_N];
     int trail_head, trail_count;
