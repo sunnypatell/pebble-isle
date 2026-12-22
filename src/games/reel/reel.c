@@ -885,11 +885,13 @@ static void camera_for_frame(Camera* c) {
     float fov = s_vplay.fovy;
     bool first = reel_first_intro();
     float k = maxf(1.0f, (16.0f / 9.0f) / (UI_W / 480.0f));
+    // seen from the water, one angler alone stands in the middle
+    float ax = g_nang == 1 || (g_ladder && g_phase == PH_TALLY) ? g_ang[0].at.x - PIER_CX : 0;
     if (g_phase == PH_INTRO && first && g_pt < INTRO_FRONT) {
         // the opening: from the water, the anglers at the rail with the island behind them
         float u = ease_out_cubic(saturate(g_pt / INTRO_FRONT));
-        eye = v3_lerp(v3(PIER_CX + 2.2f, 3.8f, 45.3f + 8.2f * k), v3(PIER_CX + 0.8f, 3.5f, 45.3f + 6.8f * k), u);
-        tgt = v3(PIER_CX, 2.35f, 44.4f);
+        eye = v3_lerp(v3(PIER_CX + ax + 2.2f, 3.8f, 45.3f + 8.2f * k), v3(PIER_CX + ax + 0.8f, 3.5f, 45.3f + 6.8f * k), u);
+        tgt = v3(PIER_CX + ax, 2.35f, 44.4f);
         fov = 44;
     } else if (g_phase == PH_INTRO && first) {
         // then over their shoulders, settling onto the water for the countdown
@@ -898,13 +900,12 @@ static void camera_for_frame(Camera* c) {
         // back out on the water for the weigh-in, everyone holding up their best
         float u = ease_out_cubic(saturate(g_pt / 2.0f));
         // high enough to see everyone's fish over the rail
-        eye = v3_lerp(v3(PIER_CX - 0.8f, 4.1f, 45.3f + 7.6f * k), v3(PIER_CX, 4.3f, 45.3f + 6.8f * k), u);
-        tgt = v3(PIER_CX, 1.95f, 44.4f);
-        // alone on the pier: frame the angler left of the log panel
+        eye = v3_lerp(v3(PIER_CX + ax - 0.8f, 4.1f, 45.3f + 7.6f * k), v3(PIER_CX + ax, 4.3f, 45.3f + 6.8f * k), u);
+        tgt = v3(PIER_CX + ax, 1.95f, 44.4f);
+        // the log panel takes the right half
         if (g_ladder) {
-            float ax = g_ang[0].at.x - PIER_CX;
-            eye.x += ax + 1.9f;
-            tgt.x += ax + 1.9f;
+            eye.x += 1.9f;
+            tgt.x += 1.9f;
             eye.z += 0.6f;
         }
         fov = 44;
