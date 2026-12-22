@@ -49,9 +49,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: package the homebrew channel app
-        run: |
-          python -m pip install --no-cache-dir "pillow>=11,<13" "numpy>=2,<3"
-          python tools/package.py
+        run: python tools/package.py
       - name: publish the release
         env:
           GH_TOKEN: ${{ github.token }}
