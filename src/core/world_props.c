@@ -1317,8 +1317,8 @@ static void place_landmark_props(void) {
     // lighthouse terrace gate
     V3 l = g_spot[SPOT_LIGHTHOUSE];
     for (int s = -1; s <= 1; s += 2) {
-        float a = -1.25f + s * 0.26f;
-        add_prop(P_LAMP, l.x + sinf(a) * 7.7f, l.z + cosf(a) * 7.7f, a, 1, 0, 0);
+        float a = -1.25f + s * 0.22f, r = LH_TERRACE_R + 0.25f;
+        add_prop(P_LAMP, l.x + sinf(a) * r, l.z + cosf(a) * r, a, 1, 0, 0);
     }
     add_prop(P_BENCH, l.x + sinf(0.7f) * 7.8f, l.z + cosf(0.7f) * 7.8f, 0.7f, 1, 0, 0);
     // pier: lamps on the deck corners, crates and a barrel in the margins, lamps at the steps

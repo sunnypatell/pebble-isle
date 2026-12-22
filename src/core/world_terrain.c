@@ -198,6 +198,8 @@ float wt_shape(float x, float z) {
         float floor_y = lerpf(-3.0f + 0.5f * wt_noise(x * 0.09f, z * 0.09f), -9.0f, smoothstep(22, 40, db));
         h = maxf(h, floor_y);
         h = minf(h, lerpf(-0.8f, 4.0f, smoothstep(24.5f, BAY_R + 2, db)));
+        // its cliff stops at the lighthouse terrace instead of cutting the ground away under the paving
+        if (v3_dist_xz(v3(x, 0, z), g_spot[SPOT_LIGHTHOUSE]) < LH_TERRACE_R + 1.4f) h = g_spot[SPOT_LIGHTHOUSE].y - 0.08f;
     }
     // the marina basin stays deep enough for boats
     float dm = sqrtf((x + 28) * (x + 28) + (z - 44) * (z - 44));
@@ -576,11 +578,18 @@ static void rt_begin(void) {
     }
 }
 
+// plaza, lighthouse and lookout are level out to a rim with lamps near it, so even far meshes keep that edge
+static float at_rim(float x, float z) {
+    float k = 0;
+    for (int s = 1; s < 4; s++) k = maxf(k, smoothstep(6, 4, fabsf(v3_dist_xz(v3(x, 0, z), FLATS[s].c) - FLATS[s].flat)));
+    return k;
+}
+
 // how far the straight line a-b strays from the ground at its middle, in units of the tolerance
 static float rt_off(const TChunk* c, int a, int b, int m, const LodTol* t) {
     const f32 *p = c->pos, *n = c->nrm;
     float y = p[m * 3 + 1], see = lerpf(0.2f, 1, smoothstep(-2.5f, 0.2f, y)), dn = 0, dc = 0;
-    float dh = fabsf((p[a * 3 + 1] + p[b * 3 + 1]) * 0.5f - y) * n[m * 3 + 1];
+    float dh = fabsf((p[a * 3 + 1] + p[b * 3 + 1]) * 0.5f - y) * n[m * 3 + 1] * (1 + 5 * at_rim(p[m * 3], p[m * 3 + 2]));
     for (int k = 0; k < 3; k++) { float d = (n[a * 3 + k] + n[b * 3 + k]) * 0.5f - n[m * 3 + k]; dn += d * d; }
     u32 ca = c->base[a], cb = c->base[b], cm = c->base[m];
     for (int s = 0; s < 32; s += 8) dc = maxf(dc, fabsf((((ca >> s) & 255) + ((cb >> s) & 255)) * 0.5f - ((cm >> s) & 255)));
