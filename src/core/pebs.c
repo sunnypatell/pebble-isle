@@ -216,9 +216,12 @@ void peb_random(Peb* p, u32 seed) {
     if (fh < 0.08f) p->extra |= PEB_EXTRA_BEARD | PEB_EXTRA_MUSTACHE;
     else if (fh < 0.16f) p->extra |= PEB_EXTRA_MUSTACHE;
     else if (fh < 0.24f) p->extra |= PEB_EXTRA_STUBBLE;
-    // bun, ponytail and long hair rarely go with a mustache; keep the combos believable
-    if ((p->hair == 3 || p->hair == 5 || p->hair == 6) && (p->extra & (PEB_EXTRA_BEARD | PEB_EXTRA_MUSTACHE)))
-        p->extra &= ~(PEB_EXTRA_BEARD | PEB_EXTRA_MUSTACHE);
+    // keep the combinations believable: long and tied hair stays clean shaven, and a bow or
+    // flowers need hair to sit in
+    static const u32 LONG = 1u << 2 | 1u << 3 | 1u << 5 | 1u << 6 | 1u << 13 | 1u << 19 | 1u << 23;
+    static const u32 CROPPED = 1u << 0 | 1u << 9 | 1u << 10 | 1u << 17 | 1u << 21;
+    if (LONG >> p->hair & 1) p->extra &= ~(PEB_EXTRA_BEARD | PEB_EXTRA_MUSTACHE | PEB_EXTRA_STUBBLE);
+    if ((CROPPED >> p->hair & 1) && (p->hat == 5 || p->hat == 6)) p->hat = 0;
 }
 
 // ------------------------------------------------------------------ ik
