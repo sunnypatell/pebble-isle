@@ -69,29 +69,66 @@ UiXf ui_btn_xf(const UiBtn* b) {
     xf.cy = b->y + b->h * 0.5f;
     xf.sx = grow;
     xf.sy = grow;
-    xf.a = saturate(ap * 1.8f) * (b->enabled ? 1.0f : 0.55f);
+    xf.a = saturate(ap * 1.8f) * (b->enabled ? 1.0f : 0.55f) * (1 - b->hide);
     return xf;
+}
+
+#define DPAD (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT)
+static bool s_pointing;
+static float s_anchor_x[MAX_PLAYERS], s_anchor_y[MAX_PLAYERS];
+
+bool ui_pointing(void) { return s_pointing; }
+
+// a remote held still jitters by a few pixels: only a move away from where the d-pad took over counts
+void ui_input_tick(void) {
+    static bool primed;
+    bool dpad = !primed, moved = false;
+    primed = true;
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        const Pad* p = &g_pad[c];
+        if (!p->connected) continue;
+        dpad |= (p->down & DPAD) != 0;
+        moved |= p->ptr_valid && fabsf(p->px - s_anchor_x[c]) + fabsf(p->py - s_anchor_y[c]) > 14;
+    }
+    if (dpad) s_pointing = false;
+    else if (moved) s_pointing = true;
+    if (!s_pointing && !dpad) return;
+    for (int c = 0; c < MAX_PLAYERS; c++) { s_anchor_x[c] = g_pad[c].px; s_anchor_y[c] = g_pad[c].py; }
 }
 
 void ui_nav_init(UiNav* nav, UiBtn* b, int n, int focus, int pad) {
     memset(nav, 0, sizeof *nav);
-    nav->b = b; nav->n = n; nav->focus = focus; nav->pad = pad; nav->clicked_pad = -1;
-    for (int i = 0; i < n; i++) { b[i].hover = 0; b[i].press_t = -1; b[i].enabled = true; b[i].confirm = false; }
+    nav->b = b; nav->n = n; nav->focus = nav->last = focus; nav->pad = pad; nav->dpad_pad = -1; nav->clicked_pad = -1;
+    nav->fallback = -1;
+    nav->dpad = !s_pointing;
+    for (int i = 0; i < n; i++) { b[i].hover = 0; b[i].press_t = -1; b[i].enabled = true; b[i].confirm = b[i].dpad_only = false; }
 }
 
 static bool pad_ok(int want, int c) { return g_pad[c].connected && (want < 0 || want == c); }
+static bool can_focus(const UiNav* nav, int i) { return i >= 0 && i < nav->n && nav->b[i].enabled && nav->b[i].x > -500; }
+
+// the closest item the focus may rest on, for when the focused one was switched off or taken away
+static int nearest(const UiNav* nav, int from) {
+    int best = -1;
+    float best_d = 1e9f;
+    for (int i = 0; i < nav->n; i++) {
+        if (!can_focus(nav, i)) continue;
+        if (from < 0 || from >= nav->n) return i;
+        const UiBtn *a = &nav->b[from], *o = &nav->b[i];
+        float d = fabsf(o->x + o->w * 0.5f - a->x - a->w * 0.5f) + 2 * fabsf(o->y + o->h * 0.5f - a->y - a->h * 0.5f);
+        if (d < best_d) { best_d = d; best = i; }
+    }
+    return best;
+}
 
 static int dpad_move(UiNav* nav, float dx, float dy) {
-    if (nav->focus < 0 || nav->focus >= nav->n) {
-        for (int i = 0; i < nav->n; i++) if (nav->b[i].enabled && nav->b[i].x > -500) return i;
-        return 0;
-    }
+    if (!can_focus(nav, nav->focus)) return can_focus(nav, nav->last) ? nav->last : nearest(nav, nav->last);
     UiBtn* f = &nav->b[nav->focus];
     float fx = f->x + f->w * 0.5f, fy = f->y + f->h * 0.5f;
     int best = nav->focus;
     float best_s = 1e9f;
     for (int i = 0; i < nav->n; i++) {
-        if (i == nav->focus || !nav->b[i].enabled || nav->b[i].x < -500) continue;
+        if (i == nav->focus || !can_focus(nav, i)) continue;
         UiBtn* o = &nav->b[i];
         float ox = o->x + o->w * 0.5f - fx, oy = o->y + o->h * 0.5f - fy;
         float along = ox * dx + oy * dy, across = fabsf(ox * dy - oy * dx);
@@ -107,47 +144,59 @@ static int dpad_move(UiNav* nav, float dx, float dy) {
 
 static int hit(UiNav* nav, float px, float py) {
     for (int i = 0; i < nav->n; i++)
-        if (ui_appear(nav->b[i].delay) >= 0.5f && ui_btn_contains(&nav->b[i], px, py)) return i;
+        if (!nav->b[i].dpad_only && ui_appear(nav->b[i].delay) >= 0.5f && ui_btn_contains(&nav->b[i], px, py)) return i;
     return -1;
 }
 
 int ui_nav(UiNav* nav) {
     int clicked = -1;
     int prev = nav->focus;
+    bool stepped = false;
+    ui_input_tick();
+    nav->dpad = !s_pointing;
     // a nav that sat idle (say under a dialog) re-hovers without a sound when it resumes
     static u32 last_seen[64];
     u32 slot = ((u32)(uintptr_t)nav >> 3) & 63, now = gfx_frame_count();
     bool resumed = now - last_seen[slot] > 2;
     last_seen[slot] = now;
+    // with several pointers out, the one that moves decides; a resting one keeps what it is on
     int hovered = -1;
+    float lead = -1;
     for (int c = 0; c < MAX_PLAYERS; c++) {
-        if (!pad_ok(nav->pad, c) || !g_pad[c].ptr_valid) continue;
-        bool moved = fabsf(g_pad[c].pvx) + fabsf(g_pad[c].pvy) > 0.6f;
-        int h = hit(nav, g_pad[c].px, g_pad[c].py);
-        if (moved) { nav->dpad = false; if (h >= 0 || hovered < 0) hovered = h; }
-        else if (!nav->dpad && h >= 0 && hovered < 0) hovered = h;
+        const Pad* p = &g_pad[c];
+        if (!pad_ok(nav->pad, c) || !p->ptr_valid) continue;
+        int h = hit(nav, p->px, p->py);
+        if (!can_focus(nav, h)) continue;
+        float m = fabsf(p->pvx) + fabsf(p->pvy) + (h == nav->focus ? 0.6f : 0);
+        if (m > lead) { lead = m; hovered = h; }
     }
     if (!nav->dpad) nav->focus = hovered;
+    else if (nav->focus >= 0 && !can_focus(nav, nav->focus)) nav->focus = nearest(nav, nav->focus);
+    if (nav->focus >= 0) nav->last = nav->focus;
+    else if (nav->dpad) nav->focus = can_focus(nav, nav->last) ? nav->last : -1;
 
     for (int c = 0; c < MAX_PLAYERS; c++) {
-        if (!pad_ok(nav->pad, c)) continue;
-        u32 d = g_pad[c].down & ~nav->ignore;
+        if (!pad_ok(nav->pad, c) || (nav->mute & (1u << c))) continue;
+        bool steers = nav->dpad_pad < 0 || nav->dpad_pad == c;
+        u32 d = steers ? g_pad[c].down & ~nav->ignore : 0;
         float dx = 0, dy = 0;
         if (d & BTN_LEFT) dx = -1;
         else if (d & BTN_RIGHT) dx = 1;
         else if (d & BTN_UP) dy = -1;
         else if (d & BTN_DOWN) dy = 1;
         if (dx != 0 || dy != 0) {
-            bool was = nav->dpad && nav->focus >= 0;
-            nav->dpad = true;
-            int nf = dpad_move(nav, dx, dy);
+            bool was = prev >= 0;
+            // the first press after pointing only brings the highlight back
+            int nf = was ? dpad_move(nav, dx, dy) : nav->focus >= 0 ? nav->focus : dpad_move(nav, dx, dy);
+            stepped = true;
             if (nf == nav->focus && was) sfx_play(SFX_UI_ERROR, 0.2f, 1.3f, 0);
             nav->focus = nf;
-        }
-        if (g_pad[c].down & BTN_A) {
+            if (nf >= 0) nav->last = nf;
+        } else if (g_pad[c].down & BTN_A) {
             int target = -1;
-            if (!nav->dpad && g_pad[c].ptr_valid) target = hit(nav, g_pad[c].px, g_pad[c].py);
-            else if (nav->dpad) target = nav->focus;
+            if (nav->dpad) target = steers ? nav->focus : -1;
+            else if (g_pad[c].ptr_valid) target = hit(nav, g_pad[c].px, g_pad[c].py);
+            if (target < 0 && nav->fallback >= 0 && nav->b[nav->fallback].enabled) target = nav->fallback;
             if (target >= 0 && target < nav->n) {
                 nav->b[target].press_t = app_time();
                 if (nav->b[target].enabled) {
@@ -163,12 +212,14 @@ int ui_nav(UiNav* nav) {
             }
         }
     }
-    if (nav->focus != prev && nav->focus >= 0 && !nav->silent && !resumed && clicked < 0) sfx_play(SFX_UI_MOVE, 0.45f, 1, 0);
+    // the highlight coming back because someone took up the d-pad is no move of its own
+    if (nav->focus != prev && nav->focus >= 0 && (stepped || !nav->dpad) && !nav->silent && !resumed && clicked < 0) sfx_play(SFX_UI_MOVE, 0.45f, 1, 0);
     for (int i = 0; i < nav->n; i++) {
         UiBtn* b = &nav->b[i];
         b->hover = approach(b->hover, i == nav->focus ? 1.0f : 0.0f, 20.0f);
         ui_target(b->id, b->x, b->y, b->w, b->h);
     }
+    nav->mute = 0;
     return clicked;
 }
 
@@ -495,6 +546,7 @@ void ui_pointer_slot(int pad, int slot) {
 
 // entrance slides start outside the safe area on purpose
 void ui_frame_begin(void) {
+    ui_input_tick();
     d2_safe_exempt(app_scene_time() < 0.6f || app_transitioning());
     // when the remote that was driving the menus drops, any other remote takes over
     if (!g_pad[flow_lead_pad()].connected)

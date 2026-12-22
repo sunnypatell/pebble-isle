@@ -54,9 +54,11 @@ typedef struct {
     float x, y, w, h;        // resting layout rect
     float delay;             // appear delay after scene entry, seconds
     float hover;             // smoothed 0..1
+    float hide;              // 0 shown .. 1 gone: a panel easing out takes its buttons with it
     float press_t;           // app_time() of the last click (<0 never)
     bool  enabled;
     bool  confirm;           // decisive action: plays the confirm cue instead of select
+    bool  dpad_only;         // the pointer passes through it: an area whose parts have their own targets
 } UiBtn;
 
 typedef struct { float cx, cy, sx, sy, a, slide; } UiXf;
@@ -71,12 +73,20 @@ typedef struct {
     int    n;
     int    focus;            // focused index or -1
     int    pad;              // -1 = any connected remote, else only this channel
+    int    dpad_pad;         // -1 = any remote moves the focus with its d-pad, else only this channel
     u32    ignore;           // d-pad bits the caller consumed this frame
+    u32    mute;             // bit per channel: presses the caller already used this frame
     bool   dpad;             // last input came from the d-pad
     bool   silent;           // no hover sounds
     bool   quiet_click;      // the caller plays its own sound for a click
     int    clicked_pad;      // pad that produced the last click
+    int    last;             // where the d-pad picks up again after the pointer moved off
+    int    fallback;         // clicked by an A that points at nothing: a screen's one way on, else -1
 } UiNav;
+
+// shared by every screen, so A never acts on a d-pad highlight while someone points somewhere else
+bool ui_pointing(void);
+void ui_input_tick(void);              // once per frame, from ui_frame_begin
 
 void ui_nav_init(UiNav* nav, UiBtn* b, int n, int focus, int pad);
 // once per update: hover, d-pad moves, A clicks. returns the clicked index or -1
