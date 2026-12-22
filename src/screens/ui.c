@@ -612,8 +612,8 @@ void ui_wordmark(float cx, float cy, float size, float appear, bool on_photo) {
     float x = cx + ww * 0.5f - size * 0.67f;
     for (const char* p = t; *p; p++) {
         char ch[2] = {*p, 0};
-        if (on_photo) text_draw(ch, x + 1, cy + size * 0.44f + 1.5f, ts, ALIGN_LEFT, rgba(0, 10, 25, (u8)(150 * tag)), NO_OUTLINE);
-        text_draw(ch, x, cy + size * 0.44f, ts, ALIGN_LEFT, ui_fade(ink, (on_photo ? 0.95f : 0.75f) * tag), NO_OUTLINE);
+        // thin letters over trees and sky: a dark rim keeps them readable on both
+        text_draw(ch, x, cy + size * 0.44f, ts, ALIGN_LEFT, ui_fade(ink, (on_photo ? 1 : 0.75f) * tag), on_photo ? rgba(4, 14, 32, (u8)(200 * tag)) : NO_OUTLINE);
         x += text_width(ch, ts) + track;
     }
 }
