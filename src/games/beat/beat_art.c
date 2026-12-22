@@ -239,10 +239,12 @@ static void build_drum(void) {
     s_m_head = mb_end(0);
 }
 
-// a fire-ring stone: a lumpy, flattened ball with a fractured face, sooty where the flames lick
-static void stone(Mtx xf, u32 seed, GXColor base) {
-    enum { SU = 10, SV = 6 };
-    V3 p[SV + 1][SU + 1], n[SV + 1][SU + 1];
+// a lumpy, flattened ball with a fractured face: a fire-ring stone, sooty where the flames lick, or
+// a coal that glows on top and dies to dark red underneath
+#define LUMP_U 12
+#define LUMP_V 7
+static void lump(Mtx xf, u32 seed, GXColor base, int SU, int SV, bool coal) {
+    V3 p[LUMP_V + 1][LUMP_U + 1], n[LUMP_V + 1][LUMP_U + 1];
     float ox = hash2((int)seed, 1, 3) * 40, oz = hash2((int)seed, 2, 5) * 40;
     V3 cut = v3_norm(v3(hash2((int)seed, 3, 7) - 0.5f, 0.6f, hash2((int)seed, 4, 9) - 0.5f));
     for (int j = 0; j <= SV; j++)
@@ -270,6 +272,11 @@ static void stone(Mtx xf, u32 seed, GXColor base) {
             V3 w = mtx_apply(xf, p[j][i]), wn = v3_norm(mtx_apply_dir(xf, n[j][i]));
             float mott = 0.85f + 0.3f * vnoise(w.x * 9 + ox, w.z * 9 + w.y * 7, seed + 2);
             GXColor c = color_scale(base, mott);
+            if (coal) {
+                float glow = saturate(0.35f + 0.65f * wn.y + 1.3f * (vnoise(w.x * 31 + ox, w.z * 31 + oz, seed + 5) - 0.5f));
+                mb_vert(w, wn, color_lerp(rgb(74, 16, 8), base, glow * glow));
+                continue;
+            }
             float in = saturate(-(w.x * wn.x + w.z * wn.z) / maxf(sqrtf(w.x * w.x + w.z * w.z), 0.01f));
             c = color_lerp(c, rgb(34, 30, 30), 0.55f * in * smoothstep(-0.2f, 0.6f, wn.y + 0.3f));
             mb_vert(w, wn, c);
@@ -293,7 +300,7 @@ static void build_fire(void) {
         mtx_trs_local(m, v3(cosf(a) * FIRE_R, 0.02f, sinf(a) * FIRE_R), v3(rng_range(&r, -0.25f, 0.25f), -a + rng_range(&r, -0.4f, 0.4f), rng_range(&r, -0.2f, 0.2f)),
                       v3(0.15f * sc, 0.11f * sc, 0.11f * sc));
         int g = 70 + rng_int(&r, 34);
-        stone(m, 91 + i * 17, rgb((u8)(g + 6), (u8)(g + 2), (u8)(g - 4)));
+        lump(m, 91 + i * 17, rgb((u8)(g + 6), (u8)(g + 2), (u8)(g - 4)), LUMP_U, LUMP_V, false);
     }
     s_m_stones = mb_end(0);
 
@@ -340,9 +347,9 @@ static void build_fire(void) {
     for (int i = 0; i < 26; i++) {
         float a = rng_range(&r, 0, TAU_F), d = sqrtf(rng_f(&r)) * 0.42f;
         float s = rng_range(&r, 0.035f, 0.07f);
-        mtx_trs_local(m, v3(cosf(a) * d, 0.02f, sinf(a) * d), v3(0, rng_range(&r, 0, TAU_F), 0), v3(s, s * 0.5f, s * 0.8f));
-        u8 g = (u8)rng_range(&r, 70, 150);
-        mb_sphere(m, 6, 4, rgb(255, g, (u8)(g / 4)));
+        mtx_trs_local(m, v3(cosf(a) * d, 0.022f, sinf(a) * d), v3(0, rng_range(&r, 0, TAU_F), 0), v3(s, s * 0.85f, s * 0.8f));
+        u8 g = (u8)rng_range(&r, 80, 160);
+        lump(m, 401 + i * 13, rgb(255, g, (u8)(g / 4)), 7, 4, true);
     }
     s_m_coals = mb_end(0);
 }
