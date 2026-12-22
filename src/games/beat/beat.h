@@ -145,6 +145,8 @@ enum { PH_WAIT, PH_PLAY, PH_OUTRO, PH_CALIB, PH_STAGE, PH_STAGE_END, PH_DONE };
 #define W_GREAT   0.070f
 #define W_GOOD    0.110f
 #define W_MISS    0.140f
+#define STAGE_CARD_TIME 3.0f       // the card before a ladder song
+#define STAGE_END_TIME  3.0f       // the result after it
 
 typedef struct {
     bool on, scoring, human, bot, autop;   // autop: a cpu covers a dropped remote
@@ -209,6 +211,7 @@ typedef struct {
     bool ladder;
     int stage, stage0, cleared, ladder_total;
     bool stage_won, stage_failed;
+    float out_t;                   // seconds since the song let go, for the camera and the fireworks
     int sparse;                    // guides fade before the drum
     bool perfect_solo;
     // calibration
@@ -232,6 +235,8 @@ float beat_intro_end(void);        // the beat on which the opening shot settles
 void beat_stage_progress(char* out, int size);
 const char* beat_stage_name(void);
 const char* beat_stage_goal(void);
+MusicId beat_stage_song(void);
+float beat_stage_tempo(void);
 int beat_stage_count(void);
 
 // beat_hud.c

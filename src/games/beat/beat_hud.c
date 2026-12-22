@@ -453,7 +453,7 @@ static void panel(float cx, float cy, float w, float h, float a) {
 
 static void draw_stage_card(void) {
     if (B.phase != PH_STAGE) return;
-    float a = saturate(B.pt * 4) * (1 - smoothstep(3.0f, 3.4f, B.pt));
+    float a = saturate(B.pt * 4) * (1 - smoothstep(STAGE_CARD_TIME - 0.35f, STAGE_CARD_TIME, B.pt));
     float cx = UI_W * 0.5f, cy = UI_H * 0.42f;
     panel(cx, cy, 380, 150, a);
     char top[32];
@@ -463,11 +463,10 @@ static void draw_stage_card(void) {
     text_draw(beat_stage_name(), cx, cy - 22, 32, ALIGN_CENTER, rgba(40, 30, 28, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_UI);
     text_draw(beat_stage_goal(), cx, cy + 12, 15, ALIGN_CENTER, rgba(70, 60, 56, (u8)(255 * a)), NO_OUTLINE);
-    const MusicId song = B.stage < 4 ? MUS_BEAT_1 : B.stage < 8 ? MUS_BEAT_2 : MUS_BEAT_3;
     char s[40];
-    snprintf(s, sizeof s, "%s", song_title(song));
-    text_draw(s, cx, cy + 38, 12, ALIGN_CENTER, rgba(150, 110, 90, (u8)(255 * a)), NO_OUTLINE);
-    hud_hint("[1] Timing setup", a);
+    snprintf(s, sizeof s, "%s, %.0f BPM", song_title(beat_stage_song()), music_beatmap(beat_stage_song()) ? music_beatmap(beat_stage_song())->bpm * beat_stage_tempo() : 0);
+    text_draw(s, cx, cy + 40, 14, ALIGN_CENTER, rgba(150, 104, 80, (u8)(255 * a)), NO_OUTLINE);
+    hud_hint("[A] Play   [1] Timing setup", a);
 }
 
 static void draw_stage_end(void) {
@@ -479,7 +478,7 @@ static void draw_stage_end(void) {
         char p[48];
         beat_stage_progress(p, sizeof p);
         float a = saturate((B.pt - 0.8f) * 4);
-        text_draw(p, UI_W * 0.5f, UI_H * 0.62f, 15, ALIGN_CENTER, rgba(255, 240, 222, (u8)(255 * a)), rgba(16, 10, 6, (u8)(200 * a)));
+        text_draw(p, UI_W * 0.5f, UI_H * 0.62f, 18, ALIGN_CENTER, rgba(255, 240, 222, (u8)(255 * a)), rgba(16, 10, 6, (u8)(200 * a)));
     }
 }
 
@@ -488,13 +487,14 @@ static void draw_ladder_plate(void) {
     char a[40], p[48];
     snprintf(a, sizeof a, "STAGE %d/%d  %s", B.stage + 1, beat_stage_count(), beat_stage_name());
     beat_stage_progress(p, sizeof p);
-    float x = UI_SAFE_X + 6, y = UI_SAFE_Y + 8;
-    float w = maxf(text_width(a, 12), text_width(p, 11)) + 26;
-    d2_shadow(x, y, w, 40, 6, 10, rgba(0, 0, 0, 80));
-    d2_rrect(x, y, w, 40, 6, rgba(22, 16, 14, 205));
-    d2_rect(x, y + 8, 3, 24, rgb(232, 120, 48));
-    text_draw(a, x + 13, y + 13, 12, ALIGN_LEFT, rgb(255, 238, 220), NO_OUTLINE);
-    text_draw(p, x + 13, y + 28, 11, ALIGN_LEFT, rgba(236, 210, 186, 230), NO_OUTLINE);
+    // left of the fire meter, or under it on a 4:3 screen
+    float w = maxf(text_width(a, 14), text_width(p, 14)) + 28, x = UI_SAFE_X + 6, y = UI_SAFE_Y + 2;
+    if (x + w > UI_W * 0.5f - 154) y += 38;
+    d2_shadow(x, y + 3, w, 44, 6, 10, rgba(0, 0, 0, 80));
+    d2_rrect(x, y, w, 44, 6, rgba(22, 16, 14, 212));
+    d2_rect(x, y + 8, 3, 28, rgb(232, 120, 48));
+    text_draw(a, x + 14, y + 14, 14, ALIGN_LEFT, rgb(255, 238, 220), NO_OUTLINE);
+    text_draw(p, x + 14, y + 31, 14, ALIGN_LEFT, rgba(236, 210, 186, 240), NO_OUTLINE);
 }
 
 static void draw_calib(void) {
@@ -574,8 +574,8 @@ void hud_draw_all(void) {
         float a = B.phase == PH_WAIT ? 1 : 1 - smoothstep((B.ch.lead_in - 1) * 4.0f - 2, (B.ch.lead_in - 1) * 4.0f - 0.5f, B.beat);
         hud_hint("[A] Center   [B] Rim   [1] Timing setup", a);
     }
+    // a ladder song goes straight to its result
     if (B.phase == PH_OUTRO && !B.ladder) hud_banner("FINISH", B.pt, rgb(232, 120, 48));
-    if (B.phase == PH_OUTRO && B.ladder) hud_banner("SONG OVER", B.pt, rgb(232, 120, 48));
     draw_stage_card();
     draw_stage_end();
     draw_calib();

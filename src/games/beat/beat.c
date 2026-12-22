@@ -780,9 +780,12 @@ void beat_stage_progress(char* out, int size) {
 }
 const char* beat_stage_name(void) { return stage() ? stage()->name : ""; }
 const char* beat_stage_goal(void) { return stage() ? stage()->goal : ""; }
+MusicId beat_stage_song(void) { return stage() ? stage()->song : B.song; }
+float beat_stage_tempo(void) { return stage() ? stage()->tempo : 1; }
 int beat_stage_count(void) { return N_STAGES; }
 
 static void end_stage(bool won) {
+    if (B.phase == PH_PLAY) B.out_t = 0;
     B.stage_won = won;
     B.stage_failed = !won;
     B.phase = PH_STAGE_END;
@@ -1223,6 +1226,17 @@ static void init(const MatchSetup* setup) {
 
 // ---------------------------------------------------------------- update
 
+static void fireworks_go(void) {
+    if (B.fireworks && B.out_t < 5.0f && rng_f(&s_rng) < 0.05f) art_firework(0.7f + 0.3f * rng_f(&s_rng));
+}
+
+// anyone at the drums hurrying a card along
+static bool pressed_on(void) {
+    for (int i = 0; i < B.n; i++)
+        if (B.pl[i].human && !B.pl[i].autop && (g_pad[B.pl[i].pad].down & BTN_A)) return true;
+    return false;
+}
+
 static void outro_or_next(void) {
     if (B.ladder) {
         end_stage(stage_goal_met());
@@ -1315,7 +1329,7 @@ static bool update_inner(void) {
             }
             if (beat_now() >= end) {
                 B.phase = PH_OUTRO;
-                B.pt = 0;
+                B.pt = B.out_t = 0;
                 sfx_play(SFX_CHEER, 0.55f, 1.0f, 0);
                 world_life_react(LIFE_APPLAUSE);
                 if (B.fireworks) {
@@ -1328,18 +1342,21 @@ static bool update_inner(void) {
         case PH_OUTRO:
             fire_update();
             B.uni_t += DT;
-            if (B.fireworks && B.pt < 5.0f && rng_f(&s_rng) < 0.05f) art_firework(0.7f + 0.3f * rng_f(&s_rng));
-            if (B.pt >= (B.fireworks ? 5.5f : 3.6f)) outro_or_next();
+            B.out_t += DT;
+            fireworks_go();
+            if (B.pt >= (B.ladder ? 1.6f : B.fireworks ? 5.5f : 3.6f)) outro_or_next();
             break;
         case PH_CALIB: calib_update(); break;
         case PH_STAGE:
-            if (B.pt >= 3.4f) {
+            if (B.pt >= STAGE_CARD_TIME || (B.pt > 0.8f && pressed_on())) {
                 const Stage* st = stage();
                 start_song(st->song, st->density, st->solo_density, st->tempo);
             }
             break;
         case PH_STAGE_END:
-            if (B.pt >= 3.6f) {
+            B.out_t += DT;
+            fireworks_go();
+            if (B.pt >= STAGE_END_TIME || (B.pt > 1.4f && pressed_on())) {
                 if (B.stage_won && B.stage + 1 < (int)N_STAGES) {
                     begin_stage(B.stage + 1);
                 } else {
@@ -1397,7 +1414,7 @@ static void camera_for_frame(void) {
     if (B.phase == PH_OUTRO || B.phase == PH_STAGE_END) {
         // the song rings out: down low behind the circle, looking up past the fire to the sea and
         // the sky, where the fireworks go up if the group earned them
-        float u = ease_in_out(saturate(B.pt / 3.5f));
+        float u = ease_in_out(saturate(B.out_t / 3.5f));
         V3 e1 = B.fireworks ? v3(0.5f, 1.6f, 7.4f) : v3(0.4f, 1.9f, 5.6f);
         V3 t1 = B.fireworks ? v3(0, 3.0f, -10.0f) : v3(0, 1.3f, -6.0f);
         eye = v3_lerp(eye, e1, u);
