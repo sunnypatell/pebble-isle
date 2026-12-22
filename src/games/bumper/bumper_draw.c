@@ -4,6 +4,7 @@
 #include "bumper.h"
 #include "../../core/crowd.h"
 #include "../../core/fx.h"
+#include "../../core/hud.h"
 #include "../../core/mem.h"
 #include "../../core/world.h"
 
@@ -592,37 +593,33 @@ void bb_camera_update(float dt, int focus_slot, int mode) {
     V3 focus = v3(0, BB_DECK_Y, 0);
     float dist = 18.5f, pitch = 0.88f, yaw_off = 0;
     if (mode == CAM_PLAY) {
-        float minu = 1e9f, maxu = -1e9f, minv = 1e9f, maxv = -1e9f;
-        int n = 0;
+        // everyone still up and most of what is left of the raft, so the danger is always readable
+        float keep = 0.85f * bb_outer_radius();
+        float minu = -keep, maxu = keep, minv = -keep, maxv = keep;
         for (int i = 0; i < bb.n; i++) {
             BbPlayer* p = &bb.pl[i];
-            bool track = p->state == PS_DECK || (p->state == PS_FALL && p->fall_t < 0.5f);
-            if (!track) continue;
+            if (p->state != PS_DECK && !(p->state == PS_FALL && p->fall_t < 0.5f)) continue;
             float u = v3_dot(p->pos, bb.right), v = v3_dot(p->pos, bb.fwd);
             minu = minf(minu, u); maxu = maxf(maxu, u);
             minv = minf(minv, v); maxv = maxf(maxv, v);
-            n++;
         }
-        float R = bb_outer_radius();
-        if (n == 0) { minu = minv = -R; maxu = maxv = R; }
-        // keep most of the remaining raft in frame so the danger is always readable
-        float keep = 0.65f * R;
-        minu = minf(minu, -keep); maxu = maxf(maxu, keep);
-        minv = minf(minv, -keep); maxv = maxf(maxv, keep);
-        float cu = 0.5f * (minu + maxu), cv = 0.5f * (minv + maxv);
-        float hu = 0.5f * (maxu - minu) + 2.0f, hv = 0.5f * (maxv - minv) + 2.0f;
-        focus = v3_add(v3_scale(bb.right, cu * 0.8f), v3_scale(bb.fwd, cv * 0.8f + 1.2f));
+        minv -= 1.0f;
+        maxv += 0.8f;
+        // the near edge of that lands just above the score chips and the furthest heads just under the clock
+        const float lo = (HUD_CHIPS_TOP - 10 - UI_H * 0.5f) / (UI_H * 0.5f) * tv, hi = (UI_H * 0.5f - 104) / (UI_H * 0.5f) * tv, head = 1.2f;
+        pitch = 0.6f;
+        float sp = sinf(pitch), cp = cosf(pitch), L = maxv - minv, k = lo / (sp + lo * cp);
+        dist = (L * sp + head * cp - hi * (L * cp - head * sp)) / (k * sp + hi * (1 - k * cp));
+        dist = clampf(maxf(dist, (0.5f * (maxu - minu) + 1.6f) / th), 11.5f, 26.0f);
+        focus = v3_add(v3_scale(bb.right, 0.4f * (minu + maxu)), v3_scale(bb.fwd, minv + k * dist));
         focus.y = BB_DECK_Y;
-        float zoom = saturate((maxf(hu, hv) - 4.0f) / 6.0f);
-        pitch = lerpf(0.56f, 0.64f, zoom);
-        float need = maxf(hu / th, (hv * sinf(pitch) + 2.6f) / tv);
-        dist = clampf(need * 1.16f, 13.5f, 23.0f);
         yaw_off = sinf(bb.time * 0.11f) * 0.05f;
     } else if (mode == CAM_WINNER || mode == CAM_VICTORY) {
         BbPlayer* p = &bb.pl[clampi(focus_slot, 0, bb.n - 1)];
         V3 at = p->state == PS_DECK ? p->pos : v3(p->pos.x, 0, p->pos.z);
-        focus = v3(at.x, maxf(at.y, 0) + 0.6f, at.z);
-        dist = mode == CAM_VICTORY ? 6.0f : 8.0f;
+        // a round winner sits above the result card
+        focus = v3(at.x, maxf(at.y, 0) + (mode == CAM_VICTORY ? 0.45f : 0.1f), at.z);
+        dist = mode == CAM_VICTORY ? 5.6f : 7.2f;
         pitch = mode == CAM_VICTORY ? 0.3f : 0.48f;
         yaw_off = mode == CAM_VICTORY ? sinf(bb.time * 0.35f) * 0.45f + 0.3f : 0.15f;
     } else if (mode == CAM_INTRO) {

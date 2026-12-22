@@ -858,6 +858,9 @@ static void update_air_water(int i, float dt) {
         float d = v3_len(to);
         V3 want = d > 0.4f ? v3_scale(to, minf(1.4f, d) / d) : v3(0, 0, 0);
         p->vel = v3_add(p->vel, v3_scale(v3_sub(want, flat(p->vel)), 2.0f * dt));
+        // the score chips hide the water in front of the raft: a current carries swimmers round to the side
+        float ahead = v3_dot(p->pos, bb.fwd), side = v3_dot(p->pos, bb.right);
+        if (ahead < 0.6f - bb_outer_radius()) p->vel = v3_add(p->vel, v3_scale(v3_add(v3_scale(bb.right, side < 0 ? -1.0f : 1.0f), bb.fwd), 5.0f * dt));
         p->pos = v3_add(p->pos, v3_scale(flat(p->vel), dt));
         float r = sqrtf(p->pos.x * p->pos.x + p->pos.z * p->pos.z);
         float r_max = BB_LANE_R - 0.8f;
