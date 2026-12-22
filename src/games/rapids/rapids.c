@@ -104,6 +104,7 @@ static GhostPt s_rec[GHOST_MAX];
 static int s_rec_n;
 static GhostPt s_pace[GHOST_MAX];
 static int s_pace_n;
+static int s_ghost_hint;             // where on the river the ghost was last found
 
 // until the player has a best of their own, the ghost is a hard crew's clean run, raced once at load
 static void record_pace(void) {
@@ -468,6 +469,7 @@ static void init(const MatchSetup* setup) {
         phys_reset_raft(&g_raft[0], g_crs.start_s, 0, 0);
         ai_reset(0, s_pl[0].human ? STYLE_CLEAN : s_pl[0].style, s_pl[0].skill, setup->seed);
         s_ladder_pts = ladder_points();
+        s_ghost_hint = (int)(g_crs.start_s / CDS);
         art_ghost(false, 0, 0, 0, 0);
     }
     audio_ambience(AMB_RIVER, false);
@@ -1130,10 +1132,8 @@ static void draw_progress(void) {
         const GhostPt* gp = s_ghost_n[s_course] > 1 ? s_ghost[s_course] : s_pace;
         if (i < gn) {
             const GhostPt* g = &gp[i];
-            // search from the crew's own place on the river: the ghost is never far from it
-            int hint = (int)(g_raft[0].s / CDS);
             float s, d;
-            crs_project(g->x / 16.0f, g->z / 16.0f, &hint, &s, &d);
+            crs_project(g->x / 16.0f, g->z / 16.0f, &s_ghost_hint, &s, &d);
             float px = lerpf(x0, x1, saturate((s - s0) / (s1 - s0)));
             d2_ring(px, y, 6, 2, 0, TAU_F, rgba(220, 240, 255, 220));
         }
