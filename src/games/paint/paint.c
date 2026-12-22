@@ -38,6 +38,8 @@ static inline V3 W(float x, float y, float z) { return arena_to_world(G.org, x, 
 static void fxs(FxKind k, V3 at, V3 vel, GXColor c, float size, float life) { fx_spawn(k, at, v3_scale(vel, FX_V), c, size * ARENA_S, life); }
 static void fxb(FxKind k, V3 at, int n, float speed, GXColor c, float size) { fx_burst(k, at, n, speed * FX_V, c, size * ARENA_S); }
 static inline float dist2(float ax, float az, float bx, float bz) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz); }
+static inline int maxi(int a, int b) { return a > b ? a : b; }
+static inline int mini(int a, int b) { return a < b ? a : b; }
 
 static int s_fail_logs;
 // -ffast-math folds isfinite() to true, so test the exponent bits directly
@@ -406,6 +408,28 @@ static void refresh_pct(void) {
     if (best <= 0) { G.leader = -1; return; }
     if (G.leader < 0 || G.pct[G.leader] < best)
         for (int i = 0; i < G.n; i++) if (G.pct[i] >= best) { G.leader = i; break; }
+}
+
+// territory in hundredths of a percent, rounded down: what is printed never claims ground not yet won
+static int cents(int i) { return grid_count(i) * 10000 / maxi(grid_paintable(), 1); }
+
+// a tenth is enough to print unless it would show two different scores as equal
+static bool fine_print(void) {
+    for (int i = 0; i < G.n; i++)
+        for (int j = i + 1; j < G.n; j++)
+            if (cents(i) != cents(j) && cents(i) / 10 == cents(j) / 10) return true;
+    return false;
+}
+
+static void pct_text(char* out, int n, int c) {
+    if (fine_print()) snprintf(out, n, "%d.%02d%%", c / 100, c % 100);
+    else snprintf(out, n, "%d.%d%%", c / 100, c / 10 % 10);
+}
+
+static int best_rival(void) {
+    int best = 0;
+    for (int i = 1; i < G.n; i++) best = maxi(best, cents(i));
+    return best;
 }
 
 static void credit(int i, const PaintResult* r, float x, float z, bool show) {
@@ -1200,24 +1224,22 @@ static void next_fuzz_match(void) {
 static void end_of_play(void) {
     if (G.fuzz && G.fuzz_left > 1) { next_fuzz_match(); return; }
     if (G.fuzz) test_log("fuzz: %d steps over %d matches", G.fuzz_steps, G.fuzz_matches);
-    float best = 0;
-    for (int i = 0; i < G.n; i++) best = maxf(best, G.pct[i]);
+    int best = 0;
+    for (int i = 0; i < G.n; i++) best = maxi(best, grid_count(i));
     G.winner_mask = 0;
-    for (int i = 0; i < G.n; i++) if (G.pct[i] >= best - 0.0001f) G.winner_mask |= 1 << i;
+    for (int i = 0; i < G.n; i++) if (grid_count(i) == best) G.winner_mask |= 1 << i;
     G.tick_last = -1;
     log_match();
     G.phase_t = 0;
     if (G.ladder) {
         const Stage* st = &LADDER[G.stage];
-        float rival = 0;
-        for (int i = 1; i < G.n; i++) rival = maxf(rival, G.pct[i]);
-        G.stage_won = G.pct[0] >= st->target && (!st->must_win || G.pct[0] > rival);
+        G.stage_won = cents(0) >= (int)(st->target * 100) && (!st->must_win || cents(0) > best_rival());
         G.phase = PH_RESULT;
         sfx_play(G.stage_won ? SFX_FANFARE : SFX_AWW, 0.8f, 1.0f, 0);
         if (G.stage_won) fxb(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 50, 6.0f, WHITE, 0.28f);
         if (test_active())
-            test_log("ladder: stage %d '%s' %s pct %.1f target %.0f best_rival %.1f", G.stage + 1, st->name, G.stage_won ? "CLEARED" : "missed",
-                     G.pct[0], st->target, rival);
+            test_log("ladder: stage %d '%s' %s pct %.2f target %.0f best_rival %.2f", G.stage + 1, st->name, G.stage_won ? "CLEARED" : "missed",
+                     cents(0) / 100.0f, st->target, best_rival() / 100.0f);
     } else {
         G.phase = PH_TALLY;
     }
@@ -1301,7 +1323,7 @@ static bool update(void) {
             for (int i = 0; i < G.n; i++) best = maxf(best, G.pct[i]);
             float rate = maxf(best, 1) / TALLY_BARS, shown_max = 0;
             for (int i = 0; i < G.n; i++) {
-                G.shown[i] = clampf((t - TALLY_RISE) * rate, 0, G.pct[i]);
+                G.shown[i] = clampf((t - TALLY_RISE) * rate, 0, G.pct[i] + 0.01f);
                 shown_max = maxf(shown_max, G.shown[i]);
                 G.pl[i].yaw = approach_angle(G.pl[i].yaw, 0, 5);
                 G.pl[i].speed = approach(G.pl[i].speed, 0, 8);
@@ -1550,7 +1572,7 @@ static void draw_tally(void) {
     char lbl[MAX_PLAYERS][12];
     const char* labels[MAX_PLAYERS] = {0};
     for (int i = 0; i < G.n; i++) {
-        snprintf(lbl[i], sizeof lbl[i], "%.1f%%", G.shown[i]);
+        pct_text(lbl[i], sizeof lbl[i], mini((int)(G.shown[i] * 100), cents(i)));
         labels[i] = lbl[i];
     }
     hud_scores(&G.setup, labels, G.revealed ? G.winner_mask : 0);
@@ -1631,13 +1653,14 @@ static void draw_stage_result(void) {
     text_font(FONT_DISPLAY);
     text_draw(G.stage_won ? "CLEARED" : "MISSED", x + 12, y + 41, 38, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
     char buf[64];
-    snprintf(buf, sizeof buf, "%.1f%%", G.pct[0]);
+    pct_text(buf, sizeof buf, cents(0));
     text_draw(buf, x + w - 28, y + 42, 42, ALIGN_RIGHT, with_alpha(ink, a), NO_OUTLINE);
     text_font(FONT_UI);
-    float rival = 0;
-    for (int i = 1; i < G.n; i++) rival = maxf(rival, G.pct[i]);
-    if (st->nrivals) snprintf(buf, sizeof buf, "Target %.0f%%   Best rival %.1f%%", st->target, rival);
-    else snprintf(buf, sizeof buf, "Target %.0f%%", st->target);
+    if (st->nrivals) {
+        char rv[16];
+        pct_text(rv, sizeof rv, best_rival());
+        snprintf(buf, sizeof buf, "Target %.0f%%   Best rival %s", st->target, rv);
+    } else snprintf(buf, sizeof buf, "Target %.0f%%", st->target);
     text_draw(buf, x + 28, y + 96, 19, ALIGN_LEFT, rgba(40, 46, 64, (u8)(200 * a)), NO_OUTLINE);
     if (!G.stage_won) snprintf(buf, sizeof buf, G.lives > 2 ? "%d tries left" : G.lives == 2 ? "1 try left" : "Last try used", G.lives - 1);
     else snprintf(buf, sizeof buf, G.stage + 1 < LADDER_LEN ? "Next: %s" : "Ladder complete", G.stage + 1 < LADDER_LEN ? LADDER[G.stage + 1].name : "");
@@ -1675,8 +1698,8 @@ static void draw_ladder_hud(void) {
     snprintf(buf, sizeof buf, "STAGE %d", G.stage + 1);
     text_font(FONT_DISPLAY);
     text_draw(buf, x + 4, y + 11, 17, ALIGN_LEFT, WHITE, NO_OUTLINE);
-    snprintf(buf, sizeof buf, "%.0f%%", G.pct[0]);
-    bool hit = G.pct[0] >= st->target;
+    snprintf(buf, sizeof buf, "%d%%", cents(0) / 100);
+    bool hit = cents(0) >= (int)(st->target * 100);
     text_draw(buf, x + w - 12, y + 16, 26, ALIGN_RIGHT, hit ? rgb(30, 160, 90) : rgb(40, 46, 64), NO_OUTLINE);
     text_font(FONT_UI);
     snprintf(buf, sizeof buf, st->must_win ? "Win, %.0f%%+" : "Reach %.0f%%", st->target);
@@ -1738,9 +1761,10 @@ static void draw_hud(void) {
         float best = 0;
         for (int i = 0; i < G.n; i++) best = maxf(best, G.pct[i]);
         for (int i = 0; i < G.n; i++) {
-            snprintf(lbl[i], sizeof lbl[i], "%d%%", (int)(G.pct[i] + 0.5f));
+            snprintf(lbl[i], sizeof lbl[i], "%d%%", cents(i) / 100);
             labels[i] = lbl[i];
-            if (best >= 0.5f && G.pct[i] >= best - 0.05f) mask |= 1 << i;
+            // neck and neck shares the crown while the clock runs; afterwards it is exact
+            if (best >= 0.5f && G.pct[i] >= best - (G.phase == PH_PLAY ? 0.05f : 0.001f)) mask |= 1 << i;
         }
         hud_scores(&G.setup, labels, mask);
         hud_timer(G.phase == PH_COUNT ? G.match_time : G.time_left);
@@ -1811,12 +1835,11 @@ static void results(MatchResult* r) {
         if (G.setup.human[0]) r->record_score = G.best_stage;
         return;
     }
-    // matches rank by territory in tenths of a percent; the record is the ladder's (one unit per game)
+    // matches rank by floor cells held; the record is the ladder's (one unit per game)
     snprintf(r->stat_name, sizeof r->stat_name, "Territory");
     for (int i = 0; i < G.n; i++) {
-        float pct = grid_pct(i);
-        r->score[i] = (int)(pct * 10 + 0.5f);
-        snprintf(r->label[i], sizeof r->label[i], "%.1f%%", r->score[i] / 10.0f);
+        r->score[i] = grid_count(i);
+        pct_text(r->label[i], sizeof r->label[i], cents(i));
     }
 }
 
