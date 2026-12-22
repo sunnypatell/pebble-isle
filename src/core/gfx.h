@@ -16,6 +16,7 @@ extern float UI_W;
 extern GXRModeObj* g_rmode;
 bool gfx_widescreen(void);
 int  gfx_refresh_hz(void);           // 60, or 50 on a pal console set to 50 hz
+u32  gfx_refreshes(void);            // counts on in real time, also while a frame is late
 
 void gfx_init(void);
 void gfx_frame_begin(void);

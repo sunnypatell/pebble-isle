@@ -22,11 +22,12 @@ const GXColor PLAYER_COLORS_DARK[MAX_PLAYERS] = {
 
 Texture g_tex_white, g_tex_dot, g_tex_ramp, g_tex_fade;
 
-static void* s_xfb[2];
-static int s_fb = 1;               // the tv starts on the other one, which is black
+static void* s_xfb[3];
+static int s_fb = 1;               // the tv starts on the first one, which is black
 static bool s_wide;
 static GXColor s_clear = {120, 200, 255, 255};
 static u32 s_frames, s_tris, s_tris_last, s_draws, s_draws_last;
+static vu32 s_refreshes;
 
 static float s_vp[4];              // current viewport in ui units
 static Camera s_cam;
@@ -56,6 +57,7 @@ int gfx_refresh_hz(void) {
     return (tv == VI_PAL || tv == VI_DEBUG_PAL) ? 50 : 60;
 }
 u32 gfx_frame_count(void) { return s_frames; }
+u32 gfx_refreshes(void) { return s_refreshes; }
 u32 gfx_tris_last_frame(void) { return s_tris_last; }
 u32 gfx_draws_last_frame(void) { return s_draws_last; }
 void gfx_count(u32 tris, u32 draws) { s_tris += tris; s_draws += draws; }
@@ -378,8 +380,11 @@ void gfx_sun(V3 dir, GXColor color, GXColor ambient) {
 
 // ---------------------------------------------------------------- init / frame
 
+static void on_refresh(u32 n) { s_refreshes = n; }
+
 void gfx_init(void) {
     VIDEO_Init();
+    VIDEO_SetPostRetraceCallback(on_refresh);
     g_rmode = VIDEO_GetPreferredMode(NULL);
     // game logic is a fixed 60 hz step; pal consoles that allow it run at 60 hz too
     if (g_rmode->viTVMode >> 2 == VI_PAL && CONF_GetEuRGB60() > 0)
@@ -391,10 +396,10 @@ void gfx_init(void) {
         g_rmode->viXOrigin = (VI_MAX_WIDTH_NTSC - 678) / 2;
     }
     VIDEO_Configure(g_rmode);
-    s_xfb[0] = MEM_K0_TO_K1(SYS_AllocateFramebuffer(g_rmode));
-    s_xfb[1] = MEM_K0_TO_K1(SYS_AllocateFramebuffer(g_rmode));
-    VIDEO_ClearFrameBuffer(g_rmode, s_xfb[0], COLOR_BLACK);
-    VIDEO_ClearFrameBuffer(g_rmode, s_xfb[1], COLOR_BLACK);
+    for (int i = 0; i < 3; i++) {
+        s_xfb[i] = MEM_K0_TO_K1(SYS_AllocateFramebuffer(g_rmode));
+        VIDEO_ClearFrameBuffer(g_rmode, s_xfb[i], COLOR_BLACK);
+    }
     VIDEO_SetNextFramebuffer(s_xfb[0]);
     VIDEO_SetBlack(false);
     VIDEO_Flush();
@@ -459,6 +464,26 @@ void gfx_frame_begin(void) {
     gfx_alpha_cutout(false);
 }
 
+static void wait_shown(void) {
+    while (VIDEO_GetCurrentFramebuffer() != VIDEO_GetNextFramebuffer()) VIDEO_WaitVSync();
+}
+
+// a picture that misses its refresh queues while the next is drawn, instead of halving the frame rate
+static void present(void) {
+    static u32 began;
+    static int ahead;
+    u32 late = s_refreshes - began;
+    wait_shown();
+    VIDEO_SetNextFramebuffer(s_xfb[s_fb]);
+    VIDEO_Flush();
+    // three calm seconds end the queue and its extra frame of lag; a long gap is a loading screen
+    if (late > 0 && late < 4) ahead = 180;
+    else if (ahead > 0) ahead--;
+    if (!ahead) wait_shown();
+    began = s_refreshes;
+    s_fb = (s_fb + 1) % 3;
+}
+
 void gfx_frame_end(void) {
     gfx_post();   // scenes that never switched to 2d still get their glow
     GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
@@ -468,10 +493,7 @@ void gfx_frame_end(void) {
     GX_SetCopyClear(s_clear, GX_MAX_Z24);
     GX_CopyDisp(s_xfb[s_fb], GX_TRUE);
     GX_DrawDone();
-    VIDEO_SetNextFramebuffer(s_xfb[s_fb]);
-    VIDEO_Flush();
-    VIDEO_WaitVSync();
-    s_fb ^= 1;
+    present();
     s_tris_last = s_tris;
     s_draws_last = s_draws;
     s_frames++;

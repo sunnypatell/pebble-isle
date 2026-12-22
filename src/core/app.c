@@ -15,6 +15,7 @@ static const Scene* s_next;
 static float s_fade;          // 0 = clear, 1 = black
 static int s_fade_dir;        // 1 fading out, -1 fading in
 static u32 s_frames, s_scene_frames;
+static u32 s_refresh;         // the refresh that game time has reached
 static volatile bool s_power, s_reset;
 static bool s_ready, s_screensaver, s_leaving;
 
@@ -37,6 +38,7 @@ static void enter(const Scene* s) {
     test_exempt_frame();
     if (test_active()) test_log("scene -> %s", s->name);
     if (s->enter) s->enter();
+    s_refresh = gfx_refreshes();
 }
 
 void app_goto_instant(const Scene* s) { s_next = NULL; s_fade_dir = 0; s_fade = 0; enter(s); }
@@ -95,14 +97,20 @@ static void draw_idle_dim(void) {
     d2_rect(0, 0, UI_W, UI_H, rgba(0, 0, 0, (u8)(dim * 170)));
 }
 
+// more than one after a late picture; a script counts in frames, and loading has nothing to catch up
+static int refreshes_passed(void) {
+    u32 n = gfx_refreshes() - s_refresh;
+    s_refresh += n;
+    return test_active() || !s_ready ? 1 : clampi((int)n, 1, 4);
+}
+
 void app_start(const Scene* first) {
     SYS_SetPowerCallback(on_power);
     SYS_SetResetCallback(on_reset);
     WPAD_SetPowerButtonCallback(on_wpad_power);
     s_screensaver = CONF_GetScreenSaverMode() > 0;
-    // game time is 60 steps a second whatever the display does: a 50 hz picture takes two
-    // steps on every fifth frame instead of running the whole game 17% slow
-    float steps_per_frame = 60.0f / gfx_refresh_hz(), owed = 0;
+    // game time is 60 steps a second whatever the display does
+    float steps_per_refresh = 60.0f / gfx_refresh_hz(), owed = 0;
     enter(first);
     for (;;) {
         if (s_power) { shut_down(); SYS_ResetSystem(SYS_POWEROFF, 0, 0); }
@@ -110,7 +118,7 @@ void app_start(const Scene* first) {
         test_frame_begin();
         input_update();
         audio_update();
-        owed += steps_per_frame;
+        owed += steps_per_refresh * refreshes_passed();
         for (int n = 0; owed >= 1.0f; owed -= 1.0f, n++) {
             if (n) input_clear_edges();
             step();
