@@ -399,7 +399,7 @@ static void strike(int i) {
         A->fight_t = 0;
         A->drag_t = 0;
         A->lure = g_fish[f].p;
-        kick(0.35f, 3);
+        if (A->human) kick(0.35f, 3);
         rumble(i, 10);
         ring_add(v3(g_fish[f].p.x, 0, g_fish[f].p.z), 1.1f, 1.0f, 0.8f, 0);
         fx_burst(FX_SPLASH, v3(g_fish[f].p.x, 0.05f, g_fish[f].p.z), 14, 2.2f, rgba(240, 248, 255, 230), 0.07f);
@@ -695,6 +695,13 @@ static void retrieve_step(int i, float speed) {
     if (fmodf(g_time + i * 0.1f, speed > 5 ? 0.06f : 0.16f) < DT) ring_add(v3(A->lure.x, 0.01f, A->lure.z), speed > 5 ? 0.22f : 0.18f, 0.5f, 0.45f, 1);
 }
 
+void angler_latch(int i) {
+    Angler* A = &g_ang[i];
+    if (!A->human || A->autop) return;
+    A->late_down |= g_pad[A->pad].down;
+    A->late_flick |= g_pad[A->pad].shake;
+}
+
 static void drive_bot(int i);
 static void fuzz_input(int i, float* x, float* y, u32* btn);
 
@@ -721,17 +728,19 @@ void angler_update(int i, bool live) {
         if (A->st == A_READY && A->plan_t <= 0 && A->think_t <= 0 && A->intent == 1) a_down = true;
     } else {
         const Pad* p = &g_pad[A->pad];
-        a_down = (p->down & BTN_A) != 0;
+        a_down = ((p->down | A->late_down) & BTN_A) != 0;
         a_held = (p->held & BTN_A) != 0;
         a_up = (p->up & BTN_A) != 0;
-        b_down = (p->down & BTN_B) != 0;
-        flick = p->shake;
+        b_down = ((p->down | A->late_down) & BTN_B) != 0;
+        flick = p->shake || A->late_flick;
         V3 hit;
         if (p->ptr_valid && pick_water(p->px, p->py, &hit)) A->aim = hit;
         float ax, ay;
         if (view_project_world(v3(A->at.x, DECK_Y + 1.2f, A->at.z), &ax, &ay) && p->ptr_valid) steer = clampf((p->px - ax) / 170.0f, -1, 1);
         else if (!p->ptr_valid) steer = clampf(p->roll / 0.7f, -1, 1);
     }
+    A->late_down = 0;
+    A->late_flick = false;
     A->want_strike = A->want_twitch = A->want_retrieve = false;
     if (!live) {
         a_down = a_up = b_down = flick = false;

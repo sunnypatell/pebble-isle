@@ -336,7 +336,7 @@ void on_catch(int i, int fi) {
         if (A->card_new || A->card_pb) sfx_play(SFX_SPARKLE, 0.6f, 1.0f, pan_of(A->at.x));
         if (big) {
             world_life_react(LIFE_APPLAUSE);
-            kick(0.4f, 4);
+            if (A->human) kick(0.4f, 4);
             fx_burst(FX_STAR, v3(A->at.x, DECK_Y + 2.0f, A->at.z), 10, 1.4f, rgba(255, 230, 150, 255), 0.09f);
         }
         if (f->len < 22 && rng_f(&g_rr) < 0.6f) art_scrap(i);
@@ -359,7 +359,7 @@ void on_lost(int i, int why) {
     if (why != LOST_LATE) s_lost_total++;
     if (why == LOST_SNAP) {
         sfx_play(SFX_LINE_SNAP, 0.7f, 1.0f, pan_of(A->at.x));
-        kick(0.25f, 0);
+        if (A->human) kick(0.25f, 0);
         rumble(i, 6);
     } else if (why == LOST_THROWN) {
         sfx_play(SFX_SPLASH_SMALL, 0.5f, 0.8f, pan_of(A->at.x));
@@ -754,6 +754,7 @@ static bool update(void) {
     // hit-pause: a strike or a big landing holds the water still for a few frames
     if (s_freeze > 0) {
         s_freeze--;
+        for (int i = 0; i < g_nang; i++) angler_latch(i);
         checks();
         return false;
     }

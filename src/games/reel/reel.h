@@ -140,6 +140,8 @@ typedef struct {
     float bob, dip, dip_v, twitch_t, still_t, move_t;
     int twitches, recent_twitch;
     float a_hold;
+    u32 late_down;                 // buttons pressed during a hit-pause
+    bool late_flick;
     // fight
     int fish;
     float tension, tens_v, over_t, slack_t, line, steer, steer_in, reel, give, bend, drag_t;
@@ -210,6 +212,8 @@ int  fish_hints(Hint* out, int max);
 void anglers_init(const MatchSetup* s, int ladder_style);
 void angler_carry_on(int i, const Angler* was);
 void angler_update(int i, bool live);
+void angler_latch(int i);                    // keeps a press made while the hit-pause holds the match
+void angler_let_go(int i);                   // out of time: the fish gets away
 void ai_think(int i);
 V3   rod_tip(int i);
 V3   rod_butt(int i);                         // where the right hand grips it
