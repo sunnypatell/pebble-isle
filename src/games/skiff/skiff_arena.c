@@ -40,6 +40,8 @@ static Obstacle* add_round(int kind, float x, float z, float r) {
 
 #define LAMP_H  1.75f              // the far lanterns stay clear of the chips along the top
 #define FILLET  1.25f              // half size of the blocks that cut the basin's corners
+#define PONTOON_HX 2.9f
+#define PILES   0.42f              // the piles that hold a pontoon reach this far past its ends
 static void add_lamp(float x, float z, float top) {
     Arena* a = &g_arena;
     if (a->nlamps < ARRAY_LEN(a->lamps)) a->lamps[a->nlamps++] = v3(x, top, z);
@@ -122,8 +124,8 @@ static void arena_build_lantern_quay(void) {
     walls_and_spawns();
     add_box(OB_JETTY, -3.2f, -hz + 1.55f, 0.85f, 1.6f, 0);
     add_box(OB_JETTY, 3.2f, hz - 1.55f, 0.85f, 1.6f, 0);
-    add_box(OB_PONTOON, -7.0f, 2.3f, 2.9f, 0.55f, 0);
-    add_box(OB_PONTOON, 7.0f, -2.3f, 2.9f, 0.55f, 0);
+    add_box(OB_PONTOON, -7.0f, 2.3f, PONTOON_HX + PILES, 0.55f, 0);
+    add_box(OB_PONTOON, 7.0f, -2.3f, PONTOON_HX + PILES, 0.55f, 0);
     Obstacle* o;
     o = add_box(OB_CRATES, 2.4f, -2.0f, 0.62f, 0.62f, 0.3f);
     o->solid_ball = true;
@@ -624,7 +626,7 @@ void arena_meshes_build(void) {
     }
     s_m_tyres = mb_end(0);
 
-    float phx = 2.9f, phz = 0.55f;
+    float phx = PONTOON_HX, phz = 0.55f;
     mb_begin(0);
     build_pontoon_deck(phx, phz);
     s_m_deck = mb_end(0);
@@ -638,7 +640,7 @@ void arena_meshes_build(void) {
         if (o->kind == OB_PONTOON) {
             // piles hold the pontoon at each end
             for (int s = -1; s <= 1; s += 2) {
-                float px = o->x + s * (o->hx + 0.22f), pz = o->z;
+                float px = o->x + s * (phx + 0.22f), pz = o->z;
                 sk_cyl(v3(px, -1.2f, pz), 0.2f, 2.9f, 14, C_PILE, true);
                 sk_cyl(v3(px, 1.62f, pz), 0.22f, 0.08f, 14, rgb(70, 60, 52), true);
             }
@@ -656,11 +658,6 @@ void arena_meshes_build(void) {
         }
     }
     s_m_piles = mb_end(0);
-    // pontoon piles also stop boats
-    for (int i = 0; i < a->nobs; i++) {
-        Obstacle* o = &a->obs[i];
-        if (o->kind == OB_PONTOON) o->hx += 0.42f;
-    }
 
     // two logs chained end to end with iron straps, centered on the obstacle
     mb_begin(0);
