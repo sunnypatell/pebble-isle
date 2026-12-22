@@ -16,25 +16,34 @@
 // cpu skill sets precision and pace; style sets how a pilot races:
 //   ace      threads lines cleanly and spends boost only on long straights
 //   booster  sloppier lines, burns boost the moment there is some
-//   drafter  tucks into rivals' slipstream and slingshots past with saved boost
-static const float SKILL_WOBBLE[3] = {3.2f, 2.0f, 1.1f};
+//   drafter  tucks into rivals' slipstream and slingshots past
+static const float SKILL_WOBBLE[3] = {4.8f, 3.5f, 2.0f};
 static const float SKILL_REACT[3] = {3.6f, 5.5f, 8.5f};
-static const float SKILL_CRUISE[3] = {0.85f, 0.92f, 0.99f};
+static const float SKILL_CRUISE[3] = {0.76f, 0.81f, 0.90f};
+static const float SKILL_EASE[3] = {1.0f, 1.0f, 0.5f};
 
 GlAiParams gl_ai_params(int skill, int style) {
     skill = clampi(skill, 0, 2);
-    GlAiParams p = {SKILL_WOBBLE[skill], SKILL_REACT[skill], SKILL_CRUISE[skill], 0.5f, 0.7f, 0.8f, style};
+    GlAiParams p = {SKILL_WOBBLE[skill], SKILL_REACT[skill], SKILL_CRUISE[skill], 0.5f, 0.7f, 0.8f, style, SKILL_EASE[skill]};
     switch (style) {
-        case STYLE_ACE: p.wobble *= 0.7f; p.boost_min = 0.4f; p.boost_greed = 0.8f; p.brake_k = 0.75f; break;
+        case STYLE_ACE: p.wobble *= 0.85f; p.boost_min = 0.4f; p.boost_greed = 0.8f; p.brake_k = 0.75f; break;
         case STYLE_BOOSTER: p.wobble *= 1.2f; p.boost_min = 0.25f; p.boost_greed = 1.0f; p.brake_k = 0.95f; break;
-        case STYLE_DRAFTER: p.boost_min = 0.9f; p.boost_greed = 0.9f; break;
+        case STYLE_DRAFTER: p.cruise *= 1.06f; p.boost_min = 0.5f; p.boost_greed = 0.9f; break;
     }
     if (skill == 0) p.boost_min = maxf(p.boost_min, 0.8f);
     return p;
 }
 
-// the autotest stand-in for a human: a decent, not perfect, player
-static const GlAiParams AI_BOT = {1.5f, 6.0f, 1.0f, 0.45f, 0.85f, 0.80f, STYLE_ACE};
+// the autotest stand-ins for a human (bot_skill): a first-timer, a decent player, a practiced one.
+// a pilot whose remote drops out is flown by the decent one
+static const GlAiParams AI_BOT[3] = {
+    {2.8f, 4.0f, 1.0f, 0.90f, 0.50f, 1.60f, STYLE_ACE},
+    {1.5f, 6.0f, 1.0f, 0.45f, 0.85f, 0.80f, STYLE_ACE},
+    {0.7f, 8.0f, 1.0f, 0.30f, 1.00f, 0.95f, STYLE_BOOSTER},
+};
+static const int BOT_LAG[3] = {7, 4, 3};          // frames between seeing and moving
+static const float BOT_HAND[3] = {11.0f, 18.0f, 24.0f};   // how briskly the hand follows
+static int bot_level(void) { return clampi(test_get_int("bot_skill", 1), 0, 2); }
 
 V3 gl_racer_fwd(const GlRacer* r) {
     float cp = cosf(r->pitch);
@@ -184,8 +193,9 @@ void gl_racers_init(void) {
             r->ai.react *= rng_range(&g.rng, 0.9f, 1.1f);
             r->ai.cruise *= rng_range(&g.rng, 0.99f, 1.01f);
             r->ai.boost_greed = clampf(r->ai.boost_greed + rng_range(&g.rng, -0.15f, 0.15f), 0.2f, 1.0f);
+            r->ai_cruise0 = r->ai.cruise;
         } else {
-            r->ai = AI_BOT;
+            r->ai = AI_BOT[test_active() ? bot_level() : 1];
             r->ai.cruise = 1.0f;
             r->bot_px = UI_W * 0.5f;
             r->bot_py = UI_H * 0.5f;
@@ -326,7 +336,7 @@ void gl_ai_control(int i, GlCtl* out) {
                 bool sling = r->draft > 0.45f && r->draft_t > 1.0f && r->boost_meter > 0.3f && bd < 10.0f;
                 V3 side_v = v3_norm(v3_cross(v3(0, 1, 0), gl_racer_fwd(o)));
                 V3 pocket = sling ? v3_add(o->pos, v3_scale(side_v, 3.2f)) : v3_sub(o->pos, v3_scale(gl_racer_fwd(o), 5.5f));
-                target = v3_lerp(target, pocket, 0.7f);
+                target = v3_lerp(target, pocket, 0.4f);
                 r->ai_sling = sling;
             } else {
                 r->ai_sling = false;
@@ -369,7 +379,7 @@ void gl_ai_control(int i, GlCtl* out) {
     if (r->ai_boost_cd > 0) r->ai_boost_cd -= DT;
     bool want = false;
     bool open = p->style == STYLE_BOOSTER ? fabsf(yerr) < 0.35f : straight;
-    if (!r->finished && !recover && !hunting && open && r->ai_boost_cd <= 0) {
+    if (!r->finished && !recover && !hunting && open && r->ai_boost_cd <= 0 && r->ai_hold * p->ease < 0.5f) {
         if (r->boosting) want = r->boost_meter > (1.0f - p->boost_greed) * 0.5f;
         else want = r->boost_meter >= p->boost_min;
     }
@@ -428,13 +438,13 @@ void gl_bot_drive(int i, bool racing) {
         ny = want.sy / M * m;
     }
     float tx = UI_W * 0.5f + nx * UI_W * PTR_XR, ty = UI_H * 0.5f - ny * UI_H * PTR_YR;
-    // ~100 ms reaction delay, then a critically damped "hand" spring with a little tremor
+    // reaction delay, then a critically damped "hand" spring with a little tremor
     r->bot_hist[r->bot_head][0] = tx;
     r->bot_hist[r->bot_head][1] = ty;
     r->bot_head = (r->bot_head + 1) % 12;
-    int rd = (r->bot_head + 12 - 4) % 12;
+    int lv = bot_level(), rd = (r->bot_head + 12 - BOT_LAG[lv]) % 12;
     float dx = r->bot_hist[rd][0], dy = r->bot_hist[rd][1];
-    const float w = 18.0f;
+    const float w = BOT_HAND[lv];
     r->bot_vx += ((dx - r->bot_px) * w * w - 2 * w * r->bot_vx) * DT;
     r->bot_vy += ((dy - r->bot_py) * w * w - 2 * w * r->bot_vy) * DT;
     r->bot_px += r->bot_vx * DT;
@@ -965,7 +975,7 @@ void gl_race_step(void) {
     g.race_t += DT;
     for (int s = 0; s < gC.nstar; s++)
         if (gC.star[s].respawn > 0) gC.star[s].respawn -= DT;
-    // best human progress for very light cpu pacing
+    // how far the people have come: rivals well clear of all of them hold back, so races stay close
     float human_best = -1;
     for (int i = 0; i < g.n; i++)
         if (!g.r[i].cpu && !g.r[i].finished) human_best = maxf(human_best, g.r[i].progress);
@@ -988,9 +998,9 @@ void gl_race_step(void) {
             r->ctl.brake = want.brake;
             if (r->cpu && !r->finished && human_best >= 0) {
                 float gap = r->progress - human_best;
-                float k = SKILL_CRUISE[clampi(g.st ? g.st->rival_skill : g.setup.cpu_skill, 0, 2)];
-                float pace = gap > 1.5f ? 0.96f : gap < -2.5f ? 1.025f : 1.0f;
-                r->ai.cruise = approach(r->ai.cruise, k * pace, 0.5f);
+                r->ai_hold = saturate(gap / 2.0f);
+                float pace = gap < -2.5f ? 1.025f : 1.0f - 0.45f * r->ai.ease * r->ai_hold;
+                r->ai.cruise = approach(r->ai.cruise, r->ai_cruise0 * pace, 0.5f);
             }
             if (!r->cpu && test_active()) gl_bot_drive(i, false);
         } else {

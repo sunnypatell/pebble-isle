@@ -97,6 +97,7 @@ enum { STYLE_ACE, STYLE_BOOSTER, STYLE_DRAFTER, STYLE_COUNT };
 typedef struct {
     float wobble, react, cruise, boost_min, boost_greed, brake_k;
     int style;
+    float ease;               // 0..1 how much this pilot holds back once well clear of every human
 } GlAiParams;
 
 // solo challenge ladder
@@ -139,7 +140,7 @@ typedef struct {
     // ai
     bool cpu;
     GlAiParams ai;
-    float ai_s, ai_seed, ai_boost_cd, ai_recover, ai_recover_cd;
+    float ai_s, ai_seed, ai_boost_cd, ai_recover, ai_hold, ai_cruise0;
     int ai_thermal;
     bool ai_sling, autopilot, disconnected;
     u32 star_mask;
