@@ -359,7 +359,7 @@ static void draw_prompt(int i, float cx, float cy) {
         const Request* R = &REQUESTS[g_stage];
         bool hunter = g_ladder && R->sp >= 0 && SPECIES[R->sp].chase > 0.7f;
         if (hunter && g_req_progress == 0) s = "[A] Tap or hold to work the bait";
-        else if (A->takes == 0) s = A->st_t < 6 ? "Wait for the float to go under" : "[B] Reel in and try another spot";
+        else if (A->takes == 0) s = A->st_t < 6 ? "Wait for a bite" : "[B] Try another spot";
     }
     if (!s) return;
     float size = bite ? 17 : 13, w = hud_glyph_text_width(s, size) + 20, h = size + 11;
