@@ -283,6 +283,16 @@ static void load_layout(int layout) {
     water_bake_view(s_cam.eye);
 }
 
+// two skippers start on a diagonal, three take turns at the corner in the middle, four move round one a round
+static int start_corner(int i) {
+    static const u8 TWO[4][2] = {{0, 1}, {3, 2}, {1, 0}, {2, 3}}, THREE[4][3] = {{1, 2, 3}, {0, 3, 2}, {3, 0, 1}, {2, 1, 0}};
+    int deal = (int)(s_set.seed * 2654435761u >> 24), r = s_round + deal;
+    if (s_solo) return 3;
+    if (s_n == 2) return TWO[r & 3][i];
+    if (s_n == 3) return THREE[r & 3][(i + r + deal / 4) % 3];
+    return (i + r) & 3;
+}
+
 static void round_begin(void) {
     if (s_solo) load_layout(MISSIONS[s_mission].layout);
     g_arena.current = s_solo ? MISSIONS[s_mission].current : 0;
@@ -304,9 +314,8 @@ static void round_begin(void) {
         }
     }
     s_nboats_total = g_nboats;
-    // seats rotate each round so nobody keeps the best corner
     for (int i = 0; i < s_n; i++) {
-        int c = s_solo ? 3 : (i + s_round) % 4;
+        int c = start_corner(i);
         boat_spawn(i, i, BK_SKIFF, g_arena.spawn[c][0], g_arena.spawn[c][1], g_arena.spawn[c][2]);
         Player* P = &s_pl[i];
         ai_init(i, P->human ? test_get_int("bot_skill", 1) : s_set.cpu_skill, P->style, s_set.seed + 31u * (u32)s_round + 7u);
