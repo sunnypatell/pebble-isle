@@ -25,11 +25,10 @@
 #define INTRO_TIME   3.0f
 #define INTRO_FRONT  1.7f           // the opening look at the anglers before the countdown
 #define FINISH_TIME  2.6f
-#define OVERTIME     6.0f
+#define OVERTIME     6.0f           // how long a fish hooked before the horn may still be played
 #define TALLY_TIME   4.2f
 
 // ---------------------------------------------------------------- solo requests
-
 
 const Request REQUESTS[N_REQUESTS] = {
     {"First Light", "Land any two fish.", 60, RQ_ANY, -1, 2, 0, 0, 0, -1},
@@ -71,9 +70,10 @@ static Peb s_cpu_peb[MAX_ANGLERS];
 static TimeOfDay s_prev_time;
 static int s_ring_next;
 static int s_stage0, s_filled, s_tries;
-static bool s_retry;
-static bool s_time_up, s_log_dirty;
-static float s_freeze_t, s_shake, s_flash;
+static bool s_opening;               // the full opening: the first stage, and whenever the line-up changes
+static float s_over_t;
+static bool s_log_dirty;
+static float s_shake;
 static int s_freeze;
 static char s_ann[56];
 static GXColor s_ann_col;
@@ -81,7 +81,7 @@ static float s_ann_t;
 static int s_req_kinds_mask, s_req_rival_max;
 static u32 s_upd_frame;
 static int s_play_frames;
-static bool s_frenzy_announced, s_last10;
+static bool s_last10;
 static int s_drag_loop[MAX_ANGLERS], s_reel_loop[MAX_ANGLERS];
 
 // metrics
@@ -322,7 +322,7 @@ void on_catch(int i, int fi) {
         }
         if (s->rarity >= RAR_RARE) s_rare_total++;
         // the fish log keeps the console's best of each species
-        if (A->human && f->sp < N_REAL) {
+        if (A->human && !A->autop) {
             int cm = clampi((int)(f->len + 0.5f), 1, 255);
             if (g_log.count[f->sp] == 0) A->card_new = true;
             else if (cm > g_log.best_cm[f->sp]) A->card_pb = true;
@@ -384,35 +384,36 @@ static bool is_guest(const Peb* p) {
 }
 
 static int maxi_guest(void) { return peb_guest_count() > 0 ? peb_guest_count() : 1; }
-// the long opening (front shot and countdown) plays once; later requests and retries get a short one
-bool reel_first_intro(void) { return !g_ladder || (g_stage == s_stage0 && !s_retry && s_filled == 0); }
+// the long opening (front shot and countdown) covers a new line-up; other requests and retries get a short one
+bool reel_first_intro(void) { return !g_ladder || s_opening; }
 static void camera_setup(void);
 
-static void stage_begin(int n) {
+static void stage_begin(int n, bool first) {
     g_stage = n;
     const Request* R = &REQUESTS[n];
+    s_opening = first || g_nang != 1 + R->rivals;
     g_nang = 1 + R->rivals;
     for (int i = 1; i < g_nang; i++)
         if (peb_guest_count() > 0) s_cpu_peb[i] = *peb_guest((int)((g_set.seed + i * 5 + n * 3) % (u32)maxi_guest()));
     MatchSetup s = g_set;
     s.count = 1;
+    Angler was = g_ang[0];
     anglers_init(&s, R->rivals ? R->rival_style : -1);
+    if (!first) angler_carry_on(0, &was);
     // the regulars are friendly, unhurried anglers
     for (int i = 1; i < g_nang; i++) g_ang[i].skill = 0;
     g_req_progress = 0;
     g_req_fail = 0;
     s_req_kinds_mask = 0;
     s_req_rival_max = 0;
-    g_clock = 0;
-    g_frenzy = false;
-    s_frenzy_announced = s_last10 = false;
-    fish_spawn_round();
+    g_clock = s_over_t = 0;
+    s_last10 = false;
+    fish_spawn_round(first);
     camera_setup();
     g_phase = PH_INTRO;
     g_pt = 0;
     test_log("reel ladder: request %d %s (%s), %d rivals", n + 1, R->name, R->text, R->rivals);
 }
-
 
 static void camera_setup(void) {
     // the shared view: behind the anglers, over the rail and out across the water
@@ -441,13 +442,12 @@ static void init(const MatchSetup* setup) {
     memset(g_ring, 0, sizeof g_ring);
     for (int k = 0; k < MAX_RINGS; k++) g_ring[k].life = 0, g_ring[k].age = 1;
     s_ring_next = 0;
-    s_time_up = false;
     s_freeze = 0;
-    s_shake = s_flash = s_freeze_t = 0;
+    s_shake = 0;
     s_ann[0] = 0;
     s_ann_t = 99;
     s_play_frames = 0;
-    s_frenzy_announced = s_last10 = false;
+    s_last10 = false;
     s_lead_changes = 0;
     s_leader = -1;
     s_catch_total = s_junk_total = s_lost_total = s_rare_total = 0;
@@ -489,12 +489,11 @@ static void init(const MatchSetup* setup) {
     if (g_ladder) {
         s_stage0 = clampi(test_get_int("stage", 1) - 1, 0, N_REQUESTS - 1);
         s_tries = LADDER_TRIES;
-        s_retry = false;
-        stage_begin(s_stage0);
+        stage_begin(s_stage0, true);
     } else {
         g_nang = g_set.count;
         anglers_init(&g_set, -1);
-        fish_spawn_round();
+        fish_spawn_round(true);
     }
     camera_setup();
     s_gallery = test_get_int("fishgallery", 0);
@@ -703,7 +702,6 @@ static void audio_loops_stop(void) {
 static void end_play(void) {
     g_phase = PH_FINISH;
     g_pt = 0;
-    s_time_up = true;
     sfx_play(SFX_TIMEUP, 1.0f, 1.0f, 0);
     sfx_play(SFX_WHISTLE, 0.7f, 1.0f, 0);
     angler_retrieve_all();
@@ -714,15 +712,14 @@ static void end_play(void) {
 static void request_failed(void) {
     s_tries--;
     test_log("reel ladder: request %d missed, %d tries left", g_stage + 1, s_tries);
-    if (s_tries <= 0 || test_get_int("ladder_one", 0)) {
-        end_play();
-        return;
+    if (s_tries <= 0 || test_get_int("ladder_one", 0)) end_play();
+    else {
+        g_phase = PH_RETRY;
+        g_pt = 0;
+        sfx_play(SFX_AWW, 0.5f, 1.0f, 0);
+        angler_retrieve_all();
     }
-    g_phase = PH_RETRY;
-    g_pt = 0;
-    s_retry = true;
-    sfx_play(SFX_AWW, 0.5f, 1.0f, 0);
-    angler_retrieve_all();
+    angler_let_go(0);
 }
 
 static void request_done(void) {
@@ -735,6 +732,11 @@ static void request_done(void) {
     test_log("reel ladder: request %d filled at %.1fs", g_stage + 1, g_clock);
 }
 
+static bool all_idle(void) {
+    for (int i = 0; i < g_nang; i++)
+        if (angler_busy(i)) return false;
+    return true;
+}
 
 static bool update(void) {
     if (s_gallery) {
@@ -801,46 +803,44 @@ static bool update(void) {
             }
             if (g_clock >= match_limit()) {
                 g_clock = match_limit();
-                if (g_ladder) request_failed();
-                else end_play();
-            }
-            break;
-        case PH_RETRY:
-            if (g_pt >= 2.4f) {
-                bool busy = false;
-                for (int i = 0; i < g_nang; i++) busy |= angler_busy(i);
-                if (!busy || g_pt > 5) stage_begin(g_stage);
+                // a fish hooked before the horn can still fill the request
+                bool on_line = g_ang[0].st == A_FIGHT || g_ang[0].st == A_LAND;
+                if (!g_ladder) end_play();
+                else if (on_line && s_over_t < OVERTIME) {
+                    if (s_over_t <= 0) announce("Last fish on the line", C_ACCENT);
+                    s_over_t += DT;
+                } else request_failed();
             }
             break;
         }
+        case PH_RETRY:
+            if (g_pt >= 2.4f && (all_idle() || g_pt > 5)) stage_begin(g_stage, false);
+            break;
         case PH_CLEAR:
-            if (g_pt >= 2.4f) {
-                bool busy = false;
-                for (int i = 0; i < g_nang; i++) busy |= angler_busy(i);
-                if (!busy || g_pt > 5) {
-                    // ladder_one=1 (autotest) checks a single request on its own
-                    s_retry = false;
-                    if (g_stage + 1 < N_REQUESTS && !test_get_int("ladder_one", 0)) stage_begin(g_stage + 1);
-                    else {
-                        g_phase = PH_FINISH;
-                        g_pt = 0;
-                    }
+            if (g_pt >= 2.4f && (all_idle() || g_pt > 5)) {
+                // ladder_one=1 (autotest) checks a single request on its own
+                if (g_stage + 1 < N_REQUESTS && !test_get_int("ladder_one", 0)) stage_begin(g_stage + 1, false);
+                else {
+                    g_phase = PH_FINISH;
+                    g_pt = 0;
                 }
             }
             break;
         case PH_FINISH: {
-            // a fish already on the line may still be landed for a moment after the horn
-            bool busy = false;
-            for (int i = 0; i < g_nang; i++) busy |= angler_busy(i);
-            if (g_pt >= FINISH_TIME && (!busy || g_pt >= FINISH_TIME + OVERTIME)) {
-                for (int i = 0; i < g_nang; i++)
-                    if (g_ang[i].st == A_FIGHT && g_ang[i].fish >= 0) {
-                        fish_release(g_ang[i].fish, true);
-                        g_ang[i].fish = -1;
-                        g_ang[i].st = A_READY;
-                    }
+            // a fish hooked before the horn may still be landed, and one in the air always is
+            bool landing = false, fighting = false;
+            for (int i = 0; i < g_nang; i++) {
+                landing |= g_ang[i].st == A_LAND || g_ang[i].st == A_SHOW;
+                fighting |= g_ang[i].st == A_FIGHT;
+            }
+            if (g_pt >= FINISH_TIME && fighting && s_over_t <= 0) {
+                s_over_t = 1;
+                announce("Last fish on the line", C_ACCENT);
+            }
+            if (g_pt >= FINISH_TIME && (all_idle() || (g_pt >= FINISH_TIME + OVERTIME && !landing))) {
                 g_phase = PH_TALLY;
                 g_pt = 0;
+                for (int i = 0; i < g_nang; i++) angler_let_go(i);
                 sfx_play(SFX_FANFARE, 0.8f, 1.0f, 0);
                 world_life_react(LIFE_APPLAUSE);
                 audio_loops_stop();
@@ -858,7 +858,6 @@ static bool update(void) {
         default: return true;
     }
     s_shake = approach(s_shake, 0, 8.0f);
-    s_flash = approach(s_flash, 0, 6.0f);
     checks();
     pf_mark(PF_UPDATE);
     if (s_play_frames > 0 && s_play_frames % 600 == 0 && g_phase == PH_PLAY) pf_report();
@@ -1074,7 +1073,6 @@ int reel_ann(const char** text, GXColor* col, float* t) {
     *t = s_ann_t;
     return s_ann[0] != 0;
 }
-bool reel_time_up(void) { return s_time_up; }
 int reel_filled(void) { return s_filled; }
 int reel_leader(void) { return leader(); }
 int reel_tries(void) { return s_tries; }

@@ -315,9 +315,14 @@ static void lonely_baits(void) {
     }
 }
 
-// the round's opening population: every habitat stocked so each spot is worth a cast
-void fish_spawn_round(void) {
-    memset(g_fish, 0, sizeof g_fish);
+static int count_of(int sp) {
+    int n = 0;
+    for (int i = 0; i < MAX_FISH; i++) n += g_fish[i].live && g_fish[i].sp == sp;
+    return n;
+}
+
+// every habitat is stocked so each spot is worth a cast; a later request only tops up what has run out
+void fish_spawn_round(bool fresh) {
     static const int stock[] = {
         SP_SNAPPER, SP_SNAPPER, SP_PERCH, SP_ROCKCOD,           // pilings
         SP_WRASSE, SP_DAMSEL, SP_PUFFER, SP_PARROT,             // weed
@@ -325,6 +330,21 @@ void fish_spawn_round(void) {
         SP_BASS, SP_TREVALLY,                                   // channel
         SP_MACKEREL, SP_SPRAT, SP_BARRACUDA, SP_BARRACUDA,      // open water
     };
+    if (!fresh) {
+        for (int i = 0; i < MAX_FISH; i++) {
+            Fish* f = &g_fish[i];
+            if (!f->live) continue;
+            if (f->state == F_LANDED) f->live = false;
+            else if (f->state == F_HOOKED) fish_release(i, true);
+            f->lure = -1;
+        }
+        for (int k = 0; k < ARRAY_LEN(stock); k++)
+            if (!count_of(stock[k])) spawn_species(stock[k], false);
+        int sp = REQUESTS[g_stage].sp;
+        for (int k = 0; k < 2 && sp >= 0 && sp != SP_OLDONE; k++) spawn_species(sp, false);
+        return;
+    }
+    memset(g_fish, 0, sizeof g_fish);
     for (int k = 0; k < ARRAY_LEN(stock); k++) spawn_species(stock[k], false);
     // one wildcard that differs per seed
     int extra[] = {SP_GROUPER, SP_SNOOK, SP_EEL, SP_TILEFISH};

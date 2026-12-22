@@ -190,7 +190,7 @@ void ring_add(V3 p, float size, float life, float alpha, int kind);
 // ---- reel_fish.c
 void fish_init(u32 seed);
 void fish_update(void);
-void fish_spawn_round(void);
+void fish_spawn_round(bool fresh);
 void fish_frenzy(void);
 int  fish_count(void);
 float water_depth(float x, float z);         // positive below sea level

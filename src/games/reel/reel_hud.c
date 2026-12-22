@@ -12,7 +12,6 @@
 #include <stdio.h>
 
 int reel_ann(const char** text, GXColor* col, float* t);
-bool reel_time_up(void);
 int reel_filled(void);
 int reel_leader(void);
 int reel_tries(void);
