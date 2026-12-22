@@ -39,9 +39,10 @@
 #define SINK        0.004f      // a resting ball sits this far into the sand
 #define PEB_SCALE   1.15f
 #define NEEDLE_RATE 0.92f       // meter units per second while A is held
-#define TALLY_TIME  3.3f        // the slate between ends
 #define PERFECT_WIN 0.016f      // release this close to the mark and the throw is exactly as planned (at
                                 // 50 hz the needle can move 0.031 between two pictures)
+#define TALLY_TIME  2.8f        // the slate between ends
+#define WALK_SPEED  1.3f        // metres a second, up to the line and back
 #define AIM_SETTLE  0.3f        // the camera's glide into the aim view; aiming starts after it
 #define RELEASE_SHOT 0.45f      // seconds of the release camera before the follow camera takes the ball
 enum { VIEW_LINE, VIEW_HEAD };
@@ -183,7 +184,7 @@ typedef struct {
     bool jack_turn;
     int jack_tries;
     int thrown;                 // ball in flight / last thrown
-    int next_up;                // who throws after this look, so they can start walking
+    int next_up;                // who throws after this look: a cpu starts thinking early. -1 unknown
     int end, ends, balls_each;
     bool deciding;
     // the meter
@@ -191,6 +192,8 @@ typedef struct {
     bool last_perfect;
     float perfect_t;
     // flow
+    float walk_t;               // how long this walk to the line takes
+    float banner_t;             // seconds since an end's banner went up
     float arm_t;                // > 0: the arm is still swinging, the ball not yet away
     V3 rel, vel;                // the launch waiting for it
     float launch_spin;
@@ -252,6 +255,7 @@ void scene_camera_snap(void);
 typedef struct { float px, py; u32 held; bool valid; } AiPad;
 void ai_init(void);
 void ai_turn_begin(int slot);
+void ai_think(int slot);                         // one frame of planning, before or at the line
 void ai_update(int slot, AiPad* out);            // the pointer and buttons this slot's hand produces
 bool ai_thinking(int slot);
 const char* ai_intent(int slot);

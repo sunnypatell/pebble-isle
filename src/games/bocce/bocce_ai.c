@@ -56,7 +56,7 @@ static bool through_pad(int slot) { return G.pl[slot].bot && !G.pl[slot].autop; 
 bool ai_swing_mode(int slot) { return G.pl[slot].bot && test_get_int("swing", 0) != 0; }
 float ai_swing_err(int slot) { return s_b[slot].rel_err; }
 float ai_swing_twist(int slot) { return s_b[slot].twist; }
-bool ai_thinking(int slot) { return slot == G.turn && G.phase == PH_AIM && s_b[slot].stage <= 1; }
+bool ai_thinking(int slot) { return slot == G.turn && s_b[slot].stage <= 1; }
 const char* ai_intent(int slot) { return s_b[slot].intent; }
 void ai_pointer(int slot, float* x, float* y) { *x = s_b[slot].px, *y = s_b[slot].py; }
 
@@ -340,12 +340,30 @@ static void choose(int slot, Brain* B) {
     if (P->style == STYLE_BOMBER && c->shot == SHOT_DRIVE) style = 0.75f;
     B->rel_err = gauss(&B->rng) * REL[clampi(P->skill, 0, 2)] * style;
     B->twist = ai_swing_mode(slot) ? c->curl * 0.5f : 0;
-    // visible thinking: never snap-decide, and give the hand time to settle on the ring
-    static const float THINK[STYLE_COUNT] = {0.75f, 0.5f, 0.85f, 0.45f};
-    B->min_t = maxf(B->t + 0.4f, THINK[P->style] + 0.1f * P->skill);
+    // never a snap decision at the line: time to read the intent and settle on the ring
+    static const float THINK[STYLE_COUNT] = {0.45f, 0.35f, 0.5f, 0.34f};
+    B->min_t = maxf(B->t + 0.3f, THINK[P->style]);
     snprintf(B->intent, sizeof B->intent, "%s", kind_text(c->kind));
     test_log("bocce plan slot %d kind=%d shot=%d curl=%d ring=(%.2f,%.2f) value=%.2f of %d options, rel_err=%.3f think=%.2fs", slot, c->kind, c->shot,
              c->curl, B->ring.x, B->ring.z, c->value, B->nc, B->rel_err, B->min_t);
+}
+
+// the planning half of a turn needs no hands: it starts as soon as the last ball stops
+void ai_think(int slot) {
+    Brain* B = &s_b[slot];
+    if (B->stage == 0) {
+        if (G.ladder) plan_ladder(slot, B);
+        else plan_match(slot, B);
+        B->stage = 1;
+    }
+    if (B->stage != 1) return;
+    rehearse(slot, B);
+    if (B->ci < B->nc) {
+        snprintf(B->intent, sizeof B->intent, "%s", kind_text(B->c[B->ci].kind));
+    } else {
+        choose(slot, B);
+        B->stage = 2;
+    }
 }
 
 // ---------------------------------------------------------------- the hands
@@ -361,23 +379,8 @@ void ai_update(int slot, AiPad* out) {
         return;
     }
     B->t += DT;
-    if (B->stage == 0) {
-        if (G.ladder) plan_ladder(slot, B);
-        else plan_match(slot, B);
-        B->stage = 1;
-    }
-    V3 look = B->ring;
-    if (B->stage == 1) {
-        rehearse(slot, B);
-        if (B->ci < B->nc) {
-            look = B->c[B->ci].ring;
-            snprintf(B->intent, sizeof B->intent, "%s", kind_text(B->c[B->ci].kind));
-        } else {
-            choose(slot, B);
-            look = B->ring;
-            B->stage = 2;
-        }
-    }
+    ai_think(slot);
+    V3 look = B->stage == 1 ? B->c[B->ci].ring : B->ring;
     float tx, ty;
     if (!view_project(&g_vaim, cw(v3(look.x, court_h(look.x, look.z), look.z)), &tx, &ty)) tx = UI_W * 0.5f, ty = UI_H * 0.5f;
     // the hand drifts over the options while thinking and settles on the pick

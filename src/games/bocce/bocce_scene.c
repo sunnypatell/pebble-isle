@@ -176,7 +176,7 @@ static void update_player(int i) {
     static const float STOOP[SHOT_COUNT] = {0.46f, 0.05f, 0.3f};
     if (thrower && G.phase == PH_WALK) {
         anim = PEB_WALK;
-        speed = 1.05f;
+        speed = WALK_SPEED;
     } else if (thrower && G.phase == PH_AIM) {
         // the set: step in over the front knee, ball low; the arm swings back as the throw builds
         float c = P->charging || P->swinging ? P->needle : 0;
@@ -201,19 +201,15 @@ static void update_player(int i) {
         lean = 0.06f;
     }
     P->mood_t -= DT;
-    // off the line, the thrower strolls back to the others; whoever is up next heads for the line
-    bool up_next = i == G.next_up && (G.phase == PH_LOOK || G.phase == PH_MEASURE);
-    V3 goal = up_next ? thrower_spot(head_centre().x) : P->home;
-    if (up_next || !thrower || G.phase == PH_LOOK || G.phase == PH_TALLY || G.phase == PH_MEASURE || (G.phase == PH_ROLL && P->follow < 0.05f)) {
-        float d = v3_dist_xz(P->at, goal);
-        if (d > 0.03f && !(thrower && G.phase == PH_WALK)) {
-            V3 step = v3_scale(v3_norm(v3_sub(goal, P->at)), minf(d, (up_next ? 1.6f : 0.95f) * DT));
+    // off the line, the thrower strolls back to the others
+    if (!thrower || (G.phase != PH_WALK && G.phase != PH_AIM && P->follow < 0.05f)) {
+        float d = v3_dist_xz(P->at, P->home);
+        if (d > 0.03f) {
+            V3 step = v3_scale(v3_norm(v3_sub(P->home, P->at)), minf(d, WALK_SPEED * DT));
             P->at = v3_add(P->at, step);
             P->yaw = approach_angle(P->yaw, atan2f(step.x, step.z), 8.0f);
-            if (anim == PEB_IDLE) {
-                anim = PEB_WALK;
-                speed = 0.95f;
-            }
+            anim = PEB_WALK;
+            speed = WALK_SPEED;
         } else if ((anim == PEB_IDLE || anim == PEB_WALK) && G.phase != PH_FINISH) {
             // waiting: face the head of the court
             V3 h = head_centre();
@@ -236,7 +232,8 @@ static void update_player(int i) {
     }
     set_anim(q, anim);
     q->t += DT;
-    q->speed = speed;
+    // the gait plants a foot for 0.58 of its cycle: this keeps it from sliding
+    q->speed = speed * 0.58f / PEB_SCALE;
     q->charge = charge;
     q->lean = approach(q->lean, lean, 9.0f);
     q->squash = approach(q->squash, squash, 9.0f);

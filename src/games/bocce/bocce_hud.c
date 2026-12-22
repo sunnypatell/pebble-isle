@@ -374,9 +374,12 @@ void hud_draw_all(void) {
     hud_scores(&G.set, labels, G.ladder ? 0 : lead);
     // end banners
     if (G.phase == PH_INTRO) hud_banner(G.ladder ? "THE LADDER" : "END 1", G.pt - 0.6f, rgb(46, 112, 140));
-    else if (!G.ladder && G.jack_turn && G.end > 0 && G.phase == PH_WALK && G.jack_tries == 0) {
-        const char* t = G.deciding && G.end == G.ends - 1 ? "DECIDING END" : G.end == G.ends - 1 ? "LAST END" : G.end == 1 ? "END 2" : "END 3";
-        hud_banner(t, G.pt, rgb(46, 112, 140));
+    else if (G.banner_t < 1.2f) {
+        char t[16];
+        snprintf(t, sizeof t, "END %d", (G.end + 1) % 10);
+        const char* s = G.deciding && G.end == G.ends - 1 ? "DECIDING END" : G.end == G.ends - 1 ? "LAST END" : t;
+        // a shorter hold than the shared banner's, over the walk to the line
+        hud_banner(s, G.banner_t < 0.72f ? G.banner_t : G.banner_t + 1.0f, rgb(46, 112, 140));
     }
     draw_brief();
     draw_stage_result();
