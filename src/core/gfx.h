@@ -177,7 +177,7 @@ void tex_create_mip(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repea
 void tex_update(Texture* t, const u8* rgba);       // same size/format re-upload (not for mipmapped textures)
 void tex_free(Texture* t);                         // releases the pixels and zeroes t; safe on an empty texture
 void tex_bind(const Texture* t, u8 map);
-extern Texture g_tex_white, g_tex_dot, g_tex_ramp;
+extern Texture g_tex_white, g_tex_dot, g_tex_ramp, g_tex_fade;
 
 // ---- stats ----
 u32 gfx_frame_count(void);

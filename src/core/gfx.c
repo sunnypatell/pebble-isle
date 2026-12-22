@@ -20,7 +20,7 @@ const GXColor PLAYER_COLORS[MAX_PLAYERS] = {
 const GXColor PLAYER_COLORS_DARK[MAX_PLAYERS] = {
     {176, 44, 52, 255}, {28, 88, 180, 255}, {196, 120, 0, 255}, {20, 130, 76, 255}};
 
-Texture g_tex_white, g_tex_dot, g_tex_ramp;
+Texture g_tex_white, g_tex_dot, g_tex_ramp, g_tex_fade;
 
 static void* s_xfb[2];
 static int s_fb = 1;               // the tv starts on the other one, which is black
@@ -294,6 +294,13 @@ static void build_builtin_textures(void) {
             p[3] = (u8)(a * 255);
         }
     tex_create(&g_tex_dot, 64, 64, dot, GX_TF_IA8, false, true);
+    // white whose alpha eases from full to nothing along s, the edge of every soft shadow in the ui
+    static u8 fade[32 * 4 * 4];
+    for (int i = 0; i < 32 * 4; i++) {
+        fade[i * 4] = fade[i * 4 + 1] = fade[i * 4 + 2] = 255;
+        fade[i * 4 + 3] = (u8)(255 * (1 - smoothstep(0, 31, i & 31)) + 0.5f);
+    }
+    tex_create(&g_tex_fade, 32, 4, fade, GX_TF_IA8, false, true);
     // soft, natural default: a gentle terminator and only a slightly cool shadow
     for (int i = 0; i < RAMPS; i++) tex_create(&s_ramp[i].tex, 32, 4, NULL, GX_TF_RGBA8, false, true);
     gfx_toon_ramp(rgb(168, 176, 204), rgb(255, 252, 246), 0.32f);

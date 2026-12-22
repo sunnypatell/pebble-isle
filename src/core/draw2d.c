@@ -209,10 +209,11 @@ void d2_rrect_outline(float x, float y, float w, float h, float r, float t, GXCo
     }
 }
 
-// soft shadow of a (skewed) rounded rect: a solid core, then rings that fan round the corners and fall off smoothly
+// soft shadow of a (skewed) rounded rect: a solid core, then one ring that fans round the corners and fades by texture
 void d2_skew_shadow(float x, float y, float w, float h, float skew, float r, float blur, GXColor c) {
     if (c.a == 0 || w <= 0 || h <= 0) return;
-    enum { RINGS = 4, ARC = 6 };
+    enum { ARC = 6 };
+    const float full = 0.5f / 32, gone = 31.5f / 32;   // first and last texel of the fade
     float half = minf(blur, minf(w, h)) * 0.5f, slant = sqrtf(1 + skew * skew / (h * h));
     float in = clampf(maxf(r, half), 0, minf(w / slant, h) * 0.5f);
     // the core's corners: tr, br, bl, tl of the outline moved in by the corner radius
@@ -222,33 +223,26 @@ void d2_skew_shadow(float x, float y, float w, float h, float skew, float r, flo
     // edge directions, clockwise from the top: up, right, down, left; the sides lean with the skew
     float lean = atan2f(skew, h);
     const float dir[5] = {-0.5f * PI_F, lean, 0.5f * PI_F, PI_F + lean, 1.5f * PI_F};
-    static float ux[4 * (ARC + 1)], uy[4 * (ARC + 1)];
+    float rim[4 * (ARC + 1) + 1][4], ra = in - half, rb = in + half;
     int arc = clampi((int)(blur * 0.25f + r * 0.2f) + 2, 2, ARC), n = 0;
     for (int k = 0; k < 4; k++)
         for (int i = 0; i <= arc; i++, n++) {
-            float a = lerpf(dir[k], dir[k + 1], (float)i / arc);
-            ux[n] = cosf(a); uy[n] = sinf(a);
+            float a = lerpf(dir[k], dir[k + 1], (float)i / arc), ux = cosf(a), uy = sinf(a);
+            rim[n][0] = px[k] + ux * ra; rim[n][1] = py[k] + uy * ra;
+            rim[n][2] = px[k] + ux * rb; rim[n][3] = py[k] + uy * rb;
         }
-    use_tex(&g_tex_white);
-    float d0 = in - half;
+    memcpy(rim[n], rim[0], sizeof rim[0]);
+    use_tex(&g_tex_fade);
     GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT1, n + 2);
-    v(x + (w + skew) * 0.5f, y + h * 0.5f, c, 0.5f, 0.5f);
-    for (int i = 0; i <= n; i++) { int j = i % n, k = j / (arc + 1); v(px[k] + ux[j] * d0, py[k] + uy[j] * d0, c, 0.5f, 0.5f); }
+    v(x + (w + skew) * 0.5f, y + h * 0.5f, c, full, 0.5f);
+    for (int i = 0; i <= n; i++) v(rim[i][0], rim[i][1], c, full, 0.5f);
     GX_End();
-    for (int g = 0; g < RINGS; g++) {
-        float f0 = (float)g / RINGS, f1 = (float)(g + 1) / RINGS;
-        float ra = d0 + 2 * half * f0, rb = d0 + 2 * half * f1;
-        GXColor a = c, b = c;
-        a.a = (u8)(c.a * (1 - f0 * f0 * (3 - 2 * f0)) + 0.5f);
-        b.a = (u8)(c.a * (1 - f1 * f1 * (3 - 2 * f1)) + 0.5f);
-        GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (n + 1) * 2);
-        for (int i = 0; i <= n; i++) {
-            int j = i % n, k = j / (arc + 1);
-            v(px[k] + ux[j] * ra, py[k] + uy[j] * ra, a, 0.5f, 0.5f);
-            v(px[k] + ux[j] * rb, py[k] + uy[j] * rb, b, 0.5f, 0.5f);
-        }
-        GX_End();
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (n + 1) * 2);
+    for (int i = 0; i <= n; i++) {
+        v(rim[i][0], rim[i][1], c, full, 0.5f);
+        v(rim[i][2], rim[i][3], c, gone, 0.5f);
     }
+    GX_End();
 }
 
 void d2_shadow(float x, float y, float w, float h, float r, float blur, GXColor c) { d2_skew_shadow(x, y, w, h, 0, r, blur, c); }
