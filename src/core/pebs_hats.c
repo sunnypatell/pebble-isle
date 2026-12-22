@@ -6,7 +6,7 @@
 
 #include "mem.h"
 
-static const int SEG[PL_COUNT] = {36, 20, 10, 7};
+static const int SEG[PL_COUNT] = {36, 20, 10, 8};
 static const int SMALL[PL_COUNT] = {12, 7, 4, 3};
 // a coarse head's facets cut under its true surface, so rims reach deeper there: how far a rim turns
 // in, as a fraction of the head's radius, and how far a hat on top sinks into the hair
@@ -23,7 +23,7 @@ static float rim_at(Rim r, float yaw) {
 // what a hat rests on, as a fraction of the head's radius: skin, or hair pressed under it. coarse
 // levels stand further off to clear the flatter facets
 static float sit(bool haired, int lod) {
-    static const float HAIR[PL_COUNT] = {0.041f, 0.041f, 0.050f, 0.082f}, GAP[PL_COUNT] = {0.018f, 0.026f, 0.040f, 0.050f};
+    static const float HAIR[PL_COUNT] = {0.041f, 0.041f, 0.072f, 0.082f}, GAP[PL_COUNT] = {0.018f, 0.026f, 0.040f, 0.050f};
     return 1 + (haired ? HAIR[lod] : 0) + GAP[lod];
 }
 

@@ -386,7 +386,7 @@ static void curl_cloud(HB* b, const Cloud* k) {
             // the rim rounds over like the edge of a cushion
             float e = minf(t / lerpf(0.20f, 0.34f, smoothstep(0.2f, 0.9f, cosf(yaw))), 1), round = sqrtf(1 - (1 - e) * (1 - e));
             float h = lerpf(-0.03f, cloud_height(k, skull(yaw, pitch, 1)), round) + k->height * (best - 0.45f) * round;
-            h = j ? maxf(press(b->fit, yaw, pitch, h), 0.02f) : -0.03f;
+            h = j ? maxf(press(b->fit, yaw, pitch, h), 0.02f) : b->lod == PL_FAR ? -0.15f : -0.03f;
             hv(b, skull(yaw, pitch, 1 + h), d, yaw, (0.62f + 0.42f * best) * (0.74f + 0.26f * round));
         }
     for (int j = 0; j < nv; j++) pb_rows(base + j * n, base + (j + 1) * n, n, false);
