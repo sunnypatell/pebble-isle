@@ -1235,13 +1235,15 @@ static float lip_density(int kind, float a, float p) {
 void fr_fhair(int kind, bool lip, int w, int h, float yaw, float top, float bottom, uint8_t* rgba) {
     // coverage at full density: a trimmed beard lets a little skin through
     static const float A[FR_FH_COUNT] = {1.0f, 1.0f, 0.86f, 1.0f, 0.95f, 1.0f, 1.0f};
+    // hairs across a radian: finer than two texels each, a whole beard turns into swirls
+    float per_rad = lip ? 80 : yaw > 1 ? 27 : 62;
     for (int j = 0; j < h; j++)
         for (int i = 0; i < w; i++) {
             float x = ((i + 0.5f) / w * 2 - 1) * yaw, y = mixf(top, bottom, (j + 0.5f) / h), a = fabsf(x);
             float s, l;   // across and along the growth
             if (lip) { s = y * 1.0f + 0.35f * a; l = a; }
-            else { float t = sstep(0.2f, 0.9f, a); s = x * mixf(1.0f + 0.25f * (y + 1.4f), 0.75f, t) + (x < 0 ? -1 : 1) * 0.55f * t * y; l = y; }
-            float fine = vnoise(s * (lip ? 80 : 62) + 40, l * (lip ? 16 : 12) + 40), wide = vnoise(s * 19 + 90, l * 5 + 90);
+            else { float t = sstep(0.1f, 1.4f, a); s = x * mixf(1.0f + 0.25f * (y + 1.4f), 0.75f, t) - (x < 0 ? -1 : 1) * 0.55f * t * (y - top); l = y; }   // down and toward the chin
+            float fine = vnoise(s * per_rad + 40, l * (lip ? 16 : 12) + 40), wide = vnoise(s * 19 + 90, l * 5 + 90);
             float d = lip ? lip_density(kind, a, y) : jaw_density(kind, a, y);
             float soft = lip ? 0.028f : 0.046f;
             float e = d + (fine - 0.55f) * soft * 1.1f + (wide - 0.5f) * soft * 0.5f;

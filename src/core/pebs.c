@@ -460,8 +460,8 @@ static float screen_height(const Peb* p, Mtx world) {
 // beards read a shade deeper than the hair above them; pale ones need it to show on pale skin
 static GXColor beard_color(const Peb* p) {
     GXColor h = peb_hair_color(p);
-    float k = (h.r + h.g + h.b) > 480 ? 0.94f : 1.12f;
-    return color_scale(h, k);
+    float pale = h.r + h.g + h.b > 480, k = pale ? 0.95f : 1.12f, warm = pale * (h.r - h.b) / 255.0f;
+    return rgb((u8)(h.r * k), (u8)(h.g * k * (1 - 0.17f * warm)), (u8)(h.b * k * (1 - 0.38f * warm)));   // blond leans to gold, or it turns olive
 }
 
 // size and height sliders act about the middle of the nose
