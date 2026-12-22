@@ -1205,9 +1205,9 @@ static void draw_tags(void) {
         // tags stay below the clock and the river ribbon
         labels_add(i, x, maxf(y, UI_SAFE_Y + 104), buf, PLAYER_COLORS[i], WHITE, s_pl[i].human ? 2 : 1, tag_alpha(i));
     }
-    float x, y;
-    if (s_solo && s_phase == PH_RACE && art_ghost_tag(&x, &y))
-        labels_add(MAX_RAFTS, x, maxf(y, UI_SAFE_Y + 104), s_ghost_n[s_course] > 1 ? "Your best" : "Pace crew", rgb(92, 112, 138), WHITE, 0, 0.9f);
+    float x, y, a;
+    if (s_solo && s_phase == PH_RACE && art_ghost_tag(&x, &y, &a))
+        labels_add(MAX_RAFTS, x, maxf(y, UI_SAFE_Y + 104), s_ghost_n[s_course] > 1 ? "Your best" : "Pace crew", rgb(92, 112, 138), WHITE, 0, 0.9f * a);
     labels_draw();
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];

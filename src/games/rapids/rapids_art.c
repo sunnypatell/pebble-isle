@@ -677,8 +677,11 @@ void art_ghost(bool on, float x, float z, float y, float yaw) {
     s_ghost_p = v3(x, y, z);
     s_ghost_yaw = yaw;
 }
-bool art_ghost_tag(float* x, float* y) {
-    return s_ghost_on && cam_project(v3_add(s_ghost_p, v3(0, 1.0f, 0)), x, y) && *x > 0 && *x < UI_W && *y > 0 && *y < UI_H;
+// side by side the ghost steps back, or its tag would sit on the player's own crew
+static float ghost_clear(void) { return smoothstep(1.2f, 3.2f, v3_dist_xz(s_ghost_p, g_raft[0].p)); }
+bool art_ghost_tag(float* x, float* y, float* alpha) {
+    *alpha = ghost_clear();
+    return s_ghost_on && *alpha > 0.02f && cam_project(v3_add(s_ghost_p, v3(0, 1.0f, 0)), x, y) && *x > 0 && *x < UI_W && *y > 0 && *y < UI_H;
 }
 void art_set_rhythm(int i, bool on) { s_rhythm_on[i] = on; }
 void art_set_aim(int i, bool on, float x, float z) {
@@ -952,7 +955,7 @@ static void draw_rafts(void) {
         mtx_trs_euler(m, v3(s_ghost_p.x, s_ghost_p.y - DRAFT, s_ghost_p.z), v3(0, s_ghost_yaw, 0), v3(1, 1, 1));
         gfx_blend(BLEND_ALPHA);
         gfx_depth(true, false);
-        gfx_draw_unlit(s_tube, m, rgba(220, 240, 255, 90));
+        gfx_draw_unlit(s_tube, m, rgba(220, 240, 255, (u8)lerpf(36, 90, ghost_clear())));
         gfx_depth(true, true);
         gfx_blend(BLEND_OFF);
     }
