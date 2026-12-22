@@ -65,42 +65,6 @@ static void limb(Mtx m, const V3* p, const float* r, int n, int sides, GXColor c
     }
 }
 
-// striped terry towel, not quite flat
-static void towel(float u, float v, float yaw) {
-    enum { NX = 7, NZ = 8 };
-    static const u8 BAND[NX] = {0, 1, 0, 2, 0, 1, 0};
-    static const float X[NX + 1] = {0, 0.1f, 0.3f, 0.4f, 0.6f, 0.7f, 0.9f, 1}, Z[NZ + 1] = {0, 0.07f, 0.21f, 0.36f, 0.5f, 0.64f, 0.79f, 0.93f, 1};
-    static const GXColor C[3] = {{244, 240, 228, 255}, {58, 116, 158, 255}, {226, 120, 92, 255}};
-    const float W = 0.98f, H = 1.85f;
-    Mtx m;
-    place(m, u, v, 0, yaw);
-    V3 p[NZ + 1][NX + 1];
-    for (int j = 0; j <= NZ; j++)
-        for (int i = 0; i <= NX; i++) {
-            float x = (X[i] - 0.5f) * W, z = (Z[j] - 0.5f) * H;
-            float y = 0.022f + 0.014f * wt_noise(x * 2.6f + 3, z * 2.1f) + 0.01f * sinf(z * 7 + x * 3);
-            p[j][i] = mtx_apply(m, v3(x, y, z));
-        }
-    for (int i = 0; i < NX; i++)
-        for (int j = 0; j < NZ; j++) {
-            GXColor c = j == 0 || j == NZ - 1 ? C[0] : C[BAND[i]];
-            u16 b = mb_count();
-            for (int e = 0; e < 4; e++) {
-                int x = i + (e == 1 || e == 2), z = j + (e >= 2);
-                V3 du = v3_sub(p[z][x < NX ? x + 1 : x], p[z][x ? x - 1 : 0]), dv = v3_sub(p[z < NZ ? z + 1 : z][x], p[z ? z - 1 : 0][x]), n = v3_norm(v3_cross(dv, du));
-                mb_vert(p[z][x], n.y < 0 ? v3_scale(n, -1) : n, c);
-            }
-            mb_quad(b, b + 1, b + 2, b + 3);
-        }
-    // the hem, down to the sand
-    for (int j = 0; j < NZ; j++)
-        for (int e = 0; e < 2; e++) {
-            V3 a = p[j][e * NX], b = p[j + 1][e * NX], g = g_spot[SPOT_BEACH];
-            if (e) { V3 t = a; a = b; b = t; }
-            wb_flat_quad(v3(a.x, g.y - 0.01f, a.z), v3(b.x, g.y - 0.01f, b.z), b, a, color_scale(C[0], 0.8f));
-        }
-}
-
 static void rim_quad(Mtx m, const V3* lo, const V3* hi, int n, GXColor c) {
     for (int k = 0; k < n; k++) {
         int q = (k + 1) % n;
@@ -162,7 +126,7 @@ static void bag(float u, float v, float yaw) {
 static void hat(float u, float v, float yaw) {
     GXColor straw = rgb(226, 198, 142), shade = rgb(204, 174, 118), band = rgb(52, 70, 96);
     Mtx m;
-    place(m, u, v, 0.045f, yaw);
+    place(m, u, v, 0, yaw);
     enum { N = 16 };
     static const float R[7] = {0.235f, 0.17f, 0.112f, 0.11f, 0.106f, 0.086f, 0.0f}, Y[7] = {0.012f, 0.004f, 0.006f, 0.035f, 0.092f, 0.122f, 0.112f};
     for (int k = 0; k < 6; k++) {
@@ -237,31 +201,6 @@ static void surfboard(float u, float v, float yaw, float lean) {
                 if (v3_dot(f, v3_add(n[0], n[2])) >= 0) mb_quad(b, b + 1, b + 2, b + 3);
                 else mb_quad(b, b + 3, b + 2, b + 1);
             }
-        }
-}
-
-// a hand-stitched ball: panels in three colours, seams between them
-static void ball(float u, float v, float r) {
-    enum { SU = 18, SV = 8 };
-    static const GXColor C[3] = {{246, 242, 230, 255}, {52, 104, 148, 255}, {238, 186, 76, 255}};
-    Mtx m, t;
-    place(t, u, v, r * 0.97f, 0);
-    mtx_trs_local(m, v3(0, 0, 0), v3(0.5f, 0.6f, 0.9f), v3(r, r, r));
-    mtx_mul(m, t, m);
-    for (int j = 0; j < SV; j++)
-        for (int i = 0; i < SU; i++) {
-            V3 q[4];
-            for (int c = 0; c < 4; c++) {
-                float a = TAU_F * (i + (c == 1 || c == 2)) / SU, th = PI_F * (j + (c >= 2)) / SV;
-                q[c] = v3(sinf(th) * sinf(a), cosf(th), sinf(th) * cosf(a));
-            }
-            // three curved gores to a pole, swapped over at the equator
-            GXColor col = C[((i / 3) + (j >= SV / 2 ? 1 : 0)) % 3];
-            if (j == 0 || j == SV - 1) col = C[0];
-            u16 b = mb_count();
-            for (int c = 0; c < 4; c++) mb_vert(mtx_apply(m, q[c]), v3_norm(mtx_apply_dir(m, q[c])), col);
-            if (j < SV - 1) mb_tri(b, b + 3, b + 2);
-            if (j) mb_tri(b, b + 2, b + 1);
         }
 }
 
@@ -485,22 +424,20 @@ static void track(const float (*p)[2], int n, float scale, int seed) {
 void wx_build(void) {
     build_foot_tex();
     mb_begin(0);
-    towel(-2.25f, -1.75f, 0.5f);
     grass(3.5f, -1.95f, 32, 0.62f, 900);
     grass(3.15f, -1.75f, 16, 0.42f, 930);
     grass(-3.3f, -2.05f, 24, 0.5f, 960);
     s_thin = mb_end(0);
     mb_begin(0);
-    // left: somebody's place for the afternoon
+    // left: round the towel the friends sit on
     bag(-3.05f, -0.95f, -0.35f);
-    hat(-2.0f, -1.45f, 0.4f);
-    flipflop(-1.42f, -2.0f, 0.25f, rgb(222, 104, 76), 1);
-    flipflop(-1.28f, -1.93f, -0.1f, rgb(222, 104, 76), -1);
+    hat(-1.72f, -1.52f, 0.4f);
+    flipflop(-1.22f, -1.78f, 0.25f, rgb(222, 104, 76), 1);
+    flipflop(-1.08f, -1.71f, -0.1f, rgb(222, 104, 76), -1);
     castle(-4.1f, 0.75f, 0.3f);
     bucket(-3.35f, 0.35f, 0.9f);
     // right: what the sea and the surfers left
     surfboard(5.75f, 2.1f, 0.14f, -0.09f);
-    ball(3.3f, -0.95f, 0.15f);
     driftwood();
     static const float SH[7][4] = {{1.75f, -2.35f, 0.4f, 0.055f}, {-0.35f, -2.4f, 1.9f, 0.045f}, {0.75f, -1.9f, 2.7f, 0.04f}, {2.15f, -1.6f, 4.0f, 0.05f},
                                    {-1.0f, -1.35f, 5.1f, 0.036f}, {4.3f, -0.4f, 1.1f, 0.05f}, {-4.4f, -0.4f, 3.3f, 0.05f}};
@@ -509,12 +446,11 @@ void wx_build(void) {
     s_set = mb_end(0);
     mb_begin(0);
     shade(-3.05f, -0.95f, 0.26f, 0.34f, 0.62f);
-    shade(-2.0f, -1.45f, 0.2f, 0.08f, 0.4f);
+    shade(-1.72f, -1.52f, 0.2f, 0.1f, 0.4f);
     shade(-4.1f, 0.75f, 0.5f, 0.2f, 0.5f);
     shade(-4.1f, 0.75f, 0.16f, 0.6f, 0.5f);
     shade(-3.35f, 0.35f, 0.13f, 0.12f, 0.5f);
     shade(5.75f, 2.1f, 0.26f, 1.7f, 0.6f);
-    shade(3.3f, -0.95f, 0.17f, 0.2f, 0.62f);
     {
         Mtx m;
         place(m, LOG_U, LOG_V, 0, LOG_YAW);
