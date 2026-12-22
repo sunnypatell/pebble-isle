@@ -25,8 +25,6 @@ static const int RING_N[BB_RINGS] = {1, 5, 8, 11, 14};
 
 static const GXColor SPLASH_C = {225, 245, 255, 255};
 static const GXColor SPRAY_C = {170, 225, 250, 255};
-static const GXColor CALL_HIT = {255, 255, 255, 255};
-static const GXColor CALL_ACCENT = {41, 182, 236, 255};
 
 // ---------------------------------------------------------------- helpers
 
@@ -36,20 +34,11 @@ static V3 clamp_len(V3 v, float m) {
     return l > m && l > 1e-6f ? v3_scale(v, m / l) : v;
 }
 
-void bb_callout(V3 pos, const char* text, GXColor c) {
-    static int next_id;
-    int best = 0;
-    for (int i = 0; i < BB_MAX_CALL; i++) {
-        if (!bb.call[i].live) { best = i; break; }
-        if (bb.call[i].age > bb.call[best].age) best = i;
-    }
-    BbCall* p = &bb.call[best];
-    p->pos = pos;
+void bb_callout(int slot, const char* text) {
+    BbCall* p = &bb.call[slot & 3];
     snprintf(p->text, sizeof p->text, "%s", text);
-    p->color = c;
     p->age = 0;
     p->live = true;
-    p->id = 100 + (next_id++ % 100);
 }
 
 void bb_sfx_at(int id, float vol, float pitch, V3 pos) {
@@ -420,7 +409,7 @@ static void splash_down(int i) {
     bb_sfx_at(SFX_SPLASH, 1.0f, rng_range(&bb.rng, 0.9f, 1.05f), at);
     bb.cam.shake = maxf(bb.cam.shake, 0.3f);
     bb.bob_v -= 0.6f;
-    bb_callout(v3_add(at, v3(0, 1.2f, 0)), "OUT", PLAYER_COLORS[i]);
+    bb_callout(i, "OUT");
     bb.ev_splash = true;
     bb.cheer_t = 2.2f;
     float a = atan2f(p->pos.z, p->pos.x);
@@ -455,7 +444,7 @@ static void spin_bump(int i) {
             o->brace = false;
             o->winded = 0.9f;
             bb.ev_guard = true;
-            bb_callout(v3_add(o->pos, v3(0, 1.4f, 0)), "GUARD BREAK", CALL_ACCENT);
+            bb_callout(i, "GUARD BREAK");
             bb_sfx_at(SFX_HIT, 0.8f, 1.2f, o->pos);
             bb.hitpause = 3;
         }
@@ -583,7 +572,7 @@ static void edge_check(int i, float dt, bool live) {
             p->saves++;
             p->phew_t = 1.2f;
             bb.ev_save = true;
-            bb_callout(v3_add(p->pos, v3(0, 1.4f, 0)), "SAVE", rgb(120, 230, 160));
+            bb_callout(i, "SAVE");
             bb_sfx_at(SFX_SPARKLE, 0.7f, 0.9f, p->pos);
         }
         p->lip_t = 0;
@@ -655,13 +644,13 @@ static void bonk_feedback(int ia, int ib, V3 at, V3 n, float power, bool clash, 
         bb.hitpause = 5;
         bb.cam.punch = 1.0f;
         bb.cam.punch_at = at;
-        bb_callout(v3_add(at, v3(0, 1.3f, 0)), "COUNTER", CALL_ACCENT);
+        bb_callout(a->brace && a->brace_t <= BB_PARRY_WIN ? ia : ib, "COUNTER");
         bb_sfx_at(SFX_HIT, 1.0f, 0.85f, at);
         fx_spawn(FX_RING, W(v3(at.x, BB_DECK_Y + 0.05f, at.z)), v3(0, 0, 0), rgb(150, 230, 255), 3.2f, 0.4f);
         return;
     }
     if (blocked) {
-        bb_callout(v3_add(at, v3(0, 1.3f, 0)), "BLOCK", rgb(200, 220, 240));
+        bb_callout(a->brace ? ia : ib, "BLOCK");
         bb_sfx_at(SFX_BOING, 0.7f, 0.75f, at);
         return;
     }
@@ -671,12 +660,12 @@ static void bonk_feedback(int ia, int ib, V3 at, V3 n, float power, bool clash, 
         bb.cam.punch_at = at;
         bb_sfx_at(SFX_HIT, 0.9f, 1.0f, at);
         fx_spawn(FX_RING, W(v3(at.x, BB_DECK_Y + 0.05f, at.z)), v3(0, 0, 0), WHITE, 2.8f, 0.35f);
-        if (clash) bb_callout(v3_add(at, v3(0, 1.3f, 0)), "CLASH", rgb(255, 214, 90));
-        else if ((a->power && a->dash_t > 0) || (b->power && b->dash_t > 0)) bb_callout(v3_add(at, v3(0, 1.3f, 0)), "POWER HIT", rgb(255, 214, 90));
-        BbPlayer* victim = (a->dash_t > b->dash_t) ? b : a;
+        bool a_hits = a->dash_t > b->dash_t;
+        if (clash) bb_callout(ia, "CLASH"), bb_callout(ib, "CLASH");
+        else if (a_hits ? a->power : b->dash_t > 0 && b->power) bb_callout(a_hits ? ia : ib, "POWER HIT");
+        BbPlayer* victim = a_hits ? b : a;
         bb_sfx_at(SFX_VOICE_OOF, 0.8f, rng_range(&bb.rng, 0.95f, 1.15f), victim->pos);
     }
-    (void)CALL_HIT;
 }
 
 static void collide(int ia, int ib) {

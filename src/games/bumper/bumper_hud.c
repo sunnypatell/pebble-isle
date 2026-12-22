@@ -21,44 +21,41 @@ static void upper(char* dst, int n, const char* s) {
 
 // ---------------------------------------------------------------- world-anchored
 
+// ui position just over a player's head, kept where the score chips and the tv edge cannot hide it
+static bool over_head(int i, float half, float* x, float* y) {
+    const BbPlayer* p = &bb.pl[i];
+    float h = p->state == PS_DECK ? BB_RIDER_TOP : 1.0f;
+    if (!bb_project(v3(p->pos.x, maxf(p->pos.y, 0) + h, p->pos.z), x, y)) return false;
+    *x = clampf(*x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
+    *y = clampf(*y, UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
+    return true;
+}
+
+// what a player just did, over their own head and in their own colour. it stands in for the name tag
 void bb_draw_callouts(void) {
-    for (int i = 0; i < BB_MAX_CALL; i++) {
+    for (int i = 0; i < bb.n; i++) {
         BbCall* c = &bb.call[i];
-        if (!c->live) continue;
         float x, y;
-        V3 at = c->pos;
-        at.y = maxf(at.y, BB_DECK_Y + 2.1f);
-        if (!bb_project(at, &x, &y)) continue;
-        // labels hang above their anchor: keep the whole chip inside the tv safe area
-        float half = text_width(c->text, 15) * 0.5f + 14;
-        x = clampf(x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
-        y = clampf(y, UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
+        if (!c->live || !over_head(i, text_width(c->text, 15) * 0.5f + 14, &x, &y)) continue;
         float a = saturate(c->age / 0.08f) * (1 - smoothstep(0.85f, 1.2f, c->age));
-        GXColor bg = c->color;
-        GXColor fg = (bg.r + bg.g + bg.b > 600) ? INK : WHITE;
-        labels_add(c->id, x, y - 18 * ease_out_cubic(saturate(c->age / 0.4f)), c->text, bg, fg, 3, a);
+        labels_add(i, x, y - 10 * ease_out_cubic(saturate(c->age / 0.4f)), c->text, PLAYER_COLORS_DARK[i], WHITE, 3, a);
     }
 }
 
 void bb_draw_tags(float alpha_cpu, float alpha_human) {
     for (int i = 0; i < bb.n; i++) {
         BbPlayer* p = &bb.pl[i];
-        if (p->state == PS_UNDER || p->state == PS_FALL) continue;
+        if (p->state == PS_UNDER || p->state == PS_FALL || bb.call[i].live) continue;
         bool human = bb.setup.human[i];
         float a = human ? (p->cpu_hold ? 1.0f : alpha_human) : alpha_cpu;
         if (p->state == PS_SWIM) a *= 0.7f;
         if (a <= 0.01f) continue;
-        float x, y;
-        float h = p->state == PS_SWIM ? 0.8f : peb_height(&bb.setup.peb[i]) + 0.12f;
-        if (!bb_project(v3(p->pos.x, p->pos.y + h, p->pos.z), &x, &y)) continue;
         char buf[24];
         if (human && p->cpu_hold) snprintf(buf, sizeof buf, "P%d (CPU)", i + 1);
         else if (human) snprintf(buf, sizeof buf, "P%d", i + 1);
         else snprintf(buf, sizeof buf, "%s", bb.setup.peb[i].name);
-        float half = text_width(buf, 15) * 0.5f + 14;
-        x = clampf(x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
-        y = clampf(y, UI_SAFE_Y + 32, HUD_CHIPS_TOP - 6);
-        labels_add(i, x, y, buf, PLAYER_COLORS[i], WHITE, human ? 2 : 1, a);
+        float x, y;
+        if (over_head(i, text_width(buf, 15) * 0.5f + 14, &x, &y)) labels_add(i, x, y, buf, PLAYER_COLORS[i], WHITE, human ? 2 : 1, a);
     }
 }
 

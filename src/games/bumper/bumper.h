@@ -13,13 +13,14 @@
 #define BB_RINGS      5
 #define BB_MAX_SECT   14
 #define BB_TUBE_R     0.72f     // collision radius of a bumper tube
+#define BB_RIDER      1.32f     // scale of a rider of average height
+#define BB_RIDER_TOP  1.25f     // head height of a seated rider above the deck
 #define BB_DECK_Y     0.42f     // deck height above the sea
 #define BB_RAFT_R     7.0f
 #define BB_ROUND_LEN  22.0f
 #define BB_MAX_ROUNDS 7
 #define BB_LIP        0.42f     // how far past the edge a tube can teeter before it goes over
 #define BB_LANE_R     12.0f     // lane rope around the arena
-#define BB_MAX_CALL   10
 
 // charge timing: full at CHARGE_T, a power window right after, then it fades
 #define BB_CHARGE_T   0.8f
@@ -113,13 +114,11 @@ typedef struct {
     bool hit;
 } BbWave;
 
+// one short word over a player's head, in their colour; a newer one replaces it
 typedef struct {
-    V3 pos;                     // bay-local anchor
     char text[24];
-    GXColor color;
     float age;
     bool live;
-    int id;
 } BbCall;
 
 typedef struct {
@@ -175,7 +174,7 @@ typedef struct {
     const BbStage* stage;
     int stage_idx, lives, cleared;
     // feedback
-    BbCall call[BB_MAX_CALL];
+    BbCall call[MAX_PLAYERS];
     BbCam cam;
     Rng rng;
     float time;
@@ -211,7 +210,7 @@ void bb_sim_step(float dt, bool live);
 void bb_raft_update(float dt, bool live);
 void bb_hazards_update(float dt, bool live);
 int  bb_on_deck_count(void);
-void bb_callout(V3 pos, const char* text, GXColor c);
+void bb_callout(int slot, const char* text);
 void bb_sfx_at(int id, float vol, float pitch, V3 pos);
 void bb_rumble(int slot, int frames);
 float bb_edge_dist(V3 p, V3* away);

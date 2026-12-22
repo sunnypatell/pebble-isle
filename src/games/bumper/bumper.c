@@ -310,7 +310,7 @@ static void gather_inputs(void) {
             if (hold != p->cpu_hold) {
                 p->cpu_hold = hold;
                 test_log("slot %d remote %s", i, hold ? "disconnected, cpu takes over" : "reconnected, back to the player");
-                bb_callout(v3_add(p->pos, v3(0, 1.4f, 0)), hold ? "CPU COVERING" : "BACK IN", PLAYER_COLORS[i]);
+                bb_callout(i, hold ? "CPU COVERING" : "BACK IN");
             }
             if (hold) {
                 bb_ai_think(i, DT, &p->in);
@@ -648,7 +648,7 @@ static bool update(void) {
     }
     bb.time += DT;
     s_pt += DT;
-    for (int i = 0; i < BB_MAX_CALL; i++)
+    for (int i = 0; i < MAX_PLAYERS; i++)
         if (bb.call[i].live && (bb.call[i].age += DT) > 1.25f) bb.call[i].live = false;
     bb.cheer_t = maxf(0, bb.cheer_t - DT);
     if (s_wipe_t >= 0 && (s_wipe_t += DT) > 0.5f) s_wipe_t = -1;
