@@ -87,8 +87,9 @@ void aim_view_of(const Player* P, int view, View* v) {
         view_make(v, cw(v3(bx + 0.25f, 3.3f, h.z - 5.0f)), cw(v3(h.x, -0.05f, h.z + 0.6f)), 36);
         return;
     }
+    // close enough behind the line that the thrower's own head stays out of the picture
     float tz = clampf(h.z, 6.0f, 12.5f);
-    view_make(v, cw(v3(spot.x + 0.95f, 2.45f, -2.95f)), cw(v3(spot.x * 0.25f + h.x * 0.4f, -0.1f, tz * 0.8f + 1.0f)), 38);
+    view_make(v, cw(v3(spot.x + 0.6f, 2.45f, -1.75f)), cw(v3(spot.x * 0.25f + h.x * 0.4f, -0.1f, tz * 0.8f + 1.0f)), 41);
 }
 
 // ---------------------------------------------------------------- people
@@ -360,13 +361,15 @@ static void follow_shot(V3* eye, V3* tgt, float* fov, float* rate) {
         sp = minf(sp, 2.5f);
     }
     // pulls in as the ball slows
-    float k = G.phase == PH_LOOK ? 0 : smoothstep(0.3f, 5.0f, sp);
+    float k = G.phase == PH_LOOK ? 0 : smoothstep(0.3f, 5.0f, sp), near = 0;
     if (!G.jack_turn && j->live) {
-        float dj = v3_dist_xz(b->p, j->p);
-        focus = v3_lerp(focus, v3_lerp(b->p, j->p, 0.5f), 1 - smoothstep(0.5f, 2.2f, dj));
+        // between the ball and the jack, far enough back that whichever is nearer clears the score chips
+        float dj = v3_dist_xz(b->p, j->p), w = 1 - smoothstep(0.7f, 2.6f, dj);
+        focus = v3_lerp(focus, v3_lerp(b->p, j->p, 0.5f), w);
         focus.y = 0;
+        near = 0.5f * dj * w;
     }
-    float back = lerpf(1.25f, 2.3f, k), up = lerpf(0.62f, 1.15f, k);
+    float back = lerpf(1.3f, 2.3f, k) + near, up = lerpf(0.68f, 1.15f, k) + 0.45f * near;
     *eye = cw(v3(focus.x * 0.8f + 0.15f, up + ground_y_local(focus.x, focus.z - back), focus.z - back));
     *tgt = cw(v3(focus.x, 0.03f, focus.z + lerpf(0.3f, 1.2f, k)));
     *fov = lerpf(36, 44, k);
@@ -413,10 +416,10 @@ void scene_camera(void) {
             break;
         case PH_ROLL:
             if (G.pt < RELEASE_SHOT) {
-                // the release from behind the thrower: the long low step and the ball leaving the hand
+                // the release from behind the throwing arm: the long low step and the ball leaving the hand
                 const Player* P = cur();
-                eye = cw(v3(P->at.x + 0.75f, 1.15f, P->at.z - 1.75f));
-                tgt = cw(v3(P->at.x * 0.6f, 0.35f, P->at.z + 3.5f));
+                eye = cw(v3(P->at.x - 0.8f, 1.05f, P->at.z - 1.65f));
+                tgt = cw(v3(P->at.x * 0.6f - 0.35f, 0.42f, P->at.z + 3.5f));
                 fov = 46;
                 rate = 60;
                 break;
@@ -432,12 +435,24 @@ void scene_camera(void) {
             }
             break;
         case PH_MEASURE: {
-            // down at the jack, the tape running out toward the camera's right
-            V3 a = j->p;
-            eye = cw(v3(a.x + 0.55f, 0.62f + court_h(a.x, a.z), a.z - 0.85f));
-            tgt = cw(v3(a.x, 0.02f, a.z + 0.05f));
+            // down at the jack and both balls, as close as leaves room for their numbers
+            V3 c = j->p;
+            int n = 1;
+            for (int k = 0; k < 2; k++) {
+                int i = k ? G.tape_b : G.tape_a;
+                if (i > 0) c = v3_add(c, g_ph.ball[i].p), n++;
+            }
+            c = v3_scale(c, 1.0f / (float)n);
+            float r = v3_dist_xz(c, j->p);
+            for (int k = 0; k < 2; k++) {
+                int i = k ? G.tape_b : G.tape_a;
+                if (i > 0) r = maxf(r, v3_dist_xz(c, g_ph.ball[i].p));
+            }
+            float d = maxf(2.9f * (r + 0.1f), 0.95f);
+            eye = cw(v3(c.x + 0.3f * d, 0.72f * d + court_h(c.x, c.z), c.z - 0.66f * d));
+            tgt = cw(v3(c.x, 0.02f, c.z));
             fov = 40;
-            rate = 3.0f;
+            rate = 5.0f;
             break;
         }
         case PH_TALLY: {
