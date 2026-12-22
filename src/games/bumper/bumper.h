@@ -54,8 +54,8 @@ typedef struct {
     int state;
     V3 pos, vel;                // y is height above the sea
     V3 acc_f;
-    float tube_yaw, spin;
     float face;
+    float spin, twist;          // hits whirl tube and rider round; twist is how far off face they are
     // charge / dash
     bool charging;
     float charge, held_t;       // held_t: seconds since the charge started
@@ -85,7 +85,6 @@ typedef struct {
     float surprise_t, grin_t, phew_t, flash_t;
     BbInput in;
     PebPose pose;
-    PebAnim anim;
     // knockback measurement (tuning)
     V3 kb_from;
     float kb_t;

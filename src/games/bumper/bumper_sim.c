@@ -336,14 +336,12 @@ void bb_players_spawn(void) {
         p->pos.y = BB_DECK_Y;
         V3 c = v3_norm(v3(-p->pos.x, 0, -p->pos.z));
         p->face = atan2f(c.x, c.z);
-        p->tube_yaw = p->face;
         p->state = PS_DECK;
         p->last_hitter = -1;
         p->out_at = -1;
         p->in.aim = p->pos;
         p->edge_d = bb_edge_dist(p->pos, &p->edge_away);
         pose_reset(&p->pose);
-        p->anim = PEB_IDLE;
     }
 }
 
@@ -424,7 +422,7 @@ static void spin_bump(int i) {
     BbPlayer* p = &bb.pl[i];
     p->spin_cd = 1.6f;
     p->spin_t = 0.45f;
-    p->spin = 26.0f * (rng_f(&bb.rng) < 0.5f ? -1 : 1);
+    p->spin = 30.0f * (rng_f(&bb.rng) < 0.5f ? -1 : 1);
     p->sq = -0.25f;
     fx_spawn(FX_RING, W(v3(p->pos.x, p->pos.y + 0.05f, p->pos.z)), v3(0, 0, 0), WHITE, 2.6f, 0.35f);
     bb_sfx_at(SFX_BOING, 0.7f, 1.3f, p->pos);
@@ -917,8 +915,10 @@ static void update_visuals(int i, float dt) {
     BbPlayer* p = &bb.pl[i];
     p->sq_v += (-p->sq * 220.0f - p->sq_v * 13.0f) * dt;
     p->sq += p->sq_v * dt;
-    p->tube_yaw += p->spin * dt;
+    p->twist = wrap_pi(p->twist + p->spin * dt);
     p->spin *= expf(-2.2f * dt);
+    // once the whirl dies down the rider comes round to face the way they are going
+    if (fabsf(p->spin) < 4.0f) p->twist = approach_angle(p->twist, 0, 5.0f);
     V3 lean_target = v3(0, 0, 0);
     if (p->state == PS_DECK) {
         lean_target = clamp_len(v3_scale(p->acc_f, -0.022f), 0.45f);
@@ -934,49 +934,46 @@ static void update_visuals(int i, float dt) {
         if (p->charging) {
             V3 to = flat(v3_sub(p->in.aim, p->pos));
             if (v3_len(to) > 0.3f) p->face = approach_angle(p->face, atan2f(to.x, to.z), 14.0f);
-        } else if (p->spin_t > 0) {
-            p->face += p->spin * dt;
-        } else if (sp > 0.8f && p->stun <= 0.3f) {
+        } else if (sp > 0.8f && p->stun <= 0.3f && p->spin_t <= 0) {
             p->face = approach_angle(p->face, atan2f(hv.x, hv.z), 9.0f);
         }
     } else if (p->state == PS_SWIM) {
         p->face = approach_angle(p->face, atan2f(-p->pos.x, -p->pos.z), 2.0f);
     }
 
+    // seated all the time: the state shows in how the rider leans, what the hands do (bb_draw) and the face
     PebPose* ps = &p->pose;
-    PebAnim anim = PEB_IDLE;
     PebFace face = FACE_AUTO;
-    float lean = 0, squash = 0, speed = sp;
+    float lean = 0.12f, squash = 0;
     if (p->state == PS_DECK) {
-        if (p->lip_t > 0) { anim = PEB_FALL; face = FACE_SURPRISED; }
-        else if (p->stun > 0.45f) { anim = PEB_DIZZY; face = FACE_DIZZY; }
-        else if (p->brace) { anim = PEB_PUSH; face = FACE_DETERMINED; squash = -0.12f; }
-        else if (p->charging) { anim = sp > 0.6f ? PEB_WALK : PEB_IDLE; face = FACE_DETERMINED; lean = -0.35f * p->charge; squash = -0.18f * p->charge; }
-        else if (p->dash_t > 0) { anim = PEB_RUN; face = FACE_SHOUT; lean = 0.35f; speed = 9; }
-        else if (sp > 0.5f) { anim = PEB_RUN; speed = sp; }
+        if (p->lip_t > 0) { face = FACE_SURPRISED; lean = -0.05f; }
+        else if (p->stun > 0.45f) face = FACE_DIZZY;
+        else if (p->brace) { face = FACE_DETERMINED; lean = 0.4f; squash = -0.12f; }
+        else if (p->charging) { face = FACE_DETERMINED; lean = 0.12f - 0.22f * p->charge; squash = -0.12f * p->charge; }
+        else if (p->dash_t > 0) { face = FACE_SHOUT; lean = 0.5f; }
+        else lean = 0.12f + 0.04f * minf(sp, 5.0f);
         if (p->surprise_t > 0 && !p->brace) face = FACE_SURPRISED;
         else if (p->grin_t > 0 && p->dash_t <= 0) face = FACE_GRIN;
         else if (p->phew_t > 0) face = FACE_HAPPY;
     } else if (p->state == PS_FALL) {
-        anim = PEB_FALL; face = FACE_SHOUT;
+        face = FACE_SHOUT;
     } else {
-        anim = PEB_SWIM; face = p->surprise_t > 0 ? FACE_SURPRISED : FACE_SAD; speed = 1;
+        face = p->surprise_t > 0 ? FACE_SURPRISED : FACE_SAD;
+        lean = 0;
     }
     if (i == bb.cele_slot && p->state == PS_DECK) {
-        anim = PEB_CELEBRATE; face = FACE_HAPPY; lean = 0; speed = 0;
+        face = FACE_HAPPY;
+        lean = 0.05f;
         // winners play to the camera
         V3 eye = v3_sub(bb.cam.cam.eye, bb.C);
         p->face = approach_angle(p->face, atan2f(eye.x - p->pos.x, eye.z - p->pos.z), 5.0f);
     }
-    else if (bb.match_over && p->state == PS_SWIM) face = FACE_SAD;
-    if (anim != p->anim) { p->anim = anim; ps->t = 0; }
-    ps->anim = anim;
+    ps->anim = PEB_SIT;
     ps->t += dt;
-    ps->speed = speed;
+    ps->speed = 0;
     ps->face = face;
-    ps->lean = lean;
-    ps->squash = squash + p->sq * 0.5f;
-    ps->charge = 0;
+    ps->lean = approach(ps->lean, lean, 12.0f);
+    ps->squash = squash + p->sq * 0.4f;
 }
 
 static void measure_knockback(BbPlayer* p, float dt) {

@@ -291,17 +291,30 @@ static Mesh* build_flag(void) {
     return mb_end(0);
 }
 
-// bumper tube: a glossy collar in the player color with a black rubber strip round the waist
+// bumper tube: glossy vinyl in the player colour, white panels fore and aft, a rubbing strip and two straps
 static Mesh* build_tube(GXColor col) {
     mb_begin(0);
-    mb_torus(NULL, 0.54f, 0.21f, 24, 10, col);
+    const int U = 32, V = 12;
+    u16 base = mb_count();
+    for (int i = 0; i <= U; i++)
+        for (int j = 0; j <= V; j++) {
+            float a = TAU_F * i / U, b = TAU_F * j / V;
+            V3 n = v3(cosf(a) * cosf(b), sinf(b), sinf(a) * cosf(b));
+            V3 p = v3(cosf(a) * TUBE_RAD + n.x * TUBE_THK, n.y * TUBE_THK, sinf(a) * TUBE_RAD + n.z * TUBE_THK);
+            bool panel = i % 16 == 7 || i % 16 == 8 || i % 16 == 9;   // centred on +z and -z
+            mb_vert(p, n, panel ? rgb(246, 247, 248) : color_scale(col, 0.82f + 0.18f * smoothstep(-0.9f, 0.1f, n.y)));
+        }
+    for (int i = 0; i < U; i++)
+        for (int j = 0; j < V; j++) {
+            u16 a = base + i * (V + 1) + j, b = a + V + 1;
+            mb_quad(a, a + 1, b + 1, b);
+        }
     Mtx m;
     mtx_trs(m, v3(0, 0, 0), 0, v3(1, 0.9f, 1));
-    mb_torus(m, 0.745f, 0.05f, 24, 4, rgb(36, 38, 44));
-    // two grab handles on top
+    mb_torus(m, TUBE_RAD + TUBE_THK - 0.005f, 0.05f, 32, 5, rgb(36, 38, 44));
     for (int h = 0; h < 2; h++) {
-        mtx_trs_euler(m, v3(h ? 0.54f : -0.54f, 0.2f, 0), v3(0, 0, PI_F * 0.5f), v3(1, 1, 1));
-        mb_torus(m, 0.1f, 0.025f, 10, 4, rgb(36, 38, 44));
+        mtx_trs_local(m, v3(h ? HANDLE_X : -HANDLE_X, TUBE_THK - 0.03f, 0.02f), v3(0, 0, PI_F * 0.5f), v3(1, 1, 1.25f));
+        mb_torus(m, 0.075f, 0.02f, 12, 5, rgb(36, 38, 44));
     }
     return mb_end(0);
 }
@@ -485,6 +498,9 @@ void bb_draw_init(void) {
     m_foam_tube = build_foam_arc(TUBE_RAD + TUBE_THK, 0.4f, 0, TAU_F, 24, 2);
     m_flag = build_flag();
     for (int i = 0; i < MAX_PLAYERS; i++) m_tube[i] = build_tube(PLAYER_COLORS[i]);
+    mb_begin(0);
+    mb_torus(NULL, TUBE_RAD, TUBE_THK + 0.02f, 24, 6, WHITE);
+    m_tube_far = mb_end(0);
     m_ball = build_ball();
     m_lane = build_lane();
     for (int k = 1; k <= CHARGE_SEGS; k++) m_arc[k] = build_arc(k);
@@ -863,39 +879,61 @@ static void lean_mtx(Mtx out, V3 lean) {
     guMtxRotAxisRad(out, &ax, a);
 }
 
+// a strap in the rider's own frame: from the tube's, through the seat and the spine's lean
+static V3 grip_at(float side, float tube_y, float spine, float k) {
+    float y = tube_y + TUBE_THK + 0.03f - SEAT_Y, z = 0.02f - SEAT_Z, c = cosf(spine), s = sinf(spine);
+    return v3(side * HANDLE_X / k, (y * c - z * s) / k, (y * s + z * c) / k);
+}
+
 static void draw_player(int i) {
     BbPlayer* p = &bb.pl[i];
     if (p->state == PS_UNDER) return;
-    Mtx base, lean, yaw, m, tmp, tube;
+    bool party = i == bb.cele_slot && p->state == PS_DECK;
+    float hop = party ? 0.16f * fabsf(sinf(bb.time * 5.2f)) : 0;
+    Mtx base, t, r, m;
     if (p->state == PS_DECK) {
-        Mtx t;
         V3 lv = p->lean;
         if (p->stun > 0.3f) lv = v3_add(lv, v3(sinf(bb.time * 9) * 0.08f, 0, cosf(bb.time * 9) * 0.08f));
-        lean_mtx(lean, lv);
-        mtx_trs(t, p->pos, 0, v3(1, 1, 1));
-        mtx_mul(tmp, t, lean);
-        mtx_mul(base, s_raft, tmp);
+        lean_mtx(r, lv);
+        mtx_trs(t, v3(p->pos.x, p->pos.y + hop, p->pos.z), 0, v3(1, 1, 1));
+        mtx_mul(t, t, r);
+        mtx_mul(base, s_raft, t);
     } else {
-        Mtx t;
-        mtx_trs(t, bb_world(p->pos), 0, v3(1, 1, 1));
-        if (p->state == PS_FALL) guMtxRotAxisRad(lean, &p->tumble_axis, p->tumble);
-        else lean_mtx(lean, v3(sinf(bb.time * 1.7f + i) * 0.08f, 0, cosf(bb.time * 1.3f + i) * 0.08f));
-        mtx_mul(base, t, lean);
+        // tumbling, it turns about the middle of the tube; afloat, it rocks on the water
+        if (p->state == PS_FALL) guMtxRotAxisRad(r, &p->tumble_axis, p->tumble);
+        else lean_mtx(r, v3(sinf(bb.time * 1.7f + i) * 0.08f, 0, cosf(bb.time * 1.3f + i) * 0.08f));
+        mtx_trs(t, bb_world(v3(p->pos.x, p->pos.y + TUBE_Y, p->pos.z)), 0, v3(1, 1, 1));
+        mtx_mul(t, t, r);
+        guMtxTrans(m, 0, -TUBE_Y, 0);
+        mtx_mul(base, t, m);
     }
-    mtx_trs(yaw, v3(0, 0, 0), p->face, v3(1, 1, 1));
-    mtx_mul(m, base, yaw);
-    peb_draw(&bb.setup.peb[i], &p->pose, m);
-
+    mtx_trs(m, v3(0, 0, 0), p->face + p->twist, v3(1, 1, 1));
+    mtx_mul(base, base, m);
     float sq = p->sq - (p->charging ? 0.22f * p->charge : 0) - (p->brace ? 0.18f : 0);
     float sy = 1 + sq * 0.6f, sxz = 1 - sq * 0.35f;
-    float ty = TUBE_Y;
-    if (p->state == PS_SWIM) ty = -p->pos.y + 0.03f;
-    mtx_trs(tmp, v3(0, ty, 0), p->tube_yaw, v3(sxz, sy, sxz));
-    mtx_mul(tube, base, tmp);
-    GXColor tint = p->flash_t > 0 ? rgb(255, 255, 255) : WHITE;
+    mtx_trs(m, v3(0, TUBE_Y * sy, 0), 0, v3(sxz, sy, sxz));
+    mtx_mul(t, base, m);
     gfx_gloss(0.6f);
-    gfx_draw(m_tube[i], tube, tint);
+    gfx_draw(gfx_in_shadow_pass() ? m_tube_far : m_tube[i], t, WHITE);
     gfx_gloss(0);
+
+    // the rider: hips in the hole, heels up on the front, a hand on each strap. every build is scaled to reach
+    const Peb* pb = &bb.setup.peb[i];
+    PebPose ps = p->pose;
+    float k = BB_RIDER / (0.9f + 0.2f * pb->height / 255.0f), spine = RECLINE - 0.06f - ps.lean;
+    for (int h = 0; h < 2; h++) {
+        float side = h ? 1.0f : -1.0f, w = bb.time * 11 + h * PI_F;
+        ps.hand_w[h] = 1;
+        if (party) ps.hand_at[h] = v3(side * 0.2f, 0.45f + 0.04f * sinf(bb.time * 10.4f + h), 0.05f);
+        else if (p->state == PS_FALL || p->lip_t > 0) ps.hand_at[h] = v3(side * 0.27f, 0.32f + 0.09f * sinf(w), 0.09f * cosf(w));
+        else ps.hand_at[h] = grip_at(side, TUBE_Y * sy, spine, k);
+    }
+    mtx_trs_local(m, v3(0, SEAT_Y * sy, SEAT_Z), v3(-RECLINE, 0, 0), v3(k, k, k));
+    mtx_mul(t, base, m);
+    guMtxTrans(m, 0, -0.075f, 0.05f);   // the seated pose keeps its hips here
+    mtx_mul(t, t, m);
+    if (gfx_in_shadow_pass()) peb_draw_lod(pb, &ps, t, 1);
+    else peb_draw(pb, &ps, t);
 }
 
 static void draw_ball(void) {

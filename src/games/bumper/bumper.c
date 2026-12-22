@@ -529,7 +529,7 @@ static void invariants(void) {
     for (int i = 0; i < bb.n; i++) {
         BbPlayer* p = &bb.pl[i];
         bool ok = finite_f(p->pos.x) && finite_f(p->pos.y) && finite_f(p->pos.z) && finite_f(p->vel.x) && finite_f(p->vel.y) &&
-                  finite_f(p->vel.z) && finite_f(p->tube_yaw) && finite_f(p->face) && finite_f(p->lean.x) && finite_f(p->lean.z);
+                  finite_f(p->vel.z) && finite_f(p->twist) && finite_f(p->face) && finite_f(p->lean.x) && finite_f(p->lean.z);
         test_expect(ok, "slot %d has a non-finite state", i);
         float sp = v3_len(v3(p->vel.x, 0, p->vel.z));
         if (p->state == PS_DECK) {
