@@ -462,7 +462,8 @@ static void init(const MatchSetup* setup) {
     world_set_time(TIME_MORNING);
     audio_ambience(AMB_PIER, false);
     audio_ambience_volume(0.7f);
-    world_life_focus(v3(PIER_CX, DECK_Y, 42.0f), 4.0f);
+    // the onlookers' ring runs across the back of the deck, well behind the anglers and their gear
+    world_life_focus(v3(PIER_CX, DECK_Y, STAND_Z), 6.4f);
     log_load();
 
     // cpus come from the guests, the player's own miis first
