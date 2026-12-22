@@ -8,16 +8,18 @@
 enum { P_RESUME, P_HOWTO, P_RESTART, P_ABOUT, P_QUIT, P_COUNT };
 static const GameDef* s_g;
 static bool s_running, s_done, s_paused;
-static float s_pause_t;
-static int s_pause_pad;
+static float s_pause_t, s_resume_t = -10;
 static UiBtn s_btn[P_COUNT];
 static UiNav s_nav;
 static UiConfirm s_conf;
 static int s_conf_kind;
 static int s_turbo;
 static int s_lost = -1;          // seat whose remote dropped, -1 none
+static u32 s_covered;            // seats the others chose to play on without, until their remote is back
 static bool s_howto;
-static float s_howto_t;
+static float s_howto_t, s_howto_end = -10;
+#define PANEL_W 348.0f
+#define PANEL_H 372.0f
 bool g_bot_paused;
 
 static void apply_volume(float music_scale) {
@@ -38,7 +40,9 @@ static void enter(void) {
     s_done = s_paused = false;
     s_conf.open = false;
     s_lost = -1;
+    s_covered = 0;
     s_howto = false;
+    s_resume_t = s_howto_end = -10;
     // autotest only: step games several times per frame so long matches fit the frame budget
     s_turbo = bot_on() ? clampi(test_get_int("turbo", 3), 1, 8) : 1;
     test_log("match: %s (%d players, seed %u, turbo %d)", s_g->id, g_flow.setup.count, (unsigned)g_flow.setup.seed, s_turbo);
@@ -57,21 +61,16 @@ static void leave(void) {
 }
 
 static void layout(void) {
-    float w = 300, h = 44, x = UI_W * 0.5f - w * 0.5f + 8, y = UI_H * 0.5f - 200 + 84;
-    ui_btn(&s_btn[P_RESUME], "pause.resume", x, y, w, h, -10);
-    ui_btn(&s_btn[P_HOWTO], "pause.howto", x, y + 54, w, h, -10);
-    ui_btn(&s_btn[P_RESTART], "pause.restart", x, y + 108, w, h, -10);
-    ui_btn(&s_btn[P_ABOUT], "pause.about", x, y + 162, w, h, -10);
-    ui_btn(&s_btn[P_QUIT], "pause.quit", x, y + 216, w, h, -10);
+    static const char* ids[P_COUNT] = {"pause.resume", "pause.howto", "pause.restart", "pause.about", "pause.quit"};
+    float w = 280, h = 42, x = UI_W * 0.5f - (w + h * 0.24f) * 0.5f, y = UI_H * 0.5f - PANEL_H * 0.5f + 78;
+    for (int i = 0; i < P_COUNT; i++) ui_btn(&s_btn[i], ids[i], x, y + i * 52, w, h, -10);
 }
 
-static void pause(int pad) {
+static void pause(void) {
     s_paused = true;
     s_howto = false;
     s_pause_t = app_time();
-    s_pause_pad = pad;
     ui_nav_init(&s_nav, s_btn, P_COUNT, P_RESUME, -1);
-    s_nav.dpad = true;
     // each pause action plays its own cue (back, whoosh, toggle)
     s_nav.quiet_click = true;
     layout();
@@ -83,7 +82,7 @@ static void pause(int pad) {
 
 static void resume(void) {
     s_paused = false;
-    s_lost = -1;
+    s_resume_t = app_time();
     music_pause(false);
     apply_volume(1);
     audio_ambience_volume(1);
@@ -102,11 +101,15 @@ static void finish(void) {
     app_goto(&scene_results);
 }
 
-// a human's remote dropped: pause and wait for it, then show the normal pause menu
+// a human's remote dropped and nobody has decided to play on without it yet
 static int lost_seat(void) {
-    for (int i = 0; i < g_flow.setup.count; i++)
-        if (g_flow.setup.human[i] && !g_pad[g_flow.setup.pad[i]].connected) return i;
-    return -1;
+    int lost = -1;
+    for (int i = g_flow.setup.count - 1; i >= 0; i--) {
+        if (!g_flow.setup.human[i]) continue;
+        if (g_pad[g_flow.setup.pad[i]].connected) s_covered &= ~(1u << i);
+        else if (!(s_covered & (1u << i))) lost = i;
+    }
+    return lost;
 }
 
 static void update(void) {
@@ -116,13 +119,24 @@ static void update(void) {
         if (bot_on()) bot_tick();
         layout();
         if (s_lost >= 0) {
-            if (g_pad[g_flow.setup.pad[s_lost]].connected) { s_lost = -1; sfx_play(SFX_UI_CONFIRM, 0.7f, 1, 0); }
+            if (app_time() - s_pause_t < 0.25f) return;
+            if (g_pad[g_flow.setup.pad[s_lost]].connected || input_any_down(BTN_PLUS | BTN_HOME | BTN_B) >= 0) {
+                // the ordinary pause menu takes over from here
+                s_lost = -1;
+                s_pause_t = app_time();
+                sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
+            } else if (input_any_down(BTN_A) >= 0) {
+                s_covered |= 1u << s_lost;
+                test_log("match: playing on without P%d", s_lost + 1);
+                resume();
+            }
             return;
         }
         if (about_active()) { about_update(); return; }
         if (s_howto) {
             if (app_time() - s_howto_t > 0.25f && (ui_back_pressed(-1) || input_any_down(BTN_A | BTN_PLUS) >= 0)) {
                 s_howto = false;
+                s_howto_end = app_time();
                 sfx_play(SFX_UI_BACK, 0.6f, 1, 0);
             }
             return;
@@ -130,15 +144,13 @@ static void update(void) {
         if (s_conf.open) {
             int r = ui_confirm_update(&s_conf);
             if (r == 1) {
+                s_done = true;
                 if (s_conf_kind == P_RESTART) {
-                    s_g->shutdown();
-                    s_running = false;
+                    // through the fade, so building the game again never shows as a frozen frame
                     g_flow.setup.seed = rng_u32(&g_rng);
-                    start_game();
-                    resume();
-                    test_log("match: restarted %s", s_g->id);
+                    test_log("match: restarting %s", s_g->id);
+                    app_goto(&scene_match);
                 } else {
-                    s_done = true;
                     test_log("match: quit %s", s_g->id);
                     flow_end_solo();
                     app_goto(g_flow.party ? &scene_menu : &scene_freeplay);
@@ -146,8 +158,9 @@ static void update(void) {
             }
             return;
         }
-        if (app_time() - s_pause_t < 0.2f) { ui_nav(&s_nav); return; }
-        if ((s_pause_pad >= 0 && (g_pad[s_pause_pad].down & BTN_PLUS)) || ui_back_pressed(-1)) { resume(); return; }
+        // the press that opened the menu, or a second one right behind it, does not act on it
+        if (app_time() - s_pause_t < 0.2f) return;
+        if (input_any_down(BTN_PLUS) >= 0 || ui_back_pressed(-1)) { resume(); return; }
         int k = ui_nav(&s_nav);
         if (k == P_RESUME) resume();
         if (k == P_HOWTO) { s_howto = true; s_howto_t = app_time(); ui_whoosh(); }
@@ -162,7 +175,7 @@ static void update(void) {
     }
     int lost = lost_seat();
     if (lost >= 0) {
-        pause(g_flow.setup.pad[lost]);
+        pause();
         s_lost = lost;
         test_log("match: P%d's remote dropped, waiting", lost + 1);
         return;
@@ -170,7 +183,7 @@ static void update(void) {
     for (int i = 0; i < g_flow.setup.count; i++) {
         if (!g_flow.setup.human[i]) continue;
         int pad = g_flow.setup.pad[i];
-        if (g_pad[pad].connected && (g_pad[pad].down & (BTN_PLUS | BTN_HOME))) { pause(pad); return; }
+        if (g_pad[pad].connected && (g_pad[pad].down & (BTN_PLUS | BTN_HOME))) { s_lost = -1; pause(); return; }
     }
     // the autotest fast-forward runs several steps in one frame: keep it out of the cpu budget
     if (s_turbo > 1) test_exempt_frame();
@@ -185,87 +198,71 @@ static void update(void) {
     if (bot_on() && !s_done) bot_tick();
 }
 
-static int parse_glyph(const char* p, int* len) {
-    static const char* names[] = {"[A]", "[B]", "[1]", "[2]", "[+]", "[-]", "[HOME]", "[DPAD]", "[PTR]", "[SHAKE]", "[TILT]"};
-    for (int i = 0; i < ARRAY_LEN(names); i++) {
-        int l = strlen(names[i]);
-        if (!strncmp(p, names[i], l)) { *len = l; return i; }
-    }
-    return -1;
+// how much of an overlay shows: it eases in after t0 and, once closed at t1, out again
+static float shown(bool open, float t0, float t1) {
+    float now = app_time();
+    return open ? saturate((now - t0) / 0.14f) : 1 - saturate((now - t1) / 0.14f);
 }
 
-static void draw_howto(float t) {
-    float a = saturate(t / 0.15f), e = ease_out_cubic(saturate(t / 0.22f));
-    float w = minf(480, UI_W - UI_MX * 2), h = 300, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f + (1 - e) * 12;
-    d2_rect(0, 0, UI_W, UI_H, rgba(8, 14, 26, (u8)(90 * a)));
+static void draw_howto(void) {
+    float a = shown(s_howto, s_howto_t, s_howto_end), e = ease_out_cubic(a);
+    if (a <= 0.01f) return;
+    float w = minf(520, UI_W - UI_MX * 2), h = 312, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f + (1 - e) * 12;
+    d2_rect(0, 0, UI_W, UI_H, rgba(8, 14, 26, (u8)(130 * a)));
     ui_panel(x, y, w, h, UI_R, a);
-    d2_skew_rect(x - 4, y + 16, 160, 30, 7, ui_fade(UI_DARK, a));
-    ui_display("How to play", x + 12, y + 31, 21, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
-    ui_caps(s_g->title, x + w - 22, y + 31, 11, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a));
-    float ry = y + 86;
-    for (int i = 0; i < 4; i++) {
-        const char* line = s_g->howto[i];
-        if (!line) continue;
-        const char* p = line;
-        int tl, gl, ng = 0;
-        while ((gl = parse_glyph(p, &tl)) >= 0 && ng < 3) {
-            d2_button_glyph(gl, x + 44 + ng * 38, ry, 30);
-            ng++;
-            p += tl;
-            while (*p == ' ') p++;
-        }
-        if (!ng) d2_rect(x + 38, ry - 1.5f, 12, 3, ui_fade(UI_ACCENT, a));
-        hud_glyph_text(p, x + 86 + (ng > 1 ? (ng - 1) * 38 : 0), ry, 19, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
-        ry += 46;
-    }
-    float hw = hud_glyph_text_width("[B] Back", 15);
-    hud_glyph_text("[B] Back", x + w - 22 - hw, y + h - 24, 15, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+    ui_tag("How to play", x, y + 14, a);
+    ui_caps(s_g->title, x + w - 18, y + 28, 12, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a));
+    howto_draw(s_g, x, y + 50, w, h - 50 - 40, 19, 10, a, true);
+    d2_rect(x + 18, y + h - 38, w - 36, 1, ui_fade(UI_LINE, a));
+    hud_glyph_text("[B] Back", x + w - 18, y + h - 19, 15, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+}
+
+// a dropped remote: the others can wait for it, play on, or go to the menu and quit
+static void draw_lost(float a, float e) {
+    bool others = false;
+    for (int c = 0; c < MAX_PLAYERS; c++) others |= g_pad[c].connected;
+    float w = 500, h = others ? 164 : 124, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f + (1 - e) * 12;
+    ui_panel(x, y, w, h, UI_R, a);
+    d2_rect(x, y, 6, h, ui_fade(PLAYER_COLORS[s_lost], a));
+    char buf[64];
+    snprintf(buf, sizeof buf, "Reconnect P%d's Wii Remote", s_lost + 1);
+    ui_display(buf, x + w * 0.5f + 3, y + 46, 30, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
+    text_draw("The game is paused until it's back.", x + w * 0.5f + 3, y + 84, 16, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+    if (!others) return;
+    d2_rect(x + 24, y + 110, w - 42, 1, ui_fade(UI_LINE, a));
+    snprintf(buf, sizeof buf, "[A] Let a CPU play for P%d     [+] Menu", s_lost + 1);
+    hud_glyph_text(buf, x + w * 0.5f + 3, y + 137, 16, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
 }
 
 static void draw(void) {
     d2_safe_exempt(false);
     s_g->draw();
     d2_begin();
-    if (!s_paused) return;
-    float t = app_time() - s_pause_t;
-    float a = saturate(t / 0.12f), e = ease_out_cubic(saturate(t / 0.22f));
+    float a = shown(s_paused, s_pause_t, s_resume_t), e = ease_out_cubic(a);
+    if (a <= 0.01f) return;
     d2_rect(0, 0, UI_W, UI_H, rgba(8, 14, 26, (u8)(150 * a)));
-    if (s_lost >= 0) {
-        // reconnect prompt in the dropped player's color
-        float w = minf(460, UI_W - UI_MX * 2), h = 150, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f;
-        ui_panel(x, y, w, h, UI_R, a);
-        d2_rect(x, y, 6, h, ui_fade(PLAYER_COLORS[s_lost], a));
-        char buf[48];
-        snprintf(buf, sizeof buf, "Reconnect P%d's Wii Remote", (s_lost + 1) % 10);
-        ui_display(buf, x + w * 0.5f, y + 56, 28, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
-        text_draw("The game is paused until it's back.", x + w * 0.5f, y + 96, 16, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
-        return;
+    if (s_lost >= 0) { draw_lost(a, e); return; }
+    float w = PANEL_W, h = PANEL_H, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f, dy = (1 - e) * 12, by = y + dy;
+    ui_panel(x, by, w, h, UI_R, a);
+    float tw = ui_display_width("Paused", 30) + 44, slide = (1 - e) * -50;
+    d2_skew_rect_grad(x - 10 + slide, by + 16, tw, 42, 10, ui_fade(UI_DARK2, a), ui_fade(UI_DARK, a));
+    d2_skew_rect(x - 10 + tw + 4 + slide, by + 16, 8, 42, 10, ui_fade(s_g->color, a));
+    ui_display("Paused", x + 16 + slide, by + 37, 30, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    ui_caps(s_g->title, x + w - 18, by + 37, 12, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a));
+    static const char* labels[P_COUNT] = {"Resume", "How to Play", "Restart", "About", NULL};
+    for (int i = 0; i < P_COUNT; i++) {
+        UiBtn b = s_btn[i];
+        b.y += dy;
+        b.hide = 1 - a;
+        ui_button(&b, labels[i] ? labels[i] : g_flow.party ? "Quit Party" : "Quit Game", i == P_RESUME ? UI_PRIMARY : UI_SECONDARY, -1, s_nav.focus == i);
     }
-    float w = 360, h = 400;
-    float x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f;
-    ui_panel(x, y + (1 - e) * 14, w, h, UI_R, a);
-    float by = y + (1 - e) * 14;
-    d2_skew_rect_grad(x - 10 - (1 - e) * 60, by + 18, 210, 44, 11, ui_fade(UI_DARK2, a), ui_fade(UI_DARK, a));
-    d2_skew_rect(x + 196 - (1 - e) * 60, by + 18, 9, 44, 11, ui_fade(s_g->color, a));
-    ui_display("Paused", x + 20 - (1 - e) * 60, by + 41, 32, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
-    ui_caps(s_g->title, x + w - 22, by + 41, 11, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a));
-    if (t > 0.04f) {
-        ui_button(&s_btn[P_RESUME], "Resume", UI_PRIMARY, -1, s_nav.focus == P_RESUME);
-        ui_button(&s_btn[P_HOWTO], "How to Play", UI_SECONDARY, -1, s_nav.focus == P_HOWTO);
-        ui_button(&s_btn[P_RESTART], "Restart", UI_SECONDARY, -1, s_nav.focus == P_RESTART);
-        ui_button(&s_btn[P_ABOUT], "About", UI_SECONDARY, -1, s_nav.focus == P_ABOUT);
-        ui_button(&s_btn[P_QUIT], g_flow.party ? "Quit Party" : "Quit Game", UI_SECONDARY, -1, s_nav.focus == P_QUIT);
-    }
-    float hw = hud_glyph_text_width("[+] Resume", 15);
-    hud_glyph_text("[+] Resume", UI_W * 0.5f - hw * 0.5f, by + h - 20, 15, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
-    if (s_howto) draw_howto(app_time() - s_howto_t);
+    hud_glyph_text("[+] Resume", UI_W * 0.5f, by + h - 21, 15, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+    draw_howto();
     ui_confirm_draw(&s_conf);
     about_draw();
-    if (s_pause_pad >= 0) {
-        int slot = 0;
-        for (int i = 0; i < g_flow.setup.count; i++) if (g_flow.setup.human[i] && g_flow.setup.pad[i] == s_pause_pad) slot = i;
-        ui_pointer_slot(s_pause_pad, slot);
-    }
+    // anyone may steer the menu, so everyone's pointer shows
+    if (s_paused)
+        for (int i = MAX_PLAYERS - 1; i >= 0; i--) if (g_flow.setup.human[i]) ui_pointer_slot(g_flow.setup.pad[i], i);
 }
 
 const Scene scene_match = {"match", enter, update, draw, leave};
