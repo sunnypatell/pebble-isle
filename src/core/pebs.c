@@ -571,7 +571,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         mtx_mul(low[BL_SHIN_R + i], c.root, m);
         Mtx fr, ft, down;
         mtx_trs(ft, ank, s * 0.1f, v3(1, 1, 1));
-        mtx_trs_euler(fr, v3(0, 0, 0), v3(-r.foot_pitch[i], 0, 0), v3(1, 1, 1));
+        mtx_trs_euler(fr, v3(0, 0, 0), v3(r.foot_pitch[i], 0, 0), v3(1, 1, 1));
         float fs = 0.94f + 0.1f * b.limb_w;
         mtx_trs(down, v3(0, -b.ankle_h, 0), 0, v3(fs, fs, fs));
         mtx_mul(m, ft, fr);

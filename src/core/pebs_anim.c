@@ -44,41 +44,50 @@ static void hand_at(Rig* r, int i, V3 p) { r->hand[i] = p; }
 // ------------------------------------------------------------------ gait
 
 typedef struct { float lift, z, pitch; } FootStep;
+enum { DUTY_WALK = 58, DUTY_RUN = 36, DUTY_PUSH = 65 };   // percent of the cycle a foot is down
 
-// one foot through a gait cycle; ph 0..1, stance for the first `duty` of it
-static FootStep gait_foot(float ph, float stride, float duty, float lift) {
+// how far the ankle rises so a pitched shoe rests on its toe or its heel
+static float sole_lift(float pitch) { return (pitch > 0 ? 0.0955f : -0.0425f) * sinf(pitch) - 0.046f * (1 - cosf(pitch)); }
+
+// one foot through a gait cycle; ph 0..1, stance for the first `duty` of it, toe off at `roll`
+static FootStep gait_foot(float ph, float stride, int duty_pc, float lift, float roll) {
+    const float STRIKE = -0.26f;
     FootStep f;
+    float duty = duty_pc * 0.01f;
     ph = ph - floorf(ph);
     if (ph < duty) {
         float k = ph / duty;
         f.z = stride * (0.5f - k);
+        f.pitch = STRIKE * (1 - smoothstep(0, 0.3f, k)) + 0.8f * roll * smoothstep(0.5f, 1.05f, k);
         f.lift = 0;
-        f.pitch = lerpf(-0.15f, 0.25f, k) * (k > 0.75f ? 1 : 0.3f);   // heel strike, toe off
     } else {
         float k = (ph - duty) / (1 - duty);
         f.z = stride * (-0.5f + ease_io(k));
+        f.pitch = lerpf(roll * (0.78f + 0.22f * smoothstep(0, 0.25f, k)), STRIKE, smoothstep(0.1f, 0.9f, k));
         f.lift = lift * sinf(k * PI_F) * (1 + 0.3f * (1 - k));
-        f.pitch = lerpf(0.35f, -0.2f, k);
     }
+    f.lift += sole_lift(f.pitch);
     return f;
 }
 
+// cycles per second (two steps each). stride is what a foot covers while it is down, so the cadence
+// follows from the ground speed and planted feet stay planted
 static float gait_rate(PebAnim a, float speed, float* stride) {
     float sp = maxf(speed, 0.0f);
     if (a == PEB_RUN) {
-        *stride = clampf(0.34f + 0.11f * sp, 0.36f, 0.72f);
-        return clampf(sp / *stride, 1.3f, 3.4f);       // cycles per second (two steps each)
+        *stride = clampf(0.28f + 0.075f * sp, 0.36f, 0.64f);
+        return clampf(sp * DUTY_RUN * 0.01f / *stride, 1.3f, 3.4f);
     }
     if (a == PEB_PUSH) {
         *stride = clampf(0.16f + 0.1f * sp, 0.12f, 0.3f);
-        return sp > 0.05f ? clampf(sp / *stride, 0.6f, 1.5f) : 0;
+        return sp > 0.05f ? clampf(sp * DUTY_PUSH * 0.01f / *stride, 0.4f, 1.5f) : 0;
     }
     if (a == PEB_SWIM) {
         *stride = 0.2f;
         return 0.6f + 0.25f * sp;
     }
-    *stride = clampf(0.24f + 0.12f * sp, 0.22f, 0.46f);
-    return clampf(sp / *stride, 0.75f, 2.1f);
+    *stride = clampf(0.20f + 0.12f * sp, 0.22f, 0.44f);
+    return clampf(sp * DUTY_WALK * 0.01f / *stride, 0.6f, 2.4f);
 }
 
 // ------------------------------------------------------------------ anims
@@ -99,7 +108,8 @@ static void anim_idle(const Peb* p, const Build* b, float t, u32 seed, Rig* r) {
     int free_leg = side > 0 ? 0 : 1;
     r->foot[free_leg].z += 0.045f;
     r->foot[free_leg].x *= 1.15f;
-    r->foot_pitch[free_leg] = 0.08f;
+    r->foot_pitch[free_leg] = 0.12f;
+    r->foot[free_leg].y = sole_lift(0.12f);
     r->head_yaw = 0.3f * wander(seed + 3, t * 0.28f) * smoothstep(0.25f, 0.65f, fabsf(wander(seed + 9, t * 0.15f))) - r->yaw;
     r->head_pitch = -0.03f + 0.04f * wander(seed + 5, t * 0.31f);
     r->head_roll = r->roll * 0.5f;
@@ -132,12 +142,11 @@ static void anim_idle(const Peb* p, const Build* b, float t, u32 seed, Rig* r) {
 static void anim_locomotion(const Build* b, float ph, float speed, bool run, Rig* r) {
     float stride;
     gait_rate(run ? PEB_RUN : PEB_WALK, speed, &stride);
-    float duty = run ? 0.36f : 0.58f;
     float lift = run ? 0.11f : 0.05f;
     float sy = b->shoulder_y - b->hip_y, sx = b->shoulder_x;
     for (int i = 0; i < 2; i++) {
         float s = i ? 1.0f : -1.0f;
-        FootStep f = gait_foot(ph + i * 0.5f, stride, duty, lift);
+        FootStep f = gait_foot(ph + i * 0.5f, stride, run ? DUTY_RUN : DUTY_WALK, lift, run ? 1.0f : 0.6f);
         r->foot[i] = v3(s * b->foot_x * (run ? 0.75f : 0.9f), f.lift, f.z);
         r->foot_pitch[i] = f.pitch;
     }
@@ -193,8 +202,8 @@ static void anim_jump(const Build* b, float t, Rig* r) {
         V3 upp = v3(s * (sx + 0.1f), sy + 0.2f, 0.06f);
         r->hand[i] = v3_lerp(v3_lerp(r->hand[i], back, crouch), upp, up);
         r->thumb[i] = v3(s * -0.5f, 0.3f, 1);
-        r->foot[i] = v3(s * b->foot_x, 0.07f * tuck * (i ? 1 : 0.6f), -0.03f * tuck);
         r->foot_pitch[i] = 0.4f * up;
+        r->foot[i] = v3(s * b->foot_x, 0.07f * tuck * (i ? 1 : 0.6f) + sole_lift(0.4f * up), -0.03f * tuck);
     }
     r->head_pitch = 0.1f * crouch - 0.12f * up;
 }
@@ -252,8 +261,8 @@ static void anim_throw(const Build* b, float charge, float release_t, bool have_
         r->face = (have_t && release_t < 0.35f) ? FACE_SHOUT : FACE_DETERMINED;
         if (f < 0.4f) r->face = FACE_AUTO;
         r->hand[1] = v3_lerp(r->hand[1], v3(sx * 0.4f, sy - 0.12f, -0.06f), f * k);
-        r->foot[0].y = 0.035f * k * f;
         r->foot_pitch[0] = 0.5f * k * f;
+        r->foot[0].y = sole_lift(r->foot_pitch[0]);
     }
     // elbow trails the hand during the wind-up (bent), extends on release
     float reach = arm * (charge >= 0 ? lerpf(0.9f, 0.72f, c) : lerpf(0.72f, 1.0f, saturate(rel)));
@@ -286,8 +295,8 @@ static void anim_bowl(const Build* b, float charge, float release_t, bool have_t
         crouch = lerpf(0.4f, 1.0f - 0.35f * k, f);
         r->yaw = lerpf(0.18f, -0.12f, k) * f;
         r->face = f > 0.4f ? FACE_DETERMINED : FACE_AUTO;
-        r->foot[0].y = 0.02f * k * f;
         r->foot_pitch[0] = 0.25f * k * f;
+        r->foot[0].y = sole_lift(r->foot_pitch[0]);
     }
     r->root.y = -0.07f * crouch;
     r->root.z = 0.03f * crouch;
@@ -426,7 +435,7 @@ static void anim_sit(const Build* b, float t, float seat_h, Rig* r) {
     float reach = (b->thigh + b->shin) * 0.8f;
     for (int i = 0; i < 2; i++) {
         float s = i ? 1.0f : -1.0f;
-        r->foot[i] = v3(s * b->foot_x * 1.25f, 0, reach);
+        r->foot[i] = v3(s * b->foot_x * 1.25f, sole_lift(-0.15f), reach);
         r->foot_pitch[i] = -0.15f;
         r->hand[i] = v3(s * (b->hip_x + 0.035f), b->thigh * 0.62f + 0.004f * br, b->thigh * 0.85f);
         r->thumb[i] = v3(s * -0.3f, 0.3f, 1);
@@ -449,7 +458,7 @@ static void anim_glide(const Build* b, float t, float lean, Rig* r) {
         r->thumb[i] = v3(0, 0, 1);
         r->elbow_pole[i] = v3(0, 1, -0.4f);
         r->foot[i] = v3(s * b->foot_x * 0.8f, 0.14f + 0.02f * sinf(t * 3 + i), -0.2f);
-        r->foot_pitch[i] = 0.9f;
+        r->foot_pitch[i] = 2.0f;   // hanging off a level shin
     }
     r->knee_pole = v3(0, -0.6f, 1);
     r->face = FACE_HAPPY;
@@ -484,13 +493,13 @@ static void anim_push(const Build* b, float ph, float speed, float t, Rig* r) {
     gait_rate(PEB_PUSH, speed, &stride);
     if (speed > 0.05f) {
         for (int i = 0; i < 2; i++) {
-            FootStep f = gait_foot(ph + i * 0.5f, stride, 0.65f, 0.035f);
+            FootStep f = gait_foot(ph + i * 0.5f, stride, DUTY_PUSH, 0.035f, 0.7f);
             r->foot[i] = v3((i ? 1 : -1) * b->foot_x, f.lift, f.z - 0.08f);
             r->foot_pitch[i] = f.pitch;
         }
     } else {
         r->foot[0] = v3(-b->foot_x, 0, 0.03f);
-        r->foot[1] = v3(b->foot_x, 0, -0.2f);
+        r->foot[1] = v3(b->foot_x, sole_lift(0.45f), -0.2f);
         r->foot_pitch[1] = 0.45f;
     }
     r->face = FACE_DETERMINED;
@@ -515,6 +524,7 @@ static void anim_swim(const Build* b, float ph, float speed, float t, Rig* r) {
             r->hand[i] = v3(s * (sx + 0.02f), sy + 0.22f * cosf(a), 0.2f * sinf(a) + 0.05f);
             r->thumb[i] = v3(0, 0, 1);
             r->foot[i] = v3(s * b->foot_x * 0.6f, 0.08f + 0.05f * sinf(w * 2 + i * PI_F), -0.22f);
+            r->foot_pitch[i] = 1.6f;
         }
         r->knee_pole = v3(0, -0.6f, 1);
     } else {
@@ -526,6 +536,7 @@ static void anim_swim(const Build* b, float ph, float speed, float t, Rig* r) {
             r->hand[i] = v3(s * (sx + 0.13f + 0.04f * cosf(a)), sy - 0.06f, 0.08f + 0.05f * sinf(a));
             r->thumb[i] = v3(0, 0, 1);
             r->foot[i] = v3(s * b->foot_x, 0.08f + 0.05f * sinf(t * 3.2f + i * PI_F), 0.04f * cosf(t * 3.2f + i * PI_F));
+            r->foot_pitch[i] = 0.6f;
         }
     }
 }
