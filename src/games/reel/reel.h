@@ -16,7 +16,9 @@
 #define PIER_CX     76.0f
 #define PEB_SCALE   1.30f
 #define ROD_LEN     2.70f
-#define SEA_DROP    0.45f          // the island's own sea sits this far down under our water
+#define LAND_TIME   0.55f          // out of the water and into the hands
+#define SHOW_TURN   0.26f          // round to the camera with a catch, and back again
+#define SHOW_TOSS   0.28f          // from the hands into the bucket
 
 // the fishing water: casts land inside it and fish live in it
 #define WATER_X0    54.0f
@@ -105,6 +107,9 @@ enum { LOST_SNAP, LOST_THROWN, LOST_EARLY, LOST_LATE };
 enum { ST_PATIENT, ST_FIDGET, ST_READER, ST_BRUTE, ST_COUNT };
 extern const char* const STYLE_NAME[ST_COUNT];
 
+// what a body pose does to the hips: props held in the hands have to undo it
+typedef struct { float pitch, yaw, y, z; } Stance;
+
 typedef struct {
     // who
     bool human, bot, autop, active;
@@ -114,20 +119,26 @@ typedef struct {
     V3 at;
     float yaw;
     PebPose pose;
-    float lean, lean_v, turn;
+    float turn;
+    float show;                    // 0 facing the water .. 1 round to the camera with the catch
+    // the rod, eased between moves so it never snaps
+    float rod_p, rod_y, rod_rest;  // pitch from horizontal, yaw from +z, 1 = leaning on the rail
+    V3 grip, pull;                 // where the hands hold it off the waist, which way the load tugs
+    float wind, crank;             // left hand on the reel handle (0..1), the handle's angle
+    Stance stance, stance_from;    // how the current body pose sits, blended the way the rig blends it
+    int stance_anim;
+    float stance_t;
     // casting
     u8 st;
     float st_t;
     V3 aim;                        // where the pointer is on the water
-    bool aim_ok;
-    float power, pdir, cast_err;
+    float power, pdir;
     V3 c0, c1;                     // cast from / to
     float fl_t, fl_dur;
     // the bait in the water
     V3 lure;
     float bob, dip, dip_v, twitch_t, still_t, move_t;
     int twitches, recent_twitch;
-    bool a_prev, a_long;
     float a_hold;
     // fight
     int fish;
@@ -138,7 +149,7 @@ typedef struct {
     float tie_t;                   // since a new float went on after a snap
     // landing
     float land_t;
-    V3 lift;
+    V3 lift;                       // where it left the water
     // score
     int score, catches, best_pts, best_sp, best_len10;
     float kg;
@@ -159,6 +170,9 @@ typedef struct {
     V3 want_aim;
     Rng rng;
 } Angler;
+
+#define BIG_CATCH 300              // points that earn a fanfare
+static inline float show_len(int sp) { return sp_junk(sp) ? 0.95f : 1.4f; }
 
 extern Angler g_ang[MAX_ANGLERS];
 extern int g_nang;
@@ -194,11 +208,18 @@ int  fish_hints(Hint* out, int max);
 
 // ---- reel_angler.c
 void anglers_init(const MatchSetup* s, int ladder_style);
+void angler_carry_on(int i, const Angler* was);
 void angler_update(int i, bool live);
 void ai_think(int i);
 V3   rod_tip(int i);
-V3   rod_butt(int i);
-float angler_hand_y(int i);
+V3   rod_butt(int i);                         // where the right hand grips it
+V3   rod_dir(int i);                          // the blank's direction at the grip
+V3   reel_at(int i);                          // the reel under the blank
+V3   reel_knob(int i);                        // the handle's knob, for the hand that winds
+float angler_yaw(int i);
+void angler_hands(int i, Mtx world, PebPose* pose);          // both hands on the rod
+void angler_hold(int i, float len, float raise, PebPose* pose);   // both hands under a catch drawn this long
+V3   bucket_pos(int i);
 void angler_retrieve_all(void);
 bool angler_busy(int i);
 
@@ -209,7 +230,7 @@ void water_update(void);
 void water_draw_under(void);                 // caustics, weed, decor: before the fish
 void water_draw_surface(void);               // the transparent surface (writes depth)
 void water_draw_over(void);                  // rings, glitter, foam: after the surface
-void water_draw_decor(void);                 // old pilings above water
+void water_draw_decor(void);                 // the sandbar's dry crown; from the front, the old jetty and buoy
 float water_height(float x, float z);        // the animated surface
 float water_haze(V3 p, V3 eye, float* fres); // how much water colour a submerged point takes on
 GXColor water_tint(void);
@@ -226,7 +247,7 @@ void art_free(void);
 void art_draw_fish_all(void);                // the fish in the water, after the surface
 void art_draw_fish_shadows(void);            // on the sand, before the surface
 void art_draw_gear(int i);                   // rod, reel and line
-void art_draw_float(int i);
+void art_draw_float(int i);                  // before the surface, which closes round its waterline
 void art_draw_held(void);                    // landed fish in the anglers' hands
 void art_draw_trophies(float t);
 void art_draw_gallery(int page);             // everyone's best fish held up at the weigh-in
@@ -254,6 +275,7 @@ extern int g_stage;
 extern int g_variant;
 enum { VAR_REQUESTS, VAR_HAUL, VAR_TROPHY };
 const Peb* peb_of(int i);
+int  reel_place(int i);
 void announce(const char* s, GXColor c);
 void kick(float amount, int freeze);
 void rumble(int slot, int frames);

@@ -541,24 +541,37 @@ static void build_gull(void) {
 
 static void build_props(void) {
     Mtx m;
-    // float: a slim two-tone bobber with an antenna (white body, coloured top added by tint pass)
+    // float: white below the waterline, the angler's color above it, a bright tip on the antenna
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, 0), v3(0.075f, 0.11f, 0.075f));
-    mb_sphere(m, 10, 6, rgb(250, 250, 246));
-    mtx_trs_local(m, v3(0, 0.06f, 0), v3(0, 0, 0), v3(0.012f, 0.2f, 0.012f));
-    mb_cylinder(m, 6, true, rgb(250, 250, 246));
+    mb_sphere(m, 10, 7, rgb(250, 250, 246));
+    mtx_trs_local(m, v3(0, -0.006f, 0), v3(0, 0, 0), v3(0.078f, 0.014f, 0.078f));
+    mb_cylinder(m, 10, false, rgb(44, 48, 56));
+    mtx_trs_local(m, v3(0, 0.225f, 0), v3(0, 0, 0), v3(0.015f, 0.05f, 0.015f));
+    mb_cylinder(m, 6, true, rgb(255, 250, 236));
     s_float = mb_end(0);
-    // reel: a drum with a crank
     mb_begin(0);
-    mtx_trs_local(m, v3(-0.05f, 0, 0), v3(0, 0, PI_F * 0.5f), v3(0.065f, 0.1f, 0.065f));
-    mb_cylinder(m, 12, true, rgb(70, 74, 82));
-    mtx_trs_local(m, v3(-0.03f, 0, 0), v3(0, 0, PI_F * 0.5f), v3(0.07f, 0.03f, 0.07f));
-    mb_cylinder(m, 12, true, rgb(196, 160, 90));
-    mtx_trs_local(m, v3(0.06f, 0.0f, 0.0f), v3(0, 0, 0), v3(0.012f, 0.07f, 0.012f));
-    mb_box(m, rgb(60, 60, 64));
-    mtx_trs_local(m, v3(0.07f, 0.035f, 0.0f), v3(0, 0, PI_F * 0.5f), v3(0.012f, 0.03f, 0.012f));
-    mb_cylinder(m, 6, true, rgb(30, 30, 34));
+    mtx_trs_local(m, v3(0, 0.006f, 0), v3(0, 0, 0), v3(0.077f, 0.108f, 0.077f));
+    mb_hemisphere(m, 10, 4, WHITE);
+    mtx_trs_local(m, v3(0, 0.10f, 0), v3(0, 0, 0), v3(0.012f, 0.13f, 0.012f));
+    mb_cylinder(m, 6, false, WHITE);
+    s_float_cap = mb_end(0);
+    // reel: a drum across the blank and the foot that holds it there; +z faces away from the rod
+    mb_begin(0);
+    mtx_trs_local(m, v3(0.055f, 0, 0), v3(0, 0, PI_F * 0.5f), v3(0.065f, 0.11f, 0.065f));
+    mb_cylinder(m, 14, true, rgb(70, 74, 82));
+    mtx_trs_local(m, v3(0.018f, 0, 0), v3(0, 0, PI_F * 0.5f), v3(0.070f, 0.036f, 0.070f));
+    mb_cylinder(m, 14, true, rgb(196, 160, 90));
+    mtx_trs_local(m, v3(0, 0, -0.06f), v3(0, 0, 0), v3(0.03f, 0.12f, 0.05f));
+    mb_box(m, rgb(58, 60, 66));
     s_reel = mb_end(0);
+    // the crank: an arm along +z from the axle with its knob at the end
+    mb_begin(0);
+    mtx_trs_local(m, v3(0.066f, 0, 0.036f), v3(0, 0, 0), v3(0.014f, 0.02f, 0.09f));
+    mb_box(m, rgb(150, 152, 158));
+    mtx_trs_local(m, v3(0.118f, 0, 0.075f), v3(0, 0, PI_F * 0.5f), v3(0.018f, 0.05f, 0.018f));
+    mb_cylinder(m, 8, true, rgb(34, 34, 38));
+    s_crank = mb_end(0);
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, 0), v3(0.026f, 0.38f, 0.026f));
     mb_cylinder(m, 8, true, rgb(176, 136, 92));
@@ -623,6 +636,25 @@ static void build_props(void) {
     s_boat = mb_end(0);
 }
 
+// across a rod: rounded by a highlight and shaded edges. across a line: a soft core, so it never breaks up
+static void make_ribbons(void) {
+    enum { W = 32, H = 4 };
+    u8* px = pi_alloc(W * H * 4 * 2, 32, "reel ribbon scratch");
+    u8* ln = px + W * H * 4;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            float u = (x + 0.5f) / W, hl = (u - 0.36f) / 0.17f, c = (u - 0.5f) / 0.23f;
+            u8 *q = &px[(y * W + x) * 4], *l = &ln[(y * W + x) * 4];
+            q[0] = q[1] = q[2] = (u8)(255 * (0.55f + 0.45f * expf(-hl * hl)));
+            q[3] = (u8)(255 * smoothstep(0.02f, 0.16f, minf(u, 1 - u)));
+            l[0] = l[1] = l[2] = 255;
+            l[3] = (u8)(255 * expf(-c * c) * smoothstep(0, 0.08f, minf(u, 1 - u)));
+        }
+    tex_create(&s_tx_rod, W, H, px, GX_TF_IA8, false, true);
+    tex_create(&s_tx_line, W, H, ln, GX_TF_IA8, false, true);
+    pi_free(px);
+}
+
 void art_init(void) {
     s_lo_max = s_hi_max = 0;
     for (int i = 0; i < N_SPECIES; i++) {
@@ -632,6 +664,7 @@ void art_init(void) {
     for (int i = 0; i < MAX_FISH; i++) s_inst[i] = pi_alloc(s_lo_max * 12 + 32, 32, "reel fish inst");
     for (int i = 0; i < MAX_ANGLERS; i++) s_inst_hi[i] = pi_alloc(s_hi_max * 12 + 32, 32, "reel fish hi inst");
     build_props();
+    make_ribbons();
     s_arng.s = 0x9e11;
     memset(s_gull, 0, sizeof s_gull);
     // two gulls on posts, one on the old jetty, one aloft
@@ -721,8 +754,8 @@ static void fish_mtx(Mtx m, V3 p, float yaw, float pitch, float roll, float len_
 
 static Mesh s_tmp;
 
-// a landed fish held up by angler i (or tossed into the bucket)
-static void draw_fish_hi(const Fish* f, int slot, V3 p, float yaw, float roll) {
+// a landed fish, in the air or in the hands of angler `slot`
+static void draw_fish_hi(const Fish* f, int slot, V3 p, float yaw, float pitch, float roll, float len) {
     if (slot < 0 || slot >= MAX_ANGLERS) return;
     Mesh* base = s_hi[f->sp];
     deform(base, &s_hi_b[f->sp], s_inst_hi[slot], f->sp, f->sway, f->sway_amp);
@@ -731,17 +764,26 @@ static void draw_fish_hi(const Fish* f, int slot, V3 p, float yaw, float roll) {
     s_tmp = *base;
     s_tmp.pos = s_inst_hi[slot];
     Mtx m;
-    float len = held_len(f->len);
     if (SPECIES[f->sp].shape == SH_RAY) len *= 0.8f;
     // flatfish and rays are held up showing their backs
-    if (SPECIES[f->sp].shape == SH_RAY || SPECIES[f->sp].shape == SH_FLAT) roll += PI_F * 0.5f;
-    fish_mtx(m, p, yaw, 0, roll, len);
+    fish_mtx(m, p, yaw, pitch, roll + (is_flat(f->sp) ? PI_F * 0.5f : 0), len);
     gfx_gloss(sp_junk(f->sp) ? 0.25f : 0.75f);
     gfx_draw(&s_tmp, m, WHITE);
     gfx_gloss(0);
 }
 
-static int s_fish_shadow_slot[MAX_ANGLERS];
+// lying across both palms, wherever the character's hands really are
+static bool in_hands(int i, int sp, float len, V3* p, float* yaw) {
+    V3 r, l;
+    const Peb* peb = peb_of(i);
+    if (!peb_hand_world(peb, g_ang[i].at, 0, &r) || !peb_hand_world(peb, g_ang[i].at, 1, &l)) return false;
+    const Shape* sh = &SHAPES[SPECIES[sp].shape];
+    float half = sp_junk(sp) ? 0.12f : is_flat(sp) ? sh->wmax * 0.6f : sh->hmax * 0.55f;
+    float y = angler_yaw(i);
+    *p = v3_add(v3_lerp(r, l, 0.5f), v3(sinf(y) * 0.045f, 0.02f + half * len, cosf(y) * 0.045f));
+    *yaw = atan2f(l.x - r.x, l.z - r.z);
+    return true;
+}
 
 // the fish in the water: drawn after the surface, hazed toward the water colour by their depth
 void art_draw_fish_all(void) {
@@ -801,7 +843,6 @@ void art_draw_fish_all(void) {
     gfx_gloss(0);
     world_fog_restore();
     gfx_blend(BLEND_OFF);
-    (void)s_fish_shadow_slot;
 }
 
 // soft shadows of the fish on the sand, cast along the low sun: lighter than any fish above them
@@ -842,145 +883,189 @@ void art_draw_fish_shadows(void) {
 
 // ---------------------------------------------------------------- gear
 
-static float px_size(V3 p) {
-    const Camera* cam = gfx_current_camera();
-    float d = v3_dist(p, cam->eye);
+// world units one ui pixel covers at distance 1
+static float px_scale(void) {
     float vx, vy, vw, vh;
     gfx_viewport_get(&vx, &vy, &vw, &vh);
-    return d * 2.0f * tanf(cam->fovy * PI_F / 360.0f) / maxf(vh, 1.0f);
+    return 2.0f * tanf(gfx_current_camera()->fovy * PI_F / 360.0f) / maxf(vh, 1.0f);
 }
 
-// a camera-facing ribbon through a polyline
-static void ribbon(const V3* pts, int n, float w_world0, float w_world1, float min_px, GXColor c0, GXColor c1) {
-    const Camera* cam = gfx_current_camera();
+// a camera-facing ribbon through a polyline; the texture runs across it
+static void ribbon(const Texture* tx, const V3* pts, const GXColor* cols, int n, float w0, float w1, float min_px) {
+    const V3 eye = gfx_current_camera()->eye;
+    float px = min_px * px_scale();
     gfx_cull(GX_CULL_NONE);
-    dd_begin(&g_tex_white, GX_TRIANGLESTRIP, n * 2);
+    dd_begin(tx, GX_TRIANGLESTRIP, n * 2);
     for (int k = 0; k < n; k++) {
-        V3 a = pts[k > 0 ? k - 1 : 0], b = pts[k < n - 1 ? k + 1 : n - 1];
-        V3 t = v3_norm(v3_sub(b, a));
-        V3 v = v3_norm(v3_sub(pts[k], cam->eye));
-        V3 s = v3_norm(v3_cross(t, v));
-        float u = k / (float)(n - 1);
-        float w = maxf(lerpf(w_world0, w_world1, u), min_px * px_size(pts[k])) * 0.5f;
-        GXColor c = color_lerp(c0, c1, u);
-        dd_v(v3_add(pts[k], v3_scale(s, w)), c, 0, u);
-        dd_v(v3_sub(pts[k], v3_scale(s, w)), c, 1, u);
+        V3 a = pts[k > 0 ? k - 1 : 0], b = pts[k < n - 1 ? k + 1 : n - 1], v = v3_sub(pts[k], eye);
+        V3 s = v3_norm(v3_cross(v3_sub(b, a), v));
+        float w = maxf(lerpf(w0, w1, k / (float)(n - 1)), px * v3_len(v)) * 0.5f;
+        dd_v(v3_add(pts[k], v3_scale(s, w)), cols[k], 0, 0.5f);
+        dd_v(v3_sub(pts[k], v3_scale(s, w)), cols[k], 1, 0.5f);
     }
     dd_end();
     gfx_cull(GX_CULL_BACK);
 }
 
-static void rod_curve(int i, V3* pts, int n) {
-    Angler* A = &g_ang[i];
-    V3 b = rod_butt(i), t = rod_tip(i);
-    // the blank bows: the middle sags toward the load
-    V3 mid = v3_lerp(b, t, 0.5f);
-    V3 load = A->st == A_FIGHT || A->st == A_WAIT ? v3_norm(v3_sub(A->lure, t)) : v3(0, -1, 0);
-    V3 axis = v3_norm(v3_sub(t, b));
-    V3 perp = v3_norm(v3_sub(load, v3_scale(axis, v3_dot(load, axis))));
-    V3 ctrl = v3_add(mid, v3_scale(perp, ROD_LEN * (0.04f + 0.16f * A->bend)));
-    for (int k = 0; k < n; k++) {
-        float u = k / (float)(n - 1);
-        V3 p0 = v3_lerp(b, ctrl, u), p1 = v3_lerp(ctrl, t, u);
-        pts[k] = v3_lerp(p0, p1, u);
-    }
+#define ROD_N   15
+#define GUIDES  5
+#define LINE_N  20
+
+// the blank leaves the grip along the hands and bows over toward the load at its tip
+static V3 rod_point(const V3 q[3], float u) { return v3_lerp(v3_lerp(q[0], q[1], u), v3_lerp(q[1], q[2], u), u); }
+
+// where the line ends: the float, or the mouth of whatever is on the hook
+static V3 line_end(const Angler* A) {
+    if ((A->st != A_FIGHT && A->st != A_LAND) || A->fish < 0) return v3_add(A->lure, v3(0, 0.08f, 0));
+    const Fish* f = &g_fish[A->fish];
+    float l = swim_len(f->len) * 0.46f;
+    if (A->st == A_LAND) return v3_add(f->p, v3(0, l * (1.0f - A->land_t / LAND_TIME), 0));
+    return v3_add(f->p, v3(sinf(f->yaw) * l, 0, cosf(f->yaw) * l));
 }
+
+// a straight line to a hooked fish goes through the surface here, and the float rides at that spot
+static V3 line_entry(V3 tip, V3 end) {
+    float s = water_height(end.x, end.z), k = saturate((s - end.y) / maxf(0.2f, tip.y - end.y));
+    return v3_lerp(end, tip, k);
+}
+
+static bool has_line(const Angler* A) { return A->st != A_LOST || A->lost_why != LOST_SNAP; }
 
 void art_draw_gear(int i) {
     Angler* A = &g_ang[i];
     if (!A->active) return;
-    // both hands are on the fish while it is shown off; the rod rests against the rail
-    if (A->st == A_SHOW) {
-        if (gfx_in_shadow_pass()) return;
-        V3 pts[2] = {v3(A->at.x + 0.42f, DECK_Y + 0.03f, A->at.z + 0.18f), v3(A->at.x + 0.62f, DECK_Y + ROD_LEN * 0.9f, A->at.z + 1.25f)};
-        ribbon(pts, 2, 0.034f, 0.009f, 1.6f, rgb(36, 34, 38), rgb(70, 60, 54));
-        return;
-    }
-    V3 pts[24];
-    rod_curve(i, pts, 12);
-    V3 b = rod_butt(i), tip = rod_tip(i);
-    // grip and reel at the butt
-    V3 axis = v3_norm(v3_sub(pts[2], pts[0]));
-    float pitch = asinf(clampf(axis.y, -1, 1)), yaw = atan2f(axis.x, axis.z);
+    V3 b = rod_butt(i), d = rod_dir(i);
+    float pitch = asinf(clampf(d.y, -1, 1)), yaw = atan2f(d.x, d.z);
     Mtx m;
-    mtx_trs_local(m, v3_sub(b, v3_scale(axis, 0.18f)), v3(PI_F * 0.5f - pitch, yaw, 0), v3(1, 1, 1));
+    mtx_trs_local(m, v3_sub(b, v3_scale(d, 0.18f)), v3(PI_F * 0.5f - pitch, yaw, 0), v3(1, 1, 1));
     gfx_draw(s_rod_grip, m, WHITE);
-    mtx_trs_local(m, v3_add(b, v3_scale(axis, 0.02f)), v3(0, yaw, 0), v3(1, 1, 1));
-    m[1][3] -= 0.07f;
+    V3 r = reel_at(i);
     gfx_gloss(0.6f);
+    mtx_trs_local(m, r, v3(PI_F * 0.5f - pitch, yaw, 0), v3(1, 1, 1));
     gfx_draw(s_reel, m, WHITE);
+    mtx_trs_local(m, r, v3(A->crank - pitch, yaw, 0), v3(1, 1, 1));
+    gfx_draw(s_crank, m, WHITE);
     gfx_gloss(0);
     if (gfx_in_shadow_pass()) return;
-    ribbon(pts, 12, 0.034f, 0.009f, 1.6f, rgb(36, 34, 38), rgb(70, 60, 54));
-    // the line: sags when slack, straight under load
-    bool out = A->st == A_FLIGHT || A->st == A_WAIT || A->st == A_FIGHT || A->st == A_RETRIEVE || A->st == A_LAND;
-    if (!out) return;
-    V3 end = A->lure;
-    V3 entry = end;
-    bool under = end.y < -0.05f && A->st == A_FIGHT;
-    if (under) {
-        // the line enters the water short of the fish
-        float k = saturate(0.05f / maxf(0.05f, tip.y - end.y)) ;
-        entry = v3_lerp(end, tip, k);
-        entry = v3(end.x + (tip.x - end.x) * 0.06f, water_height(end.x, end.z), end.z + (tip.z - end.z) * 0.06f);
+    const V3 bow[3] = {b, v3_add(b, v3_scale(d, ROD_LEN * 0.55f)), rod_tip(i)};
+    V3 pts[ROD_N];
+    GXColor cols[ROD_N];
+    for (int k = 0; k < ROD_N; k++) {
+        float u = k / (float)(ROD_N - 1);
+        pts[k] = rod_point(bow, u);
+        cols[k] = color_lerp(rgb(104, 92, 96), rgb(150, 128, 112), u);
     }
-    float slack = A->st == A_FIGHT ? (1.0f - saturate(A->tension * 2.2f)) * 0.9f : A->st == A_FLIGHT ? 0.2f : 0.55f;
-    float span = v3_dist(tip, entry);
-    int n = 18;
-    for (int k = 0; k < n; k++) {
-        float u = k / (float)(n - 1);
-        V3 p = v3_lerp(tip, entry, u);
-        p.y -= slack * span * 0.12f * 4 * u * (1 - u);
-        if (A->st == A_FIGHT && A->tension > 0.85f) {
-            float j = (A->tension - 0.85f) * 0.06f * sinf(g_time * 90 + u * 40);
-            p.x += j;
-            p.y += j;
-        }
-        if (p.y < water_height(p.x, p.z) && u > 0.5f) p.y = water_height(p.x, p.z) + 0.005f;
-        pts[k] = p;
-    }
+    // whippings in the angler's color near the tip, so each rod can be told apart
+    cols[ROD_N - 1] = rgb(244, 240, 230);
+    cols[ROD_N - 2] = cols[ROD_N - 3] = PLAYER_COLORS[i];
     gfx_blend(BLEND_ALPHA);
+    ribbon(&s_tx_rod, pts, cols, ROD_N, 0.040f, 0.012f, 2.6f);
+    // guides under the blank carry the line from the reel to the tip
+    V3 path[LINE_N + GUIDES + 1];
+    int n = 0;
+    V3 under = v3_norm(v3_sub(r, v3_add(b, v3_scale(d, 0.10f))));
+    path[n++] = v3_add(r, v3_scale(d, 0.05f));
+    gfx_quads_begin(&g_tx_ring, GUIDES);
+    for (int k = 0; k < GUIDES; k++) {
+        static const float AT[GUIDES] = {0.24f, 0.42f, 0.59f, 0.75f, 0.89f};
+        float s = lerpf(0.040f, 0.018f, k / (float)(GUIDES - 1));
+        V3 g = v3_add(rod_point(bow, AT[k]), v3_scale(under, s * 0.86f + 0.006f));
+        gfx_quad(g, s * 2, s * 2, 0, rgba(206, 208, 212, 255));
+        path[n++] = g;
+    }
+    gfx_quads_end();
+    if (!has_line(A)) {
+        gfx_blend(BLEND_OFF);
+        return;
+    }
+    V3 tip = pts[ROD_N - 1], end = line_end(A), entry = end;
+    bool sunk = A->st == A_FIGHT && end.y < water_height(end.x, end.z) - 0.03f;
+    if (sunk) entry = line_entry(tip, end);
+    // it hangs in a light curve when nothing pulls on it and draws straight under load
+    float slack = A->st == A_FIGHT ? (1.0f - saturate(A->tension * 2.2f)) * 0.4f : A->st == A_FLIGHT ? 0.22f : A->st == A_WAIT ? 0.13f : 0.03f;
+    float span = v3_dist(tip, entry), hum = A->st == A_FIGHT ? maxf(0, A->tension - 0.85f) * 0.06f : 0;
+    for (int k = 0; k < LINE_N; k++) {
+        float u = k / (float)(LINE_N - 1);
+        V3 q = v3_lerp(tip, entry, u);
+        q.y -= slack * span * 0.12f * 4 * u * (1 - u);
+        float j = hum * sinf(g_time * 90 + u * 40);
+        q.x += j;
+        q.y += j;
+        float s = water_height(q.x, q.z) + 0.008f;
+        if (u > 0.4f && A->st != A_LAND && A->st != A_SHOW && q.z > RAIL_Z + 0.5f) q.y = maxf(q.y, s);
+        path[n++] = q;
+    }
+    GXColor lc[LINE_N + GUIDES + 1];
+    // the last of the load shows in the line before it goes
+    GXColor c = color_lerp(rgba(244, 248, 250, 210), rgba(255, 120, 96, 240), A->st == A_FIGHT ? smoothstep(0.78f, 1.0f, A->tension) : 0);
+    // faint along the rod, where it runs close to the eye
+    for (int k = 0; k < n; k++) lc[k] = k <= GUIDES ? rgba(c.r, c.g, c.b, 90) : c;
     gfx_depth(true, false);
-    GXColor lc = A->st == A_FIGHT && A->tension > 0.85f ? rgba(255, 200, 190, 230) : rgba(245, 248, 250, 200);
-    ribbon(pts, n, 0.006f, 0.006f, 1.25f, lc, lc);
-    if (under) {
+    ribbon(&s_tx_line, path, lc, n, 0.010f, 0.010f, 2.1f);
+    if (sunk) {
         V3 u2[2] = {entry, end};
-        ribbon(u2, 2, 0.006f, 0.006f, 1.0f, rgba(220, 240, 250, 110), rgba(220, 240, 250, 40));
+        GXColor uc[2] = {rgba(214, 236, 246, 120), rgba(214, 236, 246, 50)};
+        ribbon(&s_tx_line, u2, uc, 2, 0.010f, 0.010f, 2.2f);
     }
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
 }
 
 void art_draw_float(int i) {
-    Angler* A = &g_ang[i];
-    if (!(A->st == A_WAIT || A->st == A_FLIGHT || A->st == A_RETRIEVE)) return;
+    const Angler* A = &g_ang[i];
+    if (!has_line(A)) return;
     V3 p = A->lure;
-    float tilt = A->st == A_WAIT ? clampf(-A->dip_v * 0.08f, -0.5f, 0.5f) : 0;
+    float tilt = 0, lean = 0;
+    if (A->st == A_WAIT) tilt = clampf(-A->dip_v * 0.3f, -0.6f, 0.6f);
+    else if (A->st == A_FIGHT) {
+        // towed along where the line goes into the water
+        p = line_entry(rod_tip(i), line_end(A));
+        p.y -= 0.10f;
+        lean = 0.5f;
+    } else if (A->st == A_LAND) {
+        V3 e = line_end(A);
+        p = v3_add(e, v3_scale(v3_norm(v3_sub(rod_tip(i), e)), 0.4f));
+    }
+    // life size on the rod, drawn up as it gets further out so it still reads from the pier
+    float s = lerpf(0.75f, 2.0f, smoothstep(1.5f, 9.0f, p.z - RAIL_Z)) * saturate(A->st == A_READY ? A->tie_t * 5 : 1);
     Mtx m;
-    float s = 2.0f;
-    mtx_trs_local(m, v3(p.x, p.y + 0.02f, p.z), v3(tilt, 0, tilt * 0.6f), v3(s, s, s));
+    mtx_trs_local(m, p, v3(tilt - lean, 0, tilt * 0.6f), v3(s, s, s));
     gfx_gloss(0.5f);
     gfx_draw(s_float, m, WHITE);
-    // the top half in the angler's colour
-    Mtx t;
-    mtx_trs_local(t, v3(p.x, p.y + 0.06f * s, p.z), v3(tilt, 0, tilt * 0.6f), v3(s * 1.03f, s * 0.62f, s * 1.03f));
-    gfx_draw(s_float, t, PLAYER_COLORS[i]);
+    gfx_draw(s_float_cap, m, PLAYER_COLORS[i]);
     gfx_gloss(0);
 }
 
 // ---------------------------------------------------------------- props, gulls, boat
 
 static V3 box_pos(int i) { return v3(g_ang[i].at.x + ((i & 1) ? 0.7f : -0.75f), DECK_Y, g_ang[i].at.z - 0.75f - 0.12f * (i & 2)); }
-static V3 bucket_pos(int i) { return v3(g_ang[i].at.x + ((i & 1) ? -0.62f : 0.66f), DECK_Y, g_ang[i].at.z - 0.4f); }
+V3 bucket_pos(int i) { return v3(g_ang[i].at.x + ((i & 1) ? -0.62f : 0.66f), DECK_Y, g_ang[i].at.z - 0.4f); }
 
 void art_draw_held(void) {
     for (int i = 0; i < g_nang; i++) {
         Angler* A = &g_ang[i];
-        if ((A->st == A_LAND || A->st == A_SHOW) && A->fish >= 0) {
-            Fish* f = &g_fish[A->fish];
-            float roll = A->st == A_SHOW ? 0.1f * sinf(A->st_t * 7) : 0;
-            draw_fish_hi(f, i, f->p, f->yaw, roll);
+        if ((A->st != A_LAND && A->st != A_SHOW) || A->fish < 0) continue;
+        Fish* f = &g_fish[A->fish];
+        float len = held_len(f->len), yaw = f->yaw, pitch = 0;
+        V3 p = f->p;
+        if (A->st == A_LAND) {
+            // it hangs by the mouth until the hands take it
+            float u = saturate(A->land_t / LAND_TIME);
+            len = lerpf(swim_len(f->len), len, u);
+            pitch = -1.3f * smoothstep(0, 0.2f, u) * (1.0f - smoothstep(0.65f, 1.0f, u));
+        } else {
+            float toss = saturate((A->st_t - show_len(f->sp) + SHOW_TOSS) / SHOW_TOSS), hy;
+            V3 hp;
+            if (toss < 1 && in_hands(i, f->sp, len, &hp, &hy)) {
+                // taken over from the swing in, let go again on the way to the bucket
+                float k = smoothstep(0, 0.12f, A->st_t) * (1.0f - smoothstep(0, 0.5f, toss));
+                p = v3_lerp(p, hp, k);
+                yaw += wrap_pi(hy - yaw) * k;
+            }
+            pitch = 1.35f * smoothstep(0, 0.7f, toss);
+            len *= lerpf(1.0f, minf(1.0f, 0.45f / len), toss);
         }
+        draw_fish_hi(f, i, p, yaw, pitch, A->st == A_SHOW ? 0.06f * sinf(A->st_t * 9) : 0, len);
     }
 }
 
@@ -1016,13 +1101,11 @@ void art_draw_trophies(float t) {
         Fish f;
         memset(&f, 0, sizeof f);
         f.sp = (u8)A->best_sp;
-        f.len = A->best_len10 * 0.1f;
         f.sway = t * 5.0f + i;
-        f.sway_amp = 0.25f;
-        float h = peb_height(peb_of(i)) * PEB_SCALE;
-        // held up over the head, side on to the camera out on the water
-        V3 p = v3(A->at.x, DECK_Y + h * 0.99f + 0.03f * sinf(t * 7 + i), A->at.z + 0.1f);
-        draw_fish_hi(&f, i, p, PI_F * 0.5f, 0.08f * sinf(t * 3 + i));
+        f.sway_amp = 0.2f;
+        V3 p;
+        float yaw, len = held_len(A->best_len10 * 0.1f);
+        if (in_hands(i, A->best_sp, len, &p, &yaw)) draw_fish_hi(&f, i, p, yaw, 0, 0.05f * sinf(t * 3 + i), len);
     }
 }
 

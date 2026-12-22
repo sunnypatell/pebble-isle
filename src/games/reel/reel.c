@@ -228,11 +228,20 @@ int log_species_count(void) {
 
 // ---------------------------------------------------------------- catches
 
+static int standing(int i) { return g_variant == VAR_TROPHY ? g_ang[i].best_pts : g_ang[i].score; }
+
+// 1-based, ties share a place, as on the results screen
+int reel_place(int i) {
+    int p = 1;
+    for (int j = 0; j < g_nang; j++) p += standing(j) > standing(i);
+    return p;
+}
+
 static int leader(void) {
     int best = -1, bs = -1;
     bool tie = false;
     for (int i = 0; i < g_nang; i++) {
-        int s = g_variant == VAR_TROPHY ? g_ang[i].best_pts : g_ang[i].score;
+        int s = standing(i);
         if (s > bs) {
             bs = s;
             best = i;
@@ -880,8 +889,9 @@ static void camera_for_frame(Camera* c) {
     } else if (g_phase == PH_TALLY) {
         // back out on the water for the weigh-in, everyone holding up their best
         float u = ease_out_cubic(saturate(g_pt / 2.0f));
-        eye = v3_lerp(v3(PIER_CX - 0.8f, 3.4f, 45.3f + 8.0f * k), v3(PIER_CX, 3.6f, 45.3f + 7.2f * k), u);
-        tgt = v3(PIER_CX, 2.1f, 45.3f);
+        // high enough to see everyone's fish over the rail
+        eye = v3_lerp(v3(PIER_CX - 0.8f, 4.1f, 45.3f + 7.6f * k), v3(PIER_CX, 4.3f, 45.3f + 6.8f * k), u);
+        tgt = v3(PIER_CX, 1.95f, 44.4f);
         // alone on the pier: frame the angler left of the log panel
         if (g_ladder) {
             float ax = g_ang[0].at.x - PIER_CX;
@@ -911,30 +921,35 @@ static void camera_for_frame(Camera* c) {
     g_under_view = !reel_front_view();
 }
 
+// for the weigh-in everyone steps back from the rail, so it does not cut across their fish
+static V3 stand_of(int i) { return v3(g_ang[i].at.x, DECK_Y, g_ang[i].at.z - (g_phase == PH_TALLY ? 1.1f : 0)); }
+
 static void peb_mtx(int i, Mtx w) {
-    Angler* A = &g_ang[i];
-    mtx_trs(w, A->at, A->yaw + (g_phase == PH_TALLY ? 0 : A->turn * 0.6f), v3(PEB_SCALE, PEB_SCALE, PEB_SCALE));
+    mtx_trs(w, stand_of(i), g_phase == PH_TALLY ? g_ang[i].yaw : angler_yaw(i), v3(PEB_SCALE, PEB_SCALE, PEB_SCALE));
 }
 
-// the weigh-in: everyone with a fish holds up their best; the winner celebrates
 static PebPose pose_of(int i) {
-    PebPose pose = g_ang[i].pose;
+    const Angler* A = &g_ang[i];
+    PebPose pose = A->pose;
     if (g_phase == PH_TALLY) {
-        pose.anim = g_ang[i].best_sp >= 0 ? PEB_CHEER : PEB_IDLE;
-        if (leader() == i && g_ang[i].best_sp >= 0 && g_pt > 2.2f) pose.anim = PEB_CELEBRATE;
+        // the weigh-in: everyone with a fish holds up their best, and whoever won hops with it
+        bool has = A->best_sp >= 0, won = has && (g_ladder || reel_place(i) == 1) && g_pt > 2.2f;
+        pose.anim = won ? PEB_CHEER : PEB_IDLE;
         pose.lean = 0;
-        pose.face = g_ang[i].best_sp >= 0 ? FACE_GRIN : FACE_AUTO;
+        pose.face = has ? FACE_GRIN : FACE_AUTO;
         pose.t = g_pt + i * 0.3f;
-    } else if (g_ang[i].active && g_ang[i].st != A_SHOW) {
-        // both hands on the rod: the right on the grip, the left a hand's width up the blank
-        Mtx w, inv;
+        if (has) angler_hold(i, held_len(A->best_len10 * 0.1f), won ? 0.05f : 0, &pose);
+    } else if (A->st == A_SHOW && A->fish >= 0) {
+        const Fish* f = &g_fish[A->fish];
+        // lifted clear of the rail on the way round, let go into the bucket at the end
+        angler_hold(i, held_len(f->len), 0.2f * sinf(PI_F * saturate(A->show)), &pose);
+        float toss = saturate((A->st_t - show_len(f->sp) + SHOW_TOSS) / SHOW_TOSS);
+        for (int h = 0; h < 2; h++) pose.hand_w[h] = 1.0f - smoothstep(0.3f, 0.9f, toss);
+        pose.face = sp_junk(f->sp) ? FACE_SAD : FACE_GRIN;
+    } else {
+        Mtx w;
         peb_mtx(i, w);
-        guMtxInverse(w, inv);
-        float hip = peb_hip_height(peb_of(i));
-        V3 rb = mtx_apply(inv, rod_butt(i)), ru = mtx_apply(inv, v3_lerp(rod_butt(i), rod_tip(i), 0.1f));
-        pose.hand_at[0] = v3(rb.x, rb.y - hip, rb.z);
-        pose.hand_at[1] = v3(ru.x, ru.y - hip, ru.z);
-        pose.hand_w[0] = pose.hand_w[1] = 1;
+        angler_hands(i, w, &pose);
     }
     return pose;
 }
@@ -943,11 +958,11 @@ static void draw_shadow_casters(void) {
     for (int i = 0; i < g_nang; i++) {
         Mtx w;
         peb_mtx(i, w);
-        s_peb_shadow[i] = gfx_shadow_begin(v3_add(g_ang[i].at, v3(0, 1.0f, 0.5f)), 1.9f);
+        s_peb_shadow[i] = gfx_shadow_begin(v3_add(stand_of(i), v3(0, 0.9f, 0.3f)), 1.7f);
         if (s_peb_shadow[i] < 0) continue;
         PebPose pose = pose_of(i);
         peb_draw(peb_of(i), &pose, w);
-        if (g_phase != PH_TALLY) art_draw_gear(i);
+        art_draw_gear(i);
         gfx_shadow_end();
     }
 }
@@ -959,7 +974,7 @@ static void draw_anglers(void) {
         PebPose pose = pose_of(i);
         peb_draw(peb_of(i), &pose, w);
         if (s_peb_shadow[i] >= 0) gfx_shadow_cast(s_peb_shadow[i], DECK_Y + 0.002f, 0.45f);
-        else gfx_shadow_blob(v3(g_ang[i].at.x, DECK_Y, g_ang[i].at.z), 0.45f, 0.5f);
+        else gfx_shadow_blob(stand_of(i), 0.45f, 0.5f);
     }
 }
 
@@ -988,6 +1003,7 @@ static void draw(void) {
     pf_mark(PF_WORLD);
     water_draw_under();
     art_draw_fish_shadows();
+    for (int i = 0; i < g_nang; i++) art_draw_float(i);
     pf_mark(PF_UNDER);
     water_draw_surface();
     if (!g_under_view) world_draw_sea(0);
@@ -1000,11 +1016,7 @@ static void draw(void) {
     art_draw_props();
     draw_anglers();
     pf_mark(PF_PEBS);
-    if (g_phase != PH_TALLY)
-        for (int i = 0; i < g_nang; i++) {
-            art_draw_gear(i);
-            art_draw_float(i);
-        }
+    for (int i = 0; i < g_nang; i++) art_draw_gear(i);
     if (g_phase == PH_TALLY) art_draw_trophies(g_pt);
     else art_draw_held();
     art_draw_gulls();

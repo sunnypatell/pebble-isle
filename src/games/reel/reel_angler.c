@@ -57,50 +57,187 @@ static float gauss(Rng* r) { return (rng_f(r) + rng_f(r) + rng_f(r) - 1.5f) * 2.
 
 static V3 foot_of(int i) { return v3(g_ang[i].at.x, 0, RAIL_Z + 0.4f); }
 
-float angler_hand_y(int i) { return DECK_Y + peb_height(peb_of(i)) * PEB_SCALE * 0.66f; }
+// body proportions against an average build: hand positions scale with it
+#define HIP 0.416f
+static float build_k(int i) { return peb_hip_height(peb_of(i)) * (1.0f / HIP); }
 
-V3 rod_butt(int i) {
-    Angler* A = &g_ang[i];
-    float h = peb_height(peb_of(i)) * PEB_SCALE;
-    return v3(A->at.x + A->steer * 0.06f, DECK_Y + h * 0.56f, A->at.z + h * 0.16f);
+static float ease_io(float t) { t = saturate(t); return t * t * (3 - 2 * t); }
+
+float angler_yaw(int i) {
+    const Angler* A = &g_ang[i];
+    float s = ease_io(A->show);
+    return A->yaw + A->turn * 0.6f * (1 - s) + PI_F * s;
 }
 
-// rod direction from its butt: pitch from horizontal (positive up), yaw from +z
-static void rod_angles(int i, float* pitch, float* yaw) {
-    Angler* A = &g_ang[i];
-    // steer > 0 swings the rod to screen right, which is world -x from behind the anglers
-    float p = 0.82f, y = -A->steer * 0.42f + A->turn;
-    switch (A->st) {
-        case A_CHARGE: p = lerpf(1.0f, 2.05f, ease_out_cubic(saturate(A->st_t / 0.35f))) + 0.05f * sinf(g_time * 30) * A->power; break;
-        case A_FLIGHT: {
-            float k = saturate(A->st_t / 0.16f);
-            p = lerpf(2.05f, 0.42f, ease_out_cubic(k)) + 0.3f * smoothstep(0.16f, 0.6f, A->st_t);
-            break;
-        }
-        case A_FIGHT: p = 1.02f + 0.18f * A->tension - A->reel * 0.06f; break;
-        case A_LAND: p = lerpf(1.1f, 1.5f, saturate(A->land_t / 0.5f)); break;
-        case A_SHOW: p = 1.45f; y = 0.9f; break;
-        case A_LOST: p = lerpf(1.1f, 0.6f, saturate(A->st_t / 0.6f)); break;
-        case A_RETRIEVE: p = 0.72f; break;
-        default: p = 0.82f + 0.03f * sinf(g_time * 0.9f + i);
-    }
-    *pitch = p;
-    *yaw = y;
+// leaning on the rail while both hands are busy: butt on the deck, blank against the top beam
+#define REST_PITCH 1.19f
+#define REST_AIM   0.88f           // held ready: clear of the rail
+static V3 rest_butt(int i) { return v3(g_ang[i].at.x + 0.46f, DECK_Y + 0.17f, STAND_Z + 0.2f); }
+
+V3 rod_butt(int i) {
+    const Angler* A = &g_ang[i];
+    float k = build_k(i) * PEB_SCALE;
+    V3 held = v3(A->at.x + (A->grip.x - 0.03f) * k + A->steer * 0.05f, DECK_Y + (0.53f + A->grip.y) * k, A->at.z + (0.18f + A->grip.z) * k);
+    return v3_lerp(held, rest_butt(i), ease_io(A->rod_rest));
+}
+
+V3 rod_dir(int i) {
+    const Angler* A = &g_ang[i];
+    float r = ease_io(A->rod_rest), p = lerpf(A->rod_p, REST_PITCH, r), y = lerpf(A->rod_y, 0.05f, r);
+    return v3(sinf(y) * cosf(p), sinf(p), cosf(y) * cosf(p));
 }
 
 V3 rod_tip(int i) {
-    Angler* A = &g_ang[i];
-    float p, y;
-    rod_angles(i, &p, &y);
-    V3 b = rod_butt(i);
-    V3 dir = v3(sinf(y) * cosf(p), sinf(p), cosf(y) * cosf(p));
-    // a loaded rod bows toward the line
-    if (A->bend > 0.01f && (A->st == A_FIGHT || A->st == A_WAIT)) {
-        V3 to = v3_norm(v3_sub(A->lure, b));
-        dir = v3_norm(v3_lerp(dir, to, 0.42f * A->bend));
-        return v3_add(b, v3_scale(dir, ROD_LEN * (1.0f - 0.10f * A->bend)));
+    const Angler* A = &g_ang[i];
+    float k = A->bend * (1.0f - A->rod_rest);
+    // a loaded rod bows toward whatever pulls on it
+    V3 dir = v3_norm(v3_lerp(rod_dir(i), A->pull, 0.42f * k));
+    return v3_add(rod_butt(i), v3_scale(dir, ROD_LEN * (1.0f - 0.10f * k)));
+}
+
+// across the blank, away from the sky: the side the reel and the guides hang on
+static V3 rod_under(int i) {
+    V3 d = rod_dir(i);
+    V3 u = v3_sub(v3(0, -1, 0), v3_scale(d, -d.y));
+    return v3_len(u) > 0.05f ? v3_norm(u) : v3(0, 0, 1);
+}
+
+V3 reel_at(int i) { return v3_add(rod_butt(i), v3_add(v3_scale(rod_dir(i), 0.10f), v3_scale(rod_under(i), 0.08f))); }
+
+V3 reel_knob(int i) {
+    const Angler* A = &g_ang[i];
+    V3 d = rod_dir(i), n = rod_under(i), side = v3_cross(d, n);
+    if (side.x < 0) side = v3_scale(side, -1);
+    float c = cosf(A->crank) * 0.075f, s = sinf(A->crank) * 0.075f;
+    return v3_add(reel_at(i), v3_add(v3_scale(side, 0.10f), v3_add(v3_scale(d, c), v3_scale(n, s))));
+}
+
+// where the rig's poses put the body, so a hand can be placed on a point in the world
+static Stance stance_raw(const Angler* A) {
+    Stance s = {-0.03f, 0, -0.008f, 0};
+    switch (A->pose.anim) {
+        case PEB_PUSH: s = (Stance){0.36f, 0, -0.05f, -0.04f}; break;
+        case PEB_SAD: s = (Stance){0.12f, 0, -0.018f, 0}; break;
+        case PEB_THROW:
+            if (A->pose.charge >= 0) s = (Stance){0.03f - 0.1f * A->pose.charge, 0.55f * A->pose.charge, -0.03f, -0.03f * A->pose.charge};
+            else {
+                float k = smoothstep(0, 0.13f, A->st_t);
+                s = (Stance){0.03f + 0.22f * k, lerpf(0.55f, -0.5f, ease_out_cubic(k)), -0.03f, 0.04f * k};
+            }
+            break;
+        default: break;
     }
-    return v3_add(b, v3_scale(dir, ROD_LEN));
+    s.pitch += A->pose.lean;
+    return s;
+}
+
+static void stance_step(Angler* A) {
+    if ((int)A->pose.anim != A->stance_anim) {
+        A->stance_from = A->stance;
+        A->stance_anim = (int)A->pose.anim;
+        A->stance_t = 0;
+    } else A->stance_t += DT;
+    float k = ease_io(A->stance_t / 0.22f);
+    Stance s = stance_raw(A), f = A->stance_from;
+    A->stance = (Stance){lerpf(f.pitch, s.pitch, k), lerpf(f.yaw, s.yaw, k), lerpf(f.y, s.y, k), lerpf(f.z, s.z, k)};
+}
+
+// eases the rod toward where the current move wants it
+static void rod_step(int i) {
+    Angler* A = &g_ang[i];
+    float p = REST_AIM + 0.03f * sinf(g_time * 0.9f + i), rate = 8, wind = 0, spin = 0;
+    V3 off = v3(0, 0, 0), pull = v3_norm(v3_sub(A->lure, rod_butt(i)));
+    bool rest = g_phase == PH_TALLY;
+    switch (A->st) {
+        case A_CHARGE: {
+            // up and back over the right shoulder, trembling as the load builds
+            float u = ease_out_cubic(saturate(A->st_t / 0.35f));
+            p = lerpf(1.0f, 2.05f, u) + 0.05f * sinf(g_time * 30) * A->power;
+            off = v3_scale(v3(-0.13f, 0.12f, -0.12f), u);
+            pull = v3(0, -0.5f, -0.86f);
+            rate = 18;
+            break;
+        }
+        case A_FLIGHT:
+            // the whip, then the tip comes up behind the flying bait
+            p = 0.42f + (REST_AIM - 0.42f) * smoothstep(0.18f, 0.6f, A->st_t);
+            off = v3_scale(v3(-0.03f, 0.05f, 0.09f), 1.0f - smoothstep(0.25f, 0.7f, A->st_t));
+            rate = A->st_t < 0.22f ? 26 : 9;
+            break;
+        case A_WAIT:
+            wind = A->move_t > 0 ? 1 : 0;
+            spin = 5;
+            break;
+        case A_FIGHT:
+            // the strike snaps it up; after that it answers the line
+            p = 1.02f + 0.18f * A->tension - 0.06f * A->reel + 0.24f * maxf(0, 1 - A->st_t * 4);
+            wind = 1;
+            spin = 12 * A->reel;
+            rate = 16;
+            break;
+        case A_LAND: p = lerpf(1.1f, 1.5f, saturate(A->land_t / 0.5f)); rate = 12; break;
+        case A_SHOW: rest = A->fish >= 0 && A->st_t < show_len(g_fish[A->fish].sp) - 0.16f; break;
+        case A_LOST: p = lerpf(1.3f, 0.8f, saturate(A->st_t / 0.7f)); rate = 13; break;
+        case A_RETRIEVE: p = 0.84f; wind = 1; spin = 16; break;
+        default: break;
+    }
+    // steer > 0 swings the rod to screen right, which is world -x from behind the anglers
+    A->rod_p = approach(A->rod_p, p, rate);
+    A->rod_y = approach(A->rod_y, -A->steer * 0.42f + A->turn, 12);
+    A->rod_rest = clampf(A->rod_rest + (rest ? DT : -DT) * 5.5f, 0, 1);
+    A->grip = v3_lerp(A->grip, off, 1.0f - expf(-minf(rate, 18) * DT));
+    A->pull = v3_norm(v3_lerp(A->pull, pull, 1.0f - expf(-12 * DT)));
+    A->wind = approach(A->wind, wind, 10);
+    A->crank = fmodf(A->crank + spin * A->wind * DT, TAU_F);
+}
+
+static V3 to_body(Mtx inv, V3 p, const Stance* s, float hip) {
+    V3 q = mtx_apply(inv, p);
+    float y = q.y - s->y - hip, z = q.z - s->z;
+    float cy = cosf(s->yaw), sy = sinf(s->yaw), cp = cosf(s->pitch), sp = sinf(s->pitch);
+    float x = q.x * cy - z * sy, z1 = q.x * sy + z * cy;
+    return v3(x, y * cp + z1 * sp, z1 * cp - y * sp);
+}
+
+// the fist closes round the point, so the wrist stops a palm short of it
+static V3 fist(V3 p, float side, float k) {
+    V3 shoulder = v3(side * 0.139f, 0.215f * k, 0), d = v3_sub(p, shoulder);
+    float l = v3_len(d);
+    return l > 0.05f ? v3_add(shoulder, v3_scale(d, (l - 0.03f) / l)) : p;
+}
+
+void angler_hands(int i, Mtx world, PebPose* pose) {
+    const Angler* A = &g_ang[i];
+    float held = 1.0f - ease_io(A->rod_rest * 1.6f);
+    if (held <= 0) return;
+    Mtx inv;
+    guMtxInverse(world, inv);
+    float hip = peb_hip_height(peb_of(i)), k = hip * (1.0f / HIP);
+    V3 b = rod_butt(i), d = rod_dir(i);
+    // the left hand drives the butt in a cast; otherwise it cups the blank above the reel, or winds
+    bool cast = A->st == A_CHARGE || A->st == A_FLIGHT;
+    V3 left = v3_lerp(v3_add(b, v3_scale(d, cast ? -0.12f : 0.12f)), reel_knob(i), A->wind);
+    pose->hand_at[0] = fist(to_body(inv, b, &A->stance, hip), -1, k);
+    pose->hand_at[1] = fist(to_body(inv, left, &A->stance, hip), 1, k);
+    pose->hand_w[0] = held;
+    pose->hand_w[1] = held * (A->st == A_FLIGHT ? smoothstep(0.3f, 0.6f, A->st_t) : 1.0f);
+}
+
+void angler_hold(int i, float len, float raise, PebPose* pose) {
+    float k = build_k(i), half = clampf(len * 0.24f / PEB_SCALE, 0.045f, 0.16f * k);
+    // long, heavy fish hang lower, so the face still shows over them
+    float y = (0.17f - 0.05f * saturate((len - 0.5f) / 0.8f)) * k + raise;
+    for (int h = 0; h < 2; h++) {
+        pose->hand_at[h] = v3((h ? 1.0f : -1.0f) * half, y, 0.19f * k);
+        pose->hand_w[h] = 1;
+    }
+}
+
+// about where a catch is held up in front of the chest
+static V3 hold_spot(int i) {
+    const Angler* A = &g_ang[i];
+    float k = build_k(i) * PEB_SCALE, y = angler_yaw(i);
+    return v3(A->at.x + sinf(y) * 0.23f * k, DECK_Y + 0.6f * k, A->at.z + cosf(y) * 0.23f * k);
 }
 
 bool angler_busy(int i) { return g_ang[i].st == A_FIGHT || g_ang[i].st == A_LAND || g_ang[i].st == A_SHOW; }
@@ -131,8 +268,14 @@ void anglers_init(const MatchSetup* s, int ladder_style) {
         A->at = v3(PIER_CX - (i - (n - 1) * 0.5f) * spacing + ((n & 1) ? 1.72f : 0.0f), DECK_Y, STAND_Z);
         A->yaw = 0;
         pose_reset(&A->pose);
-        A->pose.anim = PEB_PUSH;
+        A->pose.anim = PEB_IDLE;
         A->pose.t = i * 0.37f;
+        A->stance_anim = PEB_IDLE;
+        A->stance_t = 1;
+        A->stance = stance_raw(A);
+        A->rod_p = REST_AIM;
+        A->tie_t = 1;
+        A->pull = v3(0, -1, 0);
         A->st = A_READY;
         A->fish = -1;
         A->best_sp = -1;
@@ -142,6 +285,7 @@ void anglers_init(const MatchSetup* s, int ladder_style) {
         A->rng.s = s->seed * 2654435761u + (u32)i * 40503u + 17u;
         A->patience = 6;
         A->think_t = 0.4f + i * 0.35f;
+        A->lure = v3_add(rod_tip(i), v3(0, -0.55f, 0));
         if (A->bot) {
             sim_connect(A->pad, true);
             sim_hold(A->pad, 0);
@@ -194,12 +338,10 @@ static void start_cast(int i) {
     A->fl_t = 0;
     A->fl_dur = 0.55f + v3_dist_xz(A->c0, to) * 0.026f;
     A->casts++;
-    A->cast_err = v3_dist_xz(to, aim);
     set_state(A, A_FLIGHT);
     A->pose.anim = PEB_THROW;
     A->pose.charge = -1;
     sfx_play(SFX_CAST_WHOOSH, 0.7f, 0.9f + 0.25f * A->power, pan_of(A->at.x));
-
     rumble(i, 3);
 }
 
@@ -235,8 +377,7 @@ static int biter(int i) {
 static void lose_bait_fish(int i, int why) {
     Angler* A = &g_ang[i];
     if (A->fish >= 0) {
-        Fish* f = &g_fish[A->fish];
-        if (f->live) fish_release(A->fish, true);
+        fish_release(A->fish, true);
         A->fish = -1;
     }
     A->lost_why = why;
@@ -276,6 +417,13 @@ static void strike(int i) {
     } else {
         twitch(i);
     }
+}
+
+// the rig hangs off the tip on a short line until it is cast
+static void bait_dangle(int i, float rate) {
+    Angler* A = &g_ang[i];
+    V3 to = v3_add(rod_tip(i), v3(0.05f * sinf(g_time * 1.9f + i), -0.55f, 0.04f * sinf(g_time * 2.3f + i * 2)));
+    A->lure = v3_lerp(A->lure, to, 1.0f - expf(-rate * DT));
 }
 
 // ---------------------------------------------------------------- the fight
@@ -568,7 +716,6 @@ void angler_update(int i, bool live) {
         b_down = A->want_retrieve;
         steer = A->want_steer;
         if (A->st == A_READY || A->st == A_CHARGE) A->aim = A->want_aim;
-        A->aim_ok = true;
         if (A->st == A_CHARGE && A->power >= A->want_power) a_up = true;
         if (A->st == A_READY && A->plan_t <= 0 && A->think_t <= 0 && A->intent == 1) a_down = true;
     } else {
@@ -579,10 +726,7 @@ void angler_update(int i, bool live) {
         b_down = (p->down & BTN_B) != 0;
         flick = p->shake;
         V3 hit;
-        if (p->ptr_valid && pick_water(p->px, p->py, &hit)) {
-            A->aim = hit;
-            A->aim_ok = true;
-        }
+        if (p->ptr_valid && pick_water(p->px, p->py, &hit)) A->aim = hit;
         float ax, ay;
         if (view_project_world(v3(A->at.x, DECK_Y + 1.2f, A->at.z), &ax, &ay) && p->ptr_valid) steer = clampf((p->px - ax) / 170.0f, -1, 1);
         else if (!p->ptr_valid) steer = clampf(p->roll / 0.7f, -1, 1);
@@ -599,7 +743,9 @@ void angler_update(int i, bool live) {
         case A_READY:
             A->bend = approach(A->bend, 0, 6);
             A->steer = approach(A->steer, 0, 5);
-            A->pose.anim = PEB_PUSH;
+            A->pose.anim = PEB_IDLE;
+            A->tie_t += DT;
+            bait_dangle(i, 10);
             if (live && (a_down || (a_held && cpu))) {
                 set_state(A, A_CHARGE);
                 A->power = 0;
@@ -619,7 +765,8 @@ void angler_update(int i, bool live) {
             if (A->power <= 0.04f && A->pdir < 0) A->pdir = 1;
             A->pose.anim = PEB_THROW;
             A->pose.charge = 0.35f + 0.65f * A->power;
-            A->bend = approach(A->bend, 0.15f + 0.2f * A->power, 6);
+            A->bend = approach(A->bend, 0.3f + 0.35f * A->power, 6);
+            bait_dangle(i, 16);
             if (!live) {
                 set_state(A, A_READY);
                 break;
@@ -635,12 +782,12 @@ void angler_update(int i, bool live) {
             A->lure = p;
             A->bend = approach(A->bend, 0.05f, 8);
             A->pose.charge = -1;
-            if (A->st_t > 0.6f) A->pose.anim = PEB_PUSH;
+            if (A->st_t > 0.6f) A->pose.anim = PEB_IDLE;
             if (u >= 1) {
                 A->lure = A->c1;
                 A->lure.y = 0;
                 set_state(A, A_WAIT);
-                A->pose.anim = PEB_PUSH;
+                A->pose.anim = PEB_IDLE;
                 A->dip = 0;
                 A->dip_v = -2.2f;
                 A->still_t = 0;
@@ -656,7 +803,7 @@ void angler_update(int i, bool live) {
             break;
         }
         case A_WAIT:
-            A->pose.anim = PEB_PUSH;
+            A->pose.anim = PEB_IDLE;
             A->steer = approach(A->steer, steer * 0.3f, 4);
             if (!live) {
                 if (g_phase != PH_PLAY) {
@@ -681,7 +828,7 @@ void angler_update(int i, bool live) {
             wait_step(i);
             break;
         case A_RETRIEVE:
-            A->pose.anim = PEB_PUSH;
+            A->pose.anim = PEB_IDLE;
             retrieve_step(i, FAST_REEL_V);
             A->bend = approach(A->bend, 0.12f, 6);
             break;
@@ -691,18 +838,18 @@ void angler_update(int i, bool live) {
             fight_step(i, a_held, A->steer);
             break;
         case A_LAND: {
+            // up out of the water on the end of the line, swung in to the hands
             A->land_t += DT;
             Fish* f = &g_fish[A->fish];
-            float u = saturate(A->land_t / 0.55f);
-            V3 hand = v3(A->at.x, angler_hand_y(i) + 0.55f, A->at.z + 0.35f);
-            V3 p = v3_lerp(A->lift, hand, ease_out_cubic(u));
-            p.y += sinf(u * PI_F) * 1.2f;
+            float u = saturate(A->land_t / LAND_TIME);
+            V3 p = v3_lerp(A->lift, hold_spot(i), ease_io(u));
+            p.y += sinf(u * PI_F) * 1.1f;
             f->p = p;
             f->yaw = approach_angle(f->yaw, PI_F * 0.5f, 6);
             f->sway += DT * 14;
             f->sway_amp = 0.5f;
             A->lure = p;
-            A->bend = approach(A->bend, 0.2f, 6);
+            A->bend = approach(A->bend, 0.55f * (1 - u), 9);
             if (fmodf(A->land_t, 0.07f) < DT) fx_spawn(FX_DROP, p, v3(rng_range(&A->rng, -0.3f, 0.3f), -0.4f, rng_range(&A->rng, -0.3f, 0.3f)), rgba(220, 240, 255, 200), 0.035f, 0.6f);
             if (u >= 1) {
                 set_state(A, A_SHOW);
@@ -711,16 +858,25 @@ void angler_update(int i, bool live) {
             break;
         }
         case A_SHOW: {
+            // round to the camera to show it off, a drop into the bucket, and back to the water
             Fish* f = &g_fish[A->fish];
             bool junk = sp_junk(f->sp);
-            float hold = junk ? 0.9f : 1.35f;
-            A->pose.anim = junk ? PEB_SAD : PEB_CHEER;
-            float h = peb_height(peb_of(i)) * PEB_SCALE;
-            f->p = v3(A->at.x, DECK_Y + h * 0.99f + 0.04f * sinf(A->st_t * 9), A->at.z + 0.12f);
-            f->yaw = PI_F * 0.5f;
+            float hold = show_len(f->sp), toss = hold - SHOW_TOSS;
+            bool turning = A->st_t < SHOW_TURN || A->st_t > hold - SHOW_TURN;
+            A->show = minf(A->st_t / SHOW_TURN, (hold - A->st_t) / SHOW_TURN);
+            A->pose.anim = turning ? PEB_WALK : junk ? PEB_SAD : A->card_pts >= BIG_CATCH || SPECIES[f->sp].rarity >= RAR_RARE ? PEB_CHEER : PEB_IDLE;
+            A->pose.speed = 0.7f;
+            f->p = hold_spot(i);
+            f->yaw = angler_yaw(i) + PI_F * 0.5f;
+            if (A->st_t > toss) {
+                float u = (A->st_t - toss) / SHOW_TOSS;
+                f->p = v3_lerp(f->p, v3_add(bucket_pos(i), v3(0, 0.3f, 0)), u);
+                f->p.y += sinf(u * PI_F) * 0.3f;
+            }
             f->sway += DT * (A->st_t < 0.6f ? 16 : 6);
             f->sway_amp = A->st_t < 0.6f ? 0.6f : 0.18f;
-            A->lure = f->p;
+            A->bend = approach(A->bend, 0, 8);
+            bait_dangle(i, 10);
             if (fmodf(A->st_t, 0.45f) < DT && A->st_t < 0.9f && !junk) sfx_play(SFX_FISH_FLOP, 0.45f, 0.95f + rng_f(&A->rng) * 0.2f, pan_of(A->at.x));
             if (A->st_t > hold) {
                 f->live = false;
@@ -729,22 +885,23 @@ void angler_update(int i, bool live) {
                     A->tail[A->bucket % 3] = f->sp;
                     A->bucket++;
                 }
+                A->show = 0;
                 set_state(A, A_READY);
-                A->pose.anim = PEB_PUSH;
+                A->pose.anim = PEB_IDLE;
                 sfx_play(junk ? SFX_THUNK : SFX_FISH_FLOP, 0.5f, 0.85f, pan_of(A->at.x));
             }
             break;
         }
         case A_LOST:
-            A->pose.anim = A->st_t < 1.0f && A->lost_why <= 1 ? PEB_SAD : PEB_PUSH;
-            A->bend = approach(A->bend, 0, 8);
-            A->tension = approach(A->tension, 0, 8);
-            if (A->lost_why == 2) {
-                // a fluffed strike only costs the bait's spot; keep fishing
-                set_state(A, A_WAIT);
-                break;
+            A->pose.anim = PEB_SAD;
+            A->bend = approach(A->bend, 0, 14);
+            // a thrown hook springs back with the line; a snapped one is gone and gets tied on again
+            if (A->lost_why == LOST_SNAP) A->lure = rod_butt(i);
+            else bait_dangle(i, 7);
+            if (A->st_t > 0.9f) {
+                if (A->lost_why == LOST_SNAP) A->tie_t = 0;
+                set_state(A, A_READY);
             }
-            if (A->st_t > 0.9f) set_state(A, A_READY);
             break;
         default: break;
     }
@@ -754,19 +911,48 @@ void angler_update(int i, bool live) {
         A->give = approach(A->give, 0, 8);
         A->over_t = A->slack_t = 0;
     }
-    // stance: lean back against a heavy fish, straighten up otherwise
-    float lean_t = -0.36f;
-    if (A->st == A_FIGHT) lean_t -= 0.08f + 0.22f * A->tension;
-    if (A->st == A_LAND) lean_t -= 0.15f;
-    // waiting anglers shift their weight and look about now and then
+    // stance: braced and leaning back against a heavy fish, upright otherwise
     float idle = A->st == A_WAIT || A->st == A_READY ? 1.0f : 0.0f;
-    lean_t += idle * 0.05f * sinf(g_time * 0.45f + i * 1.7f);
-    if (A->pose.anim == PEB_PUSH) A->pose.lean = approach(A->pose.lean, lean_t, 6);
-    else A->pose.lean = approach(A->pose.lean, 0, 8);
+    float lean_t = A->st == A_FIGHT ? -0.42f - 0.24f * A->tension : A->st == A_LAND ? -0.5f : idle * 0.03f * sinf(g_time * 0.45f + i * 1.7f);
+    A->pose.lean = approach(A->pose.lean, lean_t, 7);
     float look = A->st == A_FIGHT || A->st == A_WAIT ? clampf(atan2f(A->lure.x - A->at.x, A->lure.z - A->at.z), -0.5f, 0.5f) * (A->st == A_FIGHT ? 0.5f : 0.25f) : 0;
     A->turn = approach(A->turn, look + idle * 0.07f * sinf(g_time * 0.31f + i * 2.3f), 3);
     A->pose.face = A->st == A_FIGHT && A->tension > 0.8f ? FACE_SHOUT : A->st == A_FIGHT ? FACE_DETERMINED : FACE_AUTO;
     A->pose.look_y = A->st == A_WAIT || A->st == A_FIGHT ? -0.4f : 0;
+    rod_step(i);
+    stance_step(A);
+}
+
+// the next request finds the angler as the last one left them: stance, gear, bucket and best fish
+void angler_carry_on(int i, const Angler* was) {
+    Angler* A = &g_ang[i];
+    A->pose = was->pose;
+    A->turn = was->turn;
+    A->rod_p = was->rod_p;
+    A->rod_y = was->rod_y;
+    A->grip = was->grip;
+    A->pull = was->pull;
+    A->wind = was->wind;
+    A->crank = was->crank;
+    A->stance = was->stance;
+    A->stance_from = was->stance_from;
+    A->stance_anim = was->stance_anim;
+    A->stance_t = was->stance_t;
+    A->bucket = was->bucket;
+    memcpy(A->tail, was->tail, sizeof A->tail);
+    A->best_pts = was->best_pts;
+    A->best_sp = was->best_sp;
+    A->best_len10 = was->best_len10;
+    A->casts = was->casts;
+    A->takes = was->takes;
+    A->autop = was->autop;
+    A->lost_t = was->lost_t;
+    A->auto_time = was->auto_time;
+    if (v3_dist_xz(A->at, was->at) < 0.01f) A->lure = was->lure;
+}
+
+void angler_let_go(int i) {
+    if (g_ang[i].st == A_FIGHT) lose_bait_fish(i, LOST_THROWN);
 }
 
 void angler_retrieve_all(void) {
