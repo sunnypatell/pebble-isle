@@ -543,7 +543,7 @@ void gl_hud_global(void) {
         text_font(FONT_UI);
         char sub[96];
         if (g.stage >= 1) snprintf(sub, sizeof sub, "Stage %d  \xb7  %s", g.stage, g.stage_goal);
-        else if (g.stage == 0) snprintf(sub, sizeof sub, "%s  \xb7  %d laps", g.stage_goal, gC.laps);
+        else if (g.stage == 0) snprintf(sub, sizeof sub, "%s", g.stage_goal);
         else snprintf(sub, sizeof sub, "Pebble Isle circuit  \xb7  %d laps  \xb7  %d rings", gC.laps, gC.nrings);
         text_draw(sub, x + 22, y + 44, 14, ALIGN_LEFT, with_alpha(rgb(200, 214, 232), a), NO_OUTLINE);
     }

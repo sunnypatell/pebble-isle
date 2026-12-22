@@ -119,9 +119,6 @@ static void start_race(int stage) {
         snprintf(g.stage_name, sizeof g.stage_name, "%s", g.st->name);
         snprintf(g.stage_goal, sizeof g.stage_goal, "%s", g.st->goal);
         g.no_boost = g.st->no_boost;
-    } else if (stage == 0) {
-        snprintf(g.stage_name, sizeof g.stage_name, "Grand Prix");
-        snprintf(g.stage_goal, sizeof g.stage_goal, "The full race against the clock.");
     }
     g.nhumans = 0;
     for (int i = 0; i < g.n; i++)
@@ -130,6 +127,10 @@ static void start_race(int stage) {
     gl_render_free();
     gl_course_build(g.setup.seed, g.st ? g.st->ring_scale : 1.0f, g.st ? g.st->slalom : 0.0f);
     if (g.st && g.st->laps > 0) gC.laps = g.st->laps;
+    if (stage == 0) {
+        snprintf(g.stage_name, sizeof g.stage_name, "Grand Prix");
+        snprintf(g.stage_goal, sizeof g.stage_goal, "The full race against the clock, %d laps.", gC.laps);
+    }
     if (g.stage >= 0) {
         // medal targets from the stage pace and this island's lap length
         for (int m = 0; m < 3; m++) g.target[m] = gC.laps * gC.lap_len / (g.st ? g.st->pace[m] : GP_PACE[m]);
