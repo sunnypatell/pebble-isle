@@ -83,7 +83,9 @@ void chart_build(Chart* c, MusicId song, int nplayers, const ChartOpts* o, Note*
     c->nsec = voiced ? sv->n : (bm->bars + 3) / 4;
     if (c->nsec > MAX_SECS) c->nsec = MAX_SECS;
 
-    int lead_rot = 0, solo_rot = 0;
+    // who calls and who solos first changes with the match: the fire is hottest early on, so a
+    // fixed order would favor the first seat
+    int lead_rot = o->rot, solo_rot = nplayers == 1 ? 0 : o->rot, nsolo = 0;
     for (int si = 0; si < c->nsec; si++) {
         Section* S = &c->sec[si];
         S->bar0 = si * 4;
@@ -105,9 +107,11 @@ void chart_build(Chart* c, MusicId song, int nplayers, const ChartOpts* o, Note*
                 S->solo[3] = (s8)(1 + (solo_rot + 1) % 3);
                 solo_rot += 2;
             } else {
-                // equal solo bars for everyone; a bar left over is played together
+                // equal solo bars for everyone, the second round in reverse; a bar left over is
+                // played together
                 int used = (4 / nplayers) * nplayers;
-                for (int b = 0; b < used; b++) S->solo[b] = (s8)(solo_rot++ % nplayers);
+                for (int b = 0; b < used; b++) S->solo[b] = (s8)((solo_rot + ((nsolo & 1) ? used - 1 - b : b)) % nplayers);
+                nsolo++;
             }
         }
     }

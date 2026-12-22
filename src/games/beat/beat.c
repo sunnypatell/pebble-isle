@@ -692,7 +692,7 @@ static void start_song(MusicId song, int density, int solo_density, float tempo)
     B.song = song;
     B.tempo = tempo;
     B.density = density;
-    ChartOpts o = {density, solo_density, true, true};
+    ChartOpts o = {density, solo_density, true, true, B.n > 1 ? (int)(B.set.seed / 3u % (u32)B.n) : 0};
     Note* lists[SEATS];
     for (int s = 0; s < SEATS; s++) lists[s] = B.note[s];
     chart_build(&B.ch, song, B.n, &o, lists, B.nn);

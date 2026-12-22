@@ -74,6 +74,7 @@ typedef struct {
     int density;
     int solo_density;
     bool solos, calls;
+    int rot;                       // which scoring seat calls and solos first
 } ChartOpts;
 void chart_build(Chart* c, MusicId song, int nplayers, const ChartOpts* o, Note* notes[SEATS], int count[SEATS]);
 const char* song_title(MusicId song);
