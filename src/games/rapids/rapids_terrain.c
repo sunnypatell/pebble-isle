@@ -27,6 +27,7 @@ static Chunk s_ch[MAX_CHUNK];
 static int s_nch;
 static Mesh *s_head, *s_fall, *s_fall_wide;
 static V3 s_head_c, s_fall_base;
+#define FALL_H 22.5f
 static float s_reach[MAX_SAMPLES][2];
 static float s_thw[MAX_SAMPLES][TH_COUNT];   // smoothed theme weights
 static const float E_COL[BCOLS] = {-1.0f, -0.25f, 0.2f, 0.55f, 1.0f, 1.5f, 2.1f, 2.8f, 3.6f, 4.8f, 7.0f, 10.5f, 16.0f, 24.0f, 40.0f, 70.0f};
@@ -251,6 +252,12 @@ static float foam_at(float s, float d, const Flow* f, const CSample* c) {
     // lines along the banks
     fm += 0.7f * smoothstep(c->hw - 0.9f, c->hw + 0.2f, fabsf(d)) * (0.5f + c->rough);
     V3 p = crs_point(s, d);
+    if (s < 12.0f) {
+        // the plunge pool boils under the falls and settles before the start line
+        if (s < 0) p = v3(p.x + c->tx * s, p.y, p.z + c->tz * s);
+        float r = v3_dist_xz(p, s_fall_base);
+        fm += 1.1f * (1.0f - smoothstep(1.5f, 6.5f, r)) + 0.3f * (1.0f - smoothstep(5.0f, 13.0f, r));
+    }
     for (int i = 0; i < C->nrock; i++) {
         const Rock* k = &C->rock[i];
         if (fabsf(k->s - s) > k->r * 4.5f + 3.0f) continue;
@@ -284,8 +291,14 @@ static float foam_at(float s, float d, const Flow* f, const CSample* c) {
 
 typedef struct { float s, y; bool ov; } Row;
 
+// the head wall stands on a circle through the pool; the water runs a little way into it
+static float pool_radius(void) { return g_crs.smp[0].hw + 4.4f; }
+static float pool_half(float s) { return sqrtf(maxf(pool_radius() * pool_radius() - (1.5f - s) * (1.5f - s), 0.04f)); }
+
 static int water_rows(int i0, int i1, Row* rows) {
     int n = 0;
+    if (i0 == 0)
+        for (int k = 6; k > 0; k--) rows[n++] = (Row){-(pool_radius() - 1.6f) * k / 6.0f, 0, false};
     for (int i = i0; i <= i1; i++) {
         rows[n++] = (Row){i * CDS, 0, false};
         if (i == i1) break;
@@ -310,14 +323,14 @@ static void build_water(Chunk* ch) {
         for (int r = 0; r < nr; r++) {
             CSample c;
             crs_sample(rows[r].s, &c);
+            float back = minf(rows[r].s, 0.0f), half = rows[r].s <= 0 ? pool_half(rows[r].s) : c.hw + 0.7f;
             for (int j = 0; j < WCOLS; j++) {
-                float d = lerpf(-(c.hw + 0.7f), c.hw + 0.7f, (float)j / (WCOLS - 1));
+                float d = lerpf(-half, half, (float)j / (WCOLS - 1));
                 V3 p = crs_point(rows[r].s, d);
                 Flow f;
                 crs_flow(p.x, p.z, &hint, &f);
-                p.y = rows[r].ov ? rows[r].y : f.y;
-                if (fabsf(d) > c.hw) p.y = c.y;
                 float vis = terrain_sun_vis(p, &hint) * (1.0f - c.cave * 0.85f);
+                p = v3(p.x + c.tx * back, rows[r].ov ? rows[r].y : fabsf(d) > c.hw ? c.y : f.y, p.z + c.tz * back);
                 float fm = foam_at(rows[r].s, d, &f, &c);
                 if (rows[r].ov) fm = maxf(fm, 0.35f);
                 GXColor col;
@@ -338,6 +351,7 @@ static void build_water(Chunk* ch) {
                     col = mixc(col, sky, (0.06f + 0.1f * vis) * (1.0f - refl));
                     float a = lerpf(0.93f, 0.55f, clear);
                     if (fabsf(d) > c.hw - 1.0f) a *= 0.8f;
+                    a = lerpf(1.0f, a, saturate(rows[r].s / 4.0f));   // too deep to see through under the falls
                     col = shoulder(light_rgb(col, v3(0, 1, 0), 0.3f + 0.7f * vis), 2.1f);
                     // under the mountain the water goes dark, lit only where a shaft comes down
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light(si, p), c.cave));
@@ -347,7 +361,7 @@ static void build_water(Chunk* ch) {
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light((int)(rows[r].s / CDS), p), c.cave));
                     col.a = (u8)(fm * 255);
                 }
-                mb_vert_uv(p, v3(0, 1, 0), col, d * 0.2f, c.tau * 0.5f);
+                mb_vert_uv(p, v3(0, 1, 0), col, d * 0.2f, (c.tau + back / 1.4f) * 0.5f);
             }
         }
         for (int r = 0; r + 1 < nr; r++)
@@ -372,21 +386,23 @@ static GXColor bed_color(int i) {
 
 static void build_bed(Chunk* ch) {
     mb_begin(0);
-    int hint = ch->i0;
-    int nr = ch->i1 - ch->i0 + 1;
-    for (int i = ch->i0; i <= ch->i1; i++) {
+    int hint = ch->i0, pool = ch->i0 == 0 ? 3 : 0;   // the first chunk reaches back under the pool to the head wall
+    int nr = ch->i1 - ch->i0 + 1 + pool;
+    for (int r = 0; r < nr; r++) {
+        int i = ch->i0 + (r > pool ? r - pool : 0);
         const CSample* c = &g_crs.smp[i];
+        float back = r < pool ? -(pool_radius() - 1.6f) * (pool - r) / pool : 0, hw = back < 0 ? pool_half(back) : c->hw;
         for (int j = 0; j < BEDCOLS; j++) {
-            float d = lerpf(-(c->hw + 1.0f), c->hw + 1.0f, (float)j / (BEDCOLS - 1));
-            float q = d / c->hw;
+            float d = lerpf(-(hw + 1.0f), hw + 1.0f, (float)j / (BEDCOLS - 1));
+            float q = d / hw;
             float depth = fabsf(q) < 1 ? c->depth * (1.0f - 0.82f * q * q) : 0.25f;
             V3 p = crs_point(i * CDS, d);
-            p.y -= depth + 0.05f;
+            p = v3(p.x + c->tx * back, p.y - depth - 0.05f, p.z + c->tz * back);
             float vis = terrain_sun_vis(v3(p.x, c->y, p.z), &hint) * (1 - c->cave * 0.85f);
             GXColor col = color_scale(bed_color(i), 1.0f - 0.32f * saturate(depth / 2.4f));
             col = rgb((u8)(col.r * 0.78f), (u8)(col.g * 0.9f), (u8)(col.b * 0.88f));
             col = color_scale(light_rgb(col, v3(0, 1, 0), 0.3f + 0.7f * vis), 1.6f);   // the pebble map is dark
-            mb_vert_uv(p, v3(0, 1, 0), col, d * 0.55f, i * CDS * 0.55f);
+            mb_vert_uv(p, v3(0, 1, 0), col, d * 0.55f, (i * CDS + back) * 0.55f);
         }
     }
     for (int r = 0; r + 1 < nr; r++)
@@ -594,18 +610,21 @@ static void build_head(void) {
     V3 ctr = v3(c0->x + c0->tx * 1.5f, c0->y, c0->z + c0->tz * 1.5f);
     s_head_c = ctr;
     float back = atan2f(-c0->tx, -c0->tz);
-    enum { NA = 25, NH = 16 };
+    enum { NA = 27, NH = 16 };
     static V3 P[NA][NH];
     for (int a = 0; a < NA; a++) {
-        float ang = back + lerpf(-1.8f, 1.8f, (float)a / (NA - 1));
+        float ang = back + 1.8f * clampf((a - (NA - 1) * 0.5f) / 11.5f, -1.0f, 1.0f);
+        // the ends run on behind the banks and sink into the slope, so no sky shows in the corners
+        int end = a < NA - 1 - a ? a : NA - 1 - a;
+        float out = end == 0 ? 17.0f : end == 1 ? 6.0f : 0.0f, tall = end == 0 ? 0.6f : end == 1 ? 0.88f : 1.0f;
         float notch = expf(-powf((a - (NA - 1) * 0.5f) / 2.2f, 2.0f));
         for (int h = 0; h < NH; h++) {
             float hy = lerpf(-1.2f, 27.0f, (float)h / (NH - 1));
             float n = rn_fbm2(a * 0.5f, h * 0.45f, 3, 19), m = rn_fbm2(a * 1.3f, h * 1.1f, 2, 23);
             // basalt in steps: ledges every few metres, a recess behind the falling water
             float ledge = 0.55f * sinf(hy * 0.95f + n * 1.8f);
-            float rr = R + n * 1.3f + m * 0.45f + ledge + (hy > 21 ? (hy - 21) * 0.9f : 0) - notch * 1.2f * smoothstep(1.0f, 4.0f, hy);
-            P[a][h] = v3(ctr.x + sinf(ang) * rr, ctr.y + hy + n * 0.5f, ctr.z + cosf(ang) * rr);
+            float rr = R + n * 1.3f + m * 0.45f + ledge + (hy > 21 ? (hy - 21) * 0.9f : 0) - notch * 1.2f * smoothstep(1.0f, 4.0f, hy) + out;
+            P[a][h] = v3(ctr.x + sinf(ang) * rr, ctr.y + hy * tall + n * 0.5f, ctr.z + cosf(ang) * rr);
         }
     }
     mb_begin(0);
@@ -637,32 +656,31 @@ static void build_head(void) {
             else mb_quad(i0, i3, i2, i1);
         }
     s_head = mb_end(0);
-    // the falling water: a ribbon from the notch in the lip down into the pool
-    V3 lip = v3(ctr.x + sinf(back) * (R - 2.6f), ctr.y + 22.5f, ctr.z + cosf(back) * (R - 2.6f));
+    // the falling water: a sheet from the notch in the lip down into the pool, thinning out at its sides
+    V3 lip = v3(ctr.x + sinf(back) * (R - 2.6f), ctr.y + FALL_H, ctr.z + cosf(back) * (R - 2.6f));
     V3 fw = v3(-sinf(back), 0, -cosf(back)), side = v3(cosf(back), 0, -sinf(back));
+    enum { NR = 14, NC = 7 };
+    static const float ACROSS[NC] = {-1.0f, -0.74f, -0.38f, 0.0f, 0.38f, 0.74f, 1.0f}, THICK[NC] = {0, 0.6f, 0.95f, 1.0f, 0.95f, 0.6f, 0};
     for (int layer = 0; layer < 2; layer++) {
         mb_begin(0);
-        const int NR = 14;
-        float wid = layer ? 3.6f : 2.4f;
+        float wid = layer ? 4.0f : 2.7f;
         for (int r = 0; r < NR; r++) {
-            float t = (float)r / (NR - 1);
-            V3 p = v3_add(lip, v3_add(v3_scale(fw, (0.4f * t + 1.6f * t * t) * (layer ? 1.25f : 1.0f)), v3(0, -22.6f * t, 0)));
+            float t = r == 0 ? 0 : r == 1 ? 0.04f : (float)(r - 1) / (NR - 2);
+            V3 p = v3_add(lip, v3_add(v3_scale(fw, (0.4f * t + 1.6f * t * t) * (layer ? 1.25f : 1.0f)), v3(0, -(FALL_H + 0.5f) * t, 0)));
             float w = wid * (1.0f + 0.5f * t);
-            for (int j = 0; j < 3; j++) {
-                float k = j - 1.0f;
-                GXColor col = rgba(236, 244, 246, (u8)((layer ? 110 : 230) * (j == 1 ? 1.0f : 0.55f) * (1.0f - 0.25f * t)));
-                mb_vert_uv(v3_add(p, v3_scale(side, k * w)), fw, col, k * 0.6f + 0.5f, t * 3.0f);
+            for (int j = 0; j < NC; j++) {
+                float a = r == 0 ? 0 : (layer ? 120 : 236) * THICK[j];
+                mb_vert_uv(v3_add(p, v3_scale(side, ACROSS[j] * w)), fw, rgba(238, 246, 250, (u8)a), ACROSS[j] * 0.6f + 0.5f, t * 3.0f);
             }
         }
         for (int r = 0; r + 1 < NR; r++)
-            for (int j = 0; j < 2; j++) {
-                u16 a = (u16)(r * 3 + j), b = (u16)(r * 3 + j + 1), cc = (u16)((r + 1) * 3 + j + 1), dd = (u16)((r + 1) * 3 + j);
+            for (int j = 0; j + 1 < NC; j++) {
+                u16 a = (u16)(r * NC + j), b = (u16)(a + 1), cc = (u16)(a + NC + 1), dd = (u16)(a + NC);
                 mb_quad(a, b, cc, dd);
             }
         if (layer) s_fall_wide = mb_end(0);
         else s_fall = mb_end(0);
     }
-    s_fall_base = v3_add(lip, v3_add(v3_scale(fw, 2.0f), v3(0, -22.6f, 0)));
 }
 
 void terrain_build(void) {
@@ -671,6 +689,8 @@ void terrain_build(void) {
     gfx_sun_get(&sd, &g_sun_col, &g_amb_col);
     g_sun_to = v3_norm(sd);
     smooth_themes();
+    // where the falls land in the pool: two metres out from the lip, whose wall stands hw + 2 back
+    s_fall_base = v3(C->smp[0].x - C->smp[0].tx * (C->smp[0].hw - 4.1f), C->smp[0].y, C->smp[0].z - C->smp[0].tz * (C->smp[0].hw - 4.1f));
     s_nch = 0;
     for (int i0 = 0; i0 < C->n - 1 && s_nch < MAX_CHUNK; i0 += CHUNK) {
         Chunk* ch = &s_ch[s_nch++];
@@ -690,7 +710,6 @@ void terrain_build(void) {
         ch->wr = v3_dist(a, b) * 0.5f + hw + 2.0f;
     }
     build_head();
-
 }
 
 void terrain_free(void) {
@@ -744,8 +763,10 @@ void terrain_draw_opaque(void) {
         if (ch->lid) gfx_draw_tex2(ch->lid, id, &g_tx_rock, &g_tx_grain, 4.0f, WHITE, false);
         if (ch->portal) gfx_draw_tex2(ch->portal, id, &g_tx_rock, &g_tx_grain, 4.0f, WHITE, false);
     }
-    if (s_head && fr_visible(s_head_c, 30.0f)) { gfx_draw_tex2(s_head, id, &g_tx_rock, &g_tx_grain, 4.0f, WHITE, false); g_cost[COST_OTHER] += s_head->ntris; }
-
+    if (s_head && fr_visible(s_head_c, 34.0f)) {
+        gfx_draw_tex2(s_head, id, &g_tx_rock, &g_tx_grain, 4.0f, WHITE, false);
+        g_cost[COST_OTHER] += s_head->ntris;
+    }
 }
 
 static void bind_arrays(const Mesh* m) {

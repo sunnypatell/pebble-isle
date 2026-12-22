@@ -630,6 +630,8 @@ void art_set_aim(int i, bool on, float x, float z) {
     s_aim_z[i] = z;
 }
 
+static void update_mist(void);
+
 void art_init(void) {
     make_textures();
     for (int v = 0; v < 4; v++)
@@ -644,6 +646,9 @@ void art_init(void) {
     memset(s_aim_on, 0, sizeof s_aim_on);
     s_mist_next = 0;
     s_mist_t = 0;
+    // the run opens on the falls: their spray is already in the air
+    g_fr.eye = terrain_falls_base();
+    for (int k = 0; k < 150; k++) update_mist();
     s_ghost_on = false;
     g_shake = 0;
 }
@@ -1159,9 +1164,10 @@ static void draw_mist(void) {
     for (int k = 0; k < MIST_N; k++) {
         const Mist* m = &s_mist[k];
         if (!(m->age < m->life)) continue;
-        float u = m->age / m->life;
+        float u = m->age / m->life, size = m->size * (0.6f + u);
         float a = sinf(u * PI_F) * 0.22f;
-        gfx_quad(m->p, m->size * (0.6f + u), m->size * (0.6f + u), u * 1.3f, rgba(236, 244, 248, (u8)(a * 255)));
+        // resting on the water, not half in it: the surface would slice a puff through its densest part
+        gfx_quad(v3(m->p.x, m->p.y + size * 0.42f, m->p.z), size, size, u * 1.3f, rgba(236, 244, 248, (u8)(a * 255)));
     }
     gfx_quads_end();
     gfx_depth(true, true);
