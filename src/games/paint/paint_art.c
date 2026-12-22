@@ -175,9 +175,25 @@ static void build_fountain(void) {
     mtx_trs(m, v3(0, 1.2f, 0), 0, v3(0.13f, 0.38f, 0.13f)); mb_cylinder(m, 12, false, lt);
     mtx_trs(m, v3(0, 1.6f, 0), 0, v3(0.17f, 0.17f, 0.17f)); mb_sphere(m, 12, 8, lt);
     s_m[M_FOUNTAIN] = mb_end(0);
+    // each pool darkens toward its rim, where it is deepest in shade
     mb_begin(0);
-    mtx_trs(m, v3(0, 0.45f, 0), 0, v3(1.42f, 1, 1.42f)); mb_disc(m, 36, WHITE);
-    mtx_trs(m, v3(0, 1.26f, 0), 0, v3(0.64f, 1, 0.64f)); mb_disc(m, 24, WHITE);
+    static const float POOL[2][3] = {{0.45f, 0.2f, 1.42f}, {1.26f, 0.12f, 0.64f}};
+    for (int k = 0; k < 2; k++) {
+        const int S = 36;
+        static const float RK[3] = {0, 0.72f, 1};
+        static const u8 LUM[3] = {255, 236, 168};
+        u16 first = mb_count();
+        for (int r = 0; r < 3; r++)
+            for (int i = 0; i <= S; i++) {
+                float a = TAU_F * i / S, d = lerpf(POOL[k][1], POOL[k][2], RK[r]);
+                mb_vert(v3(cosf(a) * d, POOL[k][0], sinf(a) * d), UP, rgb(LUM[r], LUM[r], LUM[r]));
+            }
+        for (int r = 0; r < 2; r++)
+            for (int i = 0; i < S; i++) {
+                u16 q = first + r * (S + 1) + i;
+                mb_quad(q, q + 1, q + S + 2, q + S + 1);
+            }
+    }
     s_m[M_WATER] = mb_end(0);
 }
 

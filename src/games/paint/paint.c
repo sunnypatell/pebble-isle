@@ -127,6 +127,9 @@ static void clamp_in_arena(float* x, float* z, float margin) {
     }
 }
 
+static const float FOUNTAIN[3] = {40, 150, 190};
+static GXColor water_color(void) { return rgb((u8)G.water[0], (u8)G.water[1], (u8)G.water[2]); }
+
 // ---------------------------------------------------------------- layouts
 
 static void add_ob(int kind, float x, float z, float hx, float hz, float r, float yaw, int v) {
@@ -316,7 +319,7 @@ static void init(const MatchSetup* s) {
     art_init();
     play_camera(&G.cam_play);
     G.cam = G.cam_play;
-    G.water_col = rgb(46, 150, 196);
+    for (int k = 0; k < 3; k++) G.water[k] = FOUNTAIN[k];
     music_set_tempo(1.0f);
     audio_ambience(AMB_PLAZA, false);
     int bot_skill = test_active() ? test_get_int("bot_skill", 1) : 1;
@@ -1374,12 +1377,14 @@ static bool update(void) {
     for (int k = 0; k < MAX_POPUPS; k++)
         if (G.pops[k].alive && (G.pops[k].age += DT) > 1.3f) G.pops[k].alive = false;
     for (int i = 0; i < G.n; i++) update_pose(i);
-    // the fountain water takes on a hint of the leader's color
-    GXColor base = rgb(46, 150, 196);
-    G.water_col = G.leader >= 0 && G.phase == PH_PLAY ? color_lerp(base, paint_color(G.leader), 0.4f) : base;
+    // the fountain runs in the leader's paint
+    bool led = G.leader >= 0 && G.phase != PH_CARD && G.phase != PH_COUNT;
+    GXColor pc = led ? paint_color(G.leader) : WHITE;
+    float to[3] = {lerpf(FOUNTAIN[0], pc.r, led ? 0.78f : 0), lerpf(FOUNTAIN[1], pc.g, led ? 0.78f : 0), lerpf(FOUNTAIN[2], pc.b, led ? 0.78f : 0)};
+    for (int k = 0; k < 3; k++) G.water[k] = approach(G.water[k], to[k], 3.0f);
     if ((int)(G.phase_t * 60) % 3 == 0 && G.layout != L_GARDEN) {
         float a = rng_range(&G.rng, 0, TAU_F);
-        fx_spawn(FX_SPLASH, W(0, 1.75f, 0), v3(cosf(a) * 0.9f, 2.2f, sinf(a) * 0.9f), color_lerp(G.water_col, WHITE, 0.5f), 0.12f, 0.55f);
+        fxs(FX_SPLASH, W(0, 1.75f, 0), v3(cosf(a) * 0.9f, 2.2f, sinf(a) * 0.9f), color_lerp(water_color(), WHITE, 0.55f), 0.13f, 0.55f);
     }
     {
         u64 t0 = prof_now();
@@ -1489,7 +1494,7 @@ static void draw_world(void) {
     grid_draw(G.org);
     draw_decals();
     art_prop_shadows(G.org, G.obs, G.nobs);
-    art_draw_obstacles(G.org, G.obs, G.nobs, G.phase_t, G.water_col);
+    art_draw_obstacles(G.org, G.obs, G.nobs, G.phase_t, water_color());
     for (int i = 0; i < G.n; i++) {
         // both calls lift the shadow 3 cm themselves; keep it just clear of the paint
         if (sh[i] >= 0) gfx_shadow_cast(sh[i], G.org.y - 0.016f, 0.5f);

@@ -138,7 +138,7 @@ typedef struct {
     bool bot[MAX_PLAYERS];
     float pct[MAX_PLAYERS];
     int leader;
-    GXColor water_col;
+    float water[3];                  // the fountain, drifting toward the leader's paint
     int loop_turn;
     // tally
     float shown[MAX_PLAYERS];
