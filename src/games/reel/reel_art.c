@@ -981,7 +981,7 @@ void art_draw_gear(int i) {
         return;
     }
     V3 tip = pts[ROD_N - 1], end = line_end(A), entry = end;
-    bool sunk = A->st == A_FIGHT && end.y < water_height(end.x, end.z) - 0.03f;
+    bool sunk = (A->st == A_FIGHT || A->st == A_WAIT) && end.y < water_height(end.x, end.z) - 0.03f;
     if (sunk) entry = line_entry(tip, end);
     // it hangs in a light curve when nothing pulls on it and draws straight under load
     float slack = A->st == A_FIGHT ? (1.0f - saturate(A->tension * 2.2f)) * 0.4f : A->st == A_FLIGHT ? 0.22f : A->st == A_WAIT ? 0.13f : 0.03f;
