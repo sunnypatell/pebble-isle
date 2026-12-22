@@ -599,7 +599,8 @@ static void crest(HB* b) {
                 float t = (float)i / nu, h = (float)j / nh, a = lerpf(0.80f, 2.80f, t);
                 float notch = b->lod <= PL_FULL ? fabsf(fmodf(t * 11.0f, 1.0f) - 0.5f) * 2 : 0.4f;
                 float len = (0.062f + 0.026f * sinf(t * 2.9f + 0.2f)) * smoothstep(0, 0.07f, t) * smoothstep(1.0f, 0.90f, t) * (1 - 0.17f * notch * h);
-                float aa = a + 0.22f * h * h, wide = 0.0165f * (1 - 0.88f * h) * (0.4f + 0.6f * smoothstep(0, 0.06f, t) * smoothstep(1.0f, 0.92f, t));
+                // both sides meet along the top and at the ends
+                float aa = a + 0.22f * h * h, wide = 0.0200f * powf(1 - h * h, 0.7f) * smoothstep(0, 0.06f, t) * smoothstep(1.0f, 0.92f, t);
                 V3 d = v3(0, sinf(aa), cosf(aa));
                 float r = (b->lod == PL_FAR ? 0.80f : 0.985f) + len * h / HY;
                 pb_uv(v3(sd * wide, d.y * HY * r, d.z * HZ * r * (d.z < 0 ? 1.03f : 1)), grey((0.66f + 0.38f * h) * (1 - 0.10f * notch * h)), t * 2.4f, h * 0.5f);
