@@ -900,7 +900,7 @@ static void draw_gates(void) {
     crs_sample(C->start_s + 1.6f, &c);
     for (int k = -6; k <= 6; k++) {
         float d = k * (c.hw / 6.5f);
-        V3 p = crs_point(C->start_s + 1.6f, d);
+        V3 p = crs_point(crs_start_s(d) + 1.6f, d);
         if (!fr_visible(p, 1)) continue;
         Mtx m;
         mtx_trs(m, v3(p.x, p.y + 0.03f * sinf(g_time * 2 + k), p.z), 0, v3(1, 1, 1));

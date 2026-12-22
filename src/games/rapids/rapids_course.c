@@ -656,6 +656,11 @@ void crs_sample(float s, CSample* out) {
     out->cave = lerpf(a->cave, b->cave, t);
 }
 
+float crs_start_s(float d) {
+    float lane = minf(fabsf(d) / START_LANE, 2.0f);
+    return g_crs.start_s + 0.35f * maxf(lane * lane - 0.25f, 0);
+}
+
 float crs_water_y(float s) {
     CSample c;
     crs_sample(s, &c);
@@ -750,7 +755,9 @@ void crs_flow(float x, float z, int* hint, Flow* f) {
         u *= lerpf(1.0f, fac, k);
     }
     float q = (d - cen) / lhw;
-    float along = u * clampf(1.0f - 0.68f * q * q, 0.2f, 1.0f), lat = 0;
+    // the wide start pool drains evenly, so no lane of the start line gets a head start
+    float shear = 0.68f * smoothstep(C->start_s + 4.0f, C->start_s + 24.0f, s);
+    float along = u * clampf(1.0f - shear * q * q, 0.2f, 1.0f), lat = 0;
     // the current splits on an island's nose instead of pinning boats to it
     for (int i = 0; i < C->nisland; i++) {
         const Island* is = &C->island[i];

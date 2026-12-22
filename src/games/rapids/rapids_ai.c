@@ -17,7 +17,6 @@ typedef struct {
     float lapse_t;                   // a moment of not paddling
     float back_t;
     float panic_t;                   // mashing after a fright
-    int victim;
     float last_hits;
 } Ai;
 
@@ -40,7 +39,6 @@ void ai_reset(int i, int style, int skill, u32 seed) {
     a->skill = clampi(skill, 0, 2);
     a->rng.s = seed * 2654435761u + 0x51ed27u + (u32)i * 977u;
     if (!a->rng.s) a->rng.s = 1;
-    a->victim = -1;
     a->tgt_d = g_raft[i].d;
 }
 
@@ -94,13 +92,11 @@ AiOut ai_update(int i) {
         float d1 = crs_line(line, s1);
         // the bully leans on whoever is alongside, and sits in front of whoever is right behind
         if (a->style == STYLE_BULLY) {
-            a->victim = -1;
             for (int j = 0; j < g_nraft; j++) {
                 if (j == i || g_raft[j].scoop_t > 0 || g_raft[j].finished) continue;
                 float ds = g_raft[j].s - r->s;
-                if (ds > -1.5f && ds < 3.5f && fabsf(g_raft[j].d - r->d) < 4.0f) {
-                    a->victim = j;
-                    d1 = lerpf(d1, g_raft[j].d + (g_raft[j].d > r->d ? -0.6f : 0.6f), 0.7f);
+                if (ds > -1.2f && ds < 1.8f && fabsf(g_raft[j].d - r->d) < 3.2f) {
+                    d1 = lerpf(d1, g_raft[j].d + (g_raft[j].d > r->d ? -0.6f : 0.6f), 0.5f);
                     break;
                 }
                 if (ds < -1.0f && ds > -4.0f && fabsf(g_raft[j].d - r->d) < 2.5f) d1 = lerpf(d1, g_raft[j].d, 0.5f);

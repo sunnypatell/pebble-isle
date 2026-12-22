@@ -99,6 +99,8 @@ float crs_line(int which, float s);
 float crs_wall_height(float s, float d);          // terrain above the bank at (s, d), course space
 int   crs_drop_at(float s0, float s1);            // index of a drop lip crossed, or -1
 float crs_water_y(float s);                       // plain surface height (no waves)
+#define START_LANE 2.7f
+float crs_start_s(float d);                       // the start line: a shallow arc, as the outer lanes have further to go
 
 // ---- rafts
 #define MAX_RAFTS    4

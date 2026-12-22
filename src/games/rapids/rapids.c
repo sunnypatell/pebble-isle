@@ -450,9 +450,9 @@ static void init(const MatchSetup* setup) {
         P->pad = setup->pad[i];
         P->style = (int)((setup->seed + i * 3) % STYLE_COUNT);
         P->skill = P->human ? bot_skill : setup->cpu_skill;
-        // everyone on the one start line across the pool: no crew starts a length down
-        float d = s_n == 1 ? 0 : lerpf(-c0.hw * 0.6f, c0.hw * 0.6f, (float)i / (s_n - 1));
-        float s = g_crs.start_s;
+        // lanes go round from match to match: whichever way the first bend turns favours one of them
+        int lane = (i + (int)(setup->seed / STYLE_COUNT % MAX_RAFTS)) % s_n;
+        float d = (lane - (s_n - 1) * 0.5f) * START_LANE, s = crs_start_s(d);
         phys_reset_raft(&g_raft[i], s, d, 0);
         ai_reset(i, P->human ? STYLE_CLEAN : P->style, P->skill, setup->seed);
         // the bow seat goes to a guest who is not already racing
