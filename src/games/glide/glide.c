@@ -33,9 +33,7 @@ static void prof_add(int slot, u64 t0) { s_prof_acc[slot] += ticks_to_microsecs(
 #define LADDER_MAGIC 0x474c4431u
 
 // the ladder escalates like a missions list: learn the verbs, then combine them under pressure.
-// paces are average speeds in units/s with penalties included, so targets scale with whatever course
-// the island yields. bronze is a first-timer's good run, silver a decent player's usual one, and gold
-// takes practice (measured with bot_skill 0, 1 and 2)
+// paces are units/s with penalties in: a first-timer's good run, a decent player's usual one, then practice
 static const GlStage STAGES[GL_STAGES] = {
     {"First Flight", "Fly one clean lap.", ST_TIME, 1, 0, 0, 0, 0, 1.25f, 0, 0, 0, 0, {15.0f, 22.0f, 27.0f}},
     {"Ring Rhythm", "Off-center rings cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {12.0f, 15.5f, 18.5f}},

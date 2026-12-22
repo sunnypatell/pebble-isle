@@ -34,8 +34,7 @@ GlAiParams gl_ai_params(int skill, int style) {
     return p;
 }
 
-// the autotest stand-ins for a human (bot_skill): a first-timer, a decent player, a practiced one.
-// a pilot whose remote drops out is flown by the decent one
+// autotest stand-ins for a human: first-timer, decent, practiced. the decent one also flies for a lost remote
 static const GlAiParams AI_BOT[3] = {
     {2.8f, 4.0f, 1.0f, 0.90f, 0.50f, 1.60f, STYLE_ACE},
     {1.5f, 6.0f, 1.0f, 0.45f, 0.85f, 0.80f, STYLE_ACE},
@@ -781,8 +780,7 @@ static void stars_step(GlRacer* r, int i) {
     }
 }
 
-// wings are wide and thin, so pilots keep clear of each other inside a flat ellipsoid: a glider
-// that drifts into another slides over or under it, and only a square hit knocks both
+// inside a flat ellipsoid, as wings are wide and thin: gliders slide over each other, only a square hit knocks both
 static void separate(void) {
     const float LAT = 4.7f, VERT = 2.6f, FWD = 3.0f;
     for (int i = 0; i < g.n; i++)

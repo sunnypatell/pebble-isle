@@ -517,9 +517,7 @@ static void draw_rings(const GlView* v) {
     ring_light(false);
 }
 
-// soft light all around a hoop. it is laid out on the ellipse the hoop makes on screen: one band runs
-// outward from the tube and one inward, scaled along its two axes, so it is whole from any side and
-// never folds over itself. sweep adds a brighter arc that travels round
+// soft light on the ellipse a hoop makes on screen, so it is whole from any side. sweep: a brighter arc going round
 static void hoop_glow(const GlRing* k, float R, float half, GXColor c, float alpha, float sweep) {
     enum { N = 48 };
     int n = g.nviews > 2 ? 24 : N;
@@ -648,8 +646,7 @@ static void draw_ring_fx(const GlView* v) {
 
 // ---------------------------------------------------------------- racers
 
-// a rival the chase camera flies through fades out instead of filling the screen. those go in the
-// see-through pass after the sea, everyone else is drawn solid before it
+// ghosts: only the rivals the chase camera flies through, which fade out and so come after the sea
 static void draw_racers(const GlView* v, bool ghosts) {
     for (int i = 0; i < g.n; i++) {
         GlRacer* r = &g.r[i];

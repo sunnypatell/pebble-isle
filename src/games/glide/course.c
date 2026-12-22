@@ -428,8 +428,7 @@ static bool in_clearing(float x, float z) {
     return false;
 }
 
-// how high things stand at (x, z): bare ground in the clearings, treetops elsewhere (tall palms in
-// the lowlands, pines further up), lamp posts on the decks. crowns reach a couple of units sideways
+// how high things stand at (x, z): treetops outside the clearings, lamp posts on the decks
 static float canopy(float x, float z) {
     float top = -9;
     for (int i = 0; i < 5; i++) {
@@ -721,8 +720,7 @@ void gl_course_build(u32 seed, float ring_scale, float slalom) {
     gC.start_pos = v3_add(fin->pos, v3_scale(fwd, 9.0f));
     gC.start_pos.y = maxf(fin->pos.y, gl_ground(gC.start_pos.x, gC.start_pos.z) + 5.0f);
     gC.start_yaw = atan2f(fwd.x, fwd.z);
-    // far from a rounding edge, so every seed of this island races the same number of laps and
-    // record times compare
+    // kept far from a rounding edge: record times only compare when every seed races the same laps
     gC.laps = clampi((int)(1850.0f / maxf(gC.lap_len, 1.0f) + 0.5f), 2, 4);
 
     test_log("glide: island center (%.1f, %.1f) radius %.1f hmax %.1f ceiling %.1f dir %d", gC.center.x, gC.center.z,
