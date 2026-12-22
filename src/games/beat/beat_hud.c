@@ -562,22 +562,20 @@ void hud_draw_all(void) {
         for (int i = 0; i < SEATS; i++) draw_lane(i);
     if (B.phase == PH_PLAY) draw_tags();
     if (playing || B.phase == PH_WAIT) {
-        char lab[SEATS][40];
+        char lab[SEATS][24];
         const char* labels[MAX_PLAYERS] = {0};
-        int best = 0;
+        int top = 0, lead = 0;
         for (int i = 0; i < B.n; i++) {
-            Player* P = &B.pl[i];
-            int s = P->score;
-            char num[24];
-            s = clampi(s, 0, 9999999);
-            if (s >= 1000) snprintf(num, sizeof num, "%d,%03d", s / 1000, s % 1000);
-            else snprintf(num, sizeof num, "%d", s);
-            if (P->combo >= 8) snprintf(lab[i], sizeof lab[i], "%s  x%d", num, P->combo);
-            else snprintf(lab[i], sizeof lab[i], "%s", num);
+            int s = clampi(B.pl[i].score, 0, 9999999);
+            if (s >= 1000) snprintf(lab[i], sizeof lab[i], "%d,%03d", s / 1000, s % 1000);
+            else snprintf(lab[i], sizeof lab[i], "%d", s);
             labels[i] = lab[i];
-            if (P->score > B.pl[best].score) best = i;
+            if (s > top) top = s;
         }
-        hud_scores(&B.set, labels, B.n > 1 && B.pl[best].score > 0 ? 1 << best : 0);
+        // level at the top, everyone there wears the crown
+        for (int i = 0; i < B.n && B.n > 1 && top > 0; i++)
+            if (B.pl[i].score == top) lead |= 1 << i;
+        hud_scores(&B.set, labels, lead);
         // the outro belongs to the fire itself and the sky over it
         if (B.phase != PH_OUTRO) draw_fire_meter();
     }
