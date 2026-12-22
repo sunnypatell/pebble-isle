@@ -20,7 +20,7 @@ static V3 s_origin, s_light_dir, s_sun_l;
 static Texture s_tx_bed, s_tx_ripple, s_tx_grain, s_tx_foot, s_tx_groove, s_tx_crater, s_tx_ring, s_tx_wood, s_tx_ball[5];
 static Texture s_tx_shadow, s_tx_tape, s_tx_canvas;
 static Mesh *s_m_bed, *s_m_margin, *s_m_foot, *s_m_groove, *s_m_props, *s_m_wood, *s_m_scatter;
-static Mesh *s_m_ball[3], *s_m_shadow, *s_m_tape, *s_m_case, *s_m_camp, *s_m_canopy, *s_m_obst;
+static Mesh *s_m_ball[3], *s_m_shadow, *s_m_tape, *s_m_case, *s_m_camp, *s_m_canopy, *s_m_obst, *s_m_stake_sh;
 static int s_groove_n = -1, s_groove_h = -1, s_sh_n;
 
 V3 cw(V3 l) { return mtx_apply(g_court, l); }
@@ -501,7 +501,7 @@ static void build_props(void) {
             float h = stake_top(i) + 0.03f, y = court_h(x, z);
             float tilt = (rnd(&s) - 0.5f) * 0.12f, tw = rnd(&s) * TAU_F;
             mb_box(XF(v3(x, y + h * 0.5f - 0.04f, z), v3(tilt, tw, tilt * 0.5f), v3(0.045f, h + 0.08f, 0.045f)),
-                   color_scale(rgb(200, 186, 160), 0.9f + 0.15f * rnd(&s)));
+                   color_scale(rgb(168, 146, 116), 0.9f + 0.15f * rnd(&s)));
         }
     // a low tray that holds the balls still to throw
     {
@@ -560,6 +560,25 @@ static void build_props(void) {
         tube(pts, 4, 0.009f, 5, rgb(208, 198, 180), rgb(180, 170, 152), 1.0f);
     }
     s_m_scatter = mb_end(0);
+}
+
+// the stakes' long shadows, solid at the foot and soft at the tip. the sun never moves in a match
+static void build_stake_shadows(void) {
+    float hl = maxf(sqrtf(s_sun_l.x * s_sun_l.x + s_sun_l.z * s_sun_l.z), 0.01f);
+    V3 dir = v3(s_sun_l.x / hl, 0, s_sun_l.z / hl), side = v3(dir.z * 0.03f, 0, -dir.x * 0.03f);
+    mb_begin(0);
+    for (int i = 0; i < 14; i++) {
+        V3 a = v3((i & 1 ? 1 : -1) * (COURT_HW + 0.02f), 0, lerpf(FOUL_Z, LOG_Z - 0.25f, (i >> 1) / 6.0f));
+        V3 b = v3_add(a, v3_scale(dir, (stake_top(i >> 1) + 0.03f) * hl / -s_sun_l.y));
+        V3 q[4] = {v3_sub(a, side), v3_add(a, side), v3_add(b, side), v3_sub(b, side)};
+        u16 id[4];
+        for (int k = 0; k < 4; k++) {
+            q[k].y = court_h(q[k].x, q[k].z) + 0.0045f;
+            id[k] = mb_vert_uv(q[k], v3(0, 1, 0), rgba(58, 46, 44, 120), k == 0 || k == 3 ? 0 : 1, k < 2 ? 0.5f : 1.0f);
+        }
+        mb_quad(id[0], id[3], id[2], id[1]);
+    }
+    s_m_stake_sh = mb_end(0);
 }
 
 static Mesh* build_ball_mesh(int SU, int SV) {
@@ -734,6 +753,7 @@ void art_init(void) {
     build_footprints();
     s_m_scatter = NULL;
     build_props();
+    build_stake_shadows();
     s_m_ball[0] = build_ball_mesh(22, 14);
     s_m_ball[1] = build_ball_mesh(14, 9);
     s_m_ball[2] = build_ball_mesh(8, 6);
@@ -754,7 +774,7 @@ void art_init(void) {
 
 void art_free(void) {
     Mesh** ms[] = {&s_m_bed, &s_m_margin, &s_m_foot, &s_m_groove, &s_m_props, &s_m_wood, &s_m_scatter, &s_m_ball[0], &s_m_ball[1], &s_m_ball[2],
-                   &s_m_shadow, &s_m_tape, &s_m_case, &s_m_camp, &s_m_canopy, &s_m_obst};
+                   &s_m_shadow, &s_m_tape, &s_m_case, &s_m_camp, &s_m_canopy, &s_m_obst, &s_m_stake_sh};
     for (int i = 0; i < ARRAY_LEN(ms); i++) {
         mesh_free(*ms[i]);
         *ms[i] = NULL;
@@ -842,6 +862,7 @@ void art_draw_court(void) {
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
     draw_local_tex(s_m_foot, &s_tx_foot, NULL, 1, WHITE, false);
+    draw_local_tex(s_m_stake_sh, &s_tx_shadow, NULL, 1, WHITE, false);
     if (g_ph.ngroove) draw_local_tex(s_m_groove, &s_tx_groove, NULL, 1, WHITE, false);
     int nm = 0;
     for (int i = 0; i < MAX_MARKS; i++) nm += g_ph.mark[i].r > 0;
