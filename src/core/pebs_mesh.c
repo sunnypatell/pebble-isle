@@ -192,7 +192,11 @@ static void ears(int lod) {
         for (int j = 0; j < 6; j++) {
             if (L[j] < lod) continue;
             int b = pb_count();
-            for (int i = 0; i < seg; i++) pb_v(ear_pt(sd, TAU_F * i / seg, R[j][0], R[j][1]), grey(R[j][2]));
+            for (int i = 0; i < seg; i++) {
+                // the top edge tucks in under the hair, so it never catches the full sun
+                float a = TAU_F * i / seg, tuck = (j < 2 ? 0.40f : j == 2 ? 0.16f : 0.04f) * maxf(cosf(a), 0);
+                pb_v(ear_pt(sd, a, R[j][0], R[j][1]), grey(R[j][2] * (1 - tuck)));
+            }
             for (int i = 0; prev >= 0 && i < seg; i++) {
                 int i1 = (i + 1) % seg;
                 if (sd > 0) pb_quad(prev + i, b + i, b + i1, prev + i1);
