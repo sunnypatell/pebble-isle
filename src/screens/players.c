@@ -20,8 +20,10 @@ static int s_pick[MAX_PLAYERS];        // carousel entry per human
 static int s_cpu[MAX_PLAYERS];         // sample index per cpu seat
 static float s_join_t[MAX_PLAYERS], s_pick_t[MAX_PLAYERS];
 static int s_pick_dir[MAX_PLAYERS];
+static int s_was[MAX_PLAYERS];         // what each seat last showed (open, a cpu, a human) and since when
+static float s_was_t[MAX_PLAYERS];
 static int s_count = 4, s_skill = 1, s_len = 1;
-static int s_last_p1_pick = 0;
+static int s_last_p1;                  // p1's last pick, see pick_key
 static float s_cx, s_cw, s_cy, s_ch;   // slot card geometry
 static float s_panel_x, s_panel_y, s_panel_w, s_panel_h;
 static float s_group_x[3];             // caption x per settings group
@@ -35,6 +37,13 @@ static int entry_random(void) { return g_save.roster_count + peb_sample_count();
 static const Peb* entry_peb(int e) {
     if (e < g_save.roster_count) return &g_save.roster[e];
     return peb_sample(e - g_save.roster_count);
+}
+
+// the same peb whatever the roster's size: guests sit behind all the slots it could have
+static int pick_key(int e) { return e < g_save.roster_count ? e : e - g_save.roster_count + ROSTER_MAX; }
+static int pick_of(int key) {
+    if (key < ROSTER_MAX) return key < g_save.roster_count ? key : 0;
+    return clampi(key - ROSTER_MAX, 0, peb_sample_count()) + g_save.roster_count;
 }
 
 static bool entry_taken(int e, int except) {
@@ -85,23 +94,26 @@ static void fix_cpus(void) {
     }
 }
 
+// a seat's carousel arrows answer only the remote that sits there, and only its pointer
+static void arrow_nav(int i) {
+    ui_nav_init(&s_anav[i], s_arrow[i], 2, -1, s_pad[i]);
+    s_anav[i].ignore = BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN;
+    s_anav[i].silent = s_anav[i].quiet_click = true;
+}
+
 static void join(int pad) {
     if (s_nh >= MAX_PLAYERS) return;
     int i = s_nh++;
     s_pad[i] = pad;
     s_pick[i] = i < g_save.roster_count && !entry_taken(i, i) ? i : next_free(i == 0 ? -1 : s_pick[i - 1], 1, i);
-    if (i == 0 && s_last_p1_pick < entry_total()) s_pick[0] = s_last_p1_pick;
+    if (i == 0) s_pick[0] = pick_of(s_last_p1);
     s_join_t[i] = app_time();
     s_pick_t[i] = -10;
     if (s_count < s_nh) s_count = s_nh;
-    ui_nav_init(&s_anav[i], s_arrow[i], 2, -1, pad);
-    s_anav[i].ignore = BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN;
-    s_anav[i].silent = true;
-    s_anav[i].quiet_click = true;
+    arrow_nav(i);
+    s_anav[i].mute = 1u << pad;
     fix_cpus();
-    if (app_scene_time() > 0.1f) {
-        sfx_play(SFX_UI_SELECT, 0.8f, 1.0f + 0.05f * i, 0);
-    }
+    if (app_scene_time() > 0.1f) sfx_play(SFX_UI_SELECT, 0.8f, 1.0f + 0.05f * i, 0);
     test_log("players: pad %d joined as P%d", pad, i + 1);
 }
 
@@ -110,8 +122,8 @@ static void leave(int slot) {
         s_pad[i] = s_pad[i + 1];
         s_pick[i] = s_pick[i + 1];
         s_join_t[i] = s_join_t[i + 1];
-        s_anav[i] = s_anav[i + 1];
-        s_anav[i].b = s_arrow[i];
+        s_pick_t[i] = -10;
+        arrow_nav(i);
     }
     s_nh--;
     s_cpu[s_nh] = -1;
@@ -123,7 +135,7 @@ static void cycle(int slot, int dir) {
     s_pick[slot] = next_free(s_pick[slot], dir, slot);
     s_pick_t[slot] = app_time();
     s_pick_dir[slot] = dir;
-    if (slot == 0) s_last_p1_pick = s_pick[0];
+    if (slot == 0) s_last_p1 = pick_key(s_pick[0]);
     fix_cpus();
     sfx_play(SFX_UI_CAROUSEL, 0.6f, dir > 0 ? 1.06f : 0.95f, 0);
 }
@@ -133,12 +145,24 @@ static void cycle(int slot, int dir) {
 // 4:3 needs the room for the level buttons
 static const char* cpu_caption(void) { return UI_W > 700 ? "CPU level" : "CPU"; }
 
+static float seat_gap(void) { return UI_W > 700 ? 14 : 11; }
+
+static const char* seg_label(int i) {
+    static char len[2][16];
+    static const char* lv[3] = {"Easy", "Normal", "Hard"};
+    if (i < 3) return lv[i];
+    if (!g_flow.party || g_game_count <= 3) return NULL;
+    snprintf(len[i - 3], sizeof len[0], i == 3 ? "%d" : "All %d", len_option(i - 3) % 100);
+    return len[i - 3];
+}
+
+static float s_seg_size;
+
 static void layout(void) {
-    float m = UI_MX, gap = UI_W > 700 ? 14 : 8;
-    s_cw = (UI_W - 2 * m - 3 * gap) / 4;
-    if (s_cw > 190) s_cw = 190;
+    float m = UI_MX, gap = seat_gap();
+    s_cw = minf(190, (UI_W - 2 * m - 3 * gap) / 4);
     s_cx = UI_W * 0.5f - (4 * s_cw + 3 * gap) * 0.5f;
-    s_cy = 84; s_ch = 248;
+    s_cy = UI_TOP + 6; s_ch = 244;   // the seat bar rises 6 above the card
     ui_btn(&s_btn[C_CARD], "players.card0", s_cx, s_cy, s_cw, s_ch, 0.05f);
     for (int i = 0; i < MAX_PLAYERS; i++) {
         float x = s_cx + i * (s_cw + gap);
@@ -146,13 +170,17 @@ static void layout(void) {
         ui_btn(&s_arrow[i][0], ARROW_ID[i][0], x + 6, py - 24, 30, 48, 0.1f + i * 0.05f);
         ui_btn(&s_arrow[i][1], ARROW_ID[i][1], x + s_cw - 36, py - 24, 30, 48, 0.1f + i * 0.05f);
     }
-    // settings bar: fixed parts first, segments share what is left
+    // settings bar: a segment is as wide as its word. one size for all, smaller when 4:3 runs short
     s_panel_x = s_cx; s_panel_w = 4 * s_cw + 3 * gap; s_panel_y = s_cy + s_ch + 12; s_panel_h = 56;
-    bool games = g_flow.party && g_game_count > 3;
-    float cy = s_panel_y + s_panel_h * 0.5f, bh = 36, lg = 12, G = 26, step = 34, numw = 34;
+    bool ws = UI_W > 700, games = g_flow.party && g_game_count > 3;
+    float cy = s_panel_y + s_panel_h * 0.5f, bh = 36, lg = ws ? 14 : 9, step = ws ? 34 : 28, numw = ws ? 36 : 28, pad = ws ? 40 : 25;
     float c0 = ui_caps_width("Players", 13), c1 = ui_caps_width(cpu_caption(), 13), c2 = games ? ui_caps_width("Games", 13) : 0;
-    float fixed = 20 + c0 + lg + step * 2 + numw + G + c1 + lg + 20 + (games ? G + c2 + lg : 0);
-    float seg = minf(78, (s_panel_w - fixed) / (games ? 5.0f : 3.0f));
+    float words = 0, fixed = 40 + c0 + lg + step * 2 + numw + c1 + lg + (games ? c2 + lg : 0) + pad * (games ? 5 : 3);
+    for (int i = 0; i < 5; i++) if (seg_label(i)) words += ui_display_width(seg_label(i), 20);
+    float minG = ws ? 26 : 12, room = s_panel_w - fixed - minG * (games ? 2 : 1), k = minf(1, room / words), sw[5] = {0};
+    s_seg_size = 20 * k;
+    for (int i = 0; i < 5; i++) if (seg_label(i)) sw[i] = ui_display_width(seg_label(i), s_seg_size) + pad;
+    float G = games ? (s_panel_w - fixed - words * k) * 0.5f : 40;
     float x = s_panel_x + 20;
     s_group_x[0] = x;
     x += c0 + lg;
@@ -162,14 +190,13 @@ static void layout(void) {
     x += step + G;
     s_group_x[1] = x;
     x += c1 + lg;
-    for (int i = 0; i < 3; i++) ui_btn(&s_btn[C_LVL0 + i], i == 0 ? "players.lvl0" : i == 1 ? "players.lvl1" : "players.lvl2",
-                                       x + i * seg, cy - bh * 0.5f, seg, bh, 0.24f + i * 0.02f);
-    x += 3 * seg + G;
-    s_group_x[2] = x;
-    x += c2 + lg;
-    for (int i = 0; i < 2; i++) ui_btn(&s_btn[C_LEN0 + i], i == 0 ? "players.len0" : "players.len1",
-                                       x + i * seg, cy - bh * 0.5f, seg, bh, 0.3f + i * 0.02f);
-    ui_btn(&s_btn[C_START], "players.start", s_panel_x, UI_BOTTOM - 50, g_flow.party ? 250 : 270, 50, 0.3f);
+    static const char* ids[5] = {"players.lvl0", "players.lvl1", "players.lvl2", "players.len0", "players.len1"};
+    for (int i = 0; i < 5; i++) {
+        if (i == 3) { x += G; s_group_x[2] = x; x += c2 + lg; }
+        ui_btn(&s_btn[C_LVL0 + i], ids[i], seg_label(i) ? x : -1000, cy - bh * 0.5f, sw[i], bh, 0.24f + i * 0.02f);
+        x += sw[i];
+    }
+    ui_btn(&s_btn[C_START], "players.start", s_panel_x, UI_BOTTOM - UI_BTN_H, 250, UI_BTN_H, 0.3f);
 }
 
 static void update_enabled(void);
@@ -188,16 +215,15 @@ static void enter(void) {
             if (!g_pad[s_pad[i]].connected && s_nh > 1) leave(i);
         for (int i = 0; i < s_nh; i++) {
             s_join_t[i] = -10;
-            ui_nav_init(&s_anav[i], s_arrow[i], 2, -1, s_pad[i]);
-            s_anav[i].ignore = BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN;
-            s_anav[i].silent = s_anav[i].quiet_click = true;
+            arrow_nav(i);
         }
     }
     g_flow.fresh = false;
-    // shared settings answer any remote, so a dropped lead never strands the screen
+    for (int i = 0; i < MAX_PLAYERS; i++) { s_was[i] = -1; s_was_t[i] = -10; }
+    // anyone may point at the shared settings; the d-pad belongs to p1, whoever sits there
     ui_nav_init(&s_nav, s_btn, C_COUNT, C_START, -1);
-    s_nav.dpad = true;
     s_btn[C_START].confirm = true;
+    s_btn[C_CARD].dpad_only = true;
     update_enabled();
     ui_music(MUS_MENU);
 }
@@ -212,7 +238,6 @@ static void update_enabled(void) {
     for (int i = 0; i < 3; i++) s_btn[C_LVL0 + i].enabled = cpus;
     bool lens = g_flow.party && g_game_count > 3;
     for (int i = 0; i < 2; i++) s_btn[C_LEN0 + i].enabled = lens;
-    if (!lens) { s_btn[C_LEN0].delay = s_btn[C_LEN1].delay = 1e6f; }
 }
 
 static void start(void) {
@@ -272,7 +297,7 @@ static void update(void) {
         if (!g_pad[c].connected || !(g_pad[c].down & BTN_A)) continue;
         bool in = false;
         for (int i = 0; i < s_nh; i++) in |= s_pad[i] == c;
-        if (!in) join(c);
+        if (!in) { join(c); s_nav.mute |= 1u << c; }   // the press that joined must not press a button too
     }
     // a seat whose remote dropped is freed; with nobody seated the next remote takes P1
     for (int i = s_nh - 1; i >= 0; i--)
@@ -303,6 +328,7 @@ static void update(void) {
     }
     // p1's d-pad on the card cycles; elsewhere it walks the settings
     s_nav.ignore = 0;
+    s_nav.dpad_pad = s_pad[0];
     if (s_nav.dpad && s_nav.focus == C_CARD) {
         u32 d = g_pad[s_pad[0]].down;
         if (d & BTN_LEFT) cycle(0, -1);
@@ -331,9 +357,13 @@ static void entry_caption(int slot, char* out, int n) {
     else snprintf(out, n, "Guest  %d / %d", e - R + 1, peb_sample_count());
 }
 
-static void draw_slot(int i) {
-    float gap = UI_W > 700 ? 14 : 8;
-    float x = s_cx + i * (s_cw + gap), y = s_cy, w = s_cw, h = s_ch;
+static const char* seat_name(int i) {
+    if (i < s_nh) return s_pick[i] == entry_random() ? "Random" : entry_peb(s_pick[i])->name;
+    return i < s_count && s_cpu[i] >= 0 ? peb_sample(s_cpu[i])->name : NULL;
+}
+
+static void draw_slot(int i, float name_size) {
+    float x = s_cx + i * (s_cw + seat_gap()), y = s_cy, w = s_cw, h = s_ch;
     float ap = ui_appear(0.03f + i * 0.05f);
     if (ap <= 0) return;
     float e = ease_out_cubic(ap);
@@ -344,11 +374,17 @@ static void draw_slot(int i) {
     GXColor col = PLAYER_COLORS[i], dk = PLAYER_COLORS_DARK[i];
     char tag[8];
     snprintf(tag, sizeof tag, "P%d", (i + 1) % 10);
-    float sk = 8;
+    // the seat bar overhangs its card by the same 3 px on both sides, slant included
+    float sk = 8, bar_x = x - 3, bar_w = w + 6 - sk;
+    // a seat that changes hands settles in instead of switching over
+    int now = human ? 2 : cpu;
+    if (now != s_was[i]) { s_was_t[i] = s_was[i] < 0 ? -10 : app_time(); s_was[i] = now; }
+    float fresh = ease_out_cubic(saturate((app_time() - s_was_t[i]) / 0.22f));
+    if (fresh < 1) { a *= 0.35f + 0.65f * fresh; y += (1 - fresh) * 8; }
     if (!playing) {
         d2_rrect(x, y, w, h, UI_R, rgba(14, 22, 36, (u8)(150 * a)));
         ui_outline(x, y, w, h, UI_R, 1, rgba(255, 255, 255, (u8)(60 * a)));
-        d2_skew_rect(x - 3, y - 6, w + 6, 34, sk, ui_fade(with_alpha(col, 0.35f), a));
+        d2_skew_rect(bar_x, y - 6, bar_w, 34, sk, ui_fade(with_alpha(col, 0.35f), a));
         ui_display(tag, x + 14, y + 11, 26, ALIGN_LEFT, rgba(255, 255, 255, (u8)(140 * a)), NO_OUTLINE);
         float cy = y + h * 0.46f;
         float pulse = 0.6f + 0.4f * sinf(app_time() * 2.6f + i);
@@ -363,13 +399,12 @@ static void draw_slot(int i) {
     ui_panel(x, y, w, h, UI_R, a);
     // seat bar: color = seat, text says who sits there
     GXColor bar = human ? col : UI_DARK2;
-    ui_skew_shadow(x - 3, y - 6, w + 6, 34, sk, a);
-    d2_skew_rect_grad(x - 3, y - 6, w + 6, 34, sk, ui_fade(ui_lighten(bar, 0.08f), a), ui_fade(ui_darken(bar, 0.08f), a));
-    if (!human) d2_skew_rect(x - 3, y - 6, 12, 34, sk, ui_fade(col, a));
+    ui_skew_shadow(bar_x, y - 6, bar_w, 34, sk, a);
+    d2_skew_rect_grad(bar_x, y - 6, bar_w, 34, sk, ui_fade(ui_lighten(bar, 0.08f), a), ui_fade(ui_darken(bar, 0.08f), a));
+    if (!human) d2_skew_rect(bar_x, y - 6, 12, 34, sk, ui_fade(col, a));
     ui_display(human ? tag : "CPU", x + (human ? 14 : 20), y + 11, 26, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
     static const char* lv[] = {"Easy", "Normal", "Hard"};
-    static const char* who[] = {"Player 1", "Player 2", "Player 3", "Player 4"};
-    ui_caps(human ? who[i] : lv[s_skill], x + w - 12, y + 11, 11, ALIGN_RIGHT, ui_fade(rgba(255, 255, 255, 220), a));
+    if (cpu) ui_caps(lv[s_skill], x + w - 12, y + 11, 12, ALIGN_RIGHT, ui_fade(rgba(255, 255, 255, 220), a));
     if (jt < 0.5f) ui_outline(x - 2, y - 2, w + 4, h + 4, UI_R + 2, 3, with_alpha(col, (1 - jt / 0.5f) * a));
     // portrait stage in the seat color
     float px = x + 6, py = y + 40, pw = w - 12, ph = PORTRAIT_H;
@@ -383,7 +418,7 @@ static void draw_slot(int i) {
     float ct = human ? app_time() - s_pick_t[i] : 10;
     float slide = ct < 0.2f ? (1 - ease_out_cubic(ct / 0.2f)) * s_pick_dir[i] * 22 : 0;
     float pa = ct < 0.2f ? 0.4f + 0.6f * ct / 0.2f : 1;
-    if (a > 0.9f && e > 0.95f) {
+    if (ap >= 0.5f && e > 0.95f) {
         if (rnd) {
             ui_dice(px + pw * 0.5f - 16 + slide, py + ph * 0.5f + 8, 40, -0.25f, pa);
             ui_dice(px + pw * 0.5f + 18 + slide, py + ph * 0.5f - 12, 40, 0.3f, pa);
@@ -395,21 +430,18 @@ static void draw_slot(int i) {
         }
     }
     // name plate
-    const char* name = rnd ? "Random" : p ? p->name : "";
-    float ny = py + ph + 25;
-    ui_display(name, x + w * 0.5f, ny, ui_display_fit(name, 28, w - 20), ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
+    float ny = py + ph + 20;
+    if (seat_name(i)) ui_display(seat_name(i), x + w * 0.5f, ny, name_size, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
     char cap[32];
     if (human) entry_caption(i, cap, sizeof cap);
     else snprintf(cap, sizeof cap, "Guest");
-    ui_caps(cap, x + w * 0.5f, ny + 24, 11, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a));
+    ui_caps(cap, x + w * 0.5f, ny + 22, 12, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a));
     if (human) {
         for (int k = 0; k < 2; k++) {
             UiBtn* b = &s_arrow[i][k];
-            UiXf xf = ui_btn_xf(b);
-            bool hot = b->hover > 0.5f;
-            float bx = b->x + (1 - e) * 60, by = b->y;
-            d2_rrect(bx, by, b->w, b->h, 4, hot ? ui_fade(UI_ACCENT, xf.a) : rgba(10, 16, 28, (u8)(110 * xf.a)));
-            ui_chevron(bx + b->w * 0.5f + (k ? 1 : -1), by + b->h * 0.5f, 22, k ? 1 : -1, 3, ui_fade(WHITE, xf.a));
+            // the arrow nudges the way it was last turned
+            float nudge = ct < 0.2f && (s_pick_dir[i] > 0) == k ? sinf(ct / 0.2f * PI_F) * (k ? 3 : -3) : 0;
+            ui_plate(b->x + (1 - e) * 60 + nudge, b->y + (1 - fresh) * 8, b->w, b->h, k ? UI_NEXT : UI_PREV, false, true, b->hover, ui_btn_xf(b).a * a);
         }
     }
     if (i == 0 && s_nav.focus == C_CARD) ui_focus_ring(x, y - 6, w, h + 6, UI_R, s_btn[C_CARD].hover * a);
@@ -419,36 +451,29 @@ static void draw_segment(int idx, const char* label, bool on) {
     UiBtn* b = &s_btn[idx];
     UiXf xf = ui_btn_xf(b);
     if (xf.a <= 0.01f) return;
-    float w = b->w - 6, h = b->h, x = b->x + 3 + xf.slide, y = b->y, sk = 7;
+    float sk = 8, w = b->w - 7 - sk, h = b->h, x = b->x + xf.slide, y = b->y;
+    if (b->enabled) ui_slab_focus(x, y, w, h, sk, b->hover * xf.a);
     if (on) d2_skew_rect_grad(x, y, w, h, sk, ui_fade(UI_ACCENT_LT, xf.a), ui_fade(UI_ACCENT_DK, xf.a));
-    else d2_skew_rect(x, y, w, h, sk, ui_fade(b->hover > 0.5f && b->enabled ? rgb(214, 236, 248) : UI_FILL, xf.a));
-    if (s_nav.focus == idx && s_nav.dpad && b->hover > 0.01f) {
-        d2_rect(x - 2, y - 3, w + sk + 4, 2, ui_fade(UI_ACCENT, b->hover * xf.a));
-        d2_rect(x - 2, y + h + 1, w + sk + 4, 2, ui_fade(UI_ACCENT, b->hover * xf.a));
-    }
+    else d2_skew_rect(x, y, w, h, sk, ui_fade(UI_FILL, xf.a));
     GXColor fg = on ? WHITE : b->enabled ? UI_INK : UI_INK_FAINT;
-    ui_display(label, x + w * 0.5f + sk * 0.5f, y + h * 0.5f + 1, ui_display_fit(label, 21, w - 12), ALIGN_CENTER, ui_fade(fg, xf.a), NO_OUTLINE);
+    ui_display(label, x + w * 0.5f + sk * 0.5f, y + h * 0.5f, s_seg_size, ALIGN_CENTER, ui_fade(fg, xf.a), NO_OUTLINE);
 }
 
 static void draw_step(int idx, bool plus) {
     UiBtn* b = &s_btn[idx];
     UiXf xf = ui_btn_xf(b);
     if (xf.a <= 0.01f) return;
-    bool hot = b->hover > 0.5f && b->enabled;
-    float x = b->x + xf.slide, y = b->y, w = b->w, h = b->h;
-    d2_rrect(x, y, w, h, 4, ui_fade(hot ? UI_ACCENT : b->enabled ? UI_DARK2 : UI_FILL, xf.a));
-    GXColor ic = b->enabled ? WHITE : UI_INK_FAINT;
-    float cx = x + w * 0.5f, cy = y + h * 0.5f;
-    d2_rect(cx - 7, cy - 1.5f, 14, 3, ui_fade(ic, xf.a));
-    if (plus) d2_rect(cx - 1.5f, cy - 7, 3, 14, ui_fade(ic, xf.a));
-    if (s_nav.focus == idx && s_nav.dpad) ui_focus_ring(x, y, w, h, 4, b->hover * xf.a);
+    ui_plate(b->x + xf.slide, b->y, b->w, b->h, plus ? UI_PLUS : UI_MINUS, false, b->enabled, b->hover, saturate(xf.a * (b->enabled ? 1 : 1.8f)));
 }
 
 static void draw(void) {
     ui_frame_begin();
     ui_backdrop(0.9f);
     ui_header("Players", g_flow.party ? "Party Mode" : "Free Play");
-    for (int i = 0; i < MAX_PLAYERS; i++) draw_slot(i);
+    const char* names[MAX_PLAYERS];
+    for (int i = 0; i < MAX_PLAYERS; i++) names[i] = seat_name(i);
+    float name_size = ui_row_display_fit(names, MAX_PLAYERS, 27, s_cw - 20);
+    for (int i = 0; i < MAX_PLAYERS; i++) draw_slot(i, name_size);
 
     float pa = ui_appear(0.16f);
     ui_panel(s_panel_x, s_panel_y, s_panel_w, s_panel_h, UI_R, pa);
@@ -457,23 +482,17 @@ static void draw(void) {
     float mx = s_btn[C_MINUS].x + s_btn[C_MINUS].w, px = s_btn[C_PLUS].x;
     char num[4];
     snprintf(num, sizeof num, "%d", s_count % 10);
-    ui_display(num, (mx + px) * 0.5f, cy + 1, 32, ALIGN_CENTER, ui_fade(UI_INK, pa), NO_OUTLINE);
+    ui_display(num, (mx + px) * 0.5f - 1, cy, 30, ALIGN_CENTER, ui_fade(UI_INK, pa), NO_OUTLINE);
     draw_step(C_MINUS, false);
     draw_step(C_PLUS, true);
     bool cpus = s_count > s_nh;
     ui_caps(cpu_caption(), s_group_x[1], cy, 13, ALIGN_LEFT, ui_fade(cpus ? UI_INK_SOFT : UI_INK_FAINT, pa));
-    static const char* lv[] = {"Easy", "Normal", "Hard"};
-    for (int i = 0; i < 3; i++) draw_segment(C_LVL0 + i, lv[i], cpus && s_skill == i);
-    if (g_flow.party && g_game_count > 3) {
-        ui_caps("Games", s_group_x[2], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
-        char l0[16], l1[16];
-        snprintf(l0, sizeof l0, "%d", len_option(0) % 100);
-        snprintf(l1, sizeof l1, "All %d", len_option(1) % 100);
-        draw_segment(C_LEN0, l0, s_len == 0);
-        draw_segment(C_LEN1, l1, s_len == 1);
-    }
-    ui_button(&s_btn[C_START], g_flow.party ? "Start Party" : "Choose a Game", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == C_START);
+    if (seg_label(3)) ui_caps("Games", s_group_x[2], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
+    for (int i = 0; i < 5; i++)
+        if (seg_label(i)) draw_segment(C_LVL0 + i, seg_label(i), i < 3 ? cpus && s_skill == i : s_len == i - 3);
+    ui_button(&s_btn[C_START], g_flow.party ? "Start Party" : "Choose a Game", UI_PRIMARY, -1, s_nav.focus == C_START);
     ui_footer("[A] Join   [B] Back");
+    ui_remote_overlays();
     for (int c = MAX_PLAYERS - 1; c >= 0; c--) {
         int slot = -1;
         for (int i = 0; i < s_nh; i++) if (s_pad[i] == c) slot = i;
