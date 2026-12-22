@@ -746,7 +746,7 @@ static void boat_physics(int i) {
                 sfx_play(SFX_HULL_SCRAPE, clampf(-vn * 0.2f, 0.25f, 0.9f), 1.0f, pan_of(b->x));
                 b->scrape_t = 0.25f;
                 water_foam(cx[k] - nx * boat_radius(b), cz[k] - nz * boat_radius(b), 0.6f, 0.5f);
-                if (b->slot >= 0 && b->slot < MAX_PLAYERS) input_rumble(b->slot, 4);
+                game_rumble(b->slot, 4);
             }
         }
         hull_bumpers(b, cx, cz);

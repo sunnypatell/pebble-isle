@@ -211,6 +211,7 @@ const char* ai_style_name(int style);
 const Peb* skiff_peb_of(int slot);
 void game_on_sink(int victim, int killer, int cause);
 void game_on_hit(int victim, int shooter);
+void game_rumble(int slot, int frames);
 void game_on_bank(int shooter);
 enum { CAUSE_BALL, CAUSE_MINE, CAUSE_OWN };
 

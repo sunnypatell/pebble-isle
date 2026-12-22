@@ -312,8 +312,8 @@ void game_on_sink(int victim, int killer, int cause) {
     if (killer >= 0 && killer < s_n && killer != victim) s_pl[killer].sinks++;
     if (killer >= 0 && killer != victim) g_boat[killer].sinks++;
     s_sinks_total++;
-    if (victim < s_n && s_pl[victim].human) input_rumble(s_pl[victim].pad, 18);
-    if (killer >= 0 && killer < s_n && s_pl[killer].human && killer != victim) input_rumble(s_pl[killer].pad, 8);
+    game_rumble(victim, 18);
+    if (killer != victim) game_rumble(killer, 8);
     char msg[64];
     if (s_solo && victim > 0) snprintf(msg, sizeof msg, "%s sunk", name_of(victim));
     else if (cause == CAUSE_OWN) snprintf(msg, sizeof msg, "%s sank on their own shot", name_of(victim));
@@ -323,6 +323,10 @@ void game_on_sink(int victim, int killer, int cause) {
     test_log("skiff sink: %s by %s (%s) at %.1fs", name_of(victim), name_of(killer), cause == CAUSE_OWN ? "own" : cause == CAUSE_MINE ? "mine" : "shot", s_clock);
     sfx_play(SFX_AWW, 0.25f, 1.0f, 0);
     if (test_active() && !s_shot_sink) s_shot_sink = 4;
+}
+
+void game_rumble(int slot, int frames) {
+    if (slot >= 0 && slot < s_n && s_pl[slot].human) input_rumble(s_pl[slot].pad, frames);
 }
 
 void game_on_hit(int victim, int shooter) {
