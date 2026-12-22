@@ -419,14 +419,16 @@ static void build_pool(void) {
 // sky above it and the sea drawn after it keep the world's own light
 #define WALL_R 8.5f
 static void build_wall(void) {
-    const int NA = 40, NV = 6;
-    static const float VY[6] = {-1.0f, 0.0f, 1.5f, 3.5f, 6.5f, 11.0f};
-    static const float VK[6] = {0.0f, 0.0f, 0.12f, 0.35f, 0.7f, 1.0f};
+    // it starts from nothing at the foot and thickens over the first meter: sand just beyond is seen
+    // through the foot, sand farther off through more of it, so the circle's edge is a slope and no line
+    enum { NA = 40, NV = 8 };
+    static const float VY[NV] = {-0.1f, 0.12f, 0.45f, 0.95f, 1.7f, 3.5f, 6.5f, 11.0f};
+    static const float VK[NV] = {1.0f, 1.0f, 0.42f, 0.0f, 0.08f, 0.35f, 0.7f, 1.0f};
     mb_begin(0);
-    u16 idx[6][40];
+    u16 idx[NV][NA];
     for (int j = 0; j < NV; j++) {
         // 128 = unchanged (dst * src * 2)
-        C3 c = c3(lerpf(0.80f, 1, VK[j]), lerpf(0.82f, 1, VK[j]), lerpf(0.90f, 1, VK[j]));
+        C3 c = c3(lerpf(0.75f, 1, VK[j]), lerpf(0.78f, 1, VK[j]), lerpf(0.88f, 1, VK[j]));
         GXColor g = rgb((u8)(c.r * 128), (u8)(c.g * 128), (u8)(c.b * 128));
         for (int k = 0; k < NA; k++) {
             float a = k * TAU_F / NA;
@@ -775,7 +777,7 @@ void art_draw_scene(void) {
     GX_SetBlendMode(GX_BM_BLEND, GX_BL_DSTCLR, GX_BL_SRCCLR, GX_LO_CLEAR);
     gfx_draw_unlit(s_m_pool, g_circle, flick_tint(0.94f + 0.06f * g_art.heat));
     gfx_cull(GX_CULL_NONE);
-    // nested walls, each a small step darker, so no single edge shows on the sand
+    // nested walls, each a step darker
     static const float WR[4] = {7.0f, 10.0f, 13.5f, 18.5f};
     for (int w = 0; w < 4; w++) {
         Mtx l, m;
