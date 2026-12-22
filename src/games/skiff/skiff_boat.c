@@ -753,7 +753,7 @@ static void boat_physics(int i) {
     }
 
     // hull motion: pitch with acceleration, heel into turns, bob on the swell
-    float hgt = water_height(b->x, b->z);
+    float hgt = water_level(b->x, b->z);
     float pitch_t = -0.05f * b->thr - 0.01f * sp, roll_t = -b->w * 0.05f * sp;
     b->pitch_v += ((pitch_t - b->pitch) * 30.0f - b->pitch_v * 5.0f) * DT;
     b->roll_v += ((roll_t - b->roll) * 26.0f - b->roll_v * 3.6f) * DT;
@@ -1000,7 +1000,7 @@ static void debris_step(void) {
             d->vel.y -= 13.0f * DT;
             d->pos = v3_add(d->pos, v3_scale(d->vel, DT));
             d->rot = v3_add(d->rot, v3_scale(d->spin, DT));
-            float wy = water_height(lx, lz);
+            float wy = water_level(lx, lz);
             if (d->pos.y < wy && d->vel.y < 0) {
                 d->floating = true;
                 d->vel = v3(d->vel.x * 0.25f, 0, d->vel.z * 0.25f);
@@ -1013,7 +1013,7 @@ static void debris_step(void) {
             d->vel.z = (d->vel.z - gz * 4.0f * DT) * expf(-1.2f * DT);
             d->pos.x += d->vel.x * DT;
             d->pos.z += d->vel.z * DT;
-            d->pos.y = water_height(lx, lz) + 0.01f;
+            d->pos.y = water_level(lx, lz) + 0.015f;
             d->rot.x = approach(d->rot.x, PI_F * 0.5f * (d->rot.x > PI_F * 0.5f ? 1 : 0), 3.0f);
             d->rot.z = approach(d->rot.z, 0, 3.0f);
             d->rot.y += d->spin.y * 0.05f * DT;
@@ -1177,13 +1177,14 @@ static void draw_boat(int i, float t) {
     else if (b->sink_t < 5.6f) {
         const Peb* p = skiff_peb_of(b->slot);
         float lx = b->swim_x, lz = b->swim_z, k = smoothstep(5.0f, 5.6f, b->sink_t);
-        float y = water_height(lx, lz) - 0.42f - k * 0.6f + 0.04f * sinf(t * 3.1f + i);
+        // the swim pose keeps its own shoulders at the waterline
+        float y = water_level(lx, lz) + 0.05f - k * 0.7f;
         float dw = ARENA_HX - fabsf(lx), dh = ARENA_HZ - fabsf(lz);
         float yaw = dw < dh ? (lx > 0 ? PI_F * 0.5f : -PI_F * 0.5f) : (lz > 0 ? 0 : PI_F);
         Mtx pm;
         mtx_trs(pm, to_world(lx, y, lz), yaw, v3(0.95f, 0.95f, 0.95f));
         if (p) peb_draw_lod(p, &b->pose, pm, peb_lod_for(to_world(lx, 0, lz)));
-        sk_trs(pm, to_world(lx, y + 0.42f + k * 0.6f, lz), v3(0.15f * sinf(t * 2.0f), 0, 0.12f * sinf(t * 1.7f)), v3(1, 1, 1));
+        sk_trs(pm, to_world(lx, y - 0.02f + k * 0.7f, lz), v3(0.15f * sinf(t * 2.0f), 0, 0.12f * sinf(t * 1.7f)), v3(1, 1, 1));
         gfx_draw(s_m_ring, pm, WHITE);
     }
 }
@@ -1228,7 +1229,7 @@ void boats_draw(float t) {
         const Mine* M = &g_mine[k];
         if (!M->used) continue;
         Mtx m;
-        float bob = water_height(M->x, M->z) + 0.03f * sinf(t * 2.2f + k);
+        float bob = water_level(M->x, M->z) + 0.03f * sinf(t * 2.2f + k);
         sk_trs(m, to_world(M->x, bob + 0.02f, M->z), v3(0.08f * sinf(t * 1.7f + k), M->t * 0.3f, 0.08f * cosf(t * 1.3f + k)), v3(1, 1, 1));
         gfx_draw(s_m_mine, m, WHITE);
     }
@@ -1292,7 +1293,7 @@ void boats_draw_after_water(float t) {
         const Boat* b = &g_boat[i];
         if (!b->used || s_shadow[i] < 0 || (b->sinking && b->sink_t > 1.6f)) continue;
         float a = b->sinking ? 0.42f * (1 - b->sink_t / 1.6f) : 0.42f;
-        gfx_shadow_cast(s_shadow[i], g_org.y + 0.03f, a);
+        gfx_shadow_cast(s_shadow[i], g_org.y + water_crest(b->x, b->z, 1.4f * b->scl), a);
     }
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
@@ -1300,7 +1301,7 @@ void boats_draw_after_water(float t) {
     for (int k = 0; k < MAX_BALLS; k++) {
         const Ball* B = &g_ball[k];
         if (!B->used) continue;
-        float y = water_height(B->x, B->z) + 0.03f;
+        float y = water_crest(B->x, B->z, 0.3f);
         shadow_quad(B->x + g_key_to.x * 0.35f, B->z + g_key_to.z * 0.35f, y, 0, 0.26f, 0.26f, 0.55f * (0.4f + 0.6f * B->y / BALL_Y));
     }
     gfx_cull(GX_CULL_BACK);
@@ -1402,7 +1403,7 @@ void boat_draw_aim(int i, float alpha) {
 void boat_draw_moored(float x, float z, float yaw, float t) {
     Mtx m, l, w;
     float bob = 0.03f * sinf(t * 1.4f + x);
-    sk_trs(m, to_world(x, water_height(x, z) * 0.8f + bob, z), v3(0.02f * sinf(t * 1.1f + z), yaw, 0.04f * sinf(t * 0.9f + x)),
+    sk_trs(m, to_world(x, water_level(x, z) * 0.8f + bob, z), v3(0.02f * sinf(t * 1.1f + z), yaw, 0.04f * sinf(t * 0.9f + x)),
            v3(BOAT_SCALE * 1.1f, BOAT_SCALE * 1.1f, BOAT_SCALE * 1.1f));
     gfx_draw(s_m_low, m, WHITE);
     gfx_gloss(0.4f);

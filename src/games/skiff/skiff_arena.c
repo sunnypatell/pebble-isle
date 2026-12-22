@@ -733,10 +733,10 @@ void arena_draw(float t) {
             boat_draw_moored(o->x, o->z, o->yaw + PI_F * 0.5f, t);
         } else if (o->kind == OB_BOOM) {
             Mtx p;
-            sk_trs(p, to_world(o->x, 0.03f * sinf(t * 1.3f + o->px), o->z), v3(0, o->yaw, 0.03f * sinf(t * 1.1f)), v3(1, 1, 1));
+            sk_trs(p, to_world(o->x, water_level(o->x, o->z) * 0.7f, o->z), v3(0, o->yaw, 0.03f * sinf(t * 1.1f)), v3(1, 1, 1));
             sk_draw(s_m_boom, p, &g_tx_wood, WHITE);
         } else if ((o->kind == OB_CRATES || o->kind == OB_BARRELS) && o->alive) {
-            float bob = 0.05f * sinf(t * 1.5f + o->x * 0.7f) - 0.04f;
+            float bob = water_level(o->x, o->z) * 0.9f + 0.02f * sinf(t * 1.5f + o->x * 0.7f) - 0.03f;
             float wob = o->hit_t > 0 ? sinf(o->hit_t * 40) * 0.08f * o->hit_t : 0;
             Mtx p;
             sk_trs(p, to_world(o->x, bob, o->z), v3(0.04f * sinf(t * 1.2f + o->z) + wob, o->yaw, 0.05f * sinf(t * 1.7f + o->x)), v3(1, 1, 1));
