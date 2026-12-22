@@ -1332,10 +1332,11 @@ static void draw_hud(void) {
                 int place = 1;
                 for (int k = 0; k < g_nraft; k++) if (order[k] == i) place = k + 1;
                 snprintf(lb[i], sizeof lb[i], "%s  %d pts", ordinal(place), PLACE_PTS[place - 1] + r->gates * GATE_PTS);
-            } else if (r->penalty > 0) snprintf(lb[i], sizeof lb[i], "%s  +%.0fs", ordinal(s_pl[i].place), r->penalty);
+            } else if (s_phase == PH_COUNT) snprintf(lb[i], sizeof lb[i], "0 gates");
+            else if (r->penalty > 0) snprintf(lb[i], sizeof lb[i], "%s  +%.0fs", ordinal(s_pl[i].place), r->penalty);
             else snprintf(lb[i], sizeof lb[i], "%s  %d gate%s", ordinal(s_pl[i].place), r->gates, r->gates == 1 ? "" : "s");
             labels[i] = lb[i];
-            if (s_pl[i].place == 1) lead_mask |= 1 << i;
+            if (s_pl[i].place == 1 && s_phase > PH_COUNT) lead_mask |= 1 << i;
         }
         hud_scores(&s_set, labels, lead_mask);
     }
