@@ -12,7 +12,7 @@
 #define MII_RECORD_SIZE 0x4A
 #define MII_DB_SLOTS    100
 #define MII_DB_MAX      MII_DB_SLOTS
-#define MII_DB_SIZE     0x1F1E0
+#define MII_DB_SIZE     0x1F1E0      // the part its crc covers; the file itself is longer
 #define MII_DB_PATH     "/shared2/menu/FaceLib/RFL_DB.dat"
 
 // every field of the 0x4a byte record in bit order: id, name, bits, min, max, policy.
@@ -83,7 +83,7 @@ u16  mii_crc16(const u8* data, int len);           // crc-16/xmodem, the databas
 // one record; false for empty, deleted, flagged-invalid or out-of-range slots
 bool mii_parse_record(const u8* rec, int slot, MiiRecord* out);
 void mii_to_peb(const MiiRecord* m, Peb* out);
-// a whole RFL_DB.dat image: size, "RNOD" magic and crc must all hold, like the system's check
+// the first MII_DB_SIZE bytes of an RFL_DB.dat: length, "RNOD" magic and crc must all hold
 MiiDbStatus mii_check_db(const u8* data, int len);
 int  mii_parse_db(const u8* data, int len, MiiRecord* out, int max);   // 0 unless mii_check_db passes
 

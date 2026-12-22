@@ -11,7 +11,7 @@ database layout: wiibrew "/shared2/menu/FaceLib/RFL_DB.dat".
   0x01cec  20 bytes, unknown (zero)
   0x01d00  "RNHD" mii parade section, contents undocumented (kept byte for byte)
   0x1f1de  u16 crc-16/xmodem (poly 0x1021, init 0) of bytes 0x00000..0x1f1dd, big-endian
-  0x1f1e0  end of file
+  0x1f1e0  tables outside the crc; a console's own file runs on to 0xbe6c0
 
   python tools/mii/mii.py decode some.mii            # json of one record
   python tools/mii/mii.py decode RFL_DB.dat          # json of every used slot + crc check
@@ -21,7 +21,8 @@ database layout: wiibrew "/shared2/menu/FaceLib/RFL_DB.dat".
 import argparse, json, sys
 
 RECORD = 0x4A
-DB_SIZE = 0x1F1E0
+DB_SIZE = 0x1F1E0        # up to and including the crc
+DB_FILE = 0xBE6C0        # what a console stores
 DB_SLOTS = 100
 DB_SLOT0 = 0x4
 DB_PARADE = 0x1D00
@@ -178,7 +179,7 @@ def crc16_wiibrew(data: bytes) -> int:
 
 def db_decode(data: bytes) -> dict:
     """RFL_DB.dat -> {"magic_ok", "size_ok", "crc_ok", "crc", "slots": {index: dict}, "parade": bytes}."""
-    out = {"size": len(data), "size_ok": len(data) == DB_SIZE, "magic_ok": data[:4] == b"RNOD",
+    out = {"size": len(data), "size_ok": len(data) >= DB_SIZE, "magic_ok": data[:4] == b"RNOD",
            "crc_ok": False, "crc": None, "slots": {}, "gap": b"", "parade": b""}
     if len(data) >= DB_SIZE:
         out["crc"] = int.from_bytes(data[DB_CRC:DB_CRC + 2], "big")

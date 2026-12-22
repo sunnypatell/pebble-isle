@@ -79,7 +79,8 @@ so a damaged database cannot crash the game. If the console's copy cannot be rea
 says so and the card path still works.
 
 The suite imports eight databases through both paths: a normal one, a full one, an empty one,
-one with hostile values behind a valid checksum, a bad checksum, wrong sizes and garbage.
+one the length a console writes, one with hostile values behind a valid checksum, a bad
+checksum, a cut-off file and garbage.
 
 ## What the suite cannot prove
 

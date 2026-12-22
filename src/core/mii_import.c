@@ -7,6 +7,7 @@
 //   0x00000 "RNOD", 100 records from 0x4 (all zero = empty slot)
 //   0x01d00 "RNHD" mii parade (not read)
 //   0x1f1de u16 crc-16/xmodem (poly 0x1021, init 0) of bytes 0..0x1f1dd
+//   0x1f1e0 tables outside the crc (not read); a console's own file is 0xbe6c0 bytes in all
 // part numbers were matched to peb parts by rendering every mii part (tools/mii/README note
 // in docs/COMPATIBILITY.md); the tables below only target parts that need no unlock.
 #include "mii_import.h"
@@ -296,7 +297,7 @@ void mii_to_peb(const MiiRecord* m, Peb* p) {
 // ------------------------------------------------------------------ database
 
 MiiDbStatus mii_check_db(const u8* d, int len) {
-    if (len != MII_DB_SIZE) return MII_DB_BAD_SIZE;
+    if (len < MII_DB_SIZE) return MII_DB_BAD_SIZE;
     if (memcmp(d, "RNOD", 4)) return MII_DB_BAD_MAGIC;
     u16 stored = (u16)(d[MII_DB_SIZE - 2] << 8 | d[MII_DB_SIZE - 1]);
     return mii_crc16(d, MII_DB_SIZE - 2) == stored ? MII_DB_OK : MII_DB_BAD_CRC;
@@ -313,9 +314,6 @@ int mii_parse_db(const u8* d, int len, MiiRecord* out, int max) {
 static MiiDbStatus s_status = MII_DB_MISSING;
 MiiDbStatus mii_last_status(void) { return s_status; }
 
-// one extra block shows a file longer than the database instead of silently cutting it
-#define READ_BYTES ((MII_DB_SIZE + 32 + 31) & ~31)
-
 int mii_read_wii(MiiRecord* out, int max, MiiDbStatus* status) {
     MiiDbStatus st = MII_DB_UNREADABLE;
     int n = 0;
@@ -328,8 +326,8 @@ int mii_read_wii(MiiRecord* out, int max, MiiDbStatus* status) {
         st = fd == -106 ? MII_DB_MISSING : fd == -102 ? MII_DB_DENIED : MII_DB_UNREADABLE;
         goto done;
     }
-    buf = pi_alloc(READ_BYTES, 32, "mii db");
-    s32 got = ISFS_Read(fd, buf, READ_BYTES);
+    buf = pi_alloc(MII_DB_SIZE, 32, "mii db");
+    s32 got = ISFS_Read(fd, buf, MII_DB_SIZE);
     ISFS_Close(fd);
     if (got < 0) goto done;
     st = mii_check_db(buf, got);
@@ -347,8 +345,8 @@ done:
 int mii_read_card(MiiRecord* out, int max, MiiDbStatus* status) {
     MiiDbStatus st = MII_DB_MISSING;
     int n = 0;
-    u8* buf = pi_alloc(READ_BYTES, 32, "mii db card");
-    int got = storage_read("RFL_DB.dat", buf, READ_BYTES);
+    u8* buf = pi_alloc(MII_DB_SIZE, 32, "mii db card");
+    int got = storage_read("RFL_DB.dat", buf, MII_DB_SIZE);
     if (got > 0) {
         st = mii_check_db(buf, got);
         if (st == MII_DB_OK) n = mii_parse_db(buf, got, out, max);

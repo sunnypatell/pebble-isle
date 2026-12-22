@@ -7,7 +7,7 @@
   python tools/dtest.py build/pebble-isle.dol mode=miitest --mii-db build/mii/normal.dat
 
 databases: normal (miis.json), empty (no miis), full (all 100 slots), hostile (valid crc,
-records built to break a parser), badcrc, short (cut mid-record), long (32 bytes too many),
+records built to break a parser), badcrc, short (cut mid-record), long (as a console stores it),
 ff (every byte 0xff). each <db>.expect.json holds the status, count and per-slot fields the
 game must log; dtest.py checks the log against it.
 """
@@ -161,7 +161,7 @@ def main():
         "hostile": (mii.db_encode(hs, parade=parade, gap=gap), "ok", hnames),
         "badcrc": (bytes(bad), "bad_crc", {}),
         "short": (normal[:0x1000], "bad_size", {}),
-        "long": (normal + bytes(32), "bad_size", {}),
+        "long": (normal + b"\x5a" * (mii.DB_FILE - mii.DB_SIZE), "ok", names),
         "ff": (b"\xff" * mii.DB_SIZE, "bad_magic", {}),
     }
     for name, (data, status, nm) in dbs.items():
