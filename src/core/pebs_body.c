@@ -104,6 +104,9 @@ static int hem_bone(float phi, float y) {
     return y > 0.1f || cosf(phi) < 0.05f ? BU_TORSO : sinf(phi) < 0 ? BU_HEM_R : BU_HEM_L;
 }
 
+// far away there is no collar: the neckline closes on the neck itself
+static V3 far_neck(V3 p) { return v3(p.x * 0.66f, p.y + 0.012f, p.z * 0.66f); }
+
 static void torso_shell(int seg, int lod, float grow, float dip, int ink) {
     int prev = -1;
     for (int j = 0; j <= (lod < PL_FAR ? TROWS : TROWS - 1); j++) {
@@ -115,6 +118,7 @@ static void torso_shell(int seg, int lod, float grow, float dip, int ink) {
             float phi = TAU_F * i / seg, y = in ? 1.19f : TORSO[j].y;
             V3 p = torso_at(phi, y, grow, dip);
             if (in) p = v3(p.x * 0.66f, p.y - 0.010f, p.z * 0.80f);
+            if (lod == PL_FAR && j == TROWS - 1) p = far_neck(p);
             bb_v(p, hem_bone(phi, y), ink, in ? 0.42f : torso_shade(phi, y));
         }
         if (prev >= 0) pb_rows(prev, b, seg, true);
@@ -338,6 +342,7 @@ static void neck(int seg, int lod) {
         {BU_TORSO, INK_SKIN, PL_FAR, 0, 1.03f * TL, 0.0530f, 0.0470f, 0, -0.004f, 0.8f}, {BU_TORSO, INK_SKIN, PL_FULL, 0, 1.165f * TL, 0.0452f, 0.0420f, 0, -0.005f, 0.92f},
         {BU_TORSO, INK_SKIN, PL_HERO, 0, 1.25f * TL, 0.0428f, 0.0405f, 0, -0.005f, 0.9f}, {BU_HEAD, INK_SKIN, PL_FAR, 0, -0.098f, 0.0430f, 0.0420f, 0, -0.018f, 0.74f},
     };
+    if (lod == PL_FAR) r[0].rx = 0.0450f, r[0].rz = 0.0400f;
     loft(r, ARRAY_LEN(r), seg, lod);
 }
 
@@ -346,16 +351,19 @@ static const float DIP[PEB_BODIES] = {0.050f, 0.075f, 0.030f, 0.055f};
 // half angle of the open zip jacket's front: its edges hang nearly straight down from the collar
 static float jacket_gap(float y) { return front_phi(0.031f + 0.017f * smoothstep(0.0f, 1.0f, y) - 0.009f * smoothstep(1.03f, 1.19f, y), y); }
 
-// the part of the tee an open jacket shows, and its neckline turning in at the back
+// the part of the tee an open jacket shows. far away it is a stripe down the front of a closed one
 static void tee_front(int lod) {
     int nu = lod == PL_HERO ? 8 : lod == PL_FULL ? 4 : 2, prev = -1;
     for (int j = 0; j < TROWS; j++) {
         if (TORSO[j].lod < lod) continue;
-        float y = TORSO[j].y, a = jacket_gap(y) + 0.14f;
+        bool far = lod == PL_FAR;
+        float y = TORSO[j].y, a = jacket_gap(y) + (far ? 0 : 0.14f);
         int b = pb_count();
         for (int i = 0; i <= nu; i++) {
             float phi = lerpf(-a, a, (float)i / nu);
-            bb_v(torso_at(phi, y, -0.004f, 0.050f), hem_bone(phi, y), INK_TRIM, torso_shade(phi, y));
+            V3 p = torso_at(phi, y, far ? 0.0110f : -0.004f, far ? DIP[3] : 0.050f);
+            if (far && j == TROWS - 1) p = v3_add(far_neck(p), v3(0, 0, 0.004f));
+            bb_v(p, hem_bone(phi, y), INK_TRIM, torso_shade(phi, y));
         }
         if (prev >= 0) pb_rows(prev, b, nu + 1, false);
         prev = b;
@@ -397,7 +405,7 @@ static void open_jacket(int seg, int lod, float dip) {
     }
     // a short stand-up collar that opens with the fronts
     static const CRow C[] = {{0.0060f, -0.0060f, 0.86f, PL_HERO, 0}, {0.0085f, -0.0010f, 0.90f, PL_MED, 0}, {0.0105f, 0.0170f, 0.92f, PL_FULL, 0},
-                             {0.0070f, 0.0215f, 0.88f, PL_MED, 0}, {0.0030f, 0.0170f, 0.62f, PL_HERO, 0}, {-0.0020f, -0.0040f, 0.4f, PL_MED, 0}};
+                             {0.0070f, 0.0215f, 0.88f, PL_MED, 0}, {0.0030f, 0.0170f, 0.62f, PL_HERO, 0}, {-0.0110f, -0.0080f, 0.36f, PL_MED, 0}};
     collar(C, ARRAY_LEN(C), lod == PL_HERO ? 28 : lod == PL_FULL ? 12 : 7, lod, jacket_gap(1.19f), dip, 0.010f, INK_CLOTH);
 }
 
@@ -415,14 +423,10 @@ static Mesh* upper_body(int body, int lod) {
     }
     int cs = lod == PL_HERO ? 28 : lod == PL_FULL ? 13 : 7;
     if (body == 3) {
-        // the tee, and the open jacket standing off it. far away it is a stripe down the front
-        if (lod < PL_FAR) {
-            tee_front(lod);
-            open_jacket(seg, lod, dip);
-        } else {
-            torso_shell(seg, lod, 0.004f, dip, INK_CLOTH);
-            front_strip(0.026f, 0.044f, -0.10f, 1.19f, 0.0150f, dip, 1, 3, INK_TRIM, 1);
-        }
+        // the tee, and the open jacket standing off it
+        tee_front(lod);
+        if (lod < PL_FAR) open_jacket(seg, lod, dip);
+        else torso_shell(seg, lod, 0.004f, dip, INK_CLOTH);
         if (lod < PL_FAR) torso_hem(seg + 1, 0.0055f, 0.10f, jacket_gap(-0.1f), 0.84f);
     } else {
         torso_shell(seg, lod, body == 2 ? 0.003f : 0, dip, INK_CLOTH);
