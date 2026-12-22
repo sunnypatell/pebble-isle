@@ -71,6 +71,9 @@ V3   life_sea_dir(void);
 void life_cheer(void);
 void life_menu_camera(Camera* c, float t);
 
+// a game's control lines in one column and one size. t reveals them in turn, still freezes the icons
+void howto_draw(const GameDef* g, float x, float y, float w, float h, float size, float t, float a, bool still);
+
 // about card (options and pause): who made the game, version, build, credits
 void about_open(void);
 bool about_active(void);
