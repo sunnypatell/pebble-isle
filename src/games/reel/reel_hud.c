@@ -104,6 +104,7 @@ static void draw_scorebug(void) {
             char sub[32], wt[16];
             fmt_weight(wt, sizeof wt, A->kg * 1000, 1);
             if (A->catches == 0) snprintf(sub, sizeof sub, A->human ? "P%d" : "CPU", s + 1);
+            else if (g_variant == VAR_TROPHY) snprintf(sub, sizeof sub, "Best: %d cm", (A->best_len10 + 5) / 10);
             else snprintf(sub, sizeof sub, "%d fish \xb7 %s", A->catches, wt);
             draw_fit(sub, tx - 3.5f, y + h * 0.71f, 11, w - 80, left ? ALIGN_LEFT : ALIGN_RIGHT, C_SOFT);
         }
