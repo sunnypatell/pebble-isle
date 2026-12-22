@@ -32,18 +32,18 @@
 
 
 const Request REQUESTS[N_REQUESTS] = {
-    {"First Light", "Land any two fish", 60, RQ_ANY, -1, 2, 0, 0, 0, -1},
-    {"Snapper Trio", "Three Pier Snapper from round the posts", 75, RQ_SPECIES, SP_SNAPPER, 3, 0, 0, 0, HAB_PILINGS},
-    {"Over the Sandbar", "Two fish from over the sandbar", 90, RQ_HABITAT, -1, 2, 0, 0, 0, HAB_SANDBAR},
-    {"Weed Line", "A Kelp Wrasse from the weed bed", 60, RQ_SPECIES, SP_WRASSE, 1, 0, 0, 0, HAB_WEED},
-    {"Moving Bait", "Two Barred Mackerel: keep the bait moving", 75, RQ_SPECIES, SP_MACKEREL, 2, 0, 0, 0, HAB_OPEN},
-    {"Nothing Under 40", "Three fish of 40 cm or more. A smaller one resets the count", 100, RQ_MINLEN, -1, 3, 40, 0, 0, HAB_CHANNEL},
-    {"Crowded Pier", "Land three before the regulars do", 90, RQ_RACE, -1, 3, 0, 2, ST_FIDGET, -1},
-    {"Four Kinds", "Four different species", 90, RQ_KINDS, -1, 4, 0, 0, 0, -1},
-    {"Heavy Hitter", "One fish over 3 kg", 90, RQ_WEIGHT, -1, 1, 3000, 0, 0, HAB_CHANNEL},
-    {"Clean Lines", "Four fish without losing one or hooking junk", 90, RQ_CLEAN, -1, 4, 0, 0, 0, -1},
-    {"Ghost on the Flats", "A Ghost Bonefish. It never stays long", 90, RQ_SPECIES, SP_BONEFISH, 1, 0, 0, 0, HAB_SANDBAR},
-    {"The Old One", "Something huge lives under the pier", 120, RQ_OLDONE, SP_OLDONE, 1, 0, 0, 0, HAB_PILINGS},
+    {"First Light", "Land any two fish.", 60, RQ_ANY, -1, 2, 0, 0, 0, -1},
+    {"Snapper Trio", "Three Pier Snapper from round the posts.", 75, RQ_SPECIES, SP_SNAPPER, 3, 0, 0, 0, HAB_PILINGS},
+    {"Over the Sandbar", "Two fish from over the sandbar.", 90, RQ_HABITAT, -1, 2, 0, 0, 0, HAB_SANDBAR},
+    {"Weed Line", "A Kelp Wrasse from the weed bed.", 60, RQ_SPECIES, SP_WRASSE, 1, 0, 0, 0, HAB_WEED},
+    {"Moving Bait", "Two Barred Mackerel: keep the bait moving.", 75, RQ_SPECIES, SP_MACKEREL, 2, 0, 0, 0, HAB_OPEN},
+    {"Nothing Under 40", "Three fish of 40 cm or more. A smaller one resets the count.", 100, RQ_MINLEN, -1, 3, 40, 0, 0, HAB_CHANNEL},
+    {"Crowded Pier", "Land three before the regulars do.", 90, RQ_RACE, -1, 3, 0, 2, ST_FIDGET, -1},
+    {"Four Kinds", "Four different species.", 90, RQ_KINDS, -1, 4, 0, 0, 0, -1},
+    {"Heavy Hitter", "One fish over 3 kg.", 90, RQ_WEIGHT, -1, 1, 3000, 0, 0, HAB_CHANNEL},
+    {"Clean Lines", "Four fish without losing one or hooking junk.", 90, RQ_CLEAN, -1, 4, 0, 0, 0, -1},
+    {"Ghost on the Flats", "A Ghost Bonefish. It never stays long.", 90, RQ_SPECIES, SP_BONEFISH, 1, 0, 0, 0, HAB_SANDBAR},
+    {"The Old One", "Something huge lives under the pier.", 120, RQ_OLDONE, SP_OLDONE, 1, 0, 0, 0, HAB_PILINGS},
 };
 
 // ---------------------------------------------------------------- state
@@ -541,7 +541,7 @@ static void watch_remote(int i) {
     if (!A->autop && A->lost_t > 0.5f) {
         A->autop = true;
         A->intent = 0;
-        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering", i + 1);
+        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering.", i + 1);
         announce(msg, C_ACCENT);
     } else if (A->autop && !lost) {
         A->autop = false;
@@ -1068,9 +1068,9 @@ int reel_tries(void) { return s_tries; }
 static void icon(float cx, float cy, float size, float t) { hud_draw_icon(cx, cy, size, t); }
 
 static const GameVariant VARIANTS[] = {
-    {"The Requests", "Twelve challenges from the pier regulars", 1, 1},
-    {"Biggest Haul", "Ninety seconds. Every fish counts by weight", 1, 4},
-    {"Trophy Fish", "Only your single best fish counts", 2, 4},
+    {"The Requests", "Twelve challenges from the pier regulars.", 1, 1},
+    {"Biggest Haul", "Ninety seconds. Every fish counts by weight.", 1, 4},
+    {"Trophy Fish", "Only your single best fish counts.", 2, 4},
     {NULL, NULL, 0, 0},
 };
 

@@ -264,7 +264,7 @@ static void tally_done(void) {
         G.deciding = true;
         G.end++;
         G.ends++;
-        game_say("All square at the top. One ball each to decide it");
+        game_say("All square at the top. One ball each to decide it.");
         begin_end_flow();
         return;
     }
@@ -383,10 +383,10 @@ static void next_turn(void) {
             g_ph.ball[0].live = false;
             g_ph.ball[0].state = BS_OFF;
             if (++G.jack_tries >= 2) {
-                game_say("Jack placed at nine metres");
+                game_say("Jack placed at nine meters");
                 phys_place(-1, 0, 9.0f);
             } else {
-                game_say("Jack must stop between the marks. Again");
+                game_say("The jack must stop between the marks. Again.");
                 start_turn(G.turn);
                 return;
             }
@@ -430,11 +430,11 @@ static void next_turn(void) {
         j->p.y = court_h(j->p.x, j->p.z) + j->r - SINK;
         j->v = v3(0, 0, 0);
         j->state = BS_REST;
-        game_say("Jack out. Set back on the rope");
+        game_say("Jack out. Set back on the rope.");
         test_log("bocce jack replaced at (%.2f, %.2f)", j->p.x, j->p.z);
     }
     if (!j->live) {
-        void_end("The jack is lost. The end is dead");
+        void_end("The jack is lost. The end is dead.");
         return;
     }
     int nx = next_thrower();
@@ -624,7 +624,7 @@ static void watch_remote(int i) {
             reset_throw_state(P);
             ai_turn_begin(i);
         }
-        snprintf(m, sizeof m, "P%d disconnected. CPU is covering", i + 1);
+        snprintf(m, sizeof m, "P%d disconnected. CPU is covering.", i + 1);
         game_say(m);
     } else if (P->autop && !lost) {
         P->autop = false;
@@ -1414,8 +1414,8 @@ static void icon(float cx, float cy, float size, float t) {
 static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, "%d of %d", score, N_STAGES); }
 
 static const GameVariant VARIANTS[] = {
-    {"Full match", "Three ends; the jack goes to whoever scored", 2, 4},
-    {"Quick match", "Two ends, for a shorter game", 2, 4},
+    {"Full Match", "Three ends; the jack goes to whoever scored.", 2, 4},
+    {"Quick Match", "Two ends, for a shorter game.", 2, 4},
     {NULL, NULL, 0, 0},
 };
 

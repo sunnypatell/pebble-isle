@@ -310,7 +310,7 @@ static void gather_inputs(void) {
             if (hold != p->cpu_hold) {
                 p->cpu_hold = hold;
                 test_log("slot %d remote %s", i, hold ? "disconnected, cpu takes over" : "reconnected, back to the player");
-                bb_callout(v3_add(p->pos, v3(0, 1.4f, 0)), hold ? "CPU TAKES OVER" : "WELCOME BACK", PLAYER_COLORS[i]);
+                bb_callout(v3_add(p->pos, v3(0, 1.4f, 0)), hold ? "CPU COVERING" : "BACK IN", PLAYER_COLORS[i]);
             }
             if (hold) {
                 bb_ai_think(i, DT, &p->in);

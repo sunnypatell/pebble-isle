@@ -575,7 +575,7 @@ void hud_draw_play(void) {
     }
     // the controls line on the opening only; drawn whole, since its glyphs ignore a fade
     bool hint = first && ((g_phase == PH_INTRO && g_pt > 0.4f) || (g_phase == PH_PLAY && g_clock < 3.5f));
-    if (hint) hud_hint("[PTR] Aim   [A] Hold to load, release to cast   [A] Strike   [B] Reel in", 1.0f);
+    if (hint) hud_hint("[PTR] Aim   [A] Hold to load, release to cast   [A] Strike   [B] Bring the bait in", 1.0f);
     draw_pointers();
 }
 

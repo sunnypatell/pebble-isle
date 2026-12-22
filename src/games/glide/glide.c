@@ -35,21 +35,21 @@ static void prof_add(int slot, u64 t0) { s_prof_acc[slot] += ticks_to_microsecs(
 // the ladder escalates like a missions list: learn the verbs, then combine them under pressure.
 // paces are average speeds in units/s, so targets scale with whatever course the island yields
 static const GlStage STAGES[GL_STAGES] = {
-    {"First Flight", "Fly one clean lap", ST_TIME, 1, 0, 0, 0, 0, 1.25f, 0, 0, 0, 0, {14.0f, 16.0f, 18.0f}},
-    {"Ring Rhythm", "Non-perfect rings cost 1.5 s", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {13.0f, 15.0f, 17.0f}},
-    {"Island Lap", "Two laps against the clock", ST_TIME, 2, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {15.0f, 17.0f, 19.0f}},
-    {"Thermal Rider", "Boost is off. Ride the thermals", ST_TIME, 1, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {13.5f, 15.5f, 17.5f}},
-    {"Duel: The Ace", "Beat a line-perfect rival", ST_DUEL, 2, 1, 1, STYLE_ACE, 0, 1.0f, 0, 0, 0, 0, {15.0f, 17.0f, 19.0f}},
-    {"Star Hunt", "Each missed star costs 5 s", ST_STARS, 1, 0, 0, 0, 0, 1.0f, 0, 0, 0, 5.0f, {13.0f, 15.0f, 17.0f}},
-    {"Narrow Gates", "Small rings. A miss costs 4 s", ST_PRECISION, 1, 0, 0, 0, 0, 0.65f, 0, 4.0f, 0, 0, {14.0f, 16.0f, 18.0f}},
-    {"Slalom", "Weave through offset gates", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {13.5f, 15.5f, 17.5f}},
-    {"Pure Lines", "Two laps, no boost", ST_TIME, 2, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {14.0f, 16.0f, 18.0f}},
-    {"Golden Chain", "Non-perfect rings cost 2 s", ST_CHAIN, 2, 0, 0, 0, 0, 1.0f, 0, 0, 2.0f, 0, {12.5f, 14.5f, 16.5f}},
-    {"Duel: The Booster", "Outrun an aggressive booster", ST_DUEL, 2, 1, 2, STYLE_BOOSTER, 0, 1.0f, 0, 0, 0, 0, {16.0f, 18.0f, 20.0f}},
-    {"Needle", "Tiny rings. A miss costs 5 s", ST_PRECISION, 1, 0, 0, 0, 0, 0.5f, 0, 5.0f, 0, 0, {13.0f, 15.0f, 17.0f}},
-    {"Grand Tour", "Three laps against the clock", ST_TIME, 3, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {15.5f, 17.5f, 19.5f}},
-    {"Pack Race", "Win against three hard rivals", ST_PACK, 0, 3, 2, 0, 0, 1.0f, 0, 0, 0, 0, {16.0f, 18.0f, 20.0f}},
-    {"Sky Master", "Small rings, no boost, misses cost 5 s", ST_PRECISION, 3, 0, 0, 0, 1, 0.6f, 0, 5.0f, 0.5f, 0, {13.0f, 15.0f, 17.0f}},
+    {"First Flight", "Fly one clean lap.", ST_TIME, 1, 0, 0, 0, 0, 1.25f, 0, 0, 0, 0, {14.0f, 16.0f, 18.0f}},
+    {"Ring Rhythm", "Non-perfect rings cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {13.0f, 15.0f, 17.0f}},
+    {"Island Lap", "Two laps against the clock.", ST_TIME, 2, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {15.0f, 17.0f, 19.0f}},
+    {"Thermal Rider", "Boost is off. Ride the thermals.", ST_TIME, 1, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {13.5f, 15.5f, 17.5f}},
+    {"Duel: The Ace", "Beat a line-perfect rival.", ST_DUEL, 2, 1, 1, STYLE_ACE, 0, 1.0f, 0, 0, 0, 0, {15.0f, 17.0f, 19.0f}},
+    {"Star Hunt", "Each missed star costs 5 s.", ST_STARS, 1, 0, 0, 0, 0, 1.0f, 0, 0, 0, 5.0f, {13.0f, 15.0f, 17.0f}},
+    {"Narrow Gates", "Small rings. A miss costs 4 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.65f, 0, 4.0f, 0, 0, {14.0f, 16.0f, 18.0f}},
+    {"Slalom", "Weave through offset gates.", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {13.5f, 15.5f, 17.5f}},
+    {"Pure Lines", "Two laps, no boost.", ST_TIME, 2, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {14.0f, 16.0f, 18.0f}},
+    {"Golden Chain", "Non-perfect rings cost 2 s.", ST_CHAIN, 2, 0, 0, 0, 0, 1.0f, 0, 0, 2.0f, 0, {12.5f, 14.5f, 16.5f}},
+    {"Duel: The Booster", "Outrun an aggressive booster.", ST_DUEL, 2, 1, 2, STYLE_BOOSTER, 0, 1.0f, 0, 0, 0, 0, {16.0f, 18.0f, 20.0f}},
+    {"Needle", "Tiny rings. A miss costs 5 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.5f, 0, 5.0f, 0, 0, {13.0f, 15.0f, 17.0f}},
+    {"Grand Tour", "Three laps against the clock.", ST_TIME, 3, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {15.5f, 17.5f, 19.5f}},
+    {"Pack Race", "Win against three hard rivals.", ST_PACK, 0, 3, 2, 0, 0, 1.0f, 0, 0, 0, 0, {16.0f, 18.0f, 20.0f}},
+    {"Sky Master", "Small rings, no boost, misses cost 5 s.", ST_PRECISION, 3, 0, 0, 0, 1, 0.6f, 0, 5.0f, 0.5f, 0, {13.0f, 15.0f, 17.0f}},
 };
 
 typedef struct { u32 magic; float best[GL_STAGES + 1]; u8 medal[GL_STAGES + 1]; } LadderSave;
@@ -277,7 +277,7 @@ static void select_draw(void) {
     text_font(FONT_DISPLAY);
     text_draw("CHALLENGE LADDER", sx0 + 4, 46, 34, ALIGN_LEFT, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw("Sky Hoops  -  solo", sx0 + sw - 4, 48, 15, ALIGN_RIGHT, rgba(200, 214, 232, 230), NO_OUTLINE);
+    text_draw("Sky Hoops  \xb7  solo", sx0 + sw - 4, 48, 15, ALIGN_RIGHT, rgba(200, 214, 232, 230), NO_OUTLINE);
     d2_rect(sx0 + 4, 68, sw - 8, 1.5f, rgba(255, 255, 255, 60));
     for (int ci = 0; ci <= GL_STAGES; ci++) {
         float x, y, w, h;
@@ -644,7 +644,7 @@ static void medal_panel(void) {
     gl_format_time(gb, sizeof gb, g.target[2]);
     text_draw(tb, x + w - 10, y + 40, 30, ALIGN_RIGHT, with_alpha(WHITE, in), NO_OUTLINE);
     text_font(FONT_UI);
-    snprintf(line, sizeof line, "Gold target %s%s", gb, g.penalty > 0 ? "   -   includes penalties" : "");
+    snprintf(line, sizeof line, "Gold target %s%s", gb, g.penalty > 0 ? "  \xb7  includes penalties" : "");
     text_draw(line, x + 130, y + 80, 15, ALIGN_LEFT, with_alpha(rgb(190, 204, 224), in), NO_OUTLINE);
 }
 
@@ -768,7 +768,7 @@ const GameDef game_glide = {
     "glide",
     "Sky Hoops",
     "Ride the sea breeze and thread every hoop around the isle.",
-    {"[PTR] Point to steer", "[A] Boost", "[B] Air brake", "Fly through every ring!"},
+    {"[PTR] Point to steer", "[A] Boost", "[B] Air brake", "Fly through every ring"},
     {58, 209, 128, 255},
     MUS_GLIDE,
     1,

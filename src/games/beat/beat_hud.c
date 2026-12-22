@@ -328,7 +328,7 @@ static void draw_caption(void) {
         if (bar > 0) t = minf(t, bt + 0.6f);
     } else if (S->role == SEC_FINALE) {
         snprintf(line, sizeof line, "FINALE");
-        snprintf(sub, sizeof sub, B.fireworks ? "The fire is roaring. Bring it home" : "Bring it home together");
+        snprintf(sub, sizeof sub, B.fireworks ? "The fire is roaring. Bring it home." : "Bring it home together");
     } else {
         return;
     }
@@ -520,7 +520,7 @@ void hud_draw_all(void) {
     draw_ladder_plate();
     if ((B.phase == PH_WAIT || B.phase == PH_PLAY) && B.beat < (B.ch.lead_in - 1) * 4.0f) {
         float a = B.phase == PH_WAIT ? 1 : 1 - smoothstep((B.ch.lead_in - 1) * 4.0f - 2, (B.ch.lead_in - 1) * 4.0f - 0.5f, B.beat);
-        hud_hint("[A] Centre   [B] Rim   [1] Timing setup", a);
+        hud_hint("[A] Center   [B] Rim   [1] Timing setup", a);
     }
     if (B.phase == PH_OUTRO && !B.ladder) hud_banner("FINISH", B.pt, rgb(232, 120, 48));
     if (B.phase == PH_OUTRO && B.ladder) hud_banner("SONG OVER", B.pt, rgb(232, 120, 48));

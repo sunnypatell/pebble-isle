@@ -439,7 +439,7 @@ static void tab_content(float x, float y, float w, float h) {
             if (pk >= 0) { s_edit.nose = pk; react(PEB_IDLE, FACE_AUTO, 0.5f); }
             // two cycling choices and five toggles
             static const char* gl[PEB_GLASSES] = {"No glasses", "Round", "Square", "Thin", "Browline", "Shades"};
-            static const char* fh[PEB_FACIAL_HAIRS] = {"Clean shaven", "Moustache", "Full beard", "Stubble", "Goatee",
+            static const char* fh[PEB_FACIAL_HAIRS] = {"Clean shaven", "Mustache", "Full beard", "Stubble", "Goatee",
                                                        "Chin strap", "Goatee + shadow", "Short beard"};
             static const char* tn[5] = {"Blush", "Freckles", "Age lines", "Mole", "Earrings"};
             float cw = (w - 3 * 8) / 4, chh = 30, ty = y + 124;
@@ -479,7 +479,7 @@ static void tab_content(float x, float y, float w, float h) {
             {
                 s8* v[4] = {&s_edit.eye_y, &s_edit.eye_gap, &s_edit.eye_size, &s_edit.eye_tilt};
                 adjust_row(ID_ADJ, x, y + h * 0.62f + 10, w, v, 4);
-                section("Eye colour", x, y + h - 22);
+                section("Eye color", x, y + h - 22);
                 static const GXColor IRIS[PEB_EYE_COLORS] = {{146, 98, 66, 255}, {104, 70, 50, 255}, {156, 126, 72, 255}, {112, 138, 90, 255},
                                                              {104, 138, 170, 255}, {134, 142, 150, 255}, {178, 124, 58, 255}, {66, 50, 44, 255}};
                 int c = swatches(G_EYEC, IRIS, 0, PEB_EYE_COLORS, x + 110, y + h - 40, w - 110, s_edit.eye_color, -1);
@@ -627,7 +627,7 @@ static void tab_content(float x, float y, float w, float h) {
 
 static void draw_editor(void) {
     char sub[48];
-    snprintf(sub, sizeof sub, "%s", s_edit.name[0] ? s_edit.name : "New peb");
+    snprintf(sub, sizeof sub, "%s", s_edit.name[0] ? s_edit.name : "New Peb");
     backdrop("Peb Studio", sub);
     float px = UI_SAFE_X, py = 76, pw = floorf(UI_W * 0.33f), ph = 300;
     // live preview: drag to turn, eyes follow the pointer
@@ -713,7 +713,7 @@ static void draw_editor(void) {
 
 static void draw_roster(void) {
     char sub[32];
-    snprintf(sub, sizeof sub, "%d of %d pebs", g_save.roster_count, ROSTER_MAX);
+    snprintf(sub, sizeof sub, "%d of %d Pebs", g_save.roster_count, ROSTER_MAX);
     backdrop("Peb Studio", sub);
     int n = g_save.roster_count + (g_save.roster_count < ROSTER_MAX ? 1 : 0);
     int cols = UI_W > 700 ? 6 : 4;
@@ -732,7 +732,7 @@ static void draw_roster(void) {
             d2_circle(cx, cy, 24, rgb(232, 238, 244));
             d2_rect(cx - 11, cy - 2, 22, 4, SU_ACCENT);
             d2_rect(cx - 2, cy - 11, 4, 22, SU_ACCENT);
-            text_draw("New peb", cx, y + chh - 18, 17, ALIGN_CENTER, SU_INK, NO_OUTLINE);
+            text_draw("New Peb", cx, y + chh - 18, 17, ALIGN_CENTER, SU_INK, NO_OUTLINE);
             if (st.clicked) { sfx_play(SFX_UI_SELECT, 0.6f, 1, 0); open_editor(-1); }
         } else {
             const Peb* p = &g_save.roster[i];
@@ -1175,7 +1175,7 @@ static void draw_inner(void) {
     else draw_roster();
     if (s_dlg == DLG_CARD) {
         static const char* l[3] = {"Edit", "Delete", "Cancel"};
-        int k = dialog(g_save.roster[s_dlg_card].name, "Choose what to do with this peb.", l, 3);
+        int k = dialog(g_save.roster[s_dlg_card].name, "Choose what to do with this Peb.", l, 3);
         if (k == 0) { s_dlg = DLG_NONE; sfx_play(SFX_UI_SELECT, 0.6f, 1, 0); open_editor(s_dlg_card); }
         else if (k == 1) { s_dlg = DLG_DELETE; su_focus(ID_DLG + 1); sfx_play(SFX_UI_SELECT, 0.5f, 0.9f, 0); }
         else if (k == 2 || (g_pad[0].down & BTN_B)) { s_dlg = DLG_NONE; sfx_play(SFX_UI_BACK, 0.6f, 1, 0); }
@@ -1190,7 +1190,7 @@ static void draw_inner(void) {
         else if (k == 1 || (g_pad[0].down & BTN_B)) { s_dlg = DLG_NONE; sfx_play(SFX_UI_BACK, 0.6f, 1, 0); }
     } else if (s_dlg == DLG_DISCARD) {
         static const char* l[2] = {"Discard", "Keep editing"};
-        int k = dialog("Discard changes?", "Your edits to this peb will be lost.", l, 2);
+        int k = dialog("Discard changes?", "Your edits to this Peb will be lost.", l, 2);
         if (k == 0) { sfx_play(SFX_UI_BACK, 0.6f, 0.9f, 0); leave_editor(); }
         else if (k == 1 || (g_pad[0].down & BTN_B)) { s_dlg = DLG_NONE; sfx_play(SFX_UI_SELECT, 0.5f, 1, 0); }
     }

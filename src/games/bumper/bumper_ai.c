@@ -53,7 +53,7 @@ static const Behave BH[PERS_COUNT + 1] = {
 };
 
 const char* bb_pers_name(int p) {
-    static const char* n[PERS_COUNT + 1] = {"Bully", "Turtle", "Shark", "All-round"};
+    static const char* n[PERS_COUNT + 1] = {"Bully", "Turtle", "Shark", "All-rounder"};
     return n[clampi(p, 0, PERS_COUNT)];
 }
 

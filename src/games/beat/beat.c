@@ -43,18 +43,18 @@ typedef struct {
 } Stage;
 
 static const Stage STAGES[] = {
-    {"First Light", "Land 70% of the beats", MUS_BEAT_1, 0, 1, GOAL_ACC, 70, 1.0f, 0, false},
-    {"Answer the Circle", "Land 80% of the beats", MUS_BEAT_1, 1, 1, GOAL_ACC, 80, 1.0f, 0, false},
-    {"Keep It Burning", "Reach a 32-beat streak", MUS_BEAT_1, 1, 2, GOAL_COMBO, 32, 1.0f, 0, false},
-    {"Night Eyes", "Guides fade early. Land 80%", MUS_BEAT_1, 2, 2, GOAL_ACC, 80, 1.0f, 1, false},
-    {"Tide Line", "Land 85% of the beats", MUS_BEAT_2, 1, 2, GOAL_ACC, 85, 1.0f, 0, false},
-    {"Slap Happy", "Miss no more than 8", MUS_BEAT_2, 1, 2, GOAL_MAXMISS, 8, 1.0f, 0, false},
-    {"Riptide", "Faster. Land 88%", MUS_BEAT_2, 2, 2, GOAL_ACC, 88, 1.06f, 0, false},
-    {"Moonlit Solo", "Solos count only PERFECT. Hit 60% of them", MUS_BEAT_2, 2, 2, GOAL_PSOLO, 60, 1.0f, 0, true},
-    {"Wildfire", "Land 88% of the beats", MUS_BEAT_3, 1, 2, GOAL_ACC, 88, 1.0f, 0, false},
-    {"No Smoke", "Miss no more than 6", MUS_BEAT_3, 2, 2, GOAL_MAXMISS, 6, 1.0f, 0, false},
-    {"Blind Fire", "Guides fade early. Land 90%", MUS_BEAT_3, 2, 2, GOAL_ACC, 90, 1.0f, 1, false},
-    {"Inferno", "Faster. Miss no more than 4", MUS_BEAT_3, 2, 2, GOAL_MAXMISS, 4, 1.06f, 0, false},
+    {"First Light", "Land 70% of the beats.", MUS_BEAT_1, 0, 1, GOAL_ACC, 70, 1.0f, 0, false},
+    {"Answer the Circle", "Land 80% of the beats.", MUS_BEAT_1, 1, 1, GOAL_ACC, 80, 1.0f, 0, false},
+    {"Keep It Burning", "Reach a 32-beat streak.", MUS_BEAT_1, 1, 2, GOAL_COMBO, 32, 1.0f, 0, false},
+    {"Night Eyes", "Guides fade early. Land 80%.", MUS_BEAT_1, 2, 2, GOAL_ACC, 80, 1.0f, 1, false},
+    {"Tide Line", "Land 85% of the beats.", MUS_BEAT_2, 1, 2, GOAL_ACC, 85, 1.0f, 0, false},
+    {"Slap Happy", "Miss no more than 8.", MUS_BEAT_2, 1, 2, GOAL_MAXMISS, 8, 1.0f, 0, false},
+    {"Riptide", "Faster. Land 88%.", MUS_BEAT_2, 2, 2, GOAL_ACC, 88, 1.06f, 0, false},
+    {"Moonlit Solo", "Solos count only PERFECT. Hit 60% of them.", MUS_BEAT_2, 2, 2, GOAL_PSOLO, 60, 1.0f, 0, true},
+    {"Wildfire", "Land 88% of the beats.", MUS_BEAT_3, 1, 2, GOAL_ACC, 88, 1.0f, 0, false},
+    {"No Smoke", "Miss no more than 6.", MUS_BEAT_3, 2, 2, GOAL_MAXMISS, 6, 1.0f, 0, false},
+    {"Blind Fire", "Guides fade early. Land 90%.", MUS_BEAT_3, 2, 2, GOAL_ACC, 90, 1.0f, 1, false},
+    {"Inferno", "Faster. Miss no more than 4.", MUS_BEAT_3, 2, 2, GOAL_MAXMISS, 4, 1.06f, 0, false},
 };
 #define N_STAGES ARRAY_LEN(STAGES)
 
@@ -544,7 +544,7 @@ static void watch_remote(int i) {
     if (!P->autop && P->lost_t > 0.5f) {
         P->autop = true;
         P->plan_note = -1;
-        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering", i + 1);
+        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering.", i + 1);
         notice(msg);
         test_log("beat: %s", msg);
     } else if (P->autop && !lost) {
@@ -705,7 +705,7 @@ static void start_song(MusicId song, int density, int solo_density, float tempo)
 
 // ways to play: the challenge ladder alone, or one of the three songs for anyone
 static const GameVariant VARIANTS[] = {
-    {"Challenge Ladder", "Twelve stages across all three songs", 1, 1},
+    {"Challenge Ladder", "Twelve stages across all three songs.", 1, 1},
     {"Embers", "96 BPM. A warm groove to find the beat", 1, 4},
     {"Tide Line", "120 BPM. Syncopated, slaps off the beat", 1, 4},
     {"Wildfire", "140 BPM. Dense, with rolls and a big finish", 1, 4},
@@ -1436,8 +1436,8 @@ static void icon(float cx, float cy, float size, float t) {
 const GameDef game_beat = {
     "beat",
     "Bonfire Beat",
-    "Drum round the fire and keep it burning",
-    {"[A] Centre stroke   [B] Rim stroke", "Strike as each beat reaches your drum", "Hold [A] through a roll", "[1] Timing setup before the song"},
+    "Drum round the fire and keep it burning.",
+    {"[A] Center stroke   [B] Rim stroke", "Strike as each beat reaches your drum", "Hold [A] through a roll", "[1] Timing setup before the song"},
     {232, 120, 48, 255},
     MUS_BEAT_1,
     1,

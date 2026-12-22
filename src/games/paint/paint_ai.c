@@ -52,7 +52,7 @@ static const Arch AR[ARCH_COUNT + 1] = {
     {"Brawler", 1.3f, 1.0f, 90, 1.8f, 6.0f, 0.9f, 0.0f, 0.35f, 0.0f, 1.0f, 250},
     {"Sniper", 1.15f, 1.0f, 60, 4.0f, 7.0f, 0.8f, 2.2f, 0.0f, 0.0f, 1.0f, 380},
     {"Lasso", 1.05f, 0.75f, 40, 2.2f, 6.5f, 0.8f, 0.0f, 0.0f, 0.4f, 1.4f, 300},
-    {"Allround", 1.2f, 0.85f, 70, 2.0f, 6.8f, 1.0f, 0.0f, 0.05f, 0.2f, 1.4f, 300},
+    {"All-rounder", 1.2f, 0.85f, 70, 2.0f, 6.8f, 1.0f, 0.0f, 0.05f, 0.2f, 1.4f, 300},
 };
 
 const char* ai_arch_name(int arch) { return AR[clampi(arch, 0, ARCH_COUNT)].name; }

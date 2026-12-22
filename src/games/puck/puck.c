@@ -45,18 +45,18 @@ typedef struct {
 } Stage;
 
 static const Stage STAGES[] = {
-    {"Opening Rally", "First to three", ST_WALL, 0, 0, false, false, false, false, false},
-    {"Quick Hands", "A rusher who never lets up", ST_RUSHER, 0, 0, false, false, false, false, false},
-    {"Brass Posts", "Two bumpers on the centre line", ST_SNIPER, 0, 2, false, false, false, false, false},
-    {"Tight Mouths", "Narrow goals", ST_WALL, 1, 0, false, true, false, false, false},
-    {"Double Trouble", "Two pucks at once", ST_TRICKSTER, 1, 0, false, false, true, false, false},
-    {"The Gate", "A sliding gate on the centre line", ST_RUSHER, 1, 0, true, false, false, false, false},
-    {"Slick Lacquer", "A faster puck that barely slows", ST_SNIPER, 1, 0, false, false, false, false, true},
-    {"Small Hands", "You play a smaller mallet", ST_WALL, 2, 0, false, false, false, true, false},
-    {"Pinball", "Four bumpers and narrow goals", ST_TRICKSTER, 2, 4, false, true, false, false, false},
-    {"Rush Hour", "The gate and a fast puck", ST_RUSHER, 2, 0, true, false, false, false, true},
-    {"Crossfire", "Two pucks among the bumpers", ST_SNIPER, 2, 2, false, false, true, false, false},
-    {"Pier Champion", "Gate, narrow goals, fast puck", ST_TRICKSTER, 2, 0, true, true, false, false, true},
+    {"Opening Rally", "First to three.", ST_WALL, 0, 0, false, false, false, false, false},
+    {"Quick Hands", "A rusher who never lets up.", ST_RUSHER, 0, 0, false, false, false, false, false},
+    {"Brass Posts", "Two bumpers on the center line.", ST_SNIPER, 0, 2, false, false, false, false, false},
+    {"Tight Mouths", "Narrow goals.", ST_WALL, 1, 0, false, true, false, false, false},
+    {"Double Trouble", "Two pucks at once.", ST_TRICKSTER, 1, 0, false, false, true, false, false},
+    {"The Gate", "A sliding gate on the center line.", ST_RUSHER, 1, 0, true, false, false, false, false},
+    {"Slick Lacquer", "A faster puck that barely slows.", ST_SNIPER, 1, 0, false, false, false, false, true},
+    {"Small Hands", "You play a smaller mallet.", ST_WALL, 2, 0, false, false, false, true, false},
+    {"Pinball", "Four bumpers and narrow goals.", ST_TRICKSTER, 2, 4, false, true, false, false, false},
+    {"Rush Hour", "The gate and a fast puck.", ST_RUSHER, 2, 0, true, false, false, false, true},
+    {"Crossfire", "Two pucks among the bumpers.", ST_SNIPER, 2, 2, false, false, true, false, false},
+    {"Pier Champion", "Gate, narrow goals, fast puck.", ST_TRICKSTER, 2, 0, true, true, false, false, true},
 };
 #define N_STAGES ARRAY_LEN(STAGES)
 
@@ -486,7 +486,7 @@ static void watch_remote(int i) {
     if (!P->autop && P->lost_t > 0.5f) {
         P->autop = true;
         ai_reset_hand(i, g_ph.mal[i].p);
-        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering", i + 1);
+        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering.", i + 1);
         announce(msg);
     } else if (P->autop && !lost) {
         P->autop = false;
@@ -1507,8 +1507,8 @@ static void icon(float cx, float cy, float size, float t) {
 }
 
 static const GameVariant VARIANTS[] = {
-    {"Two teams", "Two against two on the long table", 4, 4},
-    {"Free-for-all", "Everyone guards a goal on the square table", 4, 4},
+    {"Two Teams", "Two against two on the long table.", 4, 4},
+    {"Free-for-All", "Everyone guards a goal on the square table.", 4, 4},
     {NULL, NULL, 0, 0},
 };
 

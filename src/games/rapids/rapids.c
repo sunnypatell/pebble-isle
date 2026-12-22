@@ -1289,7 +1289,7 @@ static void draw_tally(float a) {
             text_draw(tb, x + w * 0.5f, y + 64, 44, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
             text_font(FONT_UI);
             static const char* mn[4] = {"No medal this time", "Bronze", "Silver", "Gold"};
-            snprintf(buf, sizeof buf, "%s%s", mn[s_medal], s_new_best ? "  -  new best" : "");
+            snprintf(buf, sizeof buf, "%s%s", mn[s_medal], s_new_best ? "  \xb7  new best" : "");
             if (s_medal) progress_draw_medal((Medal)s_medal, x + 44, y + 64, 44, s_pt);
             text_draw(buf, x + w * 0.5f, y + 104, 18, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
         } else text_draw("Out of time", x + w * 0.5f, y + 70, 26, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
@@ -1486,19 +1486,19 @@ static void icon(float cx, float cy, float size, float t) {
 }
 
 static const GameVariant VARIANTS[] = {
-    {"Next stretch", "Solo: the next course on the ladder. Together: a new stretch every time", 1, 4},
-    {"Falls Pool", "A gentle first run from the plunge pool", 1, 4},
-    {"Fern Gully", "Mossy banks, eddies and the first logs", 1, 4},
-    {"Red Canyon", "Sandstone walls and a first ledge drop", 1, 4},
-    {"Mossy Bends", "Tight bends, low branches, a choice of channels", 1, 4},
-    {"The Staircase", "Three ledges in a row", 1, 4},
-    {"Echo Cave", "Into the mountain, under shafts of light", 1, 4},
-    {"Split Rock", "Fast and rocky, or slow with gates", 1, 4},
-    {"Boulder Garden", "Eddies to rest in, pillows to ride", 1, 4},
-    {"The Narrows", "Fast water between sheer walls", 1, 4},
-    {"Thunder Steps", "Big drops, a dark cave, a wave train", 1, 4},
-    {"Lagoon Run", "Through the forest to the open lagoon", 1, 4},
-    {"Source to Sea", "The whole river, falls to lagoon", 1, 4},
+    {"Next Stretch", "Solo: the next course on the ladder. Together: a new stretch every time.", 1, 4},
+    {"Falls Pool", "A gentle first run from the plunge pool.", 1, 4},
+    {"Fern Gully", "Mossy banks, eddies and the first logs.", 1, 4},
+    {"Red Canyon", "Sandstone walls and a first ledge drop.", 1, 4},
+    {"Mossy Bends", "Tight bends, low branches, a choice of channels.", 1, 4},
+    {"The Staircase", "Three ledges in a row.", 1, 4},
+    {"Echo Cave", "Into the mountain, under shafts of light.", 1, 4},
+    {"Split Rock", "Fast and rocky, or slow with gates.", 1, 4},
+    {"Boulder Garden", "Eddies to rest in, pillows to ride.", 1, 4},
+    {"The Narrows", "Fast water between sheer walls.", 1, 4},
+    {"Thunder Steps", "Big drops, a dark cave, a wave train.", 1, 4},
+    {"Lagoon Run", "Through the forest to the open lagoon.", 1, 4},
+    {"Source to Sea", "The whole river, falls to lagoon.", 1, 4},
     {NULL, NULL, 0, 0},
 };
 
@@ -1506,7 +1506,7 @@ const GameDef game_rapids = {
     "rapids",
     "River Run",
     "Race inflatable rafts down the gorge river from the waterfall pool to the lagoon. Read the water, stroke in rhythm, take the gates.",
-    {"[PTR] Point where the raft should head", "[A] Stroke - a steady rhythm builds speed", "[B] Back-paddle for tight turns", "[TILT] Remote held flat: tilt to steer"},
+    {"[PTR] Point where the raft should head", "[A] Stroke in a steady rhythm to build speed", "[B] Back-paddle for tight turns", "[TILT] Or hold the remote flat and tilt to steer"},
     {40, 140, 170, 255},
     MUS_RAPIDS,
     1,

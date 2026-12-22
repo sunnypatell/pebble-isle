@@ -249,7 +249,7 @@ void gl_hud_view(int vi) {
     bool racing = g.phase == PH_RACE && !r->finished && !r->dnf;
     if (v->human && racing && !r->autopilot) reticle(v, k);
     if (r->autopilot && !r->finished) {
-        const char* msg = "REMOTE DISCONNECTED  -  AUTOPILOT";
+        const char* msg = "REMOTE DISCONNECTED  \xb7  AUTOPILOT";
         float w = text_width(msg, 16 * k) + 30 * k, cx = v->x + v->w * 0.5f, y = v->y + v->h * 0.4f;
         d2_skew_rect(cx - w * 0.5f, y - 14 * k, w, 28 * k, 9 * k, rgba(14, 20, 34, 220));
         d2_skew_rect(cx - w * 0.5f, y - 14 * k, 5 * k, 28 * k, 9 * k, rgb(255, 170, 60));
@@ -456,7 +456,7 @@ void gl_hud_global(void) {
         const GlView* v = &g.view[0];
         standings(UI_SAFE_X, 150, 0.85f);
         char buf[40];
-        snprintf(buf, sizeof buf, "LIVE  -  %s", g.peb[v->racer].name);
+        snprintf(buf, sizeof buf, "LIVE  \xb7  %s", g.peb[v->racer].name);
         float w = text_width(buf, 15) + 36;
         float ly = UI_H - UI_SAFE_Y - 30;
         d2_skew_rect(UI_W * 0.5f - w * 0.5f, ly, w, 26, 8, rgba(14, 20, 34, 190));
@@ -479,9 +479,9 @@ void gl_hud_global(void) {
         text_draw(g.stage >= 0 ? g.stage_name : "SKY HOOPS", x + 22, y + 22, 30, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
         text_font(FONT_UI);
         char sub[96];
-        if (g.stage >= 1) snprintf(sub, sizeof sub, "Stage %d  -  %s", g.stage, g.stage_goal);
-        else if (g.stage == 0) snprintf(sub, sizeof sub, "%s  -  %d laps", g.stage_goal, gC.laps);
-        else snprintf(sub, sizeof sub, "Pebble Isle circuit  -  %d laps  -  %d rings", gC.laps, gC.nrings);
+        if (g.stage >= 1) snprintf(sub, sizeof sub, "Stage %d  \xb7  %s", g.stage, g.stage_goal);
+        else if (g.stage == 0) snprintf(sub, sizeof sub, "%s  \xb7  %d laps", g.stage_goal, gC.laps);
+        else snprintf(sub, sizeof sub, "Pebble Isle circuit  \xb7  %d laps  \xb7  %d rings", gC.laps, gC.nrings);
         text_draw(sub, x + 22, y + 44, 14, ALIGN_LEFT, with_alpha(rgb(200, 214, 232), a), NO_OUTLINE);
     }
     if (g.leader_done && g.phase == PH_RACE && g.finished_count < g.n) hud_timer(20.0f - (g.race_t - g.leader_done_t));

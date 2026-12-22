@@ -720,7 +720,7 @@ static void stars_step(GlRacer* r, int i) {
         r->star_t = 0;
         r->face = FACE_GRIN;
         r->face_t = 1.0f;
-        gl_pop(r, "STAR  -  BOOST FULL", rgb(255, 214, 110), 0.95f);
+        gl_pop(r, "STAR  \xb7  BOOST FULL", rgb(255, 214, 110), 0.95f);
         r->star_mask |= 1u << s;
         fx_burst(FX_SPARK, st->pos, gl_fxn(18), 8.0f, rgb(255, 226, 150), 0.45f);
         if (audible(i)) {

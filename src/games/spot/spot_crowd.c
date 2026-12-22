@@ -925,20 +925,20 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
     // texts: confident, quiz-show plain
     const char* nm = r->poster.name;
     switch (rule) {
-        case R_WANTED: snprintf(r->ask, sizeof r->ask, "Find %s", nm); snprintf(r->sub, sizeof r->sub, "Somewhere in this crowd"); break;
-        case R_TWINS: snprintf(r->ask, sizeof r->ask, "Find the identical pair"); snprintf(r->sub, sizeof r->sub, "Two guests match exactly. Pick both"); break;
-        case R_OFFBEAT: snprintf(r->ask, sizeof r->ask, "Who is off the beat?"); snprintf(r->sub, sizeof r->sub, "Everyone moves together, except one"); break;
-        case R_MOOD: snprintf(r->ask, sizeof r->ask, "One expression is different"); snprintf(r->sub, sizeof r->sub, "Look closely at every face"); break;
-        case R_LIGHTS: snprintf(r->ask, sizeof r->ask, "Find %s in the dark", nm); snprintf(r->sub, sizeof r->sub, "Your pointer is a flashlight"); break;
-        case R_SHADOW: snprintf(r->ask, sizeof r->ask, "Which silhouette is %s?", nm); snprintf(r->sub, sizeof r->sub, "Match the hair and hat shape"); break;
-        case R_SPEED: snprintf(r->ask, sizeof r->ask, "Who is the fastest?"); snprintf(r->sub, sizeof r->sub, "Watch the joggers, then pick"); break;
+        case R_WANTED: snprintf(r->ask, sizeof r->ask, "Find %s", nm); snprintf(r->sub, sizeof r->sub, "Somewhere in this crowd."); break;
+        case R_TWINS: snprintf(r->ask, sizeof r->ask, "Find the identical pair"); snprintf(r->sub, sizeof r->sub, "Two guests match exactly. Pick both."); break;
+        case R_OFFBEAT: snprintf(r->ask, sizeof r->ask, "Who is off the beat?"); snprintf(r->sub, sizeof r->sub, "Everyone moves together, except one."); break;
+        case R_MOOD: snprintf(r->ask, sizeof r->ask, "One expression is different"); snprintf(r->sub, sizeof r->sub, "Look closely at every face."); break;
+        case R_LIGHTS: snprintf(r->ask, sizeof r->ask, "Find %s in the dark", nm); snprintf(r->sub, sizeof r->sub, "Your pointer is a flashlight."); break;
+        case R_SHADOW: snprintf(r->ask, sizeof r->ask, "Which silhouette is %s?", nm); snprintf(r->sub, sizeof r->sub, "Match the hair and hat shape."); break;
+        case R_SPEED: snprintf(r->ask, sizeof r->ask, "Who is the fastest?"); snprintf(r->sub, sizeof r->sub, "Watch the joggers, then pick."); break;
         case R_COUNT:
-            if (r->count_kind == COUNT_HATS) { snprintf(r->ask, sizeof r->ask, "How many hats?"); snprintf(r->sub, sizeof r->sub, "Count everyone wearing one"); }
-            else { snprintf(r->ask, sizeof r->ask, "How many in this colour?"); snprintf(r->sub, sizeof r->sub, "Count the matching outfits"); }
+            if (r->count_kind == COUNT_HATS) { snprintf(r->ask, sizeof r->ask, "How many hats?"); snprintf(r->sub, sizeof r->sub, "Count everyone wearing one."); }
+            else { snprintf(r->ask, sizeof r->ask, "How many in this color?"); snprintf(r->sub, sizeof r->sub, "Count the matching outfits."); }
             break;
-        case R_LOST: snprintf(r->ask, sizeof r->ask, "Whose hat is this?"); snprintf(r->sub, sizeof r->sub, "Match it to its owner's colours"); break;
-        case R_SHUFFLE: snprintf(r->ask, sizeof r->ask, "Where is %s now?", nm); snprintf(r->sub, sizeof r->sub, "Keep your eyes on %s", nm); break;
-        case R_SNAP: snprintf(r->ask, sizeof r->ask, "Who changed?"); snprintf(r->sub, sizeof r->sub, "Memorize the crowd. After the flash, one guest is different"); break;
+        case R_LOST: snprintf(r->ask, sizeof r->ask, "Whose hat is this?"); snprintf(r->sub, sizeof r->sub, "Match it to its owner's colors."); break;
+        case R_SHUFFLE: snprintf(r->ask, sizeof r->ask, "Where is %s now?", nm); snprintf(r->sub, sizeof r->sub, "Keep your eyes on %s.", nm); break;
+        case R_SNAP: snprintf(r->ask, sizeof r->ask, "Who changed?"); snprintf(r->sub, sizeof r->sub, "Memorize the crowd. After the flash, one guest is different."); break;
         default: break;
     }
     u64 tb3 = gettime();

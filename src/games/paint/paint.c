@@ -993,7 +993,7 @@ static void gather_and_step(bool act) {
         if (dropped != G.dc[i]) {
             G.dc[i] = dropped;
             if (dropped && !G.bot[i]) ai_init(i, 1, ARCH_PAINTER, G.setup.seed + i * 17);
-            popup_event(i, p->x, p->z, dropped ? "Remote lost: CPU playing" : "Remote back");
+            popup_event(i, p->x, p->z, dropped ? "CPU COVERING" : "BACK IN");
             if (test_active()) test_log("paint: slot %d remote %s at play frame %d", i, dropped ? "disconnected" : "reconnected", G.play_frames);
         }
         t0 = prof_now();

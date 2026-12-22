@@ -154,29 +154,29 @@ typedef struct {
 
 // pop_max gap up stone gold puff back | duck_gap spd dpuff dgold | fish_gap fpuff fgold | amp freq wheel mult
 static const Stage STAGES[] = {
-    {"Opening Act", "Score 200 points", 30, G_SCORE, 200, 0, CK_ANY, false,
+    {"Opening Act", "Score 200 points.", 30, G_SCORE, 200, 0, CK_ANY, false,
      {2, 0.6f, 2.4f, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0.2f, 1.6f, 0.5f, 1}},
-    {"Duck Season", "Hit 8 ducks", 30, G_COUNT, 8, 0, TK_DUCK, false,
+    {"Duck Season", "Hit 8 ducks.", 30, G_COUNT, 8, 0, TK_DUCK, false,
      {1, 1.2f, 2.0f, 0, 0, 0, false, 1.1f, 1.5f, 0, 0, 0, 0, 0, 0.2f, 1.6f, 0.5f, 1}},
-    {"Heavy Stone", "Break 5 stone tikis", 35, G_COUNT, 5, 0, TK_STONE, false,
+    {"Heavy Stone", "Break 5 stone tikis.", 35, G_COUNT, 5, 0, TK_STONE, false,
      {3, 0.5f, 2.6f, 0.55f, 0, 0, true, 2.0f, 1.3f, 0, 0, 0, 0, 0, 0.2f, 1.6f, 0.6f, 1}},
-    {"Lantern Light", "Hit 6 lanterns", 30, G_COUNT, 6, 0, TK_LAMP, false,
+    {"Lantern Light", "Hit 6 lanterns.", 30, G_COUNT, 6, 0, TK_LAMP, false,
      {2, 0.9f, 2.0f, 0, 0, 0, false, 2.2f, 1.4f, 0, 0, 0, 0, 0, 0.45f, 2.2f, 0.8f, 1}},
-    {"Hands Off", "Score 400, no pufferfish", 40, G_SCORE, 400, 0, CK_ANY, true,
+    {"Hands Off", "Score 400, no pufferfish.", 40, G_SCORE, 400, 0, CK_ANY, true,
      {4, 0.4f, 2.0f, 0, 0, 0.35f, true, 1.6f, 1.5f, 0.3f, 0, 0, 0, 0, 0.25f, 1.8f, 0.7f, 1}},
-    {"Spin Cycle", "Knock off 3 gold wedges", 35, G_COUNT, 3, 0, CK_WEDGE_GOLD, false,
+    {"Spin Cycle", "Knock off 3 gold wedges.", 35, G_COUNT, 3, 0, CK_WEDGE_GOLD, false,
      {2, 0.8f, 2.0f, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0.25f, 1.8f, 1.9f, 1}},
-    {"Flying Fish", "Hit 5 leaping fish", 40, G_COUNT, 5, 0, TK_FISH, false,
+    {"Flying Fish", "Hit 5 leaping fish.", 40, G_COUNT, 5, 0, TK_FISH, false,
      {2, 0.8f, 2.0f, 0, 0, 0, false, 0, 0, 0, 0, 0.9f, 0, 0, 0.25f, 1.8f, 0.6f, 1}},
     {"Sharp Eye", "80% accuracy over 25 hits", 50, G_ACC, 80, 25, CK_ANY, false,
      {3, 0.5f, 2.0f, 0.1f, 0.02f, 0.1f, true, 1.5f, 1.7f, 0.1f, 0, 1.8f, 0, 0, 0.3f, 2.0f, 0.9f, 1}},
-    {"Combo Artist", "Reach a 15-hit streak", 45, G_COMBO, 15, 0, CK_ANY, false,
+    {"Combo Artist", "Reach a 15-hit streak.", 45, G_COMBO, 15, 0, CK_ANY, false,
      {4, 0.4f, 1.8f, 0.12f, 0.03f, 0.15f, true, 1.2f, 1.9f, 0.12f, 0, 1.6f, 0.1f, 0, 0.35f, 2.1f, 1.1f, 1}},
-    {"Gold Fever", "Hit 5 gold targets", 35, G_COUNT, 5, 0, CK_GOLD, false,
+    {"Gold Fever", "Hit 5 gold targets.", 35, G_COUNT, 5, 0, CK_GOLD, false,
      {4, 0.35f, 1.6f, 0.1f, 0.3f, 0.12f, true, 1.0f, 2.0f, 0.1f, 0.2f, 1.4f, 0.1f, 0.2f, 0.35f, 2.1f, 1.2f, 1}},
-    {"Full House", "Score 1,200 points", 45, G_SCORE, 1200, 0, CK_ANY, false,
+    {"Full House", "Score 1,200 points.", 45, G_SCORE, 1200, 0, CK_ANY, false,
      {5, 0.3f, 1.5f, 0.15f, 0.05f, 0.12f, true, 0.85f, 2.2f, 0.12f, 0.02f, 1.1f, 0.1f, 0.03f, 0.45f, 2.4f, 1.5f, 1}},
-    {"Grand Gallery", "Score 1,800 points", 60, G_SCORE, 1800, 0, CK_ANY, false,
+    {"Grand Gallery", "Score 1,800 points.", 60, G_SCORE, 1800, 0, CK_ANY, false,
      {6, 0.25f, 1.3f, 0.16f, 0.06f, 0.13f, true, 0.75f, 2.4f, 0.14f, 0.03f, 0.9f, 0.12f, 0.04f, 0.55f, 2.6f, 1.8f, 1}},
 };
 #define N_STAGES ARRAY_LEN(STAGES)
@@ -1900,10 +1900,10 @@ static void versus_waves(void) {
     if (wave == s_wave) return;
     s_wave = wave;
     if (wave == 1) {
-        announce("Stone tikis take three hits. Hold [A] to power throw", false);
+        announce("Stone tikis take three hits. Hold [A] to power throw.", false);
         spawn_pop(2, TK_STONE, false, 3.2f);
     } else if (wave == 2) {
-        announce("Pufferfish cost points. Leave them be", false);
+        announce("Pufferfish cost points. Leave them be.", false);
         spawn_rail(TK_PUFFER, false, 1.6f);
     } else if (wave == 3) {
         announce("Picking up speed", false);
@@ -2321,7 +2321,7 @@ static void watch_remote(int i) {
         b->vx = b->vy = 0;
         b->tgt = -1;
         b->press = b->power = false;
-        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering", i + 1);
+        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering.", i + 1);
         announce(msg, false);
     } else if (P->autop && !lost) {
         P->autop = false;
@@ -3435,9 +3435,9 @@ static void draw_tally(void) {
         text_draw(s_set.peb[i].name, x + w - 12, y + 13, 14, ALIGN_RIGHT, with_alpha(rgb(90, 96, 114), a), NO_OUTLINE);
         int fair = P->throws - P->stolen, acc = fair > 0 ? P->hits * 100 / fair : 0;
         char line[48];
-        if (s_ladder) snprintf(line, sizeof line, "%d cleared  \x7c  %d%% accuracy", s_cleared, acc);
-        else snprintf(line, sizeof line, "%d%% accuracy  \x7c  best x%d", acc, mult_for(P->best_streak));
-        if (text_width(line, 14) > w - 14) snprintf(line, sizeof line, "%d%%  \x7c  best x%d", acc, mult_for(P->best_streak));
+        if (s_ladder) snprintf(line, sizeof line, "%d cleared  \xb7  %d%% accuracy", s_cleared, acc);
+        else snprintf(line, sizeof line, "%d%% accuracy  \xb7  best x%d", acc, mult_for(P->best_streak));
+        if (text_width(line, 14) > w - 14) snprintf(line, sizeof line, "%d%%  \xb7  best x%d", acc, mult_for(P->best_streak));
         text_draw(line, x + w * 0.5f, y + 84, 14, ALIGN_CENTER, with_alpha(rgb(100, 106, 124), a), NO_OUTLINE);
         d2_rect(x + 12, y + h - 3, w - 24, 3, with_alpha(PLAYER_COLORS[i], a));
     }

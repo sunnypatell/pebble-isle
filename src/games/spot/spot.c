@@ -471,7 +471,7 @@ static void read_players(void) {
         if (lost != pl->takeover) {
             pl->takeover = lost;
             if (lost) spot_ai_round_start(p);
-            snprintf(G.notice, sizeof G.notice, lost ? "P%d remote disconnected. CPU playing" : "P%d is back", p + 1);
+            snprintf(G.notice, sizeof G.notice, lost ? "P%d disconnected. CPU is covering." : "P%d reconnected", p + 1);
             G.notice_t = 3.0f;
             sfx_play(SFX_UI_TOAST, 0.7f, 1, 0);
             if (test_active()) test_log("spot slot %d remote %s", p, lost ? "lost: cpu takes over" : "back: human again");
@@ -1310,10 +1310,10 @@ static void init(const MatchSetup* s) {
 }
 
 static void results(MatchResult* out) {
-    snprintf(out->stat_name, sizeof out->stat_name, "%s", G.solo ? "Levels" : "Points");
+    snprintf(out->stat_name, sizeof out->stat_name, "%s", G.solo ? "Stages" : "Points");
     for (int p = 0; p < G.setup.count; p++) {
         out->score[p] = G.solo ? G.cleared : G.pl[p].points;
-        if (G.solo) snprintf(out->label[p], sizeof out->label[p], "Level %d", G.cleared);
+        if (G.solo) snprintf(out->label[p], sizeof out->label[p], "Stage %d", G.cleared);
         else snprintf(out->label[p], sizeof out->label[p], "%d %s", G.pl[p].points, G.pl[p].points == 1 ? "pt" : "pts");
     }
     out->record_score = G.solo && G.setup.human[0] ? G.cleared : -1;
@@ -1328,7 +1328,7 @@ static void shutdown(void) {
 
 static void icon(float cx, float cy, float size, float t) { spot_ui_emblem(cx, cy, size, t); }
 
-static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, "Level %d", score); }
+static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, "Stage %d", score); }
 
 const GameDef game_spot = {
     "spot", "Spot On!", "Find them in the crowd.",

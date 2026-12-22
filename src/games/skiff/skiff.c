@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
-// harbor havoc: motor skiffs with swivel deck cannons duelling inside a walled harbour at
+// harbor havoc: motor skiffs with swivel deck cannons duelling inside a walled harbor at
 // sunset. the stick or d-pad drives, the pointer aims, A fires a ball that banks once off
 // the stonework, B drops a drifting mine. last skiff afloat takes the round
 #include "skiff.h"
@@ -61,39 +61,39 @@ typedef struct {
 #define I BK_IRONCLAD
 // twenty handcrafted missions: each one brings in a new craft, a new layout or a new twist
 static const Mission MISSIONS[] = {
-    {"Moorings", "Sink the two gun buoys", LQ, false, false, 0, 2, {{G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
-    {"Harbour Patrol", "Two patrol dinghies and a buoy", LQ, false, false, 0, 3,
+    {"Moorings", "Sink the two gun buoys.", LQ, false, false, 0, 2, {{G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
+    {"Harbor Patrol", "Two patrol dinghies and a buoy.", LQ, false, false, 0, 3,
      {{D, 4, -5.5f, 1.57f, 11, -5.5f}, {D, 12.3f, 1, 3.14f, 12.3f, -6.5f}, {G, 1, 0, 0, 0, 0}}},
-    {"The Hunter", "It chases, and it banks its shots", LQ, false, false, 0, 1, {{H, 11, -6.5f, -2.2f, 0, 0}}},
-    {"Crossfire", "Three guns and a patrol", LQ, false, false, 0, 4,
+    {"The Hunter", "It chases, and it banks its shots.", LQ, false, false, 0, 1, {{H, 11, -6.5f, -2.2f, 0, 0}}},
+    {"Crossfire", "Three guns and a patrol.", LQ, false, false, 0, 4,
      {{G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}, {G, 1, 0, 0, 0, 0}, {D, 12.3f, 1, 3.14f, 12.3f, -6.5f}}},
-    {"Mortar Barge", "Keep moving: watch for the red rings", LQ, false, false, 0, 3,
+    {"Mortar Barge", "Keep moving: watch for the red rings.", LQ, false, false, 0, 3,
      {{M, 11, -6.5f, 3.14f, 0, 0}, {G, 4.5f, 2.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
-    {"Mine Layer", "Two scouts seeding the harbour", LQ, false, false, 0, 2, {{S, 11, -6.5f, -1.57f, 0, 0}, {S, 11.5f, 1.5f, -1.57f, 0, 0}}},
-    {"Boom Gate", "The booms swing shut at 0:25", LQ, true, false, 0, 3,
+    {"Mine Layer", "Two scouts seeding the harbor.", LQ, false, false, 0, 2, {{S, 11, -6.5f, -1.57f, 0, 0}, {S, 11.5f, 1.5f, -1.57f, 0, 0}}},
+    {"Boom Gate", "The booms swing shut at 0:25.", LQ, true, false, 0, 3,
      {{H, 11, -6.5f, -2.2f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}, {D, 0, -3.5f, 1.57f, 6, -5.5f}}},
-    {"Ironclad", "Plated hull: two hits to sink", LQ, false, false, 0, 2, {{I, 11.5f, 1.5f, -1.57f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}}},
-    {"Fog Bank", "They only show up close", LQ, false, true, 0, 4,
+    {"Ironclad", "Plated hull: two hits to sink.", LQ, false, false, 0, 2, {{I, 11.5f, 1.5f, -1.57f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}}},
+    {"Fog Bank", "They only show up close.", LQ, false, true, 0, 4,
      {{D, 4, -5.5f, 1.57f, 11, -5.5f}, {D, 5, 5.5f, 1.57f, 11, 6.5f}, {D, 12.3f, 1, 3.14f, 12.3f, -6.5f}, {G, 1, 0, 0, 0, 0}}},
-    {"The Pack", "Two hunters working together", LQ, false, false, 0, 2, {{H, 11, -6.5f, -2.2f, 0, 0}, {H, 11.5f, 1.5f, -1.57f, 0, 0}}},
-    {"Bombardment", "Two barges in the boatyard", BY, false, false, 0, 3,
+    {"The Pack", "Two hunters working together.", LQ, false, false, 0, 2, {{H, 11, -6.5f, -2.2f, 0, 0}, {H, 11.5f, 1.5f, -1.57f, 0, 0}}},
+    {"Bombardment", "Two barges in the boatyard.", BY, false, false, 0, 3,
      {{M, 10, -6.5f, 3.14f, 0, 0}, {M, 10, 5, 3.14f, 0, 0}, {S, 11.5f, -1, -1.57f, 0, 0}}},
-    {"Undertow", "The eddy runs round the basin", LQ, false, false, 1.6f, 3,
+    {"Undertow", "The eddy runs round the basin.", LQ, false, false, 1.6f, 3,
      {{H, 11, -6.5f, -2.2f, 0, 0}, {G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
-    {"Sandbar", "The shallows drag at your hull", BY, false, false, 0, 3,
+    {"Sandbar", "The shallows drag at your hull.", BY, false, false, 0, 3,
      {{I, 11.5f, -1, -1.57f, 0, 0}, {S, 10, -6.5f, -1.57f, 0, 0}, {S, 10, 5, -1.57f, 0, 0}}},
-    {"Shadows", "Two hunters inside the fog", BY, false, true, 0, 2, {{H, 10, -6.5f, -2.2f, 0, 0}, {H, 10, 5, -1.57f, 0, 0}}},
-    {"Siege", "Shells from two barges, and plating", BY, false, false, 0, 3,
+    {"Shadows", "Two hunters inside the fog.", BY, false, true, 0, 2, {{H, 10, -6.5f, -2.2f, 0, 0}, {H, 10, 5, -1.57f, 0, 0}}},
+    {"Siege", "Shells from two barges, and plating.", BY, false, false, 0, 3,
      {{M, 10, -6.5f, 3.14f, 0, 0}, {M, 10, 5, 3.14f, 0, 0}, {I, 8, 1.5f, -1.57f, 0, 0}}},
-    {"Minefield", "Three scouts on the eddy", LQ, false, false, 1.2f, 4,
+    {"Minefield", "Three scouts on the eddy.", LQ, false, false, 1.2f, 4,
      {{S, 11, -6.5f, -1.57f, 0, 0}, {S, 11.5f, 1.5f, -1.57f, 0, 0}, {S, 8, 5.5f, -1.57f, 0, 0}, {G, 1, 0, 0, 0, 0}}},
-    {"Iron Line", "Two ironclads and a hunter", BY, false, false, 0, 3,
+    {"Iron Line", "Two ironclads and a hunter.", BY, false, false, 0, 3,
      {{I, 11.5f, -1, -1.57f, 0, 0}, {I, 8, 1.5f, -1.57f, 0, 0}, {H, 10, -6.5f, -2.2f, 0, 0}}},
-    {"Night Watch", "Fog, booms, and a barge behind it all", LQ, true, true, 0, 3,
+    {"Night Watch", "Fog, booms, and a barge behind it all.", LQ, true, true, 0, 3,
      {{H, 11, -6.5f, -2.2f, 0, 0}, {H, 11.5f, 1.5f, -1.57f, 0, 0}, {M, 8, 5.5f, 3.14f, 0, 0}}},
-    {"Armada", "One of everything, on the eddy", BY, false, false, 1.2f, 4,
+    {"Armada", "One of everything, on the eddy.", BY, false, false, 1.2f, 4,
      {{H, 10, -6.5f, -2.2f, 0, 0}, {I, 11.5f, -1, -1.57f, 0, 0}, {S, 10, 5, -1.57f, 0, 0}, {M, 12, 6.5f, 3.14f, 0, 0}}},
-    {"Flagship", "The whole fleet comes out", LQ, true, false, 0, 4,
+    {"Flagship", "The whole fleet comes out.", LQ, true, false, 0, 4,
      {{I, 11.5f, 1.5f, -1.57f, 0, 0}, {I, 8, 5.5f, -1.57f, 0, 0}, {H, 11, -6.5f, -2.2f, 0, 0}, {H, 6, -5.5f, -2.2f, 0, 0}}},
 };
 #undef G
@@ -347,7 +347,7 @@ static void watch_remote(int i) {
     if (!P->autop && P->lost_t > 0.5f) {
         P->autop = true;
         ai_init(i, 1, P->style, s_set.seed + 991u);
-        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering", i + 1);
+        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering.", i + 1);
         announce(msg);
     } else if (P->autop && !lost) {
         P->autop = false;
@@ -956,7 +956,10 @@ static void draw_hud(void) {
     if (s_phase == PH_ROUND_END) {
         char r[40];
         if (s_solo) snprintf(r, sizeof r, s_round_winner == 0 ? "MISSION CLEAR" : s_lives > 0 ? "SUNK" : "GAME OVER");
-        else if (s_round_winner >= 0) snprintf(r, sizeof r, "%s TAKES IT", s_set.peb[s_round_winner].name);
+        else if (s_round_winner >= 0) {
+            snprintf(r, sizeof r, "%s TAKES IT", s_set.peb[s_round_winner].name);
+            for (char* c = r; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+        }
         else snprintf(r, sizeof r, "NO SURVIVORS");
         GXColor bc = s_solo ? (s_round_winner == 0 ? rgb(36, 116, 118) : rgb(150, 60, 52))
                             : s_round_winner >= 0 ? PLAYER_COLORS_DARK[s_round_winner] : rgb(90, 96, 110);
@@ -1055,7 +1058,7 @@ static void results(MatchResult* r) {
     snprintf(r->stat_name, sizeof r->stat_name, "Rounds");
     for (int i = 0; i < s_n; i++) {
         r->score[i] = s_pl[i].wins * 100 + s_pl[i].sinks;
-        snprintf(r->label[i], sizeof r->label[i], "%d %s  \x7c  %d sunk", s_pl[i].wins, s_pl[i].wins == 1 ? "win" : "wins", s_pl[i].sinks);
+        snprintf(r->label[i], sizeof r->label[i], "%d %s  \xb7  %d sunk", s_pl[i].wins, s_pl[i].wins == 1 ? "win" : "wins", s_pl[i].sinks);
     }
     r->record_score = -1;
 }
@@ -1096,7 +1099,7 @@ static void format_missions(int score, char* out, int out_size) { snprintf(out, 
 const GameDef game_skiff = {
     "skiff",
     "Harbor Havoc",
-    "Deck cannons in a walled harbour. Bank your shots off the stone.",
+    "Deck cannons in a walled harbor. Bank your shots off the stone.",
     {"[DPAD] Steer the skiff", "[PTR] Aim the cannon", "[A] Fire", "[B] Drop a mine"},
     {38, 96, 150, 255},
     MUS_SKIFF,
