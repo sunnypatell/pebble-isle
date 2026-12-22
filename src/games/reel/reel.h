@@ -264,7 +264,6 @@ float art_boat_x(void);
 extern Mesh* g_fish_mesh[SH_COUNT];
 
 // ---- reel_hud.c
-void hud_init(void);
 void hud_draw_play(void);
 void hud_draw_icon(float cx, float cy, float size, float t);
 

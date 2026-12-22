@@ -23,14 +23,35 @@ bool reel_front_view(void);
 #define C_SOFT   rgb(96, 104, 120)
 #define C_DARK   rgba(18, 24, 40, 220)
 
-void hud_init(void) {}
+// names shrink to fit their plate
+static void draw_fit(const char* s, float x, float y, float size, float w, int align, GXColor c) {
+    float tw = text_width(s, size);
+    text_draw(s, x, y, tw > w ? size * w / tw : size, align, c, NO_OUTLINE);
+}
 
-static void fit_text(char* out, int n, const char* s, float size, float w) {
-    snprintf(out, n, "%s", s);
-    for (int len = (int)strlen(out); len > 1 && text_width(out, size) > w; len--) {
-        out[len - 1] = 0;
-        if (len >= 3) out[len - 2] = '.';
+// a sentence broken at its spaces over up to three lines; returns how many it took
+static int draw_wrapped(const char* s, float x, float y, float size, float w, float step, GXColor c, bool draw) {
+    int lines = 0;
+    while (*s && lines < 3) {
+        char out[96];
+        int cut = 0;
+        for (int n = 0; n < (int)sizeof out - 1; n++) {
+            out[n] = s[n];
+            if (s[n] && s[n] != ' ') continue;
+            out[n] = 0;
+            if (cut && lines < 2 && text_width(out, size) > w) break;
+            cut = n;
+            if (!s[n]) break;
+            out[n] = ' ';
+        }
+        if (!cut) break;
+        out[cut] = 0;
+        if (draw) text_draw(out, x, y + lines * step, size, ALIGN_LEFT, c, NO_OUTLINE);
+        lines++;
+        s += cut;
+        while (*s == ' ') s++;
     }
+    return lines;
 }
 
 static void fmt_pts(char* out, int n, int pts) {
@@ -38,8 +59,8 @@ static void fmt_pts(char* out, int n, int pts) {
     else snprintf(out, n, "%d", pts);
 }
 
-static void fmt_weight(char* out, int n, float grams) {
-    if (grams >= 1000) snprintf(out, n, "%.2f kg", grams * 0.001f);
+static void fmt_weight(char* out, int n, float grams, int decimals) {
+    if (grams >= 999.5f) snprintf(out, n, "%.*f kg", decimals, grams * 0.001f);
     else snprintf(out, n, "%d g", (int)(grams + 0.5f));
 }
 
@@ -73,19 +94,18 @@ static void draw_scorebug(void) {
         }
         d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 12, 30, 60));
         d2_skew_rect_grad(x, y, w, h, 10, C_PANEL, C_PANEL2);
-        float bx = left ? x + 2 : x + w - 10;
-        d2_skew_rect(bx, y, 8, h, 10, PLAYER_COLORS[s]);
+        d2_skew_rect(left ? x : x + w - 8, y, 8, h, 10, PLAYER_COLORS[s]);
         text_font(FONT_UI);
-        char nm[24];
         float ts = stack ? 13 : w < 150 ? 13 : 15;
-        fit_text(nm, sizeof nm, peb_of(s)->name, ts, w - 78);
-        float tx = left ? x + 18 : x + w - 18;
-        text_draw(nm, tx, stack ? y + h * 0.5f : y + h * 0.36f, ts, left ? ALIGN_LEFT : ALIGN_RIGHT, rgb(50, 56, 72), NO_OUTLINE);
+        // the text leans with the plate, so its lower line starts a little further in or out
+        float tx = left ? x + 20 : x + w - 14;
+        draw_fit(peb_of(s)->name, tx, stack ? y + h * 0.5f : y + h * 0.34f, ts, w - 84, left ? ALIGN_LEFT : ALIGN_RIGHT, rgb(50, 56, 72));
         if (!stack) {
-            char sub[24];
+            char sub[32], wt[16];
+            fmt_weight(wt, sizeof wt, A->kg * 1000, 1);
             if (A->catches == 0) snprintf(sub, sizeof sub, A->human ? "P%d" : "CPU", s + 1);
-            else snprintf(sub, sizeof sub, "%d fish  %.1f kg", A->catches, A->kg);
-            text_draw(sub, tx, y + h * 0.72f, 11, left ? ALIGN_LEFT : ALIGN_RIGHT, C_SOFT, NO_OUTLINE);
+            else snprintf(sub, sizeof sub, "%d fish \xb7 %s", A->catches, wt);
+            draw_fit(sub, tx - 3.5f, y + h * 0.71f, 11, w - 80, left ? ALIGN_LEFT : ALIGN_RIGHT, C_SOFT);
         }
         text_font(FONT_DISPLAY);
         char sc[12];
@@ -105,7 +125,9 @@ static void draw_request_card(void) {
     float a = saturate(t / 0.25f) * (1 - smoothstep(end - 0.35f, end, g_pt));
     if (a <= 0 || reel_front_view()) return;
     const Request* R = &REQUESTS[g_stage];
-    float w = minf(440, UI_W - UI_SAFE_X * 2), h = 96, x = UI_W * 0.5f - w * 0.5f, y = first ? UI_H - UI_SAFE_Y - h - 58 : UI_H * 0.5f - h * 0.5f + 40;
+    float w = minf(440, UI_W - UI_SAFE_X * 2), x = UI_W * 0.5f - w * 0.5f;
+    int lines = draw_wrapped(R->text, 0, 0, 14, w - 40, 18, WHITE, false);
+    float h = 78 + lines * 18, y = first ? UI_H - UI_SAFE_Y - h - 46 : UI_H * 0.5f - h * 0.5f + 40;
     float e = ease_out_cubic(saturate(t / 0.3f));
     y += (1 - e) * 14;
     d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(80 * a)));
@@ -118,11 +140,9 @@ static void draw_request_card(void) {
     text_font(FONT_DISPLAY);
     text_draw(R->name, x + 20, y + 54, 26, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
     text_font(FONT_UI);
-    char line[80];
-    fit_text(line, sizeof line, R->text, 14, w - 40);
-    text_draw(line, x + 20, y + 79, 14, ALIGN_LEFT, with_alpha(rgb(70, 76, 92), a), NO_OUTLINE);
+    draw_wrapped(R->text, x + 20, y + 79, 14, w - 40, 18, with_alpha(rgb(70, 76, 92), a), true);
     char tm[16];
-    snprintf(tm, sizeof tm, "%d s", (int)R->time);
+    snprintf(tm, sizeof tm, "%d seconds", (int)R->time);
     text_font(FONT_DISPLAY);
     text_draw(tm, x + w - 18, y + 24, 16, ALIGN_RIGHT, with_alpha(C_SOFT, a), NO_OUTLINE);
     text_font(FONT_UI);
@@ -130,19 +150,20 @@ static void draw_request_card(void) {
 
 static void draw_request_panel(void) {
     const Request* R = &REQUESTS[g_stage];
-    float w = minf(330, UI_W * 0.5f - 90 - UI_SAFE_X), h = 62, x = UI_SAFE_X, y = UI_SAFE_Y;
+    float w = minf(330, UI_W * 0.5f - 90 - UI_SAFE_X), x = UI_SAFE_X, y = UI_SAFE_Y;
+    int lines = draw_wrapped(R->text, 0, 0, 11, w - 36, 13, WHITE, false);
+    float h = 49 + lines * 13;
     d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 12, 30, 60));
     d2_skew_rect_grad(x, y, w, h, 8, C_PANEL, C_PANEL2);
-    d2_skew_rect(x + 2, y, 8, h, 8, C_ACCENT);
-    char t[48], line[64];
+    d2_skew_rect(x, y, 8, h, 8, C_ACCENT);
+    char t[48];
     snprintf(t, sizeof t, "REQUEST %d OF %d", g_stage + 1, N_REQUESTS);
     text_font(FONT_UI);
     text_draw(t, x + 20, y + 13, 10, ALIGN_LEFT, C_SOFT, NO_OUTLINE);
     text_font(FONT_DISPLAY);
     text_draw(R->name, x + 20, y + 30, 19, ALIGN_LEFT, C_INK, NO_OUTLINE);
     text_font(FONT_UI);
-    fit_text(line, sizeof line, R->text, 11, w - 30);
-    text_draw(line, x + 20, y + 49, 11, ALIGN_LEFT, rgb(70, 76, 92), NO_OUTLINE);
+    draw_wrapped(R->text, x + 20, y + 49, 11, w - 36, 13, rgb(70, 76, 92), true);
     // tries left: small spools of line under the title
     for (int k = 0; k < LADDER_TRIES; k++) {
         float cx = x + w - 18 - (LADDER_TRIES - 1 - k) * 12, cy = y + 13;
@@ -262,26 +283,29 @@ static void draw_card(const Card* c, float a) {
         return;
     }
     const Species* s = &SPECIES[A->card_sp];
-    char nm[32], ln[32], wt[16], pt[16];
-    fit_text(nm, sizeof nm, s->name, 13, w - 16);
-    text_draw(nm, x + 12, y + 13, 13, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+    draw_fit(s->name, x + 13, y + 13, 13, w - 20, ALIGN_LEFT, with_alpha(C_INK, a));
     if (sp_junk(A->card_sp)) {
-        text_draw("No points", x + 12, y + 31, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
+        text_draw(g_ladder ? "Does not count" : "No points", x + 13, y + 31, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
         return;
     }
-    fmt_weight(wt, sizeof wt, A->card_g);
-    snprintf(ln, sizeof ln, "%d cm  %s", (int)(A->card_len + 0.5f), wt);
-    text_draw(ln, x + 12, y + 31, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
+    char ln[32], wt[16], pt[16];
+    fmt_weight(wt, sizeof wt, A->card_g, 2);
+    snprintf(ln, sizeof ln, "%d cm \xb7 %s", (int)(A->card_len + 0.5f), wt);
+    // a request counts fish, not points
+    if (!g_ladder) snprintf(pt, sizeof pt, "+%d", A->card_pts);
+    else if (A->card_step > 0) snprintf(pt, sizeof pt, "%d of %d", A->card_step, REQUESTS[g_stage].count);
+    else pt[0] = 0;
     text_font(FONT_DISPLAY);
-    snprintf(pt, sizeof pt, "+%d", A->card_pts);
-    text_draw(pt, x + w - 10, y + 30, 17, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
+    float pw = pt[0] ? text_width(pt, 17) + 8 : 0;
+    text_draw(pt, x + w - 10, y + 30, 17, ALIGN_RIGHT, with_alpha(g_ladder ? rgb(20, 128, 172) : C_INK, a), NO_OUTLINE);
     text_font(FONT_UI);
+    draw_fit(ln, x + 13, y + 31, 11, w - 23 - pw, ALIGN_LEFT, with_alpha(C_SOFT, a));
     if (A->card_new || A->card_pb || s->rarity >= RAR_RARE) {
         const char* rib = A->card_new ? "NEW SPECIES" : A->card_pb ? "PERSONAL BEST" : s->rarity == RAR_LEGEND ? "PRIZE FISH" : "RARE";
-        float rw = text_width(rib, 9) + 14;
-        float shine = 0.75f + 0.25f * sinf(g_time * 6);
-        d2_skew_rect(x + w - rw - 6, y - 8, rw, 15, 4, with_alpha(color_scale(rgb(232, 176, 60), shine), a));
-        text_draw(rib, x + w - rw * 0.5f - 4, y - 0.5f, 9, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+        float rw = text_width(rib, 10) + 16;
+        float shine = 0.85f + 0.15f * sinf(g_time * 6);
+        d2_skew_rect(x + w - rw - 6, y - 12, rw, 16, 4, with_alpha(color_scale(rgb(206, 142, 26), shine), a));
+        text_draw(rib, x + w - rw * 0.5f - 4, y - 4, 10, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
     }
 }
 
@@ -430,7 +454,11 @@ static void draw_tags(void) {
         float x, y;
         char tag[40];
         if (g_ang[i].human) snprintf(tag, sizeof tag, "P%d  %s", i + 1, peb_of(i)->name);
-        else snprintf(tag, sizeof tag, "%s  |  %s", peb_of(i)->name, STYLE_NAME[g_ang[i].style]);
+        else {
+            // labels hold 23 characters: a long name keeps its place and drops the style
+            int n = snprintf(tag, sizeof tag, "%s \xb7 %s", peb_of(i)->name, STYLE_NAME[g_ang[i].style]);
+            if (n > 23) snprintf(tag, sizeof tag, "%s", peb_of(i)->name);
+        }
         if (head_xy(i, &x, &y)) labels_add(i, x, y, tag, PLAYER_COLORS[i], WHITE, 1, a);
     }
     labels_draw();
@@ -456,17 +484,10 @@ static void draw_tally(void) {
     float a = saturate((g_pt - 0.5f) / 0.4f);
     if (a <= 0) return;
     int order[MAX_ANGLERS];
-    for (int i = 0; i < g_nang; i++) order[i] = i;
-    for (int i = 0; i < g_nang; i++)
-        for (int j = i + 1; j < g_nang; j++) {
-            int si = g_variant == VAR_TROPHY ? g_ang[order[i]].best_pts : g_ang[order[i]].score;
-            int sj = g_variant == VAR_TROPHY ? g_ang[order[j]].best_pts : g_ang[order[j]].score;
-            if (sj > si) {
-                int t = order[i];
-                order[i] = order[j];
-                order[j] = t;
-            }
-        }
+    int n = 0;
+    for (int p = 1; p <= g_nang; p++)
+        for (int i = 0; i < g_nang; i++)
+            if (reel_place(i) == p) order[n++] = i;
     // two columns along the bottom, so the anglers holding up their fish stay in view
     int cols = g_nang > 1 ? 2 : 1, rows = (g_nang + 1) / 2;
     float w = minf(cols == 2 ? 600 : 320, UI_W - UI_SAFE_X * 2), rh = 40, h = 14 + rows * rh, x = UI_W * 0.5f - w * 0.5f, y = UI_H - UI_SAFE_Y - h - 4;
@@ -488,18 +509,15 @@ static void draw_tally(void) {
         GXColor ink = with_alpha(C_INK, a * e);
         text_font(FONT_DISPLAY);
         char pl[4];
-        snprintf(pl, sizeof pl, "%d", r + 1);
+        snprintf(pl, sizeof pl, "%d", reel_place(i) % 10);
         text_draw(pl, rx + 8, ry, 22, ALIGN_CENTER, ink, NO_OUTLINE);
         text_font(FONT_UI);
         d2_rrect(rx + 22, ry - 12, 5, 24, 2, with_alpha(PLAYER_COLORS[i], a * e));
-        char nm[24];
-        fit_text(nm, sizeof nm, peb_of(i)->name, 15, cw - 130);
-        text_draw(nm, rx + 36, ry - 6, 15, ALIGN_LEFT, ink, NO_OUTLINE);
-        char best[48], bestf[48];
-        if (A->best_sp >= 0) snprintf(best, sizeof best, "%s, %d cm", SPECIES[A->best_sp].name, (A->best_len10 + 5) / 10);
+        draw_fit(peb_of(i)->name, rx + 36, ry - 6, 15, cw - 130, ALIGN_LEFT, ink);
+        char best[48];
+        if (A->best_sp >= 0) snprintf(best, sizeof best, "%s \xb7 %d cm", SPECIES[A->best_sp].name, (A->best_len10 + 5) / 10);
         else snprintf(best, sizeof best, "No catch");
-        fit_text(bestf, sizeof bestf, best, 11, cw - 120);
-        text_draw(bestf, rx + 36, ry + 9, 11, ALIGN_LEFT, with_alpha(C_SOFT, a * e), NO_OUTLINE);
+        draw_fit(best, rx + 36, ry + 9, 11, cw - 120, ALIGN_LEFT, with_alpha(C_SOFT, a * e));
         text_font(FONT_DISPLAY);
         char sc[16];
         fmt_pts(sc, sizeof sc, g_variant == VAR_TROPHY ? A->best_pts : A->score);
