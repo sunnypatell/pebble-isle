@@ -16,7 +16,7 @@ static float s_fade;          // 0 = clear, 1 = black
 static int s_fade_dir;        // 1 fading out, -1 fading in
 static u32 s_frames, s_scene_frames;
 static volatile bool s_power, s_reset;
-static bool s_ready, s_screensaver;
+static bool s_ready, s_screensaver, s_leaving;
 
 void app_mark_ready(void) { s_ready = true; }
 
@@ -30,6 +30,7 @@ float app_time(void) { return s_frames * DT; }
 float app_scene_time(void) { return s_scene_frames * DT; }
 
 static void enter(const Scene* s) {
+    input_rumble_stop();   // loading a scene would hold the motor on
     if (s_cur && s_cur->leave) s_cur->leave();
     s_cur = s;
     s_scene_frames = 0;
@@ -47,8 +48,20 @@ void app_goto(const Scene* s) {
 }
 
 void app_quit(void) {
-    music_stop(0.2f);
-    exit(0);
+    if (s_leaving) return;
+    s_leaving = true;
+    s_fade_dir = 1;
+    audio_set_volume(0, 0);
+}
+
+// the loader must not inherit our picture, a buzzing remote or a half-written card
+static void shut_down(void) {
+    VIDEO_SetBlack(true);
+    VIDEO_Flush();
+    VIDEO_WaitVSync();
+    input_rumble_stop();
+    if (s_cur->leave) s_cur->leave();
+    storage_close();
 }
 
 // one fixed 1/60 s step of everything that moves
@@ -61,6 +74,7 @@ static void step(void) {
     if (s_ready) { world_update(); world_life_update(); }
     if (s_fade_dir == 1) {
         s_fade += DT / 0.22f;
+        if (s_fade >= 1 && s_leaving) { shut_down(); exit(0); }
         if (s_fade >= 1) { s_fade = 1; enter(s_next); s_next = NULL; s_fade_dir = -1; }
     } else if (s_fade_dir == -1) {
         s_fade -= DT / 0.28f;
@@ -74,7 +88,7 @@ static void step(void) {
 // someone touches a remote, like the system menu does
 static void draw_idle_dim(void) {
     static float dim;
-    bool on = s_screensaver && !test_active() && input_idle_frames() > 5 * 60 * 60;
+    bool on = s_screensaver && !test_active() && input_idle_frames() > 5 * 60 * gfx_refresh_hz();
     dim = approach(dim, on ? 1.0f : 0.0f, on ? 0.6f : 9.0f);
     if (dim < 0.01f) return;
     d2_begin();
@@ -91,7 +105,7 @@ void app_start(const Scene* first) {
     float steps_per_frame = 60.0f / gfx_refresh_hz(), owed = 0;
     enter(first);
     for (;;) {
-        if (s_power) SYS_ResetSystem(SYS_POWEROFF, 0, 0);
+        if (s_power) { shut_down(); SYS_ResetSystem(SYS_POWEROFF, 0, 0); }
         if (s_reset) app_quit();
         test_frame_begin();
         input_update();

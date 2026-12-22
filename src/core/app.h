@@ -20,7 +20,7 @@ const Scene* app_scene(void);
 bool  app_transitioning(void);
 float app_time(void);                  // seconds since boot (fixed step)
 float app_scene_time(void);            // seconds since the current scene was entered
-void  app_quit(void);                  // back to the homebrew channel / loader
+void  app_quit(void);                  // fade out, then back to the homebrew channel / loader
 void  app_mark_ready(void);            // boot: engine systems are loaded (enables world/fx updates)
 
 #endif
