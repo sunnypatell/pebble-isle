@@ -362,14 +362,14 @@ static void build_leaf_texture(void) {
         u32 h = wt_hash(i, 8181);
         float a = TAU_F * h01(h), r = 25.0f * sqrtf(h01(h >> 5));
         float cx = 32 + sinf(a) * r, cy = 32 + cosf(a) * r * 0.9f;
-        float rot = TAU_F * h01(h >> 11), len = 6.0f + 3.5f * h01(h >> 17), wid = 2.6f + 1.2f * h01(h >> 21);
+        float rot = TAU_F * h01(h >> 11), cr = cosf(rot), sr = sinf(rot), len = 6.0f + 3.5f * h01(h >> 17), wid = 2.6f + 1.2f * h01(h >> 21);
         // sunlit leaves on top, the underside of the clump in its own shade
         float shade = 0.86f - 0.42f * smoothstep(8, 58, cy) + 0.24f * (h01(h >> 25) - 0.3f);
         for (int y = (int)(cy - len - 1); y <= (int)(cy + len + 1); y++)
             for (int x = (int)(cx - len - 1); x <= (int)(cx + len + 1); x++) {
                 if (x < 0 || y < 0 || x >= S || y >= S) continue;
                 float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
-                float lx = dx * cosf(rot) + dy * sinf(rot), ly = -dx * sinf(rot) + dy * cosf(rot);
+                float lx = dx * cr + dy * sr, ly = -dx * sr + dy * cr;
                 if ((lx * lx) / (len * len) + (ly * ly) / (wid * wid) > 1) continue;
                 u8* q = lp + (y * S + x) * 4;
                 q[0] = q[1] = q[2] = (u8)(saturate(shade + 0.1f * (1 - fabsf(ly) / wid)) * 255);
@@ -383,7 +383,10 @@ static void build_leaf_texture(void) {
             q[3] = 255;
         }
     wr_tex_mip_ia8(&s_tex_leaf, S, S, lp, 6);
-    // the distant woods in one sheet: a broadleaf crown and a low bush on the left, a conifer on the right
+}
+
+// the distant woods in one sheet: a broadleaf crown and a low bush on the left, a conifer on the right
+static void build_far_texture(void) {
     enum { F = 128 };
     u8* px = malloc(F * F * 4);
     memset(px, 0, F * F * 4);
@@ -394,10 +397,11 @@ static void build_leaf_texture(void) {
     for (int k = 0; k < 2; k++)
         for (int i = 0; i < 11; i++) {
             float cx = MASS[k][i][0], cy = MASS[k][i][1], r = MASS[k][i][2];
-            for (int y = 1; y < 63; y++)
-                for (int x = 1; x < 63; x++) {
-                    float dx = x + 0.5f - cx, dy = y + 0.5f - cy, a = atan2f(dy, dx);
-                    float rr = r * (1 + 0.09f * sinf(a * 7 + i * 1.7f) + 0.09f * sinf(a * 12 + i * 4.1f)), d = sqrtf(dx * dx + dy * dy) / rr;
+            for (int y = clampi((int)(cy - r * 1.2f), 1, 62); y < 63 && y < cy + r * 1.2f; y++)
+                for (int x = clampi((int)(cx - r * 1.2f), 1, 62); x < 63 && x < cx + r * 1.2f; x++) {
+                    float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+                    if (dx * dx + dy * dy > r * r * 1.4f) continue;
+                    float a = atan2f(dy, dx), rr = r * (1 + 0.09f * sinf(a * 7 + i * 1.7f) + 0.09f * sinf(a * 12 + i * 4.1f)), d = sqrtf(dx * dx + dy * dy) / rr;
                     if (d > 1) continue;
                     float leaf = h01(wt_hash(x / 2 + k * 71, y / 2 + i * 131)) - 0.5f;
                     float up = -dy / rr * 0.75f - dx / rr * 0.2f + sqrtf(1 - d * d) * 0.45f;
@@ -1951,7 +1955,7 @@ static void build_end(void) {
 
 static int s_bstep, s_breg, s_bgrass;
 bool wp_build_step(void) {
-    static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_leaf_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6};
+    static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_leaf_texture, build_far_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6};
     static void (*const POST[])(void) = {log_regions, build_grass_card_tex, log_grass, build_emissive, build_flags, build_tile_tex, build_buoyline, build_prints, wx_build, region_boxes, build_end};
     int npre = ARRAY_LEN(PRE), npost = ARRAY_LEN(POST);
     s_step_t0 = gettime();

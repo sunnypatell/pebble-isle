@@ -230,6 +230,7 @@ void wr_ground_tex(V3 p, float r, GXColor c, const Texture* t) {
     wr_count_tris(2);
 }
 
+// mipmapped textures have power-of-two sides, so wrapping is a mask.
 // ia8 texture (rgba input: r = intensity, a = alpha) with an alpha-weighted mip chain so
 // cutout foliage keeps its color at a distance; tiled 4x4 per level
 void wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels) {
@@ -257,14 +258,14 @@ void wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels) {
             for (int bx = 0; bx < pw; bx += 4)
                 for (int y = 0; y < 4; y++)
                     for (int x = 0; x < 4; x++) {
-                        int sx = (bx + x) % lw, sy = (by + y) % lh;
+                        int sx = (bx + x) & (lw - 1), sy = (by + y) & (lh - 1);
                         *dst++ = A[sy * lw + sx];
                         *dst++ = I[sy * lw + sx];
                     }
         int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
         for (int y = 0; y < nh; y++)
             for (int x = 0; x < nw; x++) {
-                int xs[2] = {(x * 2) % lw, (x * 2 + 1) % lw}, ys[2] = {(y * 2) % lh, (y * 2 + 1) % lh};
+                int xs[2] = {x * 2 & (lw - 1), (x * 2 + 1) & (lw - 1)}, ys[2] = {y * 2 & (lh - 1), (y * 2 + 1) & (lh - 1)};
                 int sa = 0, si = 0, sw = 0;
                 for (int q = 0; q < 4; q++) {
                     int k = ys[q >> 1] * lw + xs[q & 1];
@@ -307,13 +308,13 @@ void wr_tex_mip_i8_fade(Texture* t, int w, int h, const u8* inten, int levels, f
             for (int bx = 0; bx < pw; bx += 8)
                 for (int y = 0; y < 4; y++)
                     for (int x = 0; x < 8; x++) {
-                        int sx = (bx + x) % lw, sy = (by + y) % lh;
+                        int sx = (bx + x) & (lw - 1), sy = (by + y) & (lh - 1);
                         *dst++ = keep < 1 ? (u8)(127.5f + (lvl[sy * lw + sx] - 127.5f) * gain + 0.5f) : lvl[sy * lw + sx];
                     }
         int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
         for (int y = 0; y < nh; y++)
             for (int x = 0; x < nw; x++) {
-                int x0 = (x * 2) % lw, x1 = (x * 2 + 1) % lw, y0 = (y * 2) % lh, y1 = (y * 2 + 1) % lh;
+                int x0 = x * 2 & (lw - 1), x1 = (x * 2 + 1) & (lw - 1), y0 = y * 2 & (lh - 1), y1 = (y * 2 + 1) & (lh - 1);
                 nxt[y * nw + x] = (lvl[y0 * lw + x0] + lvl[y0 * lw + x1] + lvl[y1 * lw + x0] + lvl[y1 * lw + x1] + 2) / 4;
             }
         u8* tmp = lvl; lvl = nxt; nxt = tmp;

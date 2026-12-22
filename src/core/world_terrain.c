@@ -413,24 +413,32 @@ static float crag(float x, float y, float z) {
     return k;
 }
 
-static void ease_crags(void) {
-    float *src = malloc(sizeof s_h), *k = malloc(sizeof s_h);
-    for (int i = 0; i < GV * GV; i++) k[i] = -1;
-    for (int pass = 0; pass < 4; pass++) {
-        memcpy(src, s_h, sizeof s_h);
-        for (int j = 1; j < WT_N; j++)
-            for (int i = 1; i < WT_N; i++) {
-                const float* p = &src[j * GV + i];
-                if (*p < 6) continue;
-                float drop = maxf(maxf(fabsf(p[-1] - *p), fabsf(p[1] - *p)), maxf(fabsf(p[-GV] - *p), fabsf(p[GV] - *p))) / WT_CELL;
-                if (drop < 0.8f) continue;
-                float side = p[-1] + p[1] + p[-GV] + p[GV], diag = p[-GV - 1] + p[-GV + 1] + p[GV - 1] + p[GV + 1], *q = &k[j * GV + i];
-                if (*q < 0) *q = crag(WT_X0 + i * WT_CELL, *p, WT_X0 + j * WT_CELL);
-                s_h[j * GV + i] = lerpf(*p, side / 6 + diag / 12, smoothstep(0.8f, 1.7f, drop) * *q * 0.7f);
-            }
+static bool ease_crags_step(u64 t0) {
+    static float *src, *k;
+    static int row;
+    if (!src) {
+        src = malloc(sizeof s_h);
+        k = malloc(sizeof s_h);
+        for (int i = 0; i < GV * GV; i++) k[i] = -1;
+    }
+    // four passes over the grid, each reading what the last one left
+    for (; row < 4 * WT_N; row++) {
+        int j = row % WT_N;
+        if (wr_ms_since(t0) > 2.5f) return false;
+        if (!j) { memcpy(src, s_h, sizeof s_h); continue; }
+        for (int i = 1; i < WT_N; i++) {
+            const float* p = &src[j * GV + i];
+            if (*p < 6) continue;
+            float drop = maxf(maxf(fabsf(p[-1] - *p), fabsf(p[1] - *p)), maxf(fabsf(p[-GV] - *p), fabsf(p[GV] - *p))) / WT_CELL;
+            if (drop < 0.8f) continue;
+            float side = p[-1] + p[1] + p[-GV] + p[GV], diag = p[-GV - 1] + p[-GV + 1] + p[GV - 1] + p[GV + 1], *q = &k[j * GV + i];
+            if (*q < 0) *q = crag(WT_X0 + i * WT_CELL, *p, WT_X0 + j * WT_CELL);
+            s_h[j * GV + i] = lerpf(*p, side / 6 + diag / 12, smoothstep(0.8f, 1.7f, drop) * *q * 0.7f);
+        }
     }
     free(src);
     free(k);
+    return true;
 }
 
 static void* alloc32z(u32 n) {
@@ -776,91 +784,120 @@ static void build_paving(WBake* out, V3 c, float r_out, float curb_w, u32 seed, 
 
 // ---------------------------------------------------------------- procedural textures
 
-// random lattice shared by every tile: periods are powers of two, so wrapping is a mask
-static u8* s_lat;
-static float tnoise(float x, float y, int period, int seed) {
-    int ix = (int)x, iy = (int)y, m = period - 1, ox = seed * 29, oy = seed * 47;
-    float fx = x - ix, fy = y - iy;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
-#define TL(a, b) s_lat[((((b) & m) + oy) & 127) * 128 + ((((a) & m) + ox) & 127)]
-    float a = TL(ix, iy), b = TL(ix + 1, iy), c = TL(ix, iy + 1), d = TL(ix + 1, iy + 1);
-#undef TL
-    return (a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy) * (2.0f / 255) - 1;
-}
+enum { TX_DETAIL, TX_GRASS, TX_SAND, TX_TROD, TX_ROCK, TX_BOULDER, TX_COUNT };
+#define TEX_S 256
+static u8* s_lat;                     // random lattice shared by every tile
 
-// octaves of it over the unit tile, from oct0 cells across
-static float fbm(float u, float v, int oct0, int octs, float gain, int seed) {
-    float n = 0, amp = 1, tot = 0;
-    for (int o = 0; o < octs; o++) {
-        int p = oct0 << o;
-        n += tnoise((u + 1) * p, (v + 1) * p, p, seed + o) * amp;
+// octaves of value noise over one row of the unit tile, from oct0 cells across. a cell is a whole number of
+// texels wide, so a row needs only its two lattice rows blended once
+static void fbm_row(float* out, int y, int oct0, int octs, float gain, int seed) {
+    float amp = 1, tot = 0, ease[TEX_S / 4];
+    memset(out, 0, sizeof(float) * TEX_S);
+    for (int o = 0; o < octs; o++, seed++, amp *= gain) {
+        int p = oct0 << o, w = TEX_S / p, m = p - 1, ox = seed * 29, oy = seed * 47;
+        for (int k = 0; k < w; k++) { float t = (k + 0.5f) / w; ease[k] = t * t * (3 - 2 * t); }
+        float fy = ease[y % w];
+        const u8 *r0 = &s_lat[((y / w + oy) & 127) * 128], *r1 = &s_lat[((((y / w + 1) & m) + oy) & 127) * 128];
+        float a = lerpf(r0[ox & 127], r1[ox & 127], fy) * (2.0f / 255) - 1;
+        for (int i = 0; i < p; i++) {
+            int c = (((i + 1) & m) + ox) & 127;
+            float b = lerpf(r0[c], r1[c], fy) * (2.0f / 255) - 1, v = a * amp, d = (b - a) * amp;
+            for (int k = 0; k < w; k++) *out++ += v + d * ease[k];
+            a = b;
+        }
+        out -= TEX_S;
         tot += amp;
-        amp *= gain;
     }
-    return n / tot;
+    for (int x = 0; x < TEX_S; x++) out[x] /= tot;
 }
 
 // broken rock: angular facets, each catching the light its own way, with cracks between some of them.
 // cells are taller than wide, the way a cliff splits
-static float facets(float u, float v, int cx, int cy, int seed, float crack) {
-    float fx = (u + 1) * cx, fy = (v + 1) * cy, f1 = 9, f2 = 9;
-    int gx = (int)fx, gy = (int)fy;
-    u32 id = 0;
-    for (int j = gy - 1; j <= gy + 1; j++)
-        for (int i = gx - 1; i <= gx + 1; i++) {
-            u32 h = wt_hash(i % cx + seed * 97, j % cy + seed);
-            float ox = i + 0.02f + 0.96f * (h & 1023) / 1023.0f - fx, oy = j + 0.02f + 0.96f * ((h >> 10) & 1023) / 1023.0f - fy;
-            float d = fabsf(ox) * 0.75f + fabsf(oy) * 0.55f + 0.5f * sqrtf(ox * ox + oy * oy);
-            if (d < f1) { f2 = f1; f1 = d; id = h; } else if (d < f2) f2 = d;
+typedef struct { float x, y, tone, crack; } Stone;
+enum { ROCK_CELLS = 26 * 19 };
+static const struct { int cx, cy, seed; float crack; } ROCKS[5] = {{5, 3, 5, 0.9f}, {11, 8, 9, 0.8f}, {26, 19, 14, 0.5f}, {7, 6, 21, 0.7f}, {19, 15, 26, 0.5f}};
+static Stone* s_stone;
+
+static void lay_stones(void) {
+    s_stone = malloc(sizeof(Stone) * 5 * ROCK_CELLS);
+    for (int l = 0; l < 5; l++)
+        for (int k = 0; k < ROCKS[l].cx * ROCKS[l].cy; k++) {
+            u32 h = wt_hash(k % ROCKS[l].cx + ROCKS[l].seed * 97, k / ROCKS[l].cx + ROCKS[l].seed);
+            s_stone[l * ROCK_CELLS + k] = (Stone){0.02f + 0.96f * (h & 1023) / 1023.0f, 0.02f + 0.96f * ((h >> 10) & 1023) / 1023.0f,
+                                                  (((h >> 20) & 255) / 127.5f - 1) * 0.75f, ROCKS[l].crack * (0.35f + ((h >> 13) & 127) / 127.0f)};
         }
-    float tone = ((id >> 20) & 255) / 127.5f - 1;
-    return tone * 0.75f - crack * smoothstep(0.09f, 0.0f, f2 - f1) * (0.35f + ((id >> 13) & 127) / 127.0f);
 }
 
-enum { TX_DETAIL, TX_GRASS, TX_SAND, TX_TROD, TX_ROCK, TX_BOULDER, TX_COUNT };
-#define TEX_S 256
+static float facets(float u, float v, int layer) {
+    int cx = ROCKS[layer].cx, cy = ROCKS[layer].cy;
+    float fx = (u + 1) * cx, fy = (v + 1) * cy, f1 = 9, f2 = 9;
+    int gx = (int)fx, gy = (int)fy;
+    const Stone *set = &s_stone[layer * ROCK_CELLS], *top = set;
+    float bx = gx - fx, by = gy - fy;
+    for (int j = -1; j <= 1; j++) {
+        const Stone* row = &set[((gy + j) % cy) * cx];
+        for (int i = -1; i <= 1; i++) {
+            const Stone* s = &row[(gx + i) % cx];
+            float ox = fabsf(bx + i + s->x), oy = fabsf(by + j + s->y), d = ox * 0.75f + oy * 0.55f;
+            if (d + 0.5f * maxf(ox, oy) >= f2) continue;
+            d += 0.5f * sqrtf(ox * ox + oy * oy);
+            if (d < f1) { f2 = f1; f1 = d; top = s; } else if (d < f2) f2 = d;
+        }
+    }
+    return top->tone - top->crack * smoothstep(0.09f, 0.0f, f2 - f1);
+}
+
 static float* s_tx;
-static int s_tx_kind, s_tx_row;
+static int s_tx_kind, s_tx_row, s_tx_phase, s_tx_k;
 
 // one row of a ground texture, around 0
 static void tex_row(int y) {
+    static float a[TEX_S], b[TEX_S], c[TEX_S];
     float* f = &s_tx[y * TEX_S];
     float v = (y + 0.5f) / TEX_S;
-    for (int x = 0; x < TEX_S; x++) {
-        float u = (x + 0.5f) / TEX_S, g = hash01(x + s_tx_kind * 311, y) - 0.5f;
-        switch (s_tx_kind) {
-            case TX_DETAIL:
-                f[x] = fbm(u, v, 8, 5, 0.62f, 1) * 25 + (g > 0.44f ? -8 : 0);
-                break;
-            case TX_GRASS:
-                f[x] = fbm(u, v, 8, 4, 0.7f, 7) * 30 + g * 16;
-                break;
-            case TX_SAND: {
-                // wind ripples a hand apart: they bend, fork and die out, with grain over everything
-                float warp = fbm(u, v, 4, 3, 0.55f, 11) * 1.9f, r = sinf(TAU_F * (v * 34 + u * 3 + warp));
-                float amp = smoothstep(-0.45f, 0.35f, fbm(u, v, 4, 2, 0.5f, 19));
-                f[x] = (r - 0.35f * r * r) * (3 + 8 * amp) + fbm(u, v, 16, 3, 0.6f, 23) * 11 + g * 15;
-                break;
+#define GRAIN(x) (hash01((x) + s_tx_kind * 311, y) - 0.5f)
+    switch (s_tx_kind) {
+        case TX_DETAIL:
+            fbm_row(a, y, 8, 5, 0.62f, 1);
+            for (int x = 0; x < TEX_S; x++) f[x] = a[x] * 25 + (GRAIN(x) > 0.44f ? -8 : 0);
+            break;
+        case TX_GRASS:
+            fbm_row(a, y, 8, 4, 0.7f, 7);
+            for (int x = 0; x < TEX_S; x++) f[x] = a[x] * 30 + GRAIN(x) * 16;
+            break;
+        case TX_SAND:
+            // wind ripples a hand apart: they bend, fork and die out, with grain over everything
+            fbm_row(a, y, 4, 3, 0.55f, 11);
+            fbm_row(b, y, 4, 2, 0.5f, 19);
+            fbm_row(c, y, 16, 3, 0.6f, 23);
+            for (int x = 0; x < TEX_S; x++) {
+                float r = sinf(TAU_F * (v * 34 + (x + 0.5f) / TEX_S * 3 + a[x] * 1.9f)), amp = smoothstep(-0.45f, 0.35f, b[x]);
+                f[x] = (r - 0.35f * r * r) * (3 + 8 * amp) + c[x] * 11 + GRAIN(x) * 15;
             }
-            case TX_TROD:
-                f[x] = fbm(u, v, 8, 5, 0.66f, 29) * 21 + g * 14;
-                break;
-            case TX_ROCK:
-            case TX_BOULDER: {
-                float wu = u + 0.035f * fbm(u, v, 8, 3, 0.5f, 31), wv = v + 0.03f * fbm(u, v, 8, 3, 0.55f, 37);
-                if (s_tx_kind == TX_BOULDER) {
-                    f[x] = facets(wu, wv, 7, 6, 21, 0.7f) * 9 + facets(wu, wv, 19, 15, 26, 0.5f) * 8 + fbm(u, v, 16, 4, 0.75f, 43) * 24 + g * 20;
-                    break;
-                }
-                f[x] = facets(wu, wv, 5, 3, 5, 0.9f) * 17 + facets(wu, wv, 11, 8, 9, 0.8f) * 12 + facets(wu, wv, 26, 19, 14, 0.5f) * 7 + fbm(u, v, 16, 4, 0.7f, 41) * 15 + g * 8;
-                break;
+            break;
+        case TX_TROD:
+            fbm_row(a, y, 8, 5, 0.66f, 29);
+            for (int x = 0; x < TEX_S; x++) f[x] = a[x] * 21 + GRAIN(x) * 14;
+            break;
+        case TX_ROCK:
+        case TX_BOULDER: {
+            bool cliff = s_tx_kind == TX_ROCK;
+            fbm_row(a, y, 8, 3, 0.5f, 31);
+            fbm_row(b, y, 8, 3, 0.55f, 37);
+            fbm_row(c, y, 16, 4, cliff ? 0.7f : 0.75f, cliff ? 41 : 43);
+            for (int x = 0; x < TEX_S; x++) {
+                float wu = (x + 0.5f) / TEX_S + 0.035f * a[x], wv = v + 0.03f * b[x];
+                f[x] = cliff ? facets(wu, wv, 0) * 17 + facets(wu, wv, 1) * 12 + facets(wu, wv, 2) * 7 + c[x] * 15 + GRAIN(x) * 8
+                             : facets(wu, wv, 3) * 9 + facets(wu, wv, 4) * 8 + c[x] * 24 + GRAIN(x) * 20;
             }
+            break;
         }
     }
+#undef GRAIN
 }
 
-static void tex_end(Texture* t) {
+// what goes on top of a finished field, a few milliseconds a call; true once there is nothing left
+static bool tex_marks(void) {
     const int S = TEX_S, M = S - 1;
     float* f = s_tx;
     if (s_tx_kind == TX_GRASS) {
@@ -876,17 +913,27 @@ static void tex_end(Texture* t) {
         }
     } else if (s_tx_kind == TX_TROD) {
         // the soft hollows feet leave: ragged, overlapping, most of them nearly filled in again
-        for (int k = 0; k < 130; k++) {
-            u32 h = wt_hash(k, 6101);
+        for (int n = 0; s_tx_k < 130; n++) {
+            if (n == 20) return false;
+            u32 h = wt_hash(s_tx_k++, 6101);
             float cx = h & 255, cy = (h >> 8) & 255, r = 5 + (h >> 16 & 15) * 0.7f, e = 0.5f + (h >> 20 & 15) / 15.0f, q = (h >> 24 & 255) / 255.0f, dp = 2.5f + 9 * q * q * q;
             for (int j = -24; j <= 24; j++)
                 for (int i = -24; i <= 24; i++) {
                     float *p = &f[(((int)cy + j) & M) * S + (((int)cx + i) & M)], sk = i * 0.4f + j;
-                    float d = sqrtf((float)(i * i) * e + sk * sk / e) / r + 0.012f * *p;
+                    float d2 = (i * i) * e + sk * sk / e;
+                    if (d2 > 4 * r * r) continue;
+                    float d = sqrtf(d2) / r + 0.012f * *p;
                     if (d < 1.7f) *p += d < 1 ? -dp * (1 - d * d) : dp * 0.5f * maxf(1 - fabsf(d - 1.3f) / 0.4f, 0);
                 }
         }
+        s_tx_k = 0;
     }
+    return true;
+}
+
+static void tex_end(Texture* t) {
+    const int S = TEX_S;
+    const float* f = s_tx;
     u8* img = malloc(S * S);
     for (int y = 0; y < S; y++)
         for (int x = 0; x < S; x++) {
@@ -911,12 +958,16 @@ static bool build_textures_step(void) {
         s_tx = malloc(TEX_S * TEX_S * sizeof(float));
         s_lat = malloc(128 * 128);
         for (int i = 0; i < 128 * 128; i++) s_lat[i] = (u8)(wt_hash(i, 2027) >> 8);
+        lay_stones();
     }
-    if (!wr_rows(&s_tx_row, TEX_S, tex_row)) return false;
+    if (s_tx_phase == 0) { if (wr_rows(&s_tx_row, TEX_S, tex_row)) s_tx_phase = 1; return false; }
+    if (s_tx_phase == 1) { if (tex_marks()) s_tx_phase = 2; return false; }
     tex_end(OUT[s_tx_kind]);
+    s_tx_phase = 0;
     if (++s_tx_kind < TX_COUNT) return false;
     free(s_tx);
     free(s_lat);
+    free(s_stone);
     s_tx = NULL;
     s_lat = NULL;
     return true;
@@ -935,7 +986,7 @@ bool wt_build_step(void) {
                 for (int i = 0; i < GV; i++) s_h[j * GV + i] = wt_shape(WT_X0 + i * WT_CELL, WT_X0 + j * WT_CELL);
                 if (wr_ms_since(t0) > 2.5f) return false;
             }
-            ease_crags();
+            if (!ease_crags_step(t0)) return false;
             vtxfmt();
             skirt_ring();
             s_bstage++;
