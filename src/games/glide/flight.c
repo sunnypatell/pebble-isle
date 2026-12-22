@@ -150,7 +150,7 @@ static bool audible(int i) {
     return false;
 }
 
-#define SCARF_SEG 0.17f
+#define SCARF_SEG 0.12f
 #define PILOT_LEAN (-0.16f)   // on top of the hang pose, so the head looks ahead rather than down
 static void reset_scarf(GlRacer* r) {
     Mtx gm, pm, bm;
@@ -927,7 +927,7 @@ void gl_racer_visuals(GlRacer* r, float dt) {
     for (int k = 1; k < GL_SCARF_N; k++) {
         V3 v = v3_scale(v3_sub(r->scarf[k], r->scarf_old[k]), 0.84f);
         r->scarf_old[k] = r->scarf[k];
-        float amp = 0.012f * k * (0.5f + saturate(r->speed / 25.0f));
+        float amp = 0.003f * k * (0.5f + saturate(r->speed / 25.0f));
         V3 fl = v3_add(v3_scale(side, sinf(r->flutter * 16.0f - k * 0.9f) * amp), v3_scale(upv, cosf(r->flutter * 12.0f - k * 0.7f) * amp * 0.6f));
         r->scarf[k] = v3_add(v3_add(r->scarf[k], v), v3_add(fl, v3(0, -0.006f, 0)));
     }

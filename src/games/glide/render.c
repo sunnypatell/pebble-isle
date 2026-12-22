@@ -730,7 +730,7 @@ static void draw_racer_fx(const GlView* v) {
         if (d > (split ? 45.0f : 100.0f) || (!own && d < 4.5f) || !visible(r->pos, 4.0f)) continue;
         if (split && !own) continue;
         if (d < 30.0f) draw_rigging(r, 1.0f - smoothstep(10.0f, 20.0f, d));
-        GXColor sc = peb_favorite_color(&g.peb[i]);
+        GXColor sc = PLAYER_COLORS[i];
         if (r->perfect_chain >= 3) sc = color_lerp(sc, GOLD, 0.5f + 0.5f * sinf(g.t * 6.0f));
         draw_scarf(r, sc);
         float flow = r->perfect_chain >= 3 ? 1.0f : 0.0f;
