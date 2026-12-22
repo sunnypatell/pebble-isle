@@ -110,10 +110,10 @@ static void draw_scorebug(void) {
         text_font(FONT_DISPLAY);
         char sc[12];
         fmt_pts(sc, sizeof sc, g_variant == VAR_TROPHY ? A->best_pts : A->score);
-        float px = left ? x + w - 30 : x + 32;
+        float px = left ? x + w - 30 : x + 38;
         text_draw(sc, px, y + h * 0.5f + 1, stack ? 20 : sc[3] ? 24 : 28, ALIGN_CENTER, C_INK, NO_OUTLINE);
         text_font(FONT_UI);
-        if (lead == s) d2_skew_rect(left ? x + w - 54 : x + 8, y + h - 4, 46, 3, 2, rgb(232, 176, 60));
+        if (lead == s) d2_skew_rect(left ? x + w - 54 : x + 14, y + h - 4, 46, 3, 2, rgb(232, 176, 60));
     }
 }
 
