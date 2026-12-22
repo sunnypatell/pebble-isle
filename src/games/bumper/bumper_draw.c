@@ -491,16 +491,56 @@ static Mesh* build_foam_side(int k, float side) {
 
 // an open launch, bow at +x: white hull, navy strake, teak gunwale and sole, two thwarts and an outboard
 static Mesh* build_boat(void) {
+    enum { N = 12, P = 4 };
+    static const float beam[N + 1] = {0.70f, 0.78f, 0.84f, 0.88f, 0.90f, 0.90f, 0.88f, 0.83f, 0.75f, 0.63f, 0.47f, 0.27f, 0.02f};
+    GXColor white = rgb(244, 244, 242), teak = rgb(176, 128, 84), inside = rgb(214, 208, 196);
+    V3 g[2][N + 1][P];
+    for (int s = 0; s < 2; s++)
+        for (int i = 0; i <= N; i++) {
+            float t = (float)i / N, x = lerpf(-2.0f, 2.3f, t), z = (s ? 1 : -1) * beam[i];
+            float sheer = 0.44f + 0.2f * t * t * t, keel = -0.3f + 0.42f * powf(t, 5);
+            g[s][i][0] = v3(x, keel, 0);
+            g[s][i][1] = v3(x, lerpf(keel, sheer, 0.4f), z * 0.8f);
+            g[s][i][2] = v3(x, sheer - 0.11f, z * 0.97f);
+            g[s][i][3] = v3(x, sheer, z);
+        }
     mb_begin(0);
+    for (int s = 0; s < 2; s++)
+        for (int i = 0; i < N; i++) {
+            float sg = s ? 1.0f : -1.0f;
+            for (int q = 0; q < P - 1; q++) {
+                V3 a = g[s][i][q], b = g[s][i + 1][q], c = g[s][i + 1][q + 1], d = g[s][i][q + 1];
+                V3 n = v3_norm(v3_scale(v3_cross(v3_sub(b, a), v3_sub(d, a)), -sg));
+                GXColor col = q == P - 2 ? NAVY : white;
+                if (s) quad4(b, a, d, c, n, col, col, col, col);
+                else quad4(a, b, c, d, n, col, col, col, col);
+            }
+            // gunwale, inner side and half of the sole
+            V3 o0 = g[s][i][3], o1 = g[s][i + 1][3];
+            V3 w0 = v3(o0.x, o0.y, o0.z * 0.88f), w1 = v3(o1.x, o1.y, o1.z * 0.88f), f0 = v3(o0.x, 0.12f, o0.z * 0.78f), f1 = v3(o1.x, 0.12f, o1.z * 0.78f);
+            V3 up = v3(0, 1, 0), in = v3(0, 0.2f, -sg), m0 = v3(o0.x, 0.12f, 0), m1 = v3(o1.x, 0.12f, 0);
+            if (s) {
+                quad4(o0, o1, w1, w0, up, teak, teak, teak, teak);
+                quad4(w0, w1, f1, f0, in, inside, inside, inside, inside);
+                quad4(f0, f1, m1, m0, up, teak, teak, teak, teak);
+            } else {
+                quad4(o1, o0, w0, w1, up, teak, teak, teak, teak);
+                quad4(w1, w0, f0, f1, in, inside, inside, inside, inside);
+                quad4(f1, f0, m0, m1, up, teak, teak, teak, teak);
+            }
+        }
+    V3 tl = g[0][0][3], tr = g[1][0][3];
+    quad4(v3(tl.x, tl.y, tl.z), v3(tr.x, tr.y, tr.z), v3(tr.x, -0.28f, tr.z * 0.6f), v3(tl.x, -0.28f, tl.z * 0.6f), v3(-1, 0, 0), white, white, white, white);
+    quad4(v3(tr.x + 0.02f, tr.y, tr.z), v3(tl.x + 0.02f, tl.y, tl.z), v3(tl.x + 0.02f, 0.1f, tl.z), v3(tr.x + 0.02f, 0.1f, tr.z), v3(1, 0, 0), inside, inside, inside, inside);
     Mtx m;
-    mtx_trs_euler(m, v3(0, 0.3f, 0), v3(PI_F, 0, 0), v3(2.3f, 0.7f, 0.95f));
-    mb_hemisphere(m, 20, 6, rgb(244, 244, 242));
-    mtx_trs(m, v3(0, 0.2f, 0), 0, v3(2.32f, 0.08f, 0.97f));
-    mb_cylinder(m, 20, false, NAVY);
-    mtx_trs(m, v3(0, 0.31f, 0), 0, v3(2.2f, 0.04f, 0.9f));
-    mb_disc(m, 20, rgb(176, 128, 84));
-    mtx_trs(m, v3(-0.5f, 0.42f, 0), 0, v3(0.5f, 0.2f, 1.5f));
-    mb_rounded_box(m, v3(1, 1, 1), 0.2f, 2, rgb(236, 236, 232));
+    for (int k = 0; k < 2; k++) {
+        mtx_trs(m, v3(k ? 0.75f : -0.65f, 0.33f, 0), 0, v3(0.26f, 0.05f, 1.5f));
+        mb_box(m, teak);
+    }
+    mtx_trs(m, v3(-2.12f, 0.5f, 0), 0, v3(1, 1, 1));
+    mb_rounded_box(m, v3(0.3f, 0.36f, 0.24f), 0.07f, 2, rgb(52, 58, 68));
+    mtx_trs(m, v3(-2.1f, 0.0f, 0), 0, v3(0.1f, 0.7f, 0.07f));
+    mb_box(m, rgb(52, 58, 68));
     return mb_end(0);
 }
 
@@ -1015,7 +1055,7 @@ static void draw_boats(void) {
             pose.anim = cheer ? PEB_CHEER : ((int)(ct / 3.0f + idx) % 4 == 0 ? PEB_WAVE : PEB_IDLE);
             pose.t = ct;
             pose.face = cheer ? FACE_GRIN : FACE_AUTO;
-            V3 lp = v3((k - 1) * 1.0f + 0.4f, 0.31f, (k == 1) ? 0.1f : -0.1f);
+            V3 lp = v3(k * 0.95f - 1.15f, 0.12f, k == 1 ? 0.12f : -0.1f);
             V3 wp = mtx_apply(m, lp);
             float fy = atan2f(bb.C.x - wp.x, bb.C.z - wp.z);
             mtx_trs(r, wp, fy, v3(0.9f, 0.9f, 0.9f));
