@@ -156,8 +156,11 @@ static void draw(void) {
         text_font(FONT_DISPLAY);
         float nw = text_width(PI_AUTHOR, 66), nx = cx - nw * 0.5f, ny = cy + 40;
         float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
-        GX_SetScissor((int)((nx - 10) * sx), 0, (int)((nw + 20) * wipe * sx), g_rmode->efbHeight);
-        text_draw(PI_AUTHOR, cx, ny, 66, ALIGN_CENTER, with_alpha(rgb(236, 242, 252), a_out), NO_OUTLINE);
+        int shown = (int)((nw + 20) * wipe * sx);
+        if (shown > 0) {
+            GX_SetScissor((int)((nx - 10) * sx), 0, shown, g_rmode->efbHeight);
+            text_draw(PI_AUTHOR, cx, ny, 66, ALIGN_CENTER, with_alpha(rgb(236, 242, 252), a_out), NO_OUTLINE);
+        }
         float g = saturate((t - 1.35f) / 0.7f);
         if (g > 0 && g < 1) {
             float gx = nx - 40 + (nw + 80) * ease_in_out(g);
@@ -186,7 +189,7 @@ static void draw(void) {
     bool loading = s_stage < (int)NSTAGES;
     float la = loading ? saturate((t - 0.6f) / 0.4f) : 1 - saturate((t - s_done_t) / 0.4f);
     if (la > 0) d2_ring(W - 44, H - 40, 9, 2.5f, t * 7, t * 7 + 4.2f, with_alpha(WHITE, 0.55f * la));
-    text_draw(PI_COPYRIGHT, cx, H - 26, 13, ALIGN_CENTER, with_alpha(WHITE, 0.38f * saturate(t / 0.8f) * b_out), NO_OUTLINE);
+    text_draw(PI_COPYRIGHT, cx, UI_H - UI_SAFE_Y - 10, 13, ALIGN_CENTER, with_alpha(WHITE, 0.38f * saturate(t / 0.8f) * b_out), NO_OUTLINE);
 }
 
 static const Scene scene_boot = {"boot", enter, update, draw, NULL};
