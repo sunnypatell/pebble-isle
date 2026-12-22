@@ -279,7 +279,7 @@ static void free_textures(void) {
 
 #define ROCK_U 12
 static float s_rim[4][ROCK_U + 1];   // each boulder's outline at the waterline
-static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_lid, *s_shaft, *s_blade, *s_pole, *s_banner, *s_finish, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_beam;
+static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_lid, *s_shaft, *s_blade, *s_pole, *s_banner, *s_finish, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_fern, *s_beam;
 
 static void mtx_basis(Mtx m, V3 x, V3 y, V3 z, V3 p) {
     m[0][0] = x.x; m[0][1] = y.x; m[0][2] = z.x; m[0][3] = p.x;
@@ -502,6 +502,24 @@ static void build_raft(void) {
         mb_quad(b, (u16)(b + 1), (u16)(b + 2), (u16)(b + 3));
     }
     s_leaves = mb_end(0);
+    // fern: a crown of fronds that rise, arch over and hang at the tips
+    mb_begin(0);
+    for (int k = 0; k < 8; k++) {
+        float yaw = TAU_F * (k + 0.3f * hf(k, 1, 311)) / 8, len = 0.95f + 0.2f * hf(k, 2, 311), rise = 0.62f + 0.16f * hf(k, 3, 311);
+        V3 out = v3(cosf(yaw), 0, sinf(yaw)), ax = v3(-out.z * 0.21f, 0, out.x * 0.21f);
+        for (int j = 0; j <= 3; j++) {
+            float t = j / 3.0f;
+            V3 c = v3(out.x * len * t, rise * (2.6f * t - 2.3f * t * t), out.z * len * t), n = v3_norm(v3(out.x * t, 1, out.z * t));
+            GXColor col = color_scale(WHITE, 0.55f + 0.45f * t);
+            mb_vert_uv(v3_sub(c, ax), n, col, 0, t);
+            mb_vert_uv(v3_add(c, ax), n, col, 1, t);
+        }
+        for (int j = 0; j < 3; j++) {
+            u16 a = (u16)(k * 8 + j * 2);
+            mb_quad(a, (u16)(a + 1), (u16)(a + 3), (u16)(a + 2));
+        }
+    }
+    s_fern = mb_end(0);
     // light beam: three crossed vertical cards (unit radius, unit height, top at y = 1)
     mb_begin(0);
     for (int k = 0; k < 3; k++) {
@@ -575,7 +593,8 @@ static void place_scenery(void) {
                 case TH_STAIRS:
                     if (r < 0.22f) add_veg(i, side, rng_range(&s_vrng, 5.0f, 8.0f), V_BUSH, 1.6f);
                     else if (r < 0.3f) add_veg(i, side, rng_range(&s_vrng, 6.0f, 9.0f), V_PALM, 0.85f);
-                    else if (r < 0.42f) add_veg(i, side, rng_range(&s_vrng, 0.0f, 0.4f), V_ROCK, 1.2f);
+                    // fallen rocks lie at the foot of the wall: any further out is metres up the face
+                    else if (r < 0.42f) add_veg(i, side, rng_range(&s_vrng, -0.4f, -0.1f), V_ROCK, 1.2f);
                     else if (r < 0.5f) add_veg(i, side, rng_range(&s_vrng, 1.2f, 3.6f), V_FERN, 0.8f);
                     break;
             }
@@ -691,7 +710,7 @@ void art_free(void) {
             if (s_rock[v][m]) mesh_free(s_rock[v][m]);
             s_rock[v][m] = NULL;
         }
-    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_lid, &s_shaft, &s_blade, &s_pole, &s_banner, &s_finish, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_beam};
+    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_lid, &s_shaft, &s_blade, &s_pole, &s_banner, &s_finish, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_fern, &s_beam};
     for (int i = 0; i < ARRAY_LEN(ms); i++) {
         if (*ms[i]) mesh_free(*ms[i]);
         *ms[i] = NULL;
@@ -1042,37 +1061,35 @@ static void draw_logs_branches(void) {
     }
 }
 
+// plants grow out of the haze over the last stretch of their range instead of popping in
+static float grown(float dist, float range) { return 1.0f - smoothstep(range * 0.8f, range, dist); }
+
 static void draw_scenery(void) {
+    static const float RANGE[4] = {[V_PALM] = 84.0f, [V_BUSH] = 60.0f, [V_FERN] = 38.0f, [V_ROCK] = 95.0f};
     int palms = 0;
     for (int i = 0; i < s_nveg; i++) {
         const Veg* v = &s_veg[i];
-        float dist = v3_dist(v->p, g_fr.eye);
-        if (dist > 95.0f || !fr_visible(v->p, 6.0f * v->scale)) continue;
+        float k = v->scale * grown(v3_dist(v->p, g_fr.eye), RANGE[v->kind]);
+        if (k < 0.05f || !fr_visible(v->p, 6.0f * v->scale)) continue;
         Mtx m;
-        mtx_trs(m, v->p, v->yaw, v3(v->scale, v->scale, v->scale));
+        mtx_trs(m, v->p, v->yaw, v3(k, k, k));
         switch (v->kind) {
             case V_PALM:
-                if (palms >= 5 || dist > 80.0f) break;
-                palms++;
+                if (++palms > 7) break;
                 g_cost[COST_VEG] += 700;
                 world_draw_palm(m, 0.05f * sinf(g_anim * 0.9f + i));
                 break;
             case V_BUSH:
-                if (dist > 58.0f) break;
                 world_draw_bush(m, v->var);
                 g_cost[COST_VEG] += 200;
                 break;
             case V_ROCK: world_draw_rock(m, v->var); break;
             case V_FERN:
-                if (dist < 36.0f) {
-                    Mtx f;
-                    mtx_trs_local(f, v->p, v3(0, v->yaw, 0), v3(0.12f * v->scale, 0.5f * v->scale, 0.12f * v->scale));
-                    gfx_cull(GX_CULL_NONE);
-                    gfx_alpha_cutout(true);
-                    gfx_draw_tex(s_leaves, f, &g_tx_fern, rgb(200, 226, 190), true);
-                    gfx_alpha_cutout(false);
-                    gfx_cull(GX_CULL_BACK);
-                }
+                gfx_cull(GX_CULL_NONE);
+                gfx_alpha_cutout(true);
+                gfx_draw_tex(s_fern, m, &g_tx_fern, WHITE, true);
+                gfx_alpha_cutout(false);
+                gfx_cull(GX_CULL_BACK);
                 break;
         }
     }
