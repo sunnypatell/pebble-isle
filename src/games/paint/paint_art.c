@@ -137,26 +137,32 @@ static void build_floor(void) {
     s_m[M_RING] = mb_end(0);
 }
 
+// upright stone: the texture runs along the wall and up it
+static u16 side_uv(V3 p, V3 n, GXColor c, float along) { return mb_vert_uv(p, n, c, along / PAVE_UNITS, p.y / PAVE_UNITS); }
+
 // a slate court border with a crisp white line on its inner lip
 static void build_curb(void) {
     V3 pi[OUT_N], ni[OUT_N], pl[OUT_N], nl[OUT_N], po[OUT_N], no[OUT_N];
     outline(-0.02f, pi, ni);
     outline(0.1f, pl, nl);
     outline(0.55f, po, no);
-    float h = 0.26f, bottom = -1.6f;
-    GXColor top = rgb(176, 168, 154), side = rgb(138, 130, 118), line = rgb(198, 190, 176);
+    float h = 0.26f, bottom = -1.6f, along = 0;
+    GXColor top = rgb(176, 168, 154), side = rgb(138, 130, 118), line = rgb(198, 190, 176), in = rgb(232, 220, 200);
     mb_begin(0);
     for (int i = 0; i < OUT_N; i++) {
         int j = (i + 1) % OUT_N;
-        V3 nin = v3_scale(ni[i], -1), njn = v3_scale(ni[j], -1);
-        mb_quad(vuv(pi[i], nin, side), vuv(pi[j], njn, side), vuv(v3(pi[j].x, h, pi[j].z), njn, side), vuv(v3(pi[i].x, h, pi[i].z), nin, side));
+        // normals lean up to the sky, or this face shades to a black outline round the floor
+        V3 up = v3(0, 0.9f, 0), nin = v3_norm(v3_sub(up, ni[i])), njn = v3_norm(v3_sub(up, ni[j])), noi = v3_norm(v3_add(up, no[i])), noj = v3_norm(v3_add(up, no[j]));
+        float next = along + v3_dist(pi[i], pi[j]);
         V3 im = v3(pi[i].x, h, pi[i].z), jm = v3(pi[j].x, h, pi[j].z);
+        mb_quad(side_uv(pi[i], nin, in, along), side_uv(pi[j], njn, in, next), side_uv(jm, njn, in, next), side_uv(im, nin, in, along));
         V3 il = v3(pl[i].x, h, pl[i].z), jl = v3(pl[j].x, h, pl[j].z);
         V3 io = v3(po[i].x, h, po[i].z), jo = v3(po[j].x, h, po[j].z);
         mb_quad(vuv(im, UP, line), vuv(jm, UP, line), vuv(jl, UP, line), vuv(il, UP, line));
         mb_quad(vuv(il, UP, top), vuv(jl, UP, top), vuv(jo, UP, top), vuv(io, UP, top));
-        mb_quad(vuv(v3(po[i].x, bottom, po[i].z), no[i], side), vuv(io, no[i], side), vuv(jo, no[j], side),
-                vuv(v3(po[j].x, bottom, po[j].z), no[j], side));
+        mb_quad(side_uv(v3(po[i].x, bottom, po[i].z), noi, side, along), side_uv(io, noi, side, along), side_uv(jo, noj, side, next),
+                side_uv(v3(po[j].x, bottom, po[j].z), noj, side, next));
+        along = next;
     }
     s_m[M_CURB] = mb_end(0);
 }

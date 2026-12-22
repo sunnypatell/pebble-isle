@@ -7,6 +7,9 @@
 #include <stdlib.h>
 
 static u8* s_cell;                       // owner code per cell: 0 empty, slot + 1, CELL_PROP, CELL_SOLID
+// whose paint a cell shows: covered cells mirror the floor beside them, so paint runs right up to the stone
+#define SHOWN 0x8000
+static u16 s_show[GRID * GRID];
 static int s_count[MAX_PLAYERS + 1];
 static int s_paintable;
 static u16 s_reg[REGN * REGN][MAX_PLAYERS + 2];
@@ -246,16 +249,17 @@ static u8 s_dirty[NT * NT];
 static int s_scan;
 
 static inline void mark_dirty(int cx, int cz) {
-    // a cell feeds texels up to two cells away
-    int x0 = cx - 2 < 0 ? 0 : (cx - 2) / TILE, x1 = cx + 2 >= GRID ? NT - 1 : (cx + 2) / TILE;
-    int z0 = cz - 2 < 0 ? 0 : (cz - 2) / TILE, z1 = cz + 2 >= GRID ? NT - 1 : (cz + 2) / TILE;
+    // a cell feeds texels up to two cells away, two more through a cell that mirrors it
+    int r = s_show[cz * GRID + cx] & SHOWN ? 4 : 2;
+    int x0 = cx - r < 0 ? 0 : (cx - r) / TILE, x1 = cx + r >= GRID ? NT - 1 : (cx + r) / TILE;
+    int z0 = cz - r < 0 ? 0 : (cz - r) / TILE, z1 = cz + r >= GRID ? NT - 1 : (cz + r) / TILE;
     for (int z = z0; z <= z1; z++)
         for (int x = x0; x <= x1; x++) s_dirty[z * NT + x] = 1;
 }
 
 static inline u8 code_at(int cx, int cz) {
     if ((unsigned)cx >= GRID || (unsigned)cz >= GRID) return 0;
-    u8 c = s_cell[cz * GRID + cx];
+    u8 c = s_cell[s_show[cz * GRID + cx] & ~SHOWN];
     return IS_SOLID(c) ? 0 : c;
 }
 
@@ -294,6 +298,7 @@ void grid_init(const Obstacle* obs, int n) {
     if (!s_cell) s_cell = pi_alloc(GRID * GRID, 32, "paint grid");
     memset(s_count, 0, sizeof s_count);
     memset(s_reg, 0, sizeof s_reg);
+    memset(s_show, 0, sizeof s_show);
     s_paintable = 0;
     // the curb first, then each prop only over its own footprint (keeps stage loads cheap)
     for (int cz = 0; cz < GRID; cz++)
@@ -315,6 +320,23 @@ void grid_init(const Obstacle* obs, int n) {
             int r = (cz / REG) * REGN + cx / REG;
             s_reg[r][0]++;
             s_reg[r][MAX_PLAYERS + 1]++;
+        }
+    for (int cz = 0; cz < GRID; cz++)
+        for (int cx = 0; cx < GRID; cx++) {
+            int i = cz * GRID + cx, best = 99, at = i;
+            u8 c = s_cell[i];
+            s_show[i] &= SHOWN;
+            // two cells deep under props, one under the curb: any further and it would show past it
+            int reach = c == CELL_PROP ? 2 : c == CELL_SOLID ? 1 : 0;
+            for (int dz = -reach; dz <= reach; dz++)
+                for (int dx = -reach; dx <= reach; dx++) {
+                    int x = cx + dx, z = cz + dz, d = dx * dx + dz * dz;
+                    if ((unsigned)x >= GRID || (unsigned)z >= GRID || d >= best || IS_SOLID(s_cell[z * GRID + x])) continue;
+                    best = d;
+                    at = z * GRID + x;
+                }
+            s_show[i] |= (u16)at;
+            if (at != i) s_show[at] |= SHOWN;
         }
     for (int nz = 0; nz < NAV; nz++)
         for (int nx = 0; nx < NAV; nx++) {
@@ -702,9 +724,8 @@ void grid_draw(V3 org) {
     GX_SetTevKColor(GX_KCOLOR1, rgb(200, 200, 196));
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
-    float y = org.y + 0.012f;
-    V3 q[4] = {arena_to_world(org, -ARENA_HALF, y - org.y, -ARENA_HALF), arena_to_world(org, ARENA_HALF, y - org.y, -ARENA_HALF),
-               arena_to_world(org, ARENA_HALF, y - org.y, ARENA_HALF), arena_to_world(org, -ARENA_HALF, y - org.y, ARENA_HALF)};
+    const float H = ARENA_HALF, y = 0.014f;
+    V3 q[4] = {arena_to_world(org, -H, y, -H), arena_to_world(org, H, y, -H), arena_to_world(org, H, y, H), arena_to_world(org, -H, y, H)};
     guVector v[4];
     for (int i = 0; i < 4; i++) guVecMultiply(view, &q[i], &v[i]);
     static const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
