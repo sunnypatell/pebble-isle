@@ -129,6 +129,7 @@ typedef struct {
     float finish_time, lap_start, lap_time[4];
     float cross_t;            // race time of the latest gate crossing, exact within the frame
     bool crossed_line;        // finished this step, place still to be settled
+    float auto_t;             // seconds the autopilot flew for a lost remote
     float wrong_t, missed_t, bump_t, flare_t, freeze_t, star_t, pass_t, perfect_t, lap_flash_t;
     int last_ring;            // ring index passed most recently (for the pop anim)
     V3 pass_vel;              // how the glider was moving as it went through
@@ -198,8 +199,8 @@ typedef struct {
     const GlStage* st;
     char stage_name[32], stage_goal[64];
     bool no_boost, ladder_done;
-    float penalty, target[3], best[GL_STAGES + 1];
-    int medal, sel_hover, sel_press, race_laps;
+    float penalty, target[3];
+    int medal, sel_hover, sel_press;
     float sel_t, sel_fade, intro_fade;
     bool solo_menu, fuzz, time_up;
     int film_state, film_ring;
@@ -260,6 +261,7 @@ void gl_glider_mtx(const GlRacer* r, Mtx out);
 void gl_peb_mtx(const GlRacer* r, Mtx glider, Mtx out);
 void gl_body_mtx(const GlRacer* r, Mtx peb, Mtx out);
 bool gl_star_hunt(void);
+bool gl_flown_by_hand(const GlRacer* r);
 
 // render.c
 void gl_render_init(void);

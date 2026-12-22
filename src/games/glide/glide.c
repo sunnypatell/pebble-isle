@@ -33,24 +33,27 @@ static void prof_add(int slot, u64 t0) { s_prof_acc[slot] += ticks_to_microsecs(
 #define LADDER_MAGIC 0x474c4431u
 
 // the ladder escalates like a missions list: learn the verbs, then combine them under pressure.
-// paces are average speeds in units/s, so targets scale with whatever course the island yields
+// paces are average speeds in units/s with penalties included, so targets scale with whatever course
+// the island yields. bronze is a first-timer's good run, silver a decent player's usual one, and gold
+// takes practice (measured with bot_skill 0, 1 and 2)
 static const GlStage STAGES[GL_STAGES] = {
-    {"First Flight", "Fly one clean lap.", ST_TIME, 1, 0, 0, 0, 0, 1.25f, 0, 0, 0, 0, {14.0f, 16.0f, 18.0f}},
-    {"Ring Rhythm", "Non-perfect rings cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {13.0f, 15.0f, 17.0f}},
-    {"Island Lap", "Two laps against the clock.", ST_TIME, 2, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {15.0f, 17.0f, 19.0f}},
-    {"Thermal Rider", "Boost is off. Ride the thermals.", ST_TIME, 1, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {13.5f, 15.5f, 17.5f}},
-    {"Duel: The Ace", "Beat a line-perfect rival.", ST_DUEL, 2, 1, 1, STYLE_ACE, 0, 1.0f, 0, 0, 0, 0, {15.0f, 17.0f, 19.0f}},
-    {"Star Hunt", "Each missed star costs 5 s.", ST_STARS, 1, 0, 0, 0, 0, 1.0f, 0, 0, 0, 5.0f, {13.0f, 15.0f, 17.0f}},
-    {"Narrow Gates", "Small rings. A miss costs 4 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.65f, 0, 4.0f, 0, 0, {14.0f, 16.0f, 18.0f}},
-    {"Slalom", "Weave through offset gates.", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {13.5f, 15.5f, 17.5f}},
-    {"Pure Lines", "Two laps, no boost.", ST_TIME, 2, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {14.0f, 16.0f, 18.0f}},
-    {"Golden Chain", "Non-perfect rings cost 2 s.", ST_CHAIN, 2, 0, 0, 0, 0, 1.0f, 0, 0, 2.0f, 0, {12.5f, 14.5f, 16.5f}},
-    {"Duel: The Booster", "Outrun an aggressive booster.", ST_DUEL, 2, 1, 2, STYLE_BOOSTER, 0, 1.0f, 0, 0, 0, 0, {16.0f, 18.0f, 20.0f}},
-    {"Needle", "Tiny rings. A miss costs 5 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.5f, 0, 5.0f, 0, 0, {13.0f, 15.0f, 17.0f}},
-    {"Grand Tour", "Three laps against the clock.", ST_TIME, 3, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {15.5f, 17.5f, 19.5f}},
-    {"Pack Race", "Win against three hard rivals.", ST_PACK, 0, 3, 2, 0, 0, 1.0f, 0, 0, 0, 0, {16.0f, 18.0f, 20.0f}},
-    {"Sky Master", "Small rings, no boost, misses cost 5 s.", ST_PRECISION, 3, 0, 0, 0, 1, 0.6f, 0, 5.0f, 0.5f, 0, {13.0f, 15.0f, 17.0f}},
+    {"First Flight", "Fly one clean lap.", ST_TIME, 1, 0, 0, 0, 0, 1.25f, 0, 0, 0, 0, {15.0f, 22.0f, 27.0f}},
+    {"Ring Rhythm", "Off-center rings cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {12.0f, 15.5f, 18.5f}},
+    {"Island Lap", "Two laps against the clock.", ST_TIME, 2, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.5f}},
+    {"Thermal Rider", "Boost is off. Ride the thermals.", ST_TIME, 1, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {16.0f, 19.5f, 22.5f}},
+    {"Duel: The Ace", "Beat a line-perfect rival.", ST_DUEL, 2, 1, 1, STYLE_ACE, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.0f}},
+    {"Star Hunt", "Each missed star costs 5 s.", ST_STARS, 1, 0, 0, 0, 0, 1.0f, 0, 0, 0, 5.0f, {10.0f, 13.5f, 16.5f}},
+    {"Narrow Gates", "Small rings. A miss costs 4 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.65f, 0, 4.0f, 0, 0, {11.5f, 16.5f, 21.0f}},
+    {"Slalom", "Weave through offset gates.", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {17.0f, 22.0f, 25.5f}},
+    {"Pure Lines", "Two laps, no boost.", ST_TIME, 2, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {16.0f, 19.0f, 22.0f}},
+    {"Golden Chain", "Two laps. Off-center rings cost 2 s.", ST_CHAIN, 2, 0, 0, 0, 0, 1.0f, 0, 0, 2.0f, 0, {11.5f, 14.0f, 16.8f}},
+    {"Duel: The Booster", "Outrun an aggressive booster.", ST_DUEL, 2, 1, 2, STYLE_BOOSTER, 0, 1.0f, 0, 0, 0, 0, {18.0f, 23.0f, 26.5f}},
+    {"Needle", "Tiny rings. A miss costs 5 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.5f, 0, 5.0f, 0, 0, {10.0f, 14.0f, 18.0f}},
+    {"Grand Tour", "Three laps against the clock.", ST_TIME, 3, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {17.5f, 22.5f, 26.5f}},
+    {"Pack Race", "Win against three hard rivals.", ST_PACK, 0, 3, 2, 0, 0, 1.0f, 0, 0, 0, 0, {18.0f, 23.0f, 26.5f}},
+    {"Sky Master", "Small rings, no boost. Miss 5 s, off-center 0.5 s.", ST_PRECISION, 3, 0, 0, 0, 1, 0.6f, 0, 5.0f, 0.5f, 0, {11.0f, 15.5f, 18.3f}},
 };
+static const float GP_PACE[3] = {17.0f, 22.0f, 26.0f};
 
 typedef struct { u32 magic; float best[GL_STAGES + 1]; u8 medal[GL_STAGES + 1]; } LadderSave;
 static LadderSave s_save;
@@ -118,7 +121,7 @@ static void start_race(int stage) {
         g.no_boost = g.st->no_boost;
     } else if (stage == 0) {
         snprintf(g.stage_name, sizeof g.stage_name, "Grand Prix");
-        snprintf(g.stage_goal, sizeof g.stage_goal, "Full race against the clock");
+        snprintf(g.stage_goal, sizeof g.stage_goal, "The full race against the clock.");
     }
     g.nhumans = 0;
     for (int i = 0; i < g.n; i++)
@@ -126,16 +129,13 @@ static void start_race(int stage) {
     gl_course_free();
     gl_render_free();
     gl_course_build(g.setup.seed, g.st ? g.st->ring_scale : 1.0f, g.st ? g.st->slalom : 0.0f);
-    int race_laps = gC.laps;
     if (g.st && g.st->laps > 0) gC.laps = g.st->laps;
     if (g.stage >= 0) {
         // medal targets from the stage pace and this island's lap length
-        float paces[3] = {16.0f, 18.0f, 20.0f};
-        for (int m = 0; m < 3; m++) g.target[m] = gC.laps * gC.lap_len / (g.st ? g.st->pace[m] : paces[m]);
-        test_log("glide: stage %d '%s' laps %d (race %d) targets bronze %.1f silver %.1f gold %.1f", g.stage, g.stage_name, gC.laps,
-                 race_laps, g.target[0], g.target[1], g.target[2]);
+        for (int m = 0; m < 3; m++) g.target[m] = gC.laps * gC.lap_len / (g.st ? g.st->pace[m] : GP_PACE[m]);
+        test_log("glide: stage %d '%s' laps %d targets bronze %.1f silver %.1f gold %.1f", g.stage, g.stage_name, gC.laps, g.target[0],
+                 g.target[1], g.target[2]);
     }
-    g.race_laps = race_laps;
     cast_pebs();
     gl_racers_init();
     gl_render_init();
@@ -310,7 +310,9 @@ static void select_draw(void) {
     float sh = compact ? 54 : 38, y = UI_H - UI_SAFE_Y - sh - 4, sy = y + (compact ? 35 : 19);
     d2_skew_rect(sx0, y, sw - 12, sh, 12, rgba(14, 20, 34, 210));
     d2_skew_rect(sx0, y, 6, sh, 12, rgb(41, 182, 236));
-    const char* goal = ci == 0 ? "The full race against the clock, laps set by the island" : STAGES[ci - 1].goal;
+    char gp[48];
+    snprintf(gp, sizeof gp, "The full race against the clock, %d laps.", gC.laps);
+    const char* goal = ci == 0 ? gp : STAGES[ci - 1].goal;
     text_draw(goal, sx0 + 20, sy, compact ? 14 : 16, ALIGN_LEFT, WHITE, NO_OUTLINE);
     if (compact) {
         char head[48];
@@ -323,7 +325,7 @@ static void select_draw(void) {
     {
         const GlStage* st = ci > 0 ? &STAGES[ci - 1] : NULL;
         int laps = st && st->laps ? st->laps : gC.laps;
-        float gold = laps * gC.lap_len / (st ? st->pace[2] : 20.0f);
+        float gold = laps * gC.lap_len / (st ? st->pace[2] : GP_PACE[2]);
         char gb[16], bb[16] = "-", line[64];
         gl_format_time(gb, sizeof gb, gold);
         if (s_save.best[ci] > 0) gl_format_time(bb, sizeof bb, s_save.best[ci]);
@@ -531,14 +533,19 @@ static void spectator(void) {
     }
 }
 
+static bool stage_must_win(void) { return g.st && (g.st->type == ST_DUEL || g.st->type == ST_PACK); }
+
 static void stage_result(void) {
     if (g.stage < 0) return;
     const GlRacer* r = &g.r[0];
     g.medal = 0;
+    if (r->finished && !gl_flown_by_hand(r)) {
+        test_log("glide: stage %d flown by the autopilot for %.1fs, no medal", g.stage, r->auto_t);
+        return;
+    }
     if (r->finished) {
         float eff = r->finish_time + g.penalty;
-        bool must_win = g.st && (g.st->type == ST_DUEL || g.st->type == ST_PACK);
-        if (!must_win || r->finish_place == 1)
+        if (!stage_must_win() || r->finish_place == 1)
             for (int m = 0; m < 3; m++)
                 if (eff <= g.target[m]) g.medal = m + 1;
         if (s_save.best[g.stage] <= 0 || eff < s_save.best[g.stage]) s_save.best[g.stage] = eff;
@@ -639,12 +646,19 @@ static void medal_panel(void) {
     text_font(FONT_DISPLAY);
     static const char* NAMES[4] = {"NO MEDAL", "BRONZE", "SILVER", "GOLD"};
     text_draw(NAMES[g.medal], x + 130, y + 40, 34, ALIGN_LEFT, with_alpha(WHITE, in), NO_OUTLINE);
-    char tb[16], gb[16], line[64];
-    gl_format_time(tb, sizeof tb, g.r[0].finished ? g.r[0].finish_time + g.penalty : 0);
-    gl_format_time(gb, sizeof gb, g.target[2]);
+    char tb[16] = "DNF", gb[16], line[64];
+    const GlRacer* r = &g.r[0];
+    if (r->finished) gl_format_time(tb, sizeof tb, r->finish_time + g.penalty);
+    int next = g.medal < 3 ? g.medal : 2;
+    gl_format_time(gb, sizeof gb, g.target[next]);
     text_draw(tb, x + w - 10, y + 40, 30, ALIGN_RIGHT, with_alpha(WHITE, in), NO_OUTLINE);
     text_font(FONT_UI);
-    snprintf(line, sizeof line, "Gold target %s%s", gb, g.penalty > 0 ? "  \xb7  includes penalties" : "");
+    // say what stands between this run and the next medal
+    static const char* NEXT[3] = {"Bronze", "Silver", "Gold"};
+    if (!r->finished) snprintf(line, sizeof line, "Out of time. %s target %s", NEXT[next], gb);
+    else if (!gl_flown_by_hand(r)) snprintf(line, sizeof line, "The autopilot flew part of this run.");
+    else if (stage_must_win() && r->finish_place != 1) snprintf(line, sizeof line, "Finish first to earn a medal.");
+    else snprintf(line, sizeof line, "%s target %s%s", NEXT[next], gb, g.penalty > 0 ? "  \xb7  includes penalties" : "");
     text_draw(line, x + 130, y + 80, 15, ALIGN_LEFT, with_alpha(rgb(190, 204, 224), in), NO_OUTLINE);
 }
 
@@ -731,13 +745,8 @@ static void results(MatchResult* out) {
             // two pilots inside one millisecond still place the way they crossed
             out->score[i] = (1000000 - ms) * MAX_PLAYERS + MAX_PLAYERS - r->finish_place;
             gl_format_time(out->label[i], sizeof out->label[i], t);
-            bool counts = g.setup.human[i];
-            if (g.stage >= 1 && (g.st->type == ST_DUEL || g.st->type == ST_PACK) && r->finish_place != 1) counts = false;
-            if (counts) {
-                // ladder stages report a projected full-race time so records stay comparable
-                int proj = g.stage >= 1 ? (int)(ms * (float)g.race_laps / (float)gC.laps) : ms;
-                if (best < 0 || proj < best) best = proj;
-            }
+            // the record is a full race time; ladder stages keep their own bests
+            if (g.stage <= 0 && gl_flown_by_hand(r) && (best < 0 || ms < best)) best = ms;
         } else {
             out->score[i] = (int)(r->progress * 100.0f) * MAX_PLAYERS + MAX_PLAYERS - r->place;
             snprintf(out->label[i], sizeof out->label[i], "DNF");

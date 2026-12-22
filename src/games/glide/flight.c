@@ -109,6 +109,9 @@ static void grip_bar(GlRacer* r, Mtx glider, Mtx body) {
 
 bool gl_star_hunt(void) { return g.st && g.st->type == ST_STARS; }
 
+// medals and records are for pilots: a dropped remote gets a few seconds of grace
+bool gl_flown_by_hand(const GlRacer* r) { return !r->cpu && r->auto_t < 3.0f; }
+
 void gl_pop(GlRacer* r, const char* text, GXColor c, float size) {
     int slot = 0;
     for (int i = 0; i < GL_POPS; i++)
@@ -988,6 +991,7 @@ void gl_race_step(void) {
             r->autopilot = lost;
             test_log("glide: slot %d remote %s", i, lost ? "lost, autopilot engaged" : "back, control restored");
         }
+        if (lost && !r->finished) r->auto_t += DT;
         if (r->cpu || r->finished || r->autopilot) {
             GlCtl want;
             gl_ai_control(i, &want);
