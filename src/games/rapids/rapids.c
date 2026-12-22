@@ -84,9 +84,7 @@ static float s_prev_time_chk;
 static u32 s_tris_peak, s_draws_peak;
 
 Camera g_cam;
-static bool s_offscreen[MAX_RAFTS];
 static float s_frame_s0[MAX_RAFTS];
-static float s_off_t[MAX_RAFTS];
 static float s_zoom;
 static V3 s_cam_eye, s_cam_tgt;
 static float s_cam_yaw, s_cam_s;
@@ -218,8 +216,7 @@ static void cam_place(Camera* c, V3 center, float yaw, float zoom, float cave) {
 }
 
 // the band of the screen a raft must stay in to be readable (clear of the clock and the chips)
-static bool cam_fits(const Camera* c, int* worst) {
-    bool ok = true;
+static bool cam_fits(const Camera* c) {
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
         if (r->scoop_t > 0) continue;
@@ -227,12 +224,9 @@ static bool cam_fits(const Camera* c, int* worst) {
         float x0, y0, x1, y1;
         bool a = proj_with(c, v3_add(r->p, v3(0, 1.9f, 0)), &x0, &y0), b = proj_with(c, v3_add(r->p, v3(0, -0.2f, 0)), &x1, &y1);
         float bot = s_solo ? UI_H - UI_SAFE_Y - 40 : HUD_CHIPS_TOP - 16;
-        if (!a || !b || x0 < UI_SAFE_X + 40 || x0 > UI_W - UI_SAFE_X - 40 || y0 < UI_SAFE_Y + 92 || y1 > bot) {
-            ok = false;
-            if (worst) *worst = i;
-        }
+        if (!a || !b || x0 < UI_SAFE_X + 40 || x0 > UI_W - UI_SAFE_X - 40 || y0 < UI_SAFE_Y + 92 || y1 > bot) return false;
     }
-    return ok;
+    return true;
 }
 
 static void update_camera(bool snap) {
@@ -297,20 +291,12 @@ static void update_camera(bool snap) {
     for (int k = 0; k <= 20; k++) {
         float z = k / 20.0f;
         cam_place(&t, s_cam_tgt, s_cam_yaw, z, cave);
-        if (cam_fits(&t, NULL)) { want = z; break; }
+        if (cam_fits(&t)) { want = z; break; }
     }
     if (s_solo) want = minf(want, 0.12f);
     bool out = want > s_zoom + 0.05f;
     s_zoom = snap ? want : approach(s_zoom, want, out ? 4.0f : 1.2f);
     cam_place(&t, s_cam_tgt, s_cam_yaw, s_zoom, cave);
-    // anyone who cannot be framed even fully zoomed out gets flagged for the scoop
-    for (int i = 0; i < g_nraft; i++) s_offscreen[i] = false;
-    if (s_phase == PH_RACE && !s_solo) {
-        Camera far;
-        cam_place(&far, s_cam_tgt, s_cam_yaw, 1.0f, cave);
-        int worst = -1;
-        if (!cam_fits(&far, &worst) && worst >= 0 && g_raft[worst].s < smax - 6.0f) s_offscreen[worst] = true;
-    }
     // never inside a wall: rise above whatever ground is under the eye
     V3 eye = t.eye;
     int hint = (int)(sf / CDS);
@@ -402,8 +388,8 @@ static void init(const MatchSetup* setup) {
     gfx_sun_get(&sun, NULL, NULL);
     g_crs_heading = atan2f(sun.x, sun.z) + 0.85f;
     crs_build(s_course);
-    art_init();
     g_nraft = s_n;
+    art_init();
     g_time = 0;
     g_anim = 0;
     g_nev = 0;
@@ -775,7 +761,6 @@ static void race_rules(void) {
         }
         if (s_solo) continue;
         // too far back, or stuck: scooped and dropped back near the pack
-        s_off_t[i] = s_offscreen[i] ? s_off_t[i] + DT : 0;
         // only real distance scoops: a crew hidden round a bend gets an edge marker instead
         bool behind = r->s < lead_s - MAX_GAP;
         bool stuck = r->speed < 0.25f && s_phase == PH_RACE;
