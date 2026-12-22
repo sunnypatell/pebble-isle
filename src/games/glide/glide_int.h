@@ -131,7 +131,7 @@ typedef struct {
     float cross_t;            // race time of the latest gate crossing, exact within the frame
     bool crossed_line;        // finished this step, place still to be settled
     float auto_t;             // seconds the autopilot flew for a lost remote
-    float wrong_t, missed_t, bump_t, flare_t, freeze_t, star_t, pass_t, perfect_t, lap_flash_t;
+    float wrong_t, bump_t, flare_t, freeze_t, pass_t, perfect_t;
     int last_ring;            // ring index passed most recently (for the pop anim)
     V3 pass_vel;              // how the glider was moving as it went through
     int miss_ring;            // ring index missed most recently (greys out and drops)
@@ -142,13 +142,13 @@ typedef struct {
     // ai
     bool cpu;
     GlAiParams ai;
-    float ai_s, ai_seed, ai_boost_cd, ai_recover, ai_hold, ai_cruise0;
+    float ai_s, ai_seed, ai_boost_cd, ai_hold, ai_cruise0;
     int ai_thermal;
     bool ai_sling, autopilot, disconnected;
     u32 star_mask;
     int fuzz_mode, ring_seq;
     float fuzz_t;
-    float st_speed, st_brake, st_boost, st_recover, st_thermal, st_frames;
+    float st_speed, st_brake, st_boost, st_thermal, st_frames;
     float victory_a;
     // bot pointer (autotest human driver)
     float bot_px, bot_py, bot_vx, bot_vy;
@@ -199,7 +199,7 @@ typedef struct {
     int stage;                // -1 = a normal race
     const GlStage* st;
     char stage_name[32], stage_goal[64];
-    bool no_boost, ladder_done;
+    bool no_boost;
     float penalty, target[3];
     int medal, sel_hover, sel_press;
     float sel_t, sel_fade, intro_fade;

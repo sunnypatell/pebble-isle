@@ -375,7 +375,7 @@ static void test_hooks(void) {
         for (int vi = 0; vi < g.nviews; vi++) {
             const GlRacer* q = &g.r[g.view[vi].racer];
             if (q->perfects > 0 && q->perfect_t > 0.2f && q->perfect_t < 0.2f + DT && once(9)) test_shot("perfect");
-            if (q->missed_t > 0.5f && q->missed_t < 0.5f + DT && once(10)) test_shot("missed");
+            if (q->miss_ring >= 0 && q->miss_t > 0.3f && q->miss_t < 0.3f + DT && once(10)) test_shot("missed");
             if (q->draft_t > 0.8f && q->draft_t < 0.8f + DT && once(13)) test_shot("slipstream");
         }
         if (g.nviews >= 2 && fabsf(g.race_t - 14.0f) < DT * 0.5f) test_shot("split");
@@ -481,8 +481,8 @@ static void log_summary(void) {
         test_log("glide: racer %d %s(%s) finished %d place %d time %.2f progress %.2f rings %d perfects %d best_chain %d misses %d bumps %d stars %d",
                  i, r->cpu ? "cpu" : "human", r->cpu ? STYLE[r->ai.style] : "bot", r->finished, r->finished ? r->finish_place : r->place,
                  r->finished ? r->finish_time : -1.0f, r->progress, r->rings_passed, r->perfects, r->best_chain, r->misses, r->bumps, r->stars);
-        test_log("glide: flight %d avg_speed %.1f brake %.1fs boost %.1fs recover %.1fs thermal %.1fs", i,
-                 r->st_frames > 0 ? r->st_speed / r->st_frames : 0.0f, r->st_brake, r->st_boost, r->st_recover, r->st_thermal);
+        test_log("glide: flight %d avg_speed %.1f brake %.1fs boost %.1fs thermal %.1fs", i,
+                 r->st_frames > 0 ? r->st_speed / r->st_frames : 0.0f, r->st_brake, r->st_boost, r->st_thermal);
         bool order_ok = r->finished ? r->rings_passed + r->misses == gC.laps * gC.nrings : r->dnf;
         test_expect(order_ok, "racer %d ring accounting: finished %d rings %d of %d dnf %d", i, r->finished, r->rings_passed,
                     gC.laps * gC.nrings, r->dnf);

@@ -321,7 +321,6 @@ void gl_ai_control(int i, GlCtl* out) {
                 float rr = bd < up->radius ? up->radius * 0.5f : 0.0f;
                 target = v3(up->base.x + cosf(a) * rr, r->pos.y + 3.0f, up->base.z + sinf(a) * rr);
                 recover = true;
-                r->ai_recover = 0;
             }
         }
         if (!recover && p->style == STYLE_DRAFTER && r->ai_thermal < 0) {
@@ -510,7 +509,6 @@ static void pass_ring(GlRacer* r, int i, float dist) {
     r->rings_passed++;
     r->last_ring = r->next_ring;
     r->pass_t = 0;
-    r->missed_t = 0;
     r->wrong_t = 0;
     // boost economics: trailing pilots refill faster; perfect chains snowball into flow
     float behind = g.n > 1 ? (r->place - 1) / (float)(g.n - 1) : 0;
@@ -576,7 +574,6 @@ static void advance_ring(GlRacer* r, int i) {
         if (r->lap >= gC.laps) {
             r->crossed_line = true;
         } else {
-            r->lap_flash_t = 0.001f;
             if (r->lap == gC.laps - 1) gl_pop(r, "FINAL LAP", rgb(255, 120, 100), 1.15f);
             else {
                 char t[32];
@@ -739,7 +736,7 @@ static void fly(GlRacer* r, int i) {
     r->pos = v3_add(r->pos, v3_scale(r->vel, DT));
 
     // gentle magnet toward the next ring's axis on the final approach
-    if (!r->finished && r->missed_t <= 0) {
+    if (!r->finished) {
         const GlRing* k = &gC.ring[r->next_ring];
         V3 rel = v3_sub(r->pos, k->pos);
         float s = v3_dot(rel, k->n);
@@ -765,7 +762,6 @@ static void stars_step(GlRacer* r, int i) {
         st->respawn = 12.0f;
         r->boost_meter = 1.0f;
         r->stars++;
-        r->star_t = 0;
         r->face = FACE_GRIN;
         r->face_t = 1.0f;
         r->star_mask |= 1u << s;
@@ -913,12 +909,9 @@ void gl_racer_visuals(GlRacer* r, float dt) {
     for (int k = 0; k < GL_POPS; k++) r->pop[k].age += dt;
     r->pass_t += dt;
     r->perfect_t += dt;
-    r->star_t += dt;
     if (r->bump_t > 0) r->bump_t -= dt;
     if (r->boost_ring_t > 0) r->boost_ring_t -= dt;
-    if (r->missed_t > 0) r->missed_t += dt;
     r->miss_t += dt;
-    if (r->lap_flash_t > 0) { r->lap_flash_t += dt; if (r->lap_flash_t > 2.5f) r->lap_flash_t = 0; }
     r->boost_vis = approach(r->boost_vis, (r->boosting || r->boost_ring_t > 0) ? 1.0f : 0.0f, 6.0f);
 
     // scarf: verlet chain hanging off the pilot's neck
@@ -1017,7 +1010,6 @@ void gl_race_step(void) {
             r->st_speed += r->speed;
             r->st_brake += r->braking ? DT : 0;
             r->st_boost += r->boosting ? DT : 0;
-            r->st_recover += r->ai_recover > 0 ? DT : 0;
             r->st_thermal += r->ai_thermal >= 0 ? DT : 0;
         }
         fly(r, i);
