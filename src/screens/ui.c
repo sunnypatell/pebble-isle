@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "ui.h"
+#include "../core/pebs_internal.h"
 #include "../core/version.h"
 
 #include <ctype.h>
@@ -675,9 +676,33 @@ void ui_pointers(int only_pad) {
         if (only_pad < 0 || only_pad == c) ui_pointer_slot(c, c);
 }
 
+float ui_crown(const Peb* p) {
+    // hats that press the hair flat have a height of their own, the others go by the hair
+    static const float hats[PEB_HATS] = {0, 0.17f, 0.22f, 0.20f, 0.16f, 0, 0, 0, 0.33f, 0.215f};
+    int hat = p->hat % PEB_HATS;
+    float hair = hair_top(p->hair % PEB_HAIRS);
+    return hats[hat] > 0 ? hats[hat] : hat == 7 ? hair * 1.1f : hair;
+}
+
 void ui_portrait(const Peb* p, PebFace face, float x, float y, float w, float h, float t) {
     Camera saved = *gfx_current_camera();
-    peb_portrait(p, face, x, y, w, h, t);
+    gfx_inset_begin(x, y, w, h);
+    Build b;
+    peb_build(p, &b);
+    // something tall sits a little lower in a slightly wider shot; a brim needs the width as well
+    float tall = maxf(0, ui_crown(p) * b.head_s - 0.168f), side = p->hat % PEB_HATS == 3 ? 0.265f : 0.235f;
+    float span = maxf(0.235f + tall * 0.4f, side * h / maxf(w, 1)), hy = b.head_y - 0.045f + tall * 0.6f, dist = span / tanf(12 * PI_F / 180.0f);
+    Camera cam = {{dist * 0.16f, hy + 0.04f, dist}, {0, hy, 0}, {0, 1, 0}, 24, 0.05f, 20};
+    gfx_camera(&cam);
+    PebPose pose;
+    pose_reset(&pose);
+    pose.face = face;
+    pose.t = t;
+    Mtx m;
+    mtx_trs(m, v3(0, 0, 0), 0.22f + 0.06f * sinf(t * 0.7f), v3(1, 1, 1));
+    int lod = h > 200 ? PL_HERO : h > 90 ? PL_FULL : PL_MED;
+    peb_draw_ex(p, &pose, m, lod, h > 260 ? PL_HERO : lod, DRAW_STATELESS | DRAW_BUST);
+    gfx_inset_end();
     gfx_camera(&saved);
     d2_begin();
 }

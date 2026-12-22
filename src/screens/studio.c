@@ -799,10 +799,10 @@ static bool person(int id, const Grid* g, int k, const Peb* p, const char* name,
     float x = grid_x(g, k), y = grid_y(g, k), w = g->w, h = g->h;
     SuState st = su_item(id, x, y, w, h);
     su_tile_begin(&x, &y, &w, &h, &st, WHITE, rgb(238, 241, 246));
-    float foot = line ? 44 : 28, pw = w - 8, ph = h - foot - 4, side = minf(pw, ph);
+    float foot = line ? 44 : 28, pw = w - 8, ph = h - foot - 4;
     GXColor fav = peb_favorite_color(p);
     d2_rrect_grad(x + 4, y + 4, pw, ph, 3, color_lerp(ui_lighten(fav, 0.35f), rgb(170, 184, 204), 0.15f), color_lerp(ui_darken(fav, 0.12f), rgb(120, 136, 160), 0.2f));
-    peb_portrait(p, st.hot > 0.5f ? FACE_HAPPY : FACE_AUTO, x + 4 + (pw - side) * 0.5f, y + 4 + ph - side, side, side, s_t + k * 0.7f);
+    ui_portrait(p, st.hot > 0.5f ? FACE_HAPPY : FACE_AUTO, x + 4, y + 4, pw, ph, s_t + k * 0.7f);
     ui_display(name, x + w * 0.5f, y + h - (line ? 31 : 14), size, ALIGN_CENTER, UI_INK, NO_OUTLINE);
     if (line) text_draw(line, x + w * 0.5f, y + h - 13, 13, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
     su_tile_end(x, y, w, h, &st, chosen, 0);

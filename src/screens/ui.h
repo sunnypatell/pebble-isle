@@ -148,7 +148,9 @@ void ui_frame_begin(void);            // call first in every front-end draw: saf
 int  flow_lead_pad(void);
 void flow_set_lead_pad(int pad);
 void ui_pointer_slot(int pad, int slot);
-// peb_portrait that leaves the 3d camera untouched for gfx_project/picking afterwards
+// how far the hair or hat reaches above the middle of the head, for framing
+float ui_crown(const Peb* p);
+// head and shoulders with room for tall hair and hats. leaves the 3d camera as it was
 void ui_portrait(const Peb* p, PebFace face, float x, float y, float w, float h, float t);
 // round portrait framed by a ring (color alpha 0 = neutral ring)
 void ui_avatar(const Peb* p, PebFace face, float cx, float cy, float r, GXColor ring, float a);
