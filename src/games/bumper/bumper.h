@@ -191,6 +191,10 @@ typedef struct {
     int fx_bonks;                // impact effects spawned this frame (pile-ups share a budget)
     int n_collisions, energy_checks, energy_viol, void_frames;
     float max_overlap, max_ke, max_gain;
+    // sound limiter: when each cue last played, how loud, and how many started this frame
+    u32 snd_last[SFX_COUNT], snd_frame;
+    float snd_vol[SFX_COUNT];
+    int snd_n;
 } BbGame;
 
 extern BbGame bb;

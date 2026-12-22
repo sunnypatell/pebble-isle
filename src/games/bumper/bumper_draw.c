@@ -1021,11 +1021,6 @@ static void draw_wave(void) {
         gfx_draw_unlit(m_arrow, a, rgba(255, 255, 255, (u8)(50 + 60 * k)));
     }
     alpha_off();
-    if (fade > 0.5f && rng_f(&bb.rng) < 0.3f) {
-        V3 side = v3(-w->dir.z, 0, w->dir.x);
-        V3 p = v3_add(v3_scale(w->dir, s + 0.3f), v3_scale(side, rng_range(&bb.rng, -16, 16)));
-        fx_spawn(FX_SPLASH, bb_world(v3(p.x, 1.1f, p.z)), v3(w->dir.x * 3, 2.5f, w->dir.z * 3), rgb(240, 250, 255), 0.25f, 0.5f);
-    }
 }
 
 static void draw_lane(void) {

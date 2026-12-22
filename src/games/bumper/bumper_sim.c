@@ -43,17 +43,14 @@ void bb_callout(int slot, const char* text) {
 
 void bb_sfx_at(int id, float vol, float pitch, V3 pos) {
     // pile-ups trigger dozens of identical sounds: keep the loudest, drop repeats inside 3 frames and cap the frame
-    static u32 last_frame[SFX_COUNT], frame_seen;
-    static float last_vol[SFX_COUNT];
-    static int this_frame;
-    u32 f = (u32)(bb.time * 60.0f + 0.5f);
-    if (f != frame_seen) { frame_seen = f; this_frame = 0; }
+    u32 f = (u32)(bb.time * 60.0f + 0.5f) + 1;
+    if (f != bb.snd_frame) { bb.snd_frame = f; bb.snd_n = 0; }
     if (id < 0 || id >= SFX_COUNT) return;
-    if (f - last_frame[id] < 3 && last_frame[id] && vol <= last_vol[id]) return;
-    if (this_frame >= 4) return;
-    this_frame++;
-    last_frame[id] = f ? f : 1;
-    last_vol[id] = vol;
+    if (bb.snd_last[id] && f - bb.snd_last[id] < 3 && vol <= bb.snd_vol[id]) return;
+    if (bb.snd_n >= 4) return;
+    bb.snd_n++;
+    bb.snd_last[id] = f;
+    bb.snd_vol[id] = vol;
     float x, y, pan = 0;
     if (bb_project(pos, &x, &y)) pan = clampf((x / UI_W) * 2 - 1, -1, 1) * 0.7f;
     sfx_play((SfxId)id, vol, pitch, pan);
@@ -1131,7 +1128,7 @@ static void update_ball(float dt) {
             b->pos.y = BB_DECK_Y;
             if (b->vy < -1.6f) {
                 b->vy = -b->vy * 0.7f;
-                b->sq = minf(0.4f, -b->vy * 0.04f + 0.1f);
+                b->sq = minf(0.4f, b->vy * 0.04f + 0.1f);
                 bb_sfx_at(SFX_BOING, 0.35f, 1.4f, b->pos);
             } else {
                 b->vy = 0;
@@ -1192,6 +1189,10 @@ static void update_wave(float dt) {
                      v3(w->dir.x * rng_range(&bb.rng, 2, 5), rng_range(&bb.rng, 4, 7.5f), w->dir.z * rng_range(&bb.rng, 2, 5)),
                      SPLASH_C, rng_range(&bb.rng, 0.2f, 0.34f), rng_range(&bb.rng, 0.6f, 1.0f));
         }
+    }
+    if (w->t > 0.3f && s < 33.0f && rng_f(&bb.rng) < 0.3f) {
+        V3 side = v3(-w->dir.z, 0, w->dir.x), at = v3_add(v3_scale(w->dir, s + 0.3f), v3_scale(side, rng_range(&bb.rng, -16, 16)));
+        fx_spawn(FX_SPLASH, W(v3(at.x, 1.1f, at.z)), v3(w->dir.x * 3, 2.5f, w->dir.z * 3), rgb(240, 250, 255), 0.25f, 0.5f);
     }
     if (s > 36.0f) w->state = 0;
 }
