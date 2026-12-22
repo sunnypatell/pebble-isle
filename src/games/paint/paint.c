@@ -247,6 +247,7 @@ static void reset_players(void) {
     G.shake = 0;
     G.revealed = false;
     G.winner_mask = 0;
+    G.banner_t = 99;
     G.burst_seen = 0;
     G.burst_hint = 0;
     G.time_left = G.match_time;
@@ -1240,6 +1241,7 @@ static bool update(void) {
     G.flash_t = maxf(0, G.flash_t - DT);
     if (G.hitpause > 0) { G.hitpause--; return false; }
     G.phase_t += DT;
+    G.banner_t += DT;
     G.burst_hint = maxf(0, G.burst_hint - DT);
     G.shake = approach(G.shake, 0, 7);
     gfx_viewport_full();
@@ -1249,6 +1251,7 @@ static bool update(void) {
         case PH_CARD:
             gather_and_step(false);
             if (test_active() && G.phase_t >= 1.2f && G.phase_t < 1.2f + DT) test_shot("stage_card");
+            if (G.phase_t > 0.5f && G.phase_t < 2.4f && skip_pressed()) G.phase_t = 2.4f;
             if (G.phase_t > 2.8f) { G.phase = PH_COUNT; G.phase_t = 0; G.count_t = -0.5f; }
             break;
         case PH_COUNT:
@@ -1292,6 +1295,7 @@ static bool update(void) {
                 G.time_left = 0;
                 G.phase = PH_TIMEUP;
                 G.phase_t = 0;
+                G.banner_t = 0;
                 sfx_play(SFX_WHISTLE, 0.9f, 1.0f, 0);
                 sfx_play(SFX_TIMEUP, 0.9f, 1.0f, 0);
                 if (!G.ladder) music_stop(1.2f);
@@ -1306,7 +1310,7 @@ static bool update(void) {
             process_loops();
             refresh_pct();
             if (test_active() && G.phase_t >= 0.6f && G.phase_t < 0.6f + DT && !G.ladder) test_shot("timeup");
-            if ((G.phase_t > 1.5f || (G.phase_t > 0.4f && skip_pressed())) && !flying) end_of_play();
+            if ((G.phase_t > 1.5f || (G.phase_t > 1.0f && skip_pressed())) && !flying) end_of_play();
             break;
         }
         case PH_TALLY: {
@@ -1345,13 +1349,14 @@ static bool update(void) {
                         fxb(FX_CONFETTI, W(G.pl[i].x + rng_range(&G.rng, -2, 2), 6.0f, G.pl[i].z + rng_range(&G.rng, -2, 2)), 8, 2.0f, WHITE, 0.26f);
             if (test_active() && t >= TALLY_RISE + TALLY_BARS * 0.55f && t < TALLY_RISE + TALLY_BARS * 0.55f + DT) test_shot("tally");
             if (test_active() && t >= rv + 0.6f && t < rv + 0.6f + DT) test_shot("winner");
-            if (t >= rv + 1.0f || (t > 0.3f && skip_pressed())) G.finished = true;
+            if (t >= rv + 1.6f || (t > rv + 0.5f && skip_pressed())) G.finished = true;
+            else if (t > 0.3f && t < rv && skip_pressed()) G.phase_t = rv;
             break;
         }
         case PH_RESULT:
             for (int i = 0; i < G.n; i++) G.pl[i].yaw = approach_angle(G.pl[i].yaw, 0, 5);
             if (test_active() && G.phase_t >= 1.4f && G.phase_t < 1.4f + DT) test_shot("stage_result");
-            if (G.phase_t > 3.2f || (G.phase_t > 0.6f && skip_pressed())) {
+            if (G.phase_t > 3.4f || (G.phase_t > 1.2f && skip_pressed())) {
                 if (G.curve && !G.stage_won && ++G.stage_tries < 3) { fx_clear(); start_stage(); break; }
                 if (G.curve && !G.stage_won) test_log("ladder: stage %d not cleared in 3 tries, moving on", G.stage + 1);
                 if (G.curve) {
@@ -1384,7 +1389,7 @@ static bool update(void) {
                 if (test_active()) test_log("ladder: finished, stages cleared %d (best stage %d of %d), tries left %d", G.cleared, G.best_stage, LADDER_LEN, G.lives);
             }
             if (test_active() && G.phase_t >= 1.2f && G.phase_t < 1.2f + DT) test_shot("ladder_end");
-            if (G.phase_t > 3.6f) G.finished = true;
+            if (G.phase_t > 3.6f || (G.phase_t > 1.0f && skip_pressed())) G.finished = true;
             break;
     }
     if (G.fuzz && G.phase != PH_PLAY) check_invariants();
@@ -1636,7 +1641,7 @@ static void draw_stage_card(void) {
 
 static void draw_stage_result(void) {
     const Stage* st = &LADDER[G.stage];
-    float a = ease_out_cubic(saturate((G.phase_t - 0.2f) / 0.35f)) * (1 - smoothstep(2.8f, 3.2f, G.phase_t));
+    float a = ease_out_cubic(saturate((G.phase_t - 0.5f) / 0.35f)) * (1 - smoothstep(3.0f, 3.4f, G.phase_t));
     if (a <= 0) return;
     float x, y, w = minf(400, UI_W * 0.44f), h = 160;
     GXColor ink = rgb(40, 46, 64);
@@ -1800,7 +1805,6 @@ static void draw_hud(void) {
         bool any_human = false;
         for (int i = 0; i < G.n; i++) any_human |= is_human(i);
         if (any_human && G.phase == PH_PLAY) draw_hints();
-        if (G.phase == PH_TIMEUP) hud_banner("TIME UP", G.phase_t, CORAL);
         for (int i = 0; i < G.n; i++) {
             Player* p = &G.pl[i];
             if (is_human(i) && p->ptr_ok && G.phase != PH_TIMEUP) d2_pointer(p->ptr_x, p->ptr_y, i, p->press, 1);
@@ -1814,6 +1818,7 @@ static void draw_hud(void) {
     } else if (G.phase == PH_LADDER_END) {
         draw_ladder_end();
     }
+    hud_banner("TIME UP", G.banner_t, CORAL);
     // autotest only: the menu emblem at card sizes, on light and dark backgrounds
     if (test_active() && test_get_int("icon", 0) && G.phase == PH_COUNT) {
         d2_rrect(20, 90, 330, 170, 8, rgb(246, 247, 250));

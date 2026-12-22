@@ -139,6 +139,7 @@ typedef struct {
     float pct[MAX_PLAYERS];
     int leader;
     float water[3];                  // the fountain, drifting toward the leader's paint
+    float banner_t;                  // since TIME UP
     int burst_seen;                  // how often the burst prompt has had its turn
     float burst_hint;
     int loop_turn;
