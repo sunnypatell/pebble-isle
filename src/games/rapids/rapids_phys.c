@@ -202,13 +202,13 @@ static void hit_rafts(void) {
             for (int ca = 0; ca < 2; ca++)
                 for (int cb = 0; cb < 2; cb++) {
                     float dx = (b->p.x + box[cb]) - (a->p.x + aox[ca]), dz = (b->p.z + boz[cb]) - (a->p.z + aoz[ca]);
-                    float d2 = dx * dx + dz * dz, rr = RAFT_R * 2;
+                    float d2 = dx * dx + dz * dz, rr = RAFT_TUBE_R * 2;
                     if (d2 >= rr * rr || d2 < 1e-6f) continue;
                     float d = sqrtf(d2), nx = dx / d, nz = dz / d, pen = rr - d;
                     a->p.x -= nx * pen * 0.5f; a->p.z -= nz * pen * 0.5f;
                     b->p.x += nx * pen * 0.5f; b->p.z += nz * pen * 0.5f;
-                    float rax = aox[ca] + nx * RAFT_R, raz = aoz[ca] + nz * RAFT_R;
-                    float rbx = box[cb] - nx * RAFT_R, rbz = boz[cb] - nz * RAFT_R;
+                    float rax = aox[ca] + nx * RAFT_TUBE_R, raz = aoz[ca] + nz * RAFT_TUBE_R;
+                    float rbx = box[cb] - nx * RAFT_TUBE_R, rbz = boz[cb] - nz * RAFT_TUBE_R;
                     float vax = a->vx + a->w * raz, vaz = a->vz - a->w * rax;
                     float vbx = b->vx + b->w * rbz, vbz = b->vz - b->w * rbx;
                     float vn = (vbx - vax) * nx + (vbz - vaz) * nz;

@@ -104,6 +104,7 @@ float crs_water_y(float s);                       // plain surface height (no wa
 #define MAX_RAFTS    4
 #define RAFT_HALF    0.44f           // bow / stern circle offsets along the heading
 #define RAFT_R       0.66f
+#define RAFT_TUBE_R  0.86f           // against another raft: the full tube, rubber does not pass into rubber
 #define RAFT_MASS    1.0f
 #define RAFT_INERTIA 0.42f
 
