@@ -94,7 +94,11 @@ static void update(void) {
     sound_step();
     // heavy loading waits for the static hold after the name reveal, so a stall can't stutter motion
     if (s_stage < (int)NSTAGES && t > 1.45f) {
-        if (run_stage(s_stage)) s_stage++;
+        // it gets most of the frame once the sound worker no longer needs its share
+        u64 t0 = gettime(), budget = microsecs_to_ticks(s_sound_ready ? 11000 : 0);
+        do {
+            if (run_stage(s_stage)) s_stage++;
+        } while (s_stage < (int)NSTAGES && gettime() - t0 < budget);
         if (s_stage == (int)NSTAGES) { app_mark_ready(); s_done_t = t; }
     }
     // the logo sting is among the first sounds built, so it is ready as the line draws in
