@@ -41,9 +41,11 @@
 #define UI_RED        rgb(228, 70, 70)
 #define UI_SHADOW     rgba(0, 16, 40, 56)
 #define UI_R          6.0f
-// layout inside the title-safe area (gfx.h): side margin and the lowest usable y
+// inside the title-safe area (gfx.h): side margin, top of the content, lowest y, the button row on it
 #define UI_MX         (UI_SAFE_X + 4.0f)
+#define UI_TOP        84.0f
 #define UI_BOTTOM     (UI_H - UI_SAFE_Y)
+#define UI_BTN_H      46.0f
 
 static inline GXColor ui_lighten(GXColor c, float t) { return color_lerp(c, rgba(255, 255, 255, c.a), t); }
 static inline GXColor ui_darken(GXColor c, float t) { return color_lerp(c, rgba(14, 18, 28, c.a), t); }
@@ -139,7 +141,8 @@ void ui_trophy(float cx, float cy, float s, float a);
 void ui_gear(float cx, float cy, float r, float ang, GXColor c, GXColor hole);
 void ui_dice(float cx, float cy, float s, float ang, float a);
 void ui_wordmark(float cx, float cy, float size, float appear, bool on_photo);
-void ui_pointers(int only_pad);       // pointers plus the shared remote overlays (reconnect, point here)
+void ui_pointers(int only_pad);       // pointers plus the shared remote overlays
+void ui_remote_overlays(void);        // no remote connected, or the lead's pointer is off screen
 void ui_frame_begin(void);            // call first in every front-end draw: safe-area bookkeeping
 // the remote that drives shared menus (flow.c); handed to another remote when it drops
 int  flow_lead_pad(void);
@@ -153,15 +156,16 @@ void ui_avatar(const Peb* p, PebFace face, float cx, float cy, float r, GXColor 
 // ---- confirm dialog ----
 typedef struct {
     bool  open;
-    float t0;
+    float t0, t1;            // when it opened and closed
     const char *title, *body, *yes, *no;
+    const char *alt;         // a third choice between them, NULL for none; set it after opening
     bool  danger;
-    UiBtn btn[2];
+    UiBtn btn[3];
     UiNav nav;
 } UiConfirm;
 
 void ui_confirm_open(UiConfirm* c, const char* title, const char* body, const char* yes, const char* no, bool danger);
-// -1 while open (or closed), 0 = no / back, 1 = yes
+// -1 while open (or closed), 0 = no / back, 1 = yes, 2 = alt
 int  ui_confirm_update(UiConfirm* c);
 void ui_confirm_draw(UiConfirm* c);
 

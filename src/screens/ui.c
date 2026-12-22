@@ -634,35 +634,43 @@ void ui_frame_begin(void) {
             if (g_pad[c].connected) { flow_set_lead_pad(c); break; }
 }
 
-static void remote_overlays(void) {
-    static float none_t, lost_t;
+void ui_remote_overlays(void) {
+    static float none_t, lost_t, none_a, lost_a;
+    static bool by_dpad;
     bool any = false;
-    int lead = flow_lead_pad();
+    const Pad* lead = &g_pad[flow_lead_pad()];
     for (int c = 0; c < MAX_PLAYERS; c++) any |= g_pad[c].connected;
     none_t = any ? 0 : none_t + DT;
-    lost_t = (g_pad[lead].connected && !g_pad[lead].ptr_valid) ? lost_t + DT : 0;
-    d2_safe_exempt(false);
-    if (none_t > 1.0f) {
-        float a = saturate((none_t - 1.0f) / 0.3f);
+    // someone steering with the d-pad has no need to point anywhere
+    if (lead->ptr_valid) by_dpad = false;
+    else if (lead->held & DPAD) by_dpad = true;
+    lost_t = lead->connected && !lead->ptr_valid && !by_dpad ? lost_t + DT : 0;
+    none_a = approach(none_a, none_t > 1.0f ? 1 : 0, 12);
+    lost_a = approach(lost_a, lost_t > 1.5f && any ? 1 : 0, 12);
+    bool was = d2_safe_exempt(false);
+    if (none_a > 0.01f) {
+        float a = none_a;
         d2_rect(0, 0, UI_W, UI_H, rgba(6, 11, 22, (u8)(200 * a)));
-        float w = 420, h = 120, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f;
+        float w = 420, h = 120, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f + (1 - a) * 12;
         ui_panel(x, y, w, h, UI_R, a);
         d2_rect(x, y, 5, h, ui_fade(UI_ACCENT, a));
         ui_display("Connect a Wii Remote", x + w * 0.5f, y + 46, 30, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
         text_draw("Press any button on a remote to continue.", x + w * 0.5f, y + 82, 16, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
-    } else if (lost_t > 1.5f) {
-        // the pointer is off screen: a quiet reminder where to aim
-        float a = saturate((lost_t - 1.5f) / 0.3f);
+    } else if (lost_a > 0.01f) {
+        // the pointer is off screen: a quiet reminder where to aim, over the title bar's free end
+        float a = lost_a;
         const char* msg = "[PTR] Point the Wii Remote at the screen";
-        float tw = hud_glyph_text_width(msg, 16), w = tw + 40, h = 34;
-        float x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 52;
-        d2_skew_rect(x, y, w, h, 8, rgba(20, 27, 40, (u8)(215 * a)));
-        hud_glyph_text(msg, x + 20, y + h * 0.5f, 16, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+        float w = hud_glyph_text_width(msg, 15) + 44, h = 32, x = UI_W - UI_MX - w - 8, y = UI_SAFE_Y + 7;
+        ui_skew_shadow(x, y, w, h, 8, a);
+        d2_skew_rect(x, y, w, h, 8, ui_fade(UI_DARK, a));
+        d2_skew_rect(x - 9, y, 6, h, 8, ui_fade(UI_ACCENT, a));
+        hud_glyph_text(msg, x + 22, y + h * 0.5f, 15, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
     }
+    d2_safe_exempt(was);
 }
 
 void ui_pointers(int only_pad) {
-    remote_overlays();
+    ui_remote_overlays();
     for (int c = MAX_PLAYERS - 1; c >= 0; c--)
         if (only_pad < 0 || only_pad == c) ui_pointer_slot(c, c);
 }
@@ -688,52 +696,67 @@ void ui_avatar(const Peb* p, PebFace face, float cx, float cy, float r, GXColor 
 void ui_confirm_open(UiConfirm* c, const char* title, const char* body, const char* yes, const char* no, bool danger) {
     c->open = true;
     c->t0 = app_time();
-    c->title = title; c->body = body; c->yes = yes; c->no = no; c->danger = danger;
-    ui_nav_init(&c->nav, c->btn, 2, no ? 1 : 0, -1);
-    c->nav.dpad = true;
+    c->title = title; c->body = body; c->yes = yes; c->no = no; c->alt = NULL; c->danger = danger;
+    ui_nav_init(&c->nav, c->btn, 3, no ? 1 : 0, -1);
     c->btn[0].confirm = no != NULL;
     sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
 }
 
+// the way out on the left, the action on the right, one row inside the panel's padding
 static void confirm_layout(UiConfirm* c, float* px, float* py, float* pw, float* ph) {
-    float w = minf(480, UI_W - 60), h = 214;
+    int n = 1 + (c->no != NULL) + (c->alt != NULL), lines = c->body ? ui_wrap_count(c->body, 16, 420) : 0;
+    float w = 480, h = 154 + lines * 22, pad = 30, gap = 20, sk = UI_BTN_H * 0.24f;
     *px = UI_W * 0.5f - w * 0.5f; *py = UI_H * 0.5f - h * 0.5f; *pw = w; *ph = h;
-    float bw = (w - 64 - 18) * 0.5f, by = *py + h - 26 - 46;
-    ui_btn(&c->btn[1], "confirm.no", *px + 30, by, bw, 46, -10);
-    ui_btn(&c->btn[0], "confirm.yes", *px + 30 + bw + 18, by, bw, 46, -10);
-    if (!c->no) { c->btn[1].x = -1000; c->btn[1].enabled = false; c->btn[0].x = *px + w * 0.5f - bw * 0.5f; }
+    float bw = n > 1 ? (w - 2 * pad - sk - gap * (n - 1)) / n : 200, by = *py + h - 26 - UI_BTN_H;
+    float x = n > 1 ? *px + pad : *px + (w - sk - bw) * 0.5f;
+    static const char* ids[3] = {"confirm.yes", "confirm.no", "confirm.alt"};
+    const char* lab[3] = {c->yes, c->no, c->alt};
+    static const int order[3] = {1, 2, 0};
+    for (int k = 0; k < 3; k++) {
+        int i = order[k];
+        ui_btn(&c->btn[i], ids[i], lab[i] ? x : -1000, by, bw, UI_BTN_H, -10);
+        c->btn[i].enabled = lab[i] != NULL;
+        if (lab[i]) x += bw + gap;
+    }
+}
+
+static int confirm_close(UiConfirm* c, int answer) {
+    c->open = false;
+    c->t1 = app_time();
+    return answer;
 }
 
 int ui_confirm_update(UiConfirm* c) {
     if (!c->open) return -1;
     float px, py, pw, ph;
     confirm_layout(c, &px, &py, &pw, &ph);
-    if (app_time() - c->t0 < 0.15f) {
-        for (int i = 0; i < 2; i++) ui_target(c->btn[i].id, c->btn[i].x, c->btn[i].y, c->btn[i].w, c->btn[i].h);
-        return -1;
-    }
-    if (ui_back_pressed(-1)) { c->open = false; sfx_play(SFX_UI_BACK, 0.6f, 1, 0); return c->no ? 0 : 1; }
+    if (app_time() - c->t0 < 0.15f) return -1;
+    if (ui_back_pressed(-1)) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); return confirm_close(c, c->no ? 0 : 1); }
     int k = ui_nav(&c->nav);
-    if (k == 0) { c->open = false; return 1; }
-    if (k == 1) { c->open = false; return 0; }
-    return -1;
+    return k < 0 ? -1 : confirm_close(c, k == 0 ? 1 : k == 1 ? 0 : 2);
 }
 
 void ui_confirm_draw(UiConfirm* c) {
-    if (!c->open) return;
+    float t = app_time() - c->t0, gone = c->open ? 0 : saturate((app_time() - c->t1) / 0.14f);
+    if (!c->title || gone >= 1) return;
     float px, py, pw, ph;
     confirm_layout(c, &px, &py, &pw, &ph);
-    float t = app_time() - c->t0;
-    float a = saturate(t / 0.14f), e = ease_out_cubic(saturate(t / 0.22f));
-    d2_rect(0, 0, UI_W, UI_H, rgba(10, 16, 28, (u8)(130 * a)));
-    float y = py + (1 - e) * 16;
+    float a = saturate(t / 0.14f) * (1 - gone), e = ease_out_cubic(saturate(t / 0.22f)) * (1 - gone);
+    d2_rect(0, 0, UI_W, UI_H, rgba(10, 16, 28, (u8)(150 * a)));
+    float dy = (1 - e) * 12, y = py + dy;
     ui_panel(px, y, pw, ph, UI_R, a);
     d2_rect(px, y, 5, ph, ui_fade(c->danger ? UI_RED : UI_ACCENT, a));
-    text_draw(c->title, px + 30, y + 40, 22, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
-    if (c->body) ui_wrap(c->body, px + 30, y + 76, 16, pw - 60, 22, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
-    if (t > 0.05f) {
-        if (c->no) ui_button(&c->btn[1], c->no, UI_SECONDARY, -1, c->nav.focus == 1);
-        ui_button(&c->btn[0], c->yes, c->danger ? UI_DANGER : UI_PRIMARY, -1, c->nav.focus == 0);
+    ui_display(c->title, px + 30, y + 40, ui_display_fit(c->title, 28, pw - 60), ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
+    if (c->body) ui_wrap(c->body, px + 30, y + 74, 16, pw - 60, 22, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+    static const int order[3] = {1, 2, 0};
+    const char* lab[3] = {c->yes, c->no, c->alt};
+    for (int k = 0; k < 3; k++) {
+        int i = order[k];
+        if (!lab[i]) continue;
+        UiBtn b = c->btn[i];
+        b.y += dy;
+        b.hide = 1 - a;
+        ui_button(&b, lab[i], i == 0 ? (c->danger ? UI_DANGER : UI_PRIMARY) : UI_SECONDARY, -1, c->nav.focus == i);
     }
 }
 
