@@ -262,7 +262,7 @@ static float field_pathd(float x, float z) {
 // guessed from world_props.c (off_buildings) and world_build.c: hotel, court, marina, kiosk,
 // boathouse, hilltop fence, lighthouse footing and the town ring around the plaza
 static const float KEEP[][3] = {
-    {-46, 30, 9.5f}, {-62, 8, 10.5f}, {-28, 40, 12.0f}, {-16, 22, 4.0f}, {-17.5f, 34, 4.5f},
+    {-46, 30, 9.5f}, {-62, 8, 10.5f}, {-28, 40, 12.0f}, {-16, 22, 4.0f}, {-17.5f, 34, 4.5f}, {-1.5f, 8.8f, 1.8f},
 };
 static float s_bld[64][3];
 static int s_nbld;
@@ -780,7 +780,7 @@ static bool pass_wrack(void) {
         float clus = smoothstep(0.05f, 0.45f, pocket(st->x, st->z, 0.45f, 2.9f));
         float a = (1 - smoothstep(0.04f, 0.13f, fabsf(h - T))) * smoothstep(-0.35f, 0.1f, line) * (0.15f + 0.85f * clus);
         float b = (1 - smoothstep(0.01f, 0.05f, fabsf(h - T2))) * smoothstep(0.1f, 0.45f, line) * 0.35f;
-        if (rf() > maxf(a, b) * 2.6f) continue;
+        if (rf() > maxf(a, b) * 1.9f) continue;
         bool old = b > a;
         float len = rr(0.45f, 1.0f) * (old ? 0.7f : 1.0f), w = len * rr(0.35f, 0.5f);
         if (blk_hit(1, st->x, st->z, len * 0.15f, 1.0f) || blocked(st->x, st->z, len * 0.5f, false) ||
@@ -791,9 +791,9 @@ static bool pass_wrack(void) {
         in->len = len;
         in->yaw = contour_yaw(st->x, st->z) + rr(-0.6f, 0.6f);
         in->var = (u8)(in->seed & 3);
-        static const GXColor W[4] = {{126, 110, 70, 255}, {140, 120, 78, 255}, {110, 120, 70, 255}, {152, 130, 90, 255}};
+        static const GXColor W[4] = {{150, 128, 90, 255}, {162, 140, 98, 255}, {138, 136, 92, 255}, {170, 148, 108, 255}};
         GXColor c = vary(W[in->seed % 4], in->seed >> 9, 0.1f);
-        if (old) c = mixc(c, rgb(150, 132, 104), 0.45f);
+        if (old) c = mixc(c, rgb(190, 170, 136), 0.5f);
         in->col = c;
         blk_add(1, st->x, st->z, len * 0.15f);
     }
@@ -868,11 +868,10 @@ static bool pass_palms(void) {
 }
 
 static GXColor grass_tint(const Site* st, u32 h) {
-    static const GXColor G[5] = {{120, 168, 82, 255}, {98, 150, 70, 255}, {140, 172, 88, 255}, {84, 134, 66, 255}, {150, 168, 96, 255}};
-    GXColor c = vary(G[h % 5], h >> 4, 0.08f);
-    // drier and yellower toward the sand
-    c = mixc(c, rgb(176, 170, 112), saturate(st->sand * 1.6f) * 0.6f);
-    return c;
+    static const GXColor G[3] = {{124, 168, 74, 255}, {146, 176, 86, 255}, {112, 158, 70, 255}};
+    // it grows out of the ground's own colour, drier and yellower toward the sand
+    GXColor c = mixc(wt_ground_color(st->x, st->z), G[h % 3], 0.35f);
+    return vary(mixc(c, rgb(186, 178, 118), saturate(st->sand * 1.6f) * 0.5f), h >> 4, 0.08f);
 }
 
 static bool pass_grass(void) {
@@ -891,7 +890,7 @@ static bool pass_grass(void) {
         Inst* in = inst_new(K_DUNE, st, s);
         if (!in) break;
         in->up = tilt_up(st->n, 0.4f, 0.08f);
-        in->col = vary(mixc(rgb(168, 166, 104), rgb(132, 150, 84), rf()), in->seed, 0.07f);
+        in->col = vary(mixc(wt_ground_color(st->x, st->z), mixc(rgb(188, 182, 118), rgb(150, 164, 92), rf()), 0.6f), in->seed, 0.07f);
         blk_add(1, st->x, st->z, 0.3f * s);
     }
     s_pi = 0;
@@ -990,7 +989,7 @@ static bool pass_reeds(void) {
         float half = wt_river_half(t), lvl = wt_river_level(t);
         if (rd < half - 1.0f || rd > half + 2.2f) continue;
         site_at(x, z, st);
-        if (st->h < lvl - 0.05f || st->h > lvl + 1.2f || rd < half - 1.0f || rd > half + 2.2f || t < 0.15f) continue;
+        if (st->h < lvl - 0.05f || st->h > lvl + 1.2f || rd < half - 1.0f || rd > half + 2.2f || t < 0.15f || t > 0.78f) continue;
         float d = 0.7f * smoothstep(-0.3f, 0.2f, pocket(x, z, 0.25f, 3.1f));
         if (rf() > d) continue;
         float s = rr(0.8f, 1.3f);
@@ -999,7 +998,7 @@ static bool pass_reeds(void) {
         Inst* in = inst_new(K_REED, st, s);
         if (!in) break;
         in->up = tilt_up(st->n, 0.2f, 0.05f);
-        in->col = vary(mixc(rgb(130, 150, 86), rgb(160, 160, 98), rf()), in->seed, 0.06f);
+        in->col = vary(mixc(rgb(118, 158, 80), rgb(150, 168, 92), rf()), in->seed, 0.06f);
         blk_add(1, x, z, 0.22f * s);
     }
     s_pi = 0;
@@ -1095,23 +1094,23 @@ static void paint_cell(int k) {
     switch (k) {
     case 0: {
     // tuft: many thin blades rising from a tight root, leaning out, dark at the base, tips varied
-    for (int i = 0; i < 72; i++) {
+    for (int i = 0; i < 84; i++) {
         u32 h = wt_hash(i, 101);
-        float off = hs(h) * 12, bx = 64 + off, hgt = 44 + 80 * powf(h01(h >> 4), 0.8f);
-        float lean = off * 2.2f + hs(h >> 9) * 16, tx = bx + lean, ty = 126 - hgt;
-        GXColor tip = h01(h >> 23) < 0.25f ? rgb(255, 236, 186) : gray(0.86f + 0.14f * h01(h >> 21));
-        stroke(A_TUFT, bx, 127, bx + lean * 0.25f, 127 - hgt * 0.65f, tx, ty, 2.0f + 0.9f * h01(h >> 13), 0.35f,
-               gray(0.3f + 0.08f * h01(h >> 17)), tip);
+        float off = hs(h) * 34, bx = 64 + off, hgt = (40 + 84 * powf(h01(h >> 4), 0.8f)) * (1 - 0.4f * fabsf(off) / 34);
+        float lean = off * 0.7f + hs(h >> 9) * 15, tx = bx + lean, ty = 126 - hgt;
+        GXColor tip = h01(h >> 23) < 0.25f ? rgb(255, 240, 200) : gray(0.9f + 0.1f * h01(h >> 21));
+        stroke(A_TUFT, bx, 127, bx + lean * 0.25f, 127 - hgt * 0.65f, tx, ty, 2.2f + 0.9f * h01(h >> 13), 0.35f,
+               gray(0.74f + 0.12f * h01(h >> 17)), tip);
     }
     } break;
     case 1: {
     // tall clump: long fine blades and a few seed heads
     for (int i = 0; i < 56; i++) {
         u32 h = wt_hash(i, 202);
-        float off = hs(h) * 10, bx = 64 + off, hgt = 76 + 50 * h01(h >> 4), lean = off * 2.0f + hs(h >> 9) * 18;
+        float off = hs(h) * 26, bx = 64 + off, hgt = (76 + 50 * h01(h >> 4)) * (1 - 0.3f * fabsf(off) / 26), lean = off * 0.8f + hs(h >> 9) * 18;
         float tx = bx + lean, ty = 126 - hgt;
         GXColor tip = h01(h >> 23) < 0.3f ? rgb(255, 238, 196) : gray(0.88f + 0.1f * h01(h >> 15));
-        stroke(A_TALL, bx, 127, bx + lean * 0.2f, 127 - hgt * 0.7f, tx, ty, 1.7f, 0.3f, gray(0.32f), tip);
+        stroke(A_TALL, bx, 127, bx + lean * 0.2f, 127 - hgt * 0.7f, tx, ty, 1.8f, 0.3f, gray(0.72f + 0.1f * h01(h >> 19)), tip);
         if (i % 7 == 0) stroke(A_TALL, tx, ty + 8, tx, ty + 2, tx + lean * 0.05f, ty - 6, 3.0f, 1.4f, gray(0.78f), gray(0.9f));
     }
     } break;
@@ -1184,16 +1183,14 @@ static void paint_cell(int k) {
     }
     } break;
     case 6: {
-    // reeds: tall straight blades and a couple of brown heads
-    for (int i = 0; i < 16; i++) {
+    // cattails: thin stems of different heights, each with a brown head near the top
+    for (int i = 0; i < 7; i++) {
         u32 h = wt_hash(i, 606);
-        float bx = 32 + hs(h) * 12, hgt = 40 + 22 * h01(h >> 4), lean = hs(h >> 8) * 8;
-        stroke(A_REED, bx, 63, bx + lean * 0.2f, 63 - hgt * 0.6f, bx + lean, 63 - hgt, 2.0f, 0.5f, gray(0.5f), gray(0.92f));
-    }
-    for (int i = 0; i < 3; i++) {
-        float bx = 22 + i * 10;
-        stroke(A_REED, bx, 63, bx, 40, bx + 1, 6, 1.0f, 0.8f, gray(0.6f), gray(0.7f));
-        stroke(A_REED, bx + 0.6f, 20, bx + 0.8f, 14, bx + 1, 8, 4.4f, 4.0f, rgb(96, 70, 52), rgb(110, 82, 60));
+        float bx = 26 + i * 2.0f, lean = (i - 3) * 6.0f + hs(h) * 4, top = 4 + 26 * h01(h >> 6), mx = bx + lean * 0.35f, tx = bx + lean;
+        stroke(A_REED, bx, 63, mx, 40, tx, top, 1.2f, 0.7f, rgb(118, 142, 78), rgb(150, 156, 96));
+        if (i & 1) continue;
+        float hx = lean / (60 - top), y0 = top + 4;
+        stroke(A_REED, tx - hx * 13, y0 + 11, tx - hx * 8, y0 + 6, tx - hx * 4, y0, 3.2f, 2.8f, rgb(104, 74, 50), rgb(126, 92, 62));
     }
     } break;
     case 7: {
@@ -1203,12 +1200,12 @@ static void paint_cell(int k) {
         float x0 = 4 + 56 * h01(h), y0 = 18 + 28 * h01(h >> 6);
         float x1 = x0 + hs(h >> 10) * 30, y1 = y0 + hs(h >> 14) * 8;
         stroke(A_WRACK, x0, y0, (x0 + x1) * 0.5f + hs(h >> 18) * 10, (y0 + y1) * 0.5f + hs(h >> 22) * 8, x1, y1,
-               1.1f + 1.0f * h01(h >> 3), 0.7f, gray(0.55f + 0.3f * h01(h >> 7)), gray(0.6f + 0.3f * h01(h >> 11)));
+               1.1f + 1.0f * h01(h >> 3), 0.7f, gray(0.76f + 0.2f * h01(h >> 7)), gray(0.8f + 0.2f * h01(h >> 11)));
     }
     for (int i = 0; i < 14; i++) {
         u32 h = wt_hash(i, 708);
         stamp(A_WRACK, ACELL[A_WRACK][0] + 8 + 48 * h01(h), ACELL[A_WRACK][1] + 22 + 20 * h01(h >> 8), 1.0f + 0.8f * h01(h >> 16),
-              gray(0.5f + 0.3f * h01(h >> 20)));
+              gray(0.68f + 0.25f * h01(h >> 20)));
     }
     } break;
     }
@@ -1692,20 +1689,24 @@ static void emit_cross(const Inst* in, int si, int cell, int n, float w, float h
     float sy = sinf(in->yaw), cy = cosf(in->yaw);
     static const float SA[4][4] = {{0, 0, 0, 0}, {0, 1, 0, 0}, {0, 0.8660254f, 0.8660254f, 0}, {0, 0.7071068f, 1, 0.7071068f}};
     static const float CA[4][4] = {{1, 0, 0, 0}, {1, 0, 0, 0}, {1, 0.5f, -0.5f, 0}, {1, 0.7071068f, 0, -0.7071068f}};
-    for (int k = 0; k < n; k++) {
+    // every other card belongs to the next closer tier: from afar half the blades look the same
+    const int tier = si;
+    for (int q = 0; q < n; q++) {
+        int k = q * 2 < n ? q * 2 : q * 2 - (n + (n & 1)) + 1;
+        if (q * 2 >= n && si == tier && si < S_T3) si++;
         u32 h = wt_hash(k, (int)in->seed);
         float j = hs(h) * 0.25f, sa = SA[n - 1][k], ca = CA[n - 1][k];
         float rs0 = sy * ca + cy * sa, rc0 = cy * ca - sy * sa;
         float rs = rs0 + rc0 * j, rc = rc0 - rs0 * j;
-        V3 d = v3(rs * w * 0.5f, 0, rc * w * 0.5f), db = v3_scale(d, 0.3f);
+        V3 d = v3(rs * w * 0.5f, 0, rc * w * 0.5f), db = v3_scale(d, 0.7f);
         V3 ln = v3(rc, 0, -rs);
         float lk = lean * hs(h >> 5);
         V3 top = v3(ln.x * lk, hgt * (0.85f + 0.3f * h01(h >> 9)), ln.z * lk);
-        GXColor c0 = color_scale(in->col, 0.74f);
-        GXColor c1 = mixc(vary(in->col, h >> 13, 0.08f), (h & 1) ? rgb(206, 200, 120) : rgb(120, 170, 110), 0.2f * h01(h >> 17));
+        GXColor c0 = color_scale(in->col, 0.92f);
+        GXColor c1 = mixc(vary(in->col, h >> 13, 0.08f), (h & 1) ? rgb(214, 206, 130) : rgb(140, 184, 110), 0.15f + 0.2f * h01(h >> 17));
         V3 nb = fd(&f, nrm(v3(ln.x * 0.35f, 1, ln.z * 0.35f))), nt = fd(&f, nrm(v3(-ln.x * 0.35f, 1, -ln.z * 0.35f)));
-        u16 i0 = bv(fp(&f, v3(-db.x, -0.03f, -db.z)), nb, c0, ao0, F_CARD, cu(cell, 0.35f), cv(cell, 1));
-        u16 i1 = bv(fp(&f, v3(db.x, -0.03f, db.z)), nb, c0, ao0, F_CARD, cu(cell, 0.65f), cv(cell, 1));
+        u16 i0 = bv(fp(&f, v3(-db.x, -0.03f, -db.z)), nb, c0, ao0, F_CARD, cu(cell, 0.15f), cv(cell, 1));
+        u16 i1 = bv(fp(&f, v3(db.x, -0.03f, db.z)), nb, c0, ao0, F_CARD, cu(cell, 0.85f), cv(cell, 1));
         u16 i2 = bv(fp(&f, v3_add(d, top)), nt, c1, 1, F_CARD, cu(cell, 1), cv(cell, 0));
         u16 i3 = bv(fp(&f, v3_add(v3_scale(d, -1), top)), nt, c1, 1, F_CARD, cu(cell, 0), cv(cell, 0));
         quad(si, i0, i1, i2, i3);
@@ -1763,7 +1764,6 @@ typedef struct {
     u16 nv;
     s8 lit;                            // time of day the colors were last baked for (-1 never)
     V3 org, lo, hi;
-    float rad;
 } Cell;
 
 static Cell s_cell[CN * CN];
@@ -1821,12 +1821,15 @@ static void emit_inst(const Inst* in) {
             prim(S_FAR, GX_QUADS, q, 4);
             break;
         }
-        case K_TUFT: emit_cross(in, t, A_TUFT, 4, 0.55f * in->s, 0.4f * in->s, 0.06f, 0.66f); break;
-        case K_CLUMP: emit_cross(in, t, A_TALL, 4, 0.6f * in->s, 0.55f * in->s, 0.08f, 0.66f); break;
-        case K_DUNE: emit_cross(in, t, A_TALL, 3, 0.65f * in->s, 0.6f * in->s, 0.16f, 0.6f); break;
+        case K_TUFT: emit_cross(in, t, A_TUFT, 4, 0.66f * in->s, 0.32f * in->s, 0.06f, 0.95f); break;
+        case K_CLUMP: emit_cross(in, t, A_TALL, 4, 0.74f * in->s, 0.48f * in->s, 0.08f, 0.93f); break;
+        case K_DUNE: emit_cross(in, t, A_TALL, 3, 0.8f * in->s, 0.55f * in->s, 0.16f, 0.93f); break;
         case K_FLOWER: emit_cross(in, t, (in->var & 1) ? A_SPRAY : A_DAISY, 3, 0.4f * in->s, 0.34f * in->s, 0.04f, 0.6f); break;
         case K_FERN: emit_fern(in, t); break;
-        case K_REED: emit_cross(in, t, A_REED, 3, 0.5f * in->s, 1.5f * in->s, 0.08f, 0.6f); break;
+        case K_REED:
+            emit_cross(in, t, A_TALL, 3, 0.85f * in->s, 1.15f * in->s, 0.12f, 0.8f);
+            emit_cross(in, t, A_REED, 1, 0.6f * in->s, 1.5f * in->s, 0.1f, 0.85f);
+            break;
     }
 }
 
@@ -1847,7 +1850,6 @@ static void bake_cell(int ci, const int* list, int n) {
         hi = v3(maxf(hi.x, p.x), maxf(hi.y, p.y), maxf(hi.z, p.z));
     }
     c->lo = lo; c->hi = hi;
-    c->rad = v3_dist(lo, hi) * 0.5f + 0.2f;
     c->org = v3(floorf(lo.x), floorf(lo.y), floorf(lo.z));
     c->nv = (u16)s_nbv;
     u32 nv = s_nbv;
@@ -2195,8 +2197,8 @@ void world_draw_clutter(void) {
         if (!c->nv) continue;
         float d = cell_dist(c, e);
         if (d > 80 * ds) continue;
-        V3 ctr = v3_scale(v3_add(c->lo, c->hi), 0.5f);
-        if (!wr_visible(ctr, c->rad)) continue;
+        WBox b = {c->lo, c->hi};
+        if (!wr_box_visible(&b)) continue;
         u8 mx = d < 9 * ds ? 4 : d < 17 * ds ? 3 : d < 30 * ds ? 2 : d < 42 * ds ? 1 : 0;
         if (mx == 0 && !c->tris[S_FAR]) continue;
         if (mx > 0 && !lvl_tris(c, mx)) mx = 0;
