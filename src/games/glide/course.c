@@ -4,6 +4,7 @@
 // nothing here assumes a particular terrain; landmarks come from world_spot and every
 // height is re-derived from world_island_height so the course follows island changes.
 #include "glide_int.h"
+#include "../../core/audio.h"
 #include "../../core/mem.h"
 #include "../../core/test.h"
 
@@ -421,9 +422,28 @@ float gl_updraft_lift(V3 p) {
 
 // ---------------------------------------------------------------- clearance
 
+static bool in_clearing(float x, float z) {
+    for (int i = 0; i < SPOT_COUNT; i++)
+        if (i != SPOT_BAY && v3_dist_xz(gC.spot[i], v3(x, 0, z)) < world_spot_radius(i)) return true;
+    return false;
+}
+
+// how high things stand at (x, z): bare ground in the clearings, treetops elsewhere (tall palms in
+// the lowlands, pines further up), lamp posts on the decks. crowns reach a couple of units sideways
+static float canopy(float x, float z) {
+    float top = -9;
+    for (int i = 0; i < 5; i++) {
+        float qx = x + (i == 1 ? 2.4f : i == 2 ? -2.4f : 0), qz = z + (i == 3 ? 2.4f : i == 4 ? -2.4f : 0);
+        float h = world_island_height(qx, qz);
+        if (h > 0.4f && !in_clearing(qx, qz)) h += world_surface(qx, qz) == SURF_WOOD ? 5.4f : lerpf(8.4f, 6.0f, smoothstep(4.0f, 9.0f, h));
+        top = maxf(top, h);
+    }
+    return top;
+}
+
 static float req_y(float x, float z) {
     float h = world_island_height(x, z);
-    return h > 0.2f ? h + 6.0f : maxf(h, 0) + 3.2f;
+    return maxf(h > 0.2f ? h + 6.0f : maxf(h, 0) + 3.2f, canopy(x, z) + GL_HANG + 0.5f);
 }
 
 static void orient_rings(void) {
@@ -454,14 +474,20 @@ static void orient_rings(void) {
 }
 
 static float ring_floor(const GlRing* k) {
-    float g = 0;
+    float g = 0, need = 0;
     for (int u = -2; u <= 2; u++)
         for (int w = -1; w <= 1; w++) {
             V3 p = v3_add(v3_add(k->pos, v3_scale(k->a, u * 0.5f * (k->radius + 0.8f))), v3_scale(k->n, w * 1.2f));
             g = maxf(g, world_island_height(p.x, p.z));
         }
+    // the lower half of the tube stands clear of every treetop under it
+    for (int i = 0; i <= 12; i++) {
+        float an = PI_F * (1.0f + i / 12.0f);
+        V3 p = v3_add(v3_scale(k->a, cosf(an) * k->radius), v3_scale(k->b, sinf(an) * k->radius));
+        need = maxf(need, canopy(k->pos.x + p.x, k->pos.z + p.z) - p.y + k->radius * 0.06f + 0.4f);
+    }
     float lift = g > 0.2f ? 2.0f : 1.0f;
-    return maxf(g, 0) + k->radius * fabsf(k->b.y) + lift;
+    return maxf(maxf(g, 0) + k->radius * fabsf(k->b.y) + lift, need);
 }
 
 static void clearance(void) {
@@ -681,7 +707,7 @@ void gl_course_build(u32 seed, float ring_scale, float slalom) {
     subdivide();
     assign_rings();
     for (int i = 0; i < gC.npts; i++)
-        if (s_isring[i]) s_rad[i] *= s_kind[i] == RK_FINISH ? maxf(ring_scale, 0.85f) : ring_scale;
+        if (s_isring[i]) s_rad[i] *= s_kind[i] == RK_FINISH ? clampf(ring_scale, 0.85f, 1.0f) : ring_scale;   // the tower stands right beside it
     apply_slalom(slalom);
     clearance();
     place_updrafts();
