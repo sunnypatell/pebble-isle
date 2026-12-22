@@ -508,7 +508,12 @@ static void dash(int i) {
 static void handle_input(int i, float dt, bool live) {
     BbPlayer* p = &bb.pl[i];
     BbInput in = p->in;
-    if (!live) { in.a = in.b = in.shake = false; in.aim = p->pos; }
+    if (!live) {
+        // the whistle ends a charge or a dash, it does not let one fly
+        p->charging = p->brace = false;
+        p->charge = p->held_t = p->dash_t = 0;
+        return;
+    }
     bool stunned = p->stun > 0.25f;
 
     if (in.b && p->brace_cd <= 0 && p->winded <= 0 && p->dash_t <= 0 && !stunned) {
@@ -830,7 +835,10 @@ static void update_deck_player(int i, float dt, bool live) {
     }
     float sp = v3_len(p->vel);
     if (sp > 22.0f) p->vel = v3_scale(p->vel, 22.0f / sp);
-    p->pos = v3_add(p->pos, v3_scale(p->vel, dt));
+    V3 to = v3_add(p->pos, v3_scale(p->vel, dt));
+    // once the round is decided the edge holds: whoever is left skids to a stop on it
+    if (!live && bb_supported(p->pos.x, p->pos.z) && !bb_supported(to.x, to.z)) p->vel = v3_scale(p->vel, -0.2f);
+    else p->pos = to;
     p->pos.y = BB_DECK_Y;
 }
 
