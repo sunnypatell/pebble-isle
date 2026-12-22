@@ -58,7 +58,7 @@ static void dome(const Dome* d, bool haired, int lod, int nv, float tu, float tv
 
 // a band around the head between two heights over the rim line: under edge, outer face, top edge
 static void band(Rim rim, float h0, float h1, float in, float out, int lod, float shade, float tu, float tv) {
-    int nu = SEG[lod], base = pb_count();
+    int nu = lod == PL_MED ? 16 : SEG[lod], base = pb_count();
     static const u8 L[6] = {PL_FULL, PL_FAR, PL_HERO, PL_HERO, PL_FAR, PL_MED};
     int rows = 0;
     for (int j = 0; j < 6; j++) {
@@ -98,6 +98,7 @@ static void ball_cap(PartMesh* pm, bool haired, int lod) {
     if (lod < PL_FAR) ball(v3(0, D.c.y + D.r.y + 0.001f, D.c.z), v3(0.011f, 0.0055f, 0.011f), SMALL[lod], grey(0.88f), 0);
     // the bill: a curved visor with a thick edge and a shaded underside
     static const int NA[PL_COUNT] = {18, 10, 5, 3}, NT[PL_COUNT] = {5, 2, 1, 1};
+    static const float ROOT[PL_COUNT] = {0.012f, 0.026f, 0.075f, 0.105f};   // it starts behind the dome's flat facets
     int na = NA[lod], nt = NT[lod], top = pb_count(), n = nt + 1;
     float low = sit(haired, lod);
     for (int side = 0; side < 2; side++)
@@ -109,6 +110,7 @@ static void ball_cap(PartMesh* pm, bool haired, int lod) {
                 float t = (float)j / nt;
                 // it falls toward the front and curls down at the sides
                 V3 p = v3(p0.x + o.x * reach * t, p0.y - 0.17f * reach * t - 0.0105f * x * x * t - 0.10f * reach * t * t, p0.z + o.z * reach * t);
+                if (!j) p = skull(a, r + 0.012f, low - ROOT[lod]);
                 if (side) p.y -= 0.0065f * (j ? 1 : 0.4f);
                 pb_v(p, grey(side ? 0.50f : 0.97f));
             }
@@ -202,13 +204,15 @@ static void sun_hat(PartMesh* pm, bool haired, int lod) {
 
 static void headband(PartMesh* pm, bool haired, int lod) {
     static const Rim R = {0.315f, 0.165f, 0.015f};   // band_line in pebs_hair.c
-    float low = sit(haired, lod);
+    // a band hugs the head: just clear of the facets it lies on
+    static const float HAIR[PL_COUNT] = {0.079f, 0.087f, 0.088f, 0.084f}, SKIN[PL_COUNT] = {0.038f, 0.046f, 0.036f, 0.024f};
+    float out = 1 + (haired ? HAIR : SKIN)[lod];
     pb_begin(NULL);
-    band(R, 0, 0.130f, 0.98f, low + 0.020f, lod, 1, 0, 0);
+    band(R, 0, 0.130f, 0.98f, out, lod, 1, 0, 0);
     pm->tint = pb_end();
     if (lod == PL_FAR) return;
     pb_begin(NULL);
-    band(R, 0.048f, 0.082f, low, low + 0.026f, lod < PL_MED ? lod : PL_MED, 0.97f, 0, 0);
+    band(R, 0.048f, 0.082f, out - 0.020f, out + 0.006f, lod < PL_MED ? lod : PL_MED, 0.97f, 0, 0);
     pm->fixed = pb_end();
 }
 
