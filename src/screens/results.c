@@ -17,7 +17,7 @@ static int s_nunlock;
 static bool s_shot_medal;
 
 static float seat_height(int place) {
-    switch (place) { case 1: return 1.0f; case 2: return 0.66f; case 3: return 0.4f; default: return 0; }
+    switch (place) { case 1: return 1.0f; case 2: return 0.72f; case 3: return 0.46f; default: return 0; }
 }
 
 static PebAnim seat_anim(int place, int count) {
@@ -137,7 +137,7 @@ static void update(void) {
         if (!st->landed && s_t >= st->land_t) {
             st->landed = true;
             st->squash = -0.32f;
-            V3 p = stage_point(st->side, 0.18f + st->height, 0);
+            V3 p = stage_point(st->side, STAGE_FLOOR + st->height, 0);
             bool human_win = st->place == 1 && s->human[st->slot];
             if (human_win) fx_burst(FX_CONFETTI, v3_add(p, v3(0, 2.2f, 0)), 40, 5.0f, WHITE, 0.14f);
             // a skip lands everyone at once: only the winner's cue plays
@@ -348,6 +348,39 @@ static void draw(void) {
     float region = UI_MX + (UI_W - UI_MX * 2 - board_w() - 12) * 0.5f;
     float offset = (UI_W * 0.5f - region) / ppu;
     V3 target = stage_point(s_center + offset, 1.15f, 0);
+    PebPose poses[MAX_PLAYERS];
+    V3 feet[MAX_PLAYERS];
+    bool here[MAX_PLAYERS];
+    for (int k = 0; k < s_n; k++) {
+        Seat* st = &s_seat[k];
+        PebPose* pose = &poses[k];
+        float drop0 = st->land_t - 0.4f;
+        here[k] = s_t >= drop0;
+        pose_reset(pose);
+        feet[k] = stage_point(st->side, STAGE_FLOOR + st->height, 0);
+        if (!st->landed) {
+            float u = saturate((s_t - drop0) / 0.4f);
+            feet[k].y += 3.2f * (1 - u * u);
+            pose->anim = PEB_FALL;
+            pose->t = s_t - drop0;
+        } else {
+            pose->anim = seat_anim(st->place, s_n);
+            pose->t = s_t - st->land_t;
+            if (st->place == 1) {
+                float since = s_t - st->land_t, ph = fmodf(since, 1.6f);
+                float hop = since < 1.8f ? 0.2f * fabsf(sinf(since * 5.2f)) * (1 - since / 1.8f) : (ph < 0.42f ? 0.13f * sinf(ph / 0.42f * PI_F) : 0);
+                feet[k].y += hop;
+            }
+            pose->face = seat_face(pose->anim);
+            pose->squash = st->squash;
+        }
+    }
+    stage_shadow_begin(s_center, 1.75f + (s_n - 1) * 0.6f);
+    for (int k = 0; k < s_n; k++) {
+        stage_draw_block(s_seat[k].side, s_seat[k].height, s_n == 1 ? 1 : s_seat[k].place);
+        if (here[k]) stage_draw_figure(feet[k]);
+    }
+    stage_shadow_end();
     Camera c;
     stage_camera(&c, target, lerpf(13.0f, dist, intro), lerpf(2.6f, 0.45f, intro),
                  lerpf(0.4f, 0, intro) + 0.02f * sinf(app_time() * 0.25f), fov);
@@ -358,51 +391,19 @@ static void draw(void) {
     bool tag_ok[MAX_PLAYERS];
     for (int k = 0; k < s_n; k++) {
         Seat* st = &s_seat[k];
-        float drop0 = st->land_t - 0.4f;
         tag_ok[k] = false;
-        if (s_t < drop0) continue;
-        V3 base = stage_point(st->side, 0.18f + st->height, 0);
-        PebPose pose;
-        pose_reset(&pose);
-        V3 p = base;
-        if (!st->landed) {
-            float u = saturate((s_t - drop0) / 0.4f);
-            p.y += 3.2f * (1 - u * u);
-            pose.anim = PEB_FALL;
-            pose.t = s_t - drop0;
-        } else {
-            pose.anim = seat_anim(st->place, s_n);
-            pose.t = s_t - st->land_t;
-            if (st->place == 1) {
-                float since = s_t - st->land_t, ph = fmodf(since, 1.6f);
-                float hop = since < 1.8f ? 0.2f * fabsf(sinf(since * 5.2f)) * (1 - since / 1.8f) : (ph < 0.42f ? 0.13f * sinf(ph / 0.42f * PI_F) : 0);
-                p.y += hop;
-            }
-            pose.face = seat_face(pose.anim);
-            pose.squash = st->squash;
-        }
+        if (!here[k]) continue;
+        V3 base = stage_point(st->side, STAGE_FLOOR + st->height, 0), p = feet[k];
+        const PebPose* pose = &poses[k];
         Mtx m;
-        mtx_trs(m, p, stage_yaw_to_camera(p) + (pose.anim == PEB_SAD ? 0.3f : 0), v3(1, 1, 1));
+        mtx_trs(m, p, stage_yaw_to_camera(p) + (pose->anim == PEB_SAD ? 0.3f : 0), v3(1, 1, 1));
         gfx_shadow_blob(base, 0.4f, 0.5f * (1 - saturate((p.y - base.y) / 3.2f)));
-        peb_draw(&s->peb[st->slot], &pose, m);
+        peb_draw(&s->peb[st->slot], pose, m);
         if (st->landed) tag_ok[k] = gfx_project(v3_add(base, v3(0, peb_height(&s->peb[st->slot]) + 0.25f, 0)), &tag_x[k], &tag_y[k]);
     }
     world_draw_sea(0);
     fx_draw();
-    float nx[MAX_PLAYERS], ny[MAX_PLAYERS];
-    bool vis[MAX_PLAYERS];
-    for (int k = 0; k < s_n; k++) {
-        float h = s_seat[k].height;
-        vis[k] = h > 0 && gfx_project(stage_point(s_seat[k].side, 0.18f + h * 0.5f, 0.66f), &nx[k], &ny[k]);
-    }
     d2_begin();
-    for (int k = 0; k < s_n; k++) {
-        if (!vis[k]) continue;
-        char n[4];
-        int pl = s_n == 1 ? 1 : s_seat[k].place;
-        snprintf(n, sizeof n, "%d", pl % 10);
-        ui_display(n, nx[k], ny[k], 22 + s_seat[k].height * 26, ALIGN_CENTER, stage_place_color(pl), NO_OUTLINE);
-    }
     // who is who on the podium
     labels_begin();
     for (int k = 0; k < s_n; k++) {

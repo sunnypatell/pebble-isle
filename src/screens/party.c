@@ -218,7 +218,22 @@ static void c_leave(void) {
     fx_clear();
 }
 
-static V3 champ_pos(void) { return stage_point(0, 0.18f + 1.2f, 0); }
+#define BLOCK_H 1.2f
+#define CUP_H 1.52f       // the cup stands high enough for its plaque to clear the final table
+
+// a title shared by three or four fills two blocks set side by side
+static float champ_side(int i) {
+    int at = 0;
+    for (int j = 0; j < i; j++) at += (s_champ_mask >> j) & 1;
+    return (at - (s_nchamp - 1) * 0.5f) * (s_nchamp > 2 ? 0.68f : 0.44f);
+}
+
+static void draw_blocks(void) {
+    if (s_nchamp > 2) {
+        stage_draw_block(-0.69f, BLOCK_H, 1);
+        stage_draw_block(0.69f, BLOCK_H, 1);
+    } else stage_draw_block(0, BLOCK_H, 1);
+}
 
 static void c_update(void) {
     if (bot_on()) bot_tick();
@@ -242,36 +257,41 @@ static void c_draw(void) {
     float t = s_ct;
     // wide on the stage, then a slow push in to the champion
     float push = ease_in_out(saturate((t - 2.0f) / 3.2f));
-    V3 cp = champ_pos();
-    V3 tw = stage_point(0, 1.2f, 0), tc = v3_add(cp, v3(0.0f, 1.12f, 0));
+    V3 cp = stage_point(0, STAGE_FLOOR + BLOCK_H, 0);
+    float cup = s_nchamp > 2 ? 1.86f : 1.16f, back = s_nchamp > 2 ? 1.3f : 0;
+    static const float ring_side[3] = {-1.9f, 2.1f, -3.1f};
+    V3 feet[MAX_PLAYERS];
+    for (int i = 0, k = 0; i < s->count; i++) {
+        if (s_champ_mask & (1 << i)) feet[i] = stage_point(champ_side(i), STAGE_FLOOR + BLOCK_H, 0);
+        else { feet[i] = stage_point(ring_side[k % 3], STAGE_FLOOR, 0.4f + (k == 2) * 0.4f); k++; }
+    }
+    stage_shadow_begin(-0.3f, 3.1f);
+    draw_blocks();
+    stage_draw_trophy(cup, 0, CUP_H, 0.9f, 0, NULL);
+    for (int i = 0; i < s->count; i++) stage_draw_figure(feet[i]);
+    stage_shadow_end();
+    V3 tw = stage_point(0, 1.62f, 0), tc = v3_add(cp, v3_add(v3(0, 1.0f, 0), v3_scale(stage_side(), cup * 0.3f)));
     Camera c;
-    stage_camera(&c, v3_lerp(tw, tc, push), lerpf(8.5f, 4.0f, push), lerpf(1.4f, -0.1f, push),
+    stage_camera(&c, v3_lerp(tw, tc, push), lerpf(9.4f, 4.1f + back, push), lerpf(1.3f, -0.1f, push),
                  lerpf(-0.3f, 0.1f, push) + 0.03f * sinf(t * 0.3f), lerpf(40, 34, push));
     gfx_camera(&c);
     stage_draw_world();
-    stage_draw_block(0, 1.2f, 1);
-    stage_draw_trophy(stage_point(0.62f, 0.18f + 1.2f, -0.25f), 0.85f, 0.4f + t * 0.25f);
-    static const float ring_side[3] = {-1.9f, 1.9f, -3.1f};
-    int k = 0;
+    draw_blocks();
+    stage_draw_trophy(cup, 0, CUP_H, 0.9f, 0.12f + 0.3f * sinf(t * 0.6f), s_nchamp > 1 ? "Champions" : s->peb[s_champ].name);
     float tx[MAX_PLAYERS], ty[MAX_PLAYERS];
     bool tok[MAX_PLAYERS];
     for (int i = 0; i < s->count; i++) {
         PebPose pose;
         pose_reset(&pose);
         pose.t = t + i * 0.4f;
-        V3 p;
+        V3 p = feet[i];
         if (s_champ_mask & (1 << i)) {
-            int ci = 0;
-            for (int j = 0; j < i; j++) ci += (s_champ_mask >> j) & 1;
-            p = s_nchamp > 1 ? v3_add(cp, v3_scale(stage_side(), (ci - (s_nchamp - 1) * 0.5f) * 0.42f)) : cp;
             pose.anim = PEB_CELEBRATE;
             pose.face = FACE_GRIN;
         } else {
-            p = stage_point(ring_side[k % 3], 0.18f, 0.4f + (k == 2) * 0.4f);
             bool last = s->count > 2 && s_rank[i] == s->count - 1;
             pose.anim = last ? PEB_IDLE : PEB_CHEER;
             pose.face = last ? FACE_SAD : FACE_HAPPY;
-            k++;
         }
         Mtx m;
         float to_champ = atan2f(cp.x - p.x, cp.z - p.z), to_cam = stage_yaw_to_camera(p);
@@ -307,11 +327,12 @@ static void c_draw(void) {
         for (int i = 0, k2 = 0; i < s->count; i++) {
             if (!(s_champ_mask & (1 << i))) continue;
             char part[24];
-            snprintf(part, sizeof part, "%s%s", k2++ ? " & " : "", s->peb[i].name);
+            snprintf(part, sizeof part, "%s%s", !k2 ? "" : k2 == s_nchamp - 1 ? " & " : ", ", s->peb[i].name);
             strncat(line, part, sizeof line - strlen(line) - 1);
+            k2++;
         }
         char pts[16];
-        snprintf(pts, sizeof pts, "  %d pts", g_flow.points[s_champ] % 1000);
+        snprintf(pts, sizeof pts, " \xb7 %d pts", g_flow.points[s_champ] % 1000);
         strncat(line, pts, sizeof line - strlen(line) - 1);
         // four champions with full-width names still have to fit between the margins
         float lsize = ui_display_fit(line, 26, UI_W - 2 * UI_MX - 90), lw = ui_display_width(line, lsize) + 62, lh = 38;
