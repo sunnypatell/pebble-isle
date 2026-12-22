@@ -712,6 +712,9 @@ void terrain_free(void) {
 
 static bool chunk_vis(const Chunk* ch, float far_r) { return fr_visible(ch->c, ch->r + far_r); }
 static bool water_vis(const Chunk* ch) { return fr_visible(ch->c, ch->wr); }
+// the river is see-through up close and closes over between these distances: no bed beyond them
+#define CLEAR_NEAR 26.0f
+#define CLEAR_FAR  50.0f
 // far enough that its nearest point is well into the haze
 static bool chunk_far(const Chunk* ch) { return v3_dist(ch->c, g_fr.eye) - ch->r * 0.6f > 52.0f; }
 
@@ -729,7 +732,7 @@ void terrain_draw_opaque(void) {
             g_cost[COST_BANK] += m->ntris;
         }
         if (!chunk_vis(ch, 0) || far) continue;
-        if (water_vis(ch)) {
+        if (water_vis(ch) && v3_dist(ch->c, g_fr.eye) - ch->wr < CLEAR_FAR) {
             gfx_draw_tex(ch->bed, id, &g_tx_bed, WHITE, false);
             g_cost[COST_BED] += ch->bed->ntris;
         }
@@ -758,8 +761,17 @@ static void bind_arrays(const Mesh* m) {
 }
 
 static void tex_mtx(u32 id, float su, float sv, float ou, float ov) {
-    Mtx m = {{su, 0, 0, ou}, {0, sv, 0, ov}, {0, 0, 1, 0}};
+    Mtx m = {{su, 0, 0, ou}, {0, sv, 0, fmodf(ov, 1.0f)}, {0, 0, 1, 0}};
     GX_LoadTexMtxImm(m, id, GX_MTX2x4);
+}
+
+// a texture coordinate that runs 0 to 1 over a range of distance from the eye
+static void depth_coord(u16 coord, u32 mtx, float near, float far) {
+    float k = 1.0f / (far - near);
+    V3 f = v3_scale(g_fr.fwd, k);
+    Mtx m = {{f.x, f.y, f.z, -v3_dot(f, g_fr.eye) - near * k}, {0, 0, 0, 0.5f}, {0, 0, 0, 1}};
+    GX_LoadTexMtxImm(m, mtx, GX_MTX2x4);
+    GX_SetTexCoordGen(coord, GX_TG_MTX2x4, GX_TG_POS, mtx);
 }
 
 static void load_identity_model(void) {
@@ -777,11 +789,13 @@ static void setup_body(float t) {
     GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     tex_mtx(GX_TEXMTX0, 1.0f, 1.0f, 0.0f, -t * 0.5f);
     tex_mtx(GX_TEXMTX1, 1.7f, 0.62f, 0.31f, -t * 0.5f * 0.62f * 0.93f);
-    GX_SetNumTexGens(2);
+    GX_SetNumTexGens(3);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0);
     GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX1);
+    depth_coord(GX_TEXCOORD2, GX_TEXMTX2, CLEAR_NEAR, CLEAR_FAR);
     tex_bind(&g_tx_ripple, GX_TEXMAP0);
-    GX_SetNumTevStages(2);
+    tex_bind(&g_tx_ramp, GX_TEXMAP1);
+    GX_SetNumTevStages(3);
     GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
     GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_RASC, GX_CC_TEXC, GX_CC_ZERO);
@@ -794,6 +808,14 @@ static void setup_body(float t) {
     GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
     GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    // the surface closes over with distance
+    GX_SetTevKAlphaSel(GX_TEVSTAGE2, GX_TEV_KASEL_1);
+    GX_SetTevOrder(GX_TEVSTAGE2, GX_TEXCOORD2, GX_TEXMAP1, GX_COLORNULL);
+    GX_SetTevSwapMode(GX_TEVSTAGE2, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV);
+    GX_SetTevAlphaIn(GX_TEVSTAGE2, GX_CA_APREV, GX_CA_KONST, GX_CA_TEXA, GX_CA_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
 // foam: two streak layers moving at the water's own speed; alpha = vertex foam x streak density
@@ -820,6 +842,13 @@ static void setup_foam(float t) {
     GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
+static void draw_chunk_mesh(const Mesh* m) {
+    bind_arrays(m);
+    GX_CallDispList(m->dl, m->dl_size);
+    gfx_count(m->ntris, 1);
+    g_cost[COST_WATER] += m->ntris;
+}
+
 void terrain_draw_water(void) {
     float t = g_anim;
     load_identity_model();
@@ -827,41 +856,26 @@ void terrain_draw_water(void) {
     gfx_cull(GX_CULL_NONE);
     gfx_depth(true, true);
     setup_body(t);
-    for (int far = 0; far < 2; far++) {
-        // far water is drawn opaque: no riverbed is drawn under it
-        if (far) {
-            GX_SetTevKColor(GX_KCOLOR3, rgba(255, 255, 255, 255));
-            GX_SetTevKAlphaSel(GX_TEVSTAGE1, GX_TEV_KASEL_K3_A);
-            GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
-        }
-    for (int i = 0; i < s_nch; i++) {
-        const Chunk* ch = &s_ch[i];
-        if (!ch->water || !ch->water->dl_size || !water_vis(ch) || chunk_far(ch) != (far != 0)) continue;
-        bind_arrays(ch->water);
-        GX_CallDispList(ch->water->dl, ch->water->dl_size);
-        gfx_count(ch->water->ntris, 1);
-        g_cost[COST_WATER] += ch->water->ntris;
-    }
-    }
+    for (int i = 0; i < s_nch; i++)
+        if (s_ch[i].water && s_ch[i].water->dl_size && water_vis(&s_ch[i])) draw_chunk_mesh(s_ch[i].water);
     gfx_depth(true, false);
     setup_foam(t);
-    for (int i = 0; i < s_nch; i++) {
-        const Chunk* ch = &s_ch[i];
-        if (!ch->foam || !ch->foam->dl_size || !water_vis(ch) || chunk_far(ch)) continue;
-        bind_arrays(ch->foam);
-        GX_CallDispList(ch->foam->dl, ch->foam->dl_size);
-        gfx_count(ch->foam->ntris, 1);
-        g_cost[COST_WATER] += ch->foam->ntris;
-    }
-    // sun glitter: the foam mesh's colour carries the sunlight, so a half bias keeps it out of shade
+    for (int i = 0; i < s_nch; i++)
+        if (s_ch[i].foam && s_ch[i].foam->dl_size && water_vis(&s_ch[i])) draw_chunk_mesh(s_ch[i].foam);
+    // sun glitter: the foam mesh's colour carries the sunlight, so a half bias keeps it out of shade.
+    // red alone decides: skylight is blue and would light flecks in the shadows
     gfx_blend(BLEND_ADD);
+    GX_SetTevSwapModeTable(GX_TEV_SWAP2, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_ALPHA);
+    depth_coord(GX_TEXCOORD2, GX_TEXMTX2, 13.0f, 32.0f);
+    GX_SetNumTexGens(3);
+    tex_bind(&g_tx_ramp, GX_TEXMAP1);
     tex_mtx(GX_TEXMTX0, 3.0f, 2.2f, 0.0f, -t * 0.5f * 2.2f);
     tex_mtx(GX_TEXMTX1, 2.6f, 1.9f, 0.21f, -t * 0.5f * 1.9f * 1.12f);
     tex_bind(&g_tx_glint, GX_TEXMAP0);
     GX_SetTevKColor(GX_KCOLOR0, rgba(255, 244, 222, 170));
-    GX_SetNumTevStages(4);
+    GX_SetNumTevStages(5);
     GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
-    GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP2, GX_TEV_SWAP0);
     GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
     GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
     GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_SUBHALF, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
@@ -888,13 +902,16 @@ void terrain_draw_water(void) {
     GX_SetTevAlphaIn(GX_TEVSTAGE3, GX_CA_KONST, GX_CA_ZERO, GX_CA_RASA, GX_CA_ZERO);
     GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    // and it dies away before the flecks shrink to noise
+    GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORD2, GX_TEXMAP1, GX_COLORNULL);
+    GX_SetTevSwapMode(GX_TEVSTAGE4, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_CPREV);
+    GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_APREV, GX_CA_ZERO, GX_CA_TEXA, GX_CA_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     for (int i = 0; i < s_nch; i++) {
         const Chunk* ch = &s_ch[i];
-        if (!ch->foam || !ch->foam->dl_size || !water_vis(ch) || v3_dist(ch->c, g_fr.eye) - ch->wr > 16.0f) continue;
-        bind_arrays(ch->foam);
-        GX_CallDispList(ch->foam->dl, ch->foam->dl_size);
-        gfx_count(ch->foam->ntris, 1);
-        g_cost[COST_WATER] += ch->foam->ntris;
+        if (ch->foam && ch->foam->dl_size && water_vis(ch) && v3_dist(ch->c, g_fr.eye) - ch->wr < 32.0f) draw_chunk_mesh(ch->foam);
     }
     gfx_depth(true, true);
     gfx_cull(GX_CULL_BACK);
