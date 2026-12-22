@@ -126,6 +126,8 @@ typedef struct {
     int place, finish_place;
     bool finished, dnf;
     float finish_time, lap_start, lap_time[4];
+    float cross_t;            // race time of the latest gate crossing, exact within the frame
+    bool crossed_line;        // finished this step, place still to be settled
     float wrong_t, missed_t, bump_t, flare_t, freeze_t, star_t, pass_t, perfect_t, lap_flash_t;
     int last_ring;            // ring index passed most recently (for the pop anim)
     V3 pass_vel;              // how the glider was moving as it went through

@@ -451,7 +451,8 @@ void gl_bot_drive(int i, bool racing) {
 
 static void finish_racer(GlRacer* r, int i) {
     r->finished = true;
-    r->finish_time = g.race_t;
+    r->crossed_line = false;
+    r->finish_time = r->cross_t;
     r->finish_place = ++g.finished_count;
     r->victory_a = atan2f(r->pos.z - gC.lighthouse.z, r->pos.x - gC.lighthouse.x);
     const GlRing* fin = &gC.ring[gC.nrings - 1];
@@ -467,12 +468,23 @@ static void finish_racer(GlRacer* r, int i) {
     r->face = FACE_HAPPY;
     r->face_t = 4.0f;
     rumble(i, 24);
-    if (!g.leader_done) { g.leader_done = true; g.leader_done_t = g.race_t; }
+    if (!g.leader_done) { g.leader_done = true; g.leader_done_t = r->finish_time; }
     char tb[16];
     gl_format_time(tb, sizeof tb, r->finish_time);
     test_log("glide: finish slot %d (%s, %s skill %d) place %d time %s laps %.2f %.2f %.2f perfects %d best_chain %d misses %d bumps %d stars %d",
              i, g.peb[i].name, r->cpu ? "cpu" : "human", g.setup.cpu_skill, r->finish_place, tb, r->lap_time[0], r->lap_time[1],
              r->lap_time[2], r->perfects, r->best_chain, r->misses, r->bumps, r->stars);
+}
+
+// two pilots can cross the line in the same step: the one who crossed first inside it wins
+static void settle_finishers(void) {
+    for (;;) {
+        int best = -1;
+        for (int i = 0; i < g.n; i++)
+            if (g.r[i].crossed_line && (best < 0 || g.r[i].cross_t < g.r[best].cross_t)) best = i;
+        if (best < 0) return;
+        finish_racer(&g.r[best], best);
+    }
 }
 
 static void advance_ring(GlRacer* r, int i);
@@ -545,11 +557,11 @@ static void advance_ring(GlRacer* r, int i) {
     r->next_ring++;
     if (r->next_ring >= gC.nrings) {
         r->next_ring = 0;
-        if (r->lap < 4) r->lap_time[r->lap] = g.race_t - r->lap_start;
-        r->lap_start = g.race_t;
+        if (r->lap < 4) r->lap_time[r->lap] = r->cross_t - r->lap_start;
+        r->lap_start = r->cross_t;
         r->lap++;
         if (r->lap >= gC.laps) {
-            finish_racer(r, i);
+            r->crossed_line = true;
         } else {
             r->lap_flash_t = 0.001f;
             if (r->lap == gC.laps - 1) gl_pop(r, "FINAL LAP", rgb(255, 120, 100), 1.15f);
@@ -584,6 +596,7 @@ static void miss_ring(GlRacer* r, int i) {
 static void check_rings(GlRacer* r, int i) {
     if (r->finished || r->dnf) return;
     const GlRing* k = &gC.ring[r->next_ring];
+    r->cross_t = g.race_t;
     // the wing is what players aim, but the hanging pilot is part of the silhouette too
     V3 body = v3_sub(r->pos, v3(0, 0.45f, 0)), body0 = v3_sub(r->prev, v3(0, 0.45f, 0));
     float s0 = v3_dot(v3_sub(body0, k->pos), k->n), s1 = v3_dot(v3_sub(body, k->pos), k->n);
@@ -591,6 +604,7 @@ static void check_rings(GlRacer* r, int i) {
         float t = s0 / (s0 - s1);
         V3 hit = v3_lerp(body0, body, t);
         float dist = v3_dist(hit, k->pos);
+        r->cross_t = g.race_t - DT * (1.0f - t);
         if (dist <= k->radius + GL_PASS_PAD) { pass_ring(r, i, dist); return; }
         if (dist < k->radius + 16.0f) { miss_ring(r, i); return; }
     }
@@ -1013,6 +1027,7 @@ void gl_race_step(void) {
             sfx_loop_set(r->wind_sfx, vol, 0.75f + 0.6f * sk + (r->braking ? 0.15f : 0.0f), pan_for(i));
         }
     }
+    settle_finishers();
     separate();
     drafting();
     gl_update_places();

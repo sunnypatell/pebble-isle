@@ -728,7 +728,8 @@ static void results(MatchResult* out) {
         if (r->finished) {
             float t = r->finish_time + (i == 0 && g.stage >= 0 ? g.penalty : 0);
             int ms = (int)(t * 1000.0f + 0.5f);
-            out->score[i] = 1000000 - ms;
+            // two pilots inside one millisecond still place the way they crossed
+            out->score[i] = (1000000 - ms) * MAX_PLAYERS + MAX_PLAYERS - r->finish_place;
             gl_format_time(out->label[i], sizeof out->label[i], t);
             bool counts = g.setup.human[i];
             if (g.stage >= 1 && (g.st->type == ST_DUEL || g.st->type == ST_PACK) && r->finish_place != 1) counts = false;
@@ -738,7 +739,7 @@ static void results(MatchResult* out) {
                 if (best < 0 || proj < best) best = proj;
             }
         } else {
-            out->score[i] = (int)(r->progress * 100.0f);
+            out->score[i] = (int)(r->progress * 100.0f) * MAX_PLAYERS + MAX_PLAYERS - r->place;
             snprintf(out->label[i], sizeof out->label[i], "DNF");
         }
     }
