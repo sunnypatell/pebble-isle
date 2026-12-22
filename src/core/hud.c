@@ -177,8 +177,14 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
     }
     s_lead_last = lead_mask;
 
-    // a slanted seat tab and score panel; the text's left edge follows the slant
-    const float sk = 9, tw = cw < 160 ? 36 : 43;
+    // slanted seat tab and score panel. one size for all names and one for all scores
+    const float sk = 9, tw = cw < 160 ? 36 : 43, room = cw - tw - 19;
+    float ns = 13, base = 28;
+    for (int i = 0; i < n; i++) {
+        float nw = text_width(s->peb[i].name, ns), lw = labels[i] ? display_width(labels[i], base) : 0;
+        if (nw > room) ns *= room / nw;
+        if (lw > room) base *= room / lw;
+    }
     for (int i = 0; i < n; i++) d2_skew_shadow(x0 + i * (cw + gap), y + 4, cw - sk, ch, sk, 0, 12, HUD_SHADOW);
     for (int i = 0; i < n; i++) {
         float x = x0 + i * (cw + gap);
@@ -190,15 +196,13 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
         char tag[8];
         snprintf(tag, sizeof tag, "P%d", (i + 1) % 10);
         display(s->human[i] ? tag : "CPU", x + (tw + sk) * 0.5f, y + ch * 0.5f + 1, s->human[i] ? 24 : 17, ALIGN_CENTER, WHITE, NO_OUTLINE);
-        float tx = x + tw + 9, room = cw - tw - 19;
-        float ns = text_width(s->peb[i].name, 13) > room ? 13 * room / text_width(s->peb[i].name, 13) : 13;
+        float tx = x + tw + 9;
         text_draw(s->peb[i].name, tx + 3.5f, y + 14, ns, ALIGN_LEFT, HUD_SOFT, NO_OUTLINE);
         float pt = now - s_label_t[i];
         float k = pt < 0.22f ? 1 + 0.14f * sinf(saturate(pt / 0.22f) * PI_F) : 1;
         const char* lab = labels[i] ? labels[i] : "";
-        float ls = 28 * k;
-        float lw = display_width(lab, ls);
-        if (lw > room) ls *= room / lw;
+        float ls = base * k, lw = display_width(lab, ls);
+        if (lw > room + 4) ls *= (room + 4) / lw;
         display(lab, tx, y + 33, ls, ALIGN_LEFT, HUD_INK, NO_OUTLINE);
         if (lead) {
             float e = ease_out_cubic(saturate((now - s_lead_t[i]) / 0.25f));
