@@ -584,6 +584,33 @@ void wb_build_lighthouse(V3* lamp_pos) {
 
 // ---------------------------------------------------------------- pier
 
+#define POST_R 0.105f
+#define RAIL_OFF (POST_R + 0.03f)      // the rails are bolted to the sea side of the posts
+
+// a square timber post with its corners and its top edge planed off
+static void timber_post(float x, float z, float y0, float y1, GXColor col) {
+    if (g_wb_lod) { wb_box(v3(x, (y0 + y1) * 0.5f, z), v3(POST_R * 1.9f, y1 - y0, POST_R * 1.9f), 0, col); return; }
+    static const float OX[8] = {1, 1, 0.66f, -0.66f, -1, -1, -0.66f, 0.66f}, OZ[8] = {-0.66f, 0.66f, 1, 1, 0.66f, -0.66f, -1, -1};
+    GXColor cap = color_scale(col, 1.18f);
+    float y2 = y1 - 0.04f;
+    V3 top[8];
+    for (int k = 0; k < 8; k++) top[k] = v3(x + OX[k] * POST_R * 0.7f, y1, z + OZ[k] * POST_R * 0.7f);
+    for (int k = 0; k < 8; k++) {
+        int n = (k + 1) & 7;
+        V3 a = v3(x + OX[n] * POST_R, y2, z + OZ[n] * POST_R), b = v3(x + OX[k] * POST_R, y2, z + OZ[k] * POST_R);
+        wb_flat_quad(v3(a.x, y0, a.z), v3(b.x, y0, b.z), b, a, col);
+        wb_flat_quad(a, b, top[k], top[n], cap);
+    }
+    wb_flat_quad(top[3], top[2], top[1], top[0], cap);
+    wb_flat_quad(top[7], top[4], top[3], top[0], cap);
+    wb_flat_quad(top[7], top[6], top[5], top[4], cap);
+}
+
+static void pier_rails(float xa, float za, float xb, float zb, GXColor col) {
+    wb_beam(v3(xa, PIER_Y + 0.88f, za), v3(xb, PIER_Y + 0.88f, zb), 0.06f, 0.12f, col);
+    wb_beam(v3(xa, PIER_Y + 0.46f, za), v3(xb, PIER_Y + 0.46f, zb), 0.045f, 0.1f, col);
+}
+
 void wb_build_pier(void) {
     V3 s = g_pier_start, e = g_spot[SPOT_PIER_END];
     float x0 = s.x, x1 = e.x - PIER_END_X * 0.5f, z0 = s.z;
@@ -624,39 +651,32 @@ void wb_build_pier(void) {
         wb_beam(v3(e.x - PIER_END_X * 0.5f, PIER_Y - 0.2f, e.z + k * PIER_END_Z * 0.5f), v3(e.x + PIER_END_X * 0.5f, PIER_Y - 0.2f, e.z + k * PIER_END_Z * 0.5f), 0.2f, 0.1f, beamc);
         wb_beam(v3(e.x + k * PIER_END_X * 0.5f, PIER_Y - 0.2f, e.z - PIER_END_Z * 0.5f), v3(e.x + k * PIER_END_X * 0.5f, PIER_Y - 0.2f, e.z + PIER_END_Z * 0.5f), 0.2f, 0.1f, beamc);
     }
-    for (float x = x0 + 1.0f; x < x1; x += 2.4f)
+    const float top = PIER_Y + 0.98f, zw = PIER_W * 0.5f + 0.04f;
+    float ex0 = e.x - PIER_END_X * 0.5f + 0.12f, ex1 = e.x + PIER_END_X * 0.5f - 0.12f;
+    float ez0 = e.z - PIER_END_Z * 0.5f + 0.12f, ez1 = e.z + PIER_END_Z * 0.5f - 0.12f;
+    for (int i = 0; i < 6; i++)
         for (int k = -1; k <= 1; k += 2) {
-            float z = z0 + k * (PIER_W * 0.5f + 0.04f), g = wt_height(x, z) - 0.4f;
-            wb_pole(v3(x, g, z), v3(x, PIER_Y + 0.98f, z), 0.12f, 0.11f, 6, post, post, true);
+            // the last pair stands where the walkway meets the end deck
+            float x = i < 5 ? x0 + 1.0f + i * 2.4f : ex0, z = z0 + k * zw;
+            timber_post(x, z, wt_height(x, z) - 0.4f, top, wb_vary(post, wt_hash(i * 2 + (k > 0), 31), 0.05f));
         }
     for (int i = 0; i < 5; i++)
         for (int j = 0; j < 4; j++) {
-            float x = e.x - PIER_END_X * 0.5f + 0.12f + i * (PIER_END_X - 0.24f) / 4;
-            float z = e.z - PIER_END_Z * 0.5f + 0.12f + j * (PIER_END_Z - 0.24f) / 3;
+            float x = lerpf(ex0, ex1, i / 4.0f), z = lerpf(ez0, ez1, j / 3.0f);
             bool edge = i == 0 || i == 4 || j == 0 || j == 3;
-            bool gap = i == 0 && fabsf(z - z0) < PIER_W;
-            if (gap) continue;
-            float top = edge ? PIER_Y + 0.98f : PIER_Y - 0.1f;
-            wb_pole(v3(x, wt_height(x, z) - 0.4f, z), v3(x, top, z), 0.14f, 0.13f, 6, post, post, true);
+            if (i == 0 && j > 0 && j < 3) continue;      // the way in
+            float g = wt_height(x, z) - 0.4f;
+            if (edge) timber_post(x, z, g, top, wb_vary(post, wt_hash(i * 4 + j, 37), 0.05f));
+            else wb_pole(v3(x, g, z), v3(x, PIER_Y - 0.1f, z), 0.14f, 0.13f, 6, post, post, false);
         }
+    float rx0 = ex0 - RAIL_OFF, rx1 = ex1 + RAIL_OFF, rz0 = ez0 - RAIL_OFF, rz1 = ez1 + RAIL_OFF;
     for (int k = -1; k <= 1; k += 2) {
-        float z = z0 + k * (PIER_W * 0.5f + 0.04f);
-        wb_beam(v3(x0 + 1.0f, PIER_Y + 0.95f, z), v3(x1, PIER_Y + 0.95f, z), 0.07f, 0.11f, rail);
-        wb_beam(v3(x0 + 1.0f, PIER_Y + 0.5f, z), v3(x1, PIER_Y + 0.5f, z), 0.05f, 0.06f, rail);
+        float zr = z0 + k * (zw + RAIL_OFF), zo = k < 0 ? rz0 : rz1;
+        pier_rails(x0 + 1.0f - POST_R, zr, rx0, zr, rail);
+        pier_rails(rx0, zr - k * 0.03f, rx0, zo, rail);
+        pier_rails(rx0 - 0.03f, zo, rx1 + 0.03f, zo, rail);
     }
-    float ex0 = e.x - PIER_END_X * 0.5f + 0.12f, ex1 = e.x + PIER_END_X * 0.5f - 0.12f;
-    float ez0 = e.z - PIER_END_Z * 0.5f + 0.12f, ez1 = e.z + PIER_END_Z * 0.5f - 0.12f;
-    V3 corners[4] = {{ex0, 0, ez0}, {ex1, 0, ez0}, {ex1, 0, ez1}, {ex0, 0, ez1}};
-    for (int c = 0; c < 3; c++) {
-        V3 a = corners[c], b = corners[c + 1];
-        wb_beam(v3(a.x, PIER_Y + 0.95f, a.z), v3(b.x, PIER_Y + 0.95f, b.z), 0.07f, 0.11f, rail);
-        wb_beam(v3(a.x, PIER_Y + 0.5f, a.z), v3(b.x, PIER_Y + 0.5f, b.z), 0.05f, 0.06f, rail);
-    }
-    for (int k = -1; k <= 1; k += 2) {
-        float zi = z0 + k * (PIER_W * 0.5f + 0.04f), zo = k < 0 ? ez0 : ez1;
-        wb_beam(v3(ex0, PIER_Y + 0.95f, zi), v3(ex0, PIER_Y + 0.95f, zo), 0.07f, 0.11f, rail);
-        wb_beam(v3(ex0, PIER_Y + 0.5f, zi), v3(ex0, PIER_Y + 0.5f, zo), 0.05f, 0.06f, rail);
-    }
+    pier_rails(rx1, rz0, rx1, rz1, rail);
     // steps down to the sand
     for (int i = 0; i < 4; i++) {
         float y = PIER_Y - 0.26f * (i + 1);
@@ -670,7 +690,7 @@ void wb_build_pier(void) {
         wb_pole(p, v3_add(p, v3(0, 0.45f, 0)), 0.13f, 0.12f, 8, rgb(70, 74, 80), rgb(70, 74, 80), true);
     }
     Mtx m;
-    mtx_trs_euler(m, v3(ex1 + 0.1f, PIER_Y + 0.62f, e.z - 1.0f), v3(0, PI_F * 0.5f, PI_F * 0.5f), v3(1, 1, 1));
+    mtx_trs_euler(m, v3(ex1 + 0.01f, PIER_Y + 0.62f, e.z - 1.0f), v3(0, PI_F * 0.5f, PI_F * 0.5f), v3(1, 1, 1));
     mb_torus(m, 0.34f, 0.09f, 14, 6, rgb(220, 86, 70));
 }
 
