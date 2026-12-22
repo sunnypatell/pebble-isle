@@ -90,7 +90,7 @@ typedef struct {
     float aim_x, aim_z;
     float ptr_x, ptr_y; bool ptr_ok; float press;
     bool outside; float loop_cd, loop_delay, loop_sweep, loop_x, loop_z; bool loop_req;
-    u32 held_prev;
+    u32 held_prev, late_down; bool late_shake; float bomb_buf;
     int bombs, hits, got_hit, supers, pickups, cells, steals, pockets, pocket_cells, thefts;
 } Player;
 

@@ -815,14 +815,17 @@ static void step_player(int i, bool act, bool rb, bool rd, bool rs) {
     p->super_full_t = p->super >= 1 ? p->super_full_t + DT : 0;
     bool free = act && p->stun_t <= 0 && p->stagger_t <= 0;
 
+    // a press just before the arm is ready again still throws
+    p->bomb_buf = rb ? 0.15f : maxf(0, p->bomb_buf - DT);
     if (free) {
-        if (rb) {
+        if (p->bomb_buf > 0) {
             if (p->bomb_cd <= 0 && p->throw_t <= 0 && p->ink >= BOMB_COST) {
                 p->ink -= BOMB_COST;
+                p->bomb_buf = 0;
                 p->throw_t = 0.12f;
                 p->throw_x = p->aim_x;
                 p->throw_z = p->aim_z;
-            } else if (p->ink < BOMB_COST && p->empty_t <= 0) {
+            } else if (rb && p->ink < BOMB_COST && p->empty_t <= 0) {
                 p->empty_t = 0.45f;
                 if (is_human(i)) sfx_play(SFX_UI_ERROR, 0.35f, 1.2f, 0);
             }
@@ -1041,12 +1044,14 @@ static void gather_and_step(bool act) {
             }
             const Pad* pd = &g_pad[G.setup.pad[i]];
             px = pd->px; py = pd->py; valid = pd->ptr_valid;
-            held = pd->held; down = pd->down; shake = pd->shake;
+            held = pd->held; down = pd->down | p->late_down; shake = pd->shake || p->late_shake;
         } else {
             px = vp.px; py = vp.py; valid = vp.valid;
             held = vp.held; down = held & ~p->held_prev; shake = vp.shake;
         }
         p->held_prev = held;
+        p->late_down = 0;
+        p->late_shake = false;
         p->press = approach(p->press, (held & (BTN_A | BTN_B)) ? 1.0f : 0.0f, 25);
         read_pointer(i, px, py, valid);
         rb[i] = down & BTN_A;
@@ -1057,6 +1062,16 @@ static void gather_and_step(bool act) {
     for (int i = 0; i < G.n; i++) step_player(i, act, rb[i], rd[i], rs[i]);
     separate_players();
     prof_add(PF_STEP, t0);
+}
+
+// the picture freezes for a few frames on a hit, but thumbs do not: presses made then count on the next step
+static void catch_presses(void) {
+    for (int i = 0; i < G.n; i++) {
+        if (!is_human(i)) continue;
+        const Pad* pd = &g_pad[G.setup.pad[i]];
+        G.pl[i].late_down |= pd->down;
+        G.pl[i].late_shake |= pd->shake;
+    }
 }
 
 static void step_bombs(void) {
@@ -1239,7 +1254,7 @@ static void end_of_play(void) {
 
 static bool update(void) {
     G.flash_t = maxf(0, G.flash_t - DT);
-    if (G.hitpause > 0) { G.hitpause--; return false; }
+    if (G.hitpause > 0) { G.hitpause--; catch_presses(); return false; }
     G.phase_t += DT;
     G.banner_t += DT;
     G.burst_hint = maxf(0, G.burst_hint - DT);
