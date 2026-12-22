@@ -75,7 +75,8 @@ typedef struct {
     V2 aim;
     bool a_held;
     V3 at;
-    float yaw;
+    float yaw, grip;           // grip: both hands on the cue (1) or off it (0)
+    V3 hand[2], miss[2];       // where each hand should have been drawn, and how far the pose keeps it off
     PebPose pose;
     float mood_t;
     PebAnim mood;
@@ -833,7 +834,7 @@ static void stand_spot(int i, V3* at, float* yaw) {
     float a = v2_dot(g_ph.mal[i].p, t) * 0.7f, lo = -0.65f, hi = 0.0f;
     if (P->stand == 2) {
         // forwards on the far side keep behind their own zone; the square's far player roams
-        if (g_mode == MODE_TEAMS) lo = P->side == 0 ? -0.8f : 0.2f, hi = P->side == 0 ? -0.2f : 0.8f;
+        if (g_mode == MODE_TEAMS) lo = P->side == 0 ? -0.95f : 0.38f, hi = P->side == 0 ? -0.38f : 0.95f;
         else lo = -0.6f, hi = 0.6f;
     } else if (P->stand == 3) {
         lo = 0.55f, hi = 0.95f;   // beside their goal, clear of the camera's view of it
@@ -851,6 +852,41 @@ static void stand_spot(int i, V3* at, float* yaw) {
     *yaw = atan2f(-o.x, -o.z);
 }
 
+// a point in table space as a hand target: the character's own frame, tilted with the spine
+static V3 to_body(const Player* P, V3 q, float hip, float pitch) {
+    V3 d = v3_scale(v3_sub(q, P->at), 1.0f / PEB_SCALE);
+    float c = cosf(P->yaw), s = sinf(P->yaw), z = d.x * s + d.z * c, y = d.y - hip, cp = cosf(pitch), sp = sinf(pitch);
+    return v3(d.x * c - d.z * s, y * cp + z * sp, z * cp - y * sp);
+}
+
+// the cue runs from the mallet to the right hand, the left hand further up it. let go of, it rests on the rail
+static void hold_cue(int i, bool hands) {
+    Player* P = &s_pl[i];
+    const Mallet* m = &g_ph.mal[i];
+    P->grip = approach(P->grip, hands, 9.0f);
+    V3 knob = v3(m->p.x, KNOB_Y * m->r / MALLET_R, m->p.z);
+    V2 d = v2_sub(v2(P->at.x - cosf(P->yaw) * 0.06f, P->at.z + sinf(P->yaw) * 0.06f), m->p);
+    float len = v2_len(d) - 0.13f;
+    d = v2_norm(d);
+    float rail = minf(fabsf(d.x) > 1e-4f ? (g_ph.t.xo - (d.x > 0 ? m->p.x : -m->p.x)) / fabsf(d.x) : 9,
+                      fabsf(d.z) > 1e-4f ? (g_ph.t.zo - (d.z > 0 ? m->p.z : -m->p.z)) / fabsf(d.z) : 9);
+    V3 dir = v3(d.x, (lerpf(RAIL_H + 0.018f, 0.135f, P->grip) - knob.y) / maxf(rail, 0.2f), d.z);
+    art_cue(i, knob, v3_add(knob, v3_scale(dir, lerpf(rail + 0.08f, len, P->grip))));
+    float hip = peb_hip_height(peb_of(i)), pitch = P->pose.lean - 0.03f;
+    for (int h = 0; h < 2; h++) {
+        // every stance sways and twists a little: aim off by what the last frame missed by
+        V3 want = v3_add(knob, v3_scale(dir, len - (h ? 0.25f : 0.04f))), got;
+        if (P->pose.hand_w[h] > 0.99f && peb_hand_world(peb_of(i), tbl_w(P->at), h, &got)) {
+            P->miss[h] = v3_add(P->miss[h], v3_scale(v3_sub(P->hand[h], tbl_l(got)), 0.3f));
+            float l = v3_len(P->miss[h]);
+            if (l > 0.09f) P->miss[h] = v3_scale(P->miss[h], 0.09f / l);
+        }
+        P->hand[h] = want;
+        P->pose.hand_at[h] = to_body(P, v3_add(want, P->miss[h]), hip, pitch);
+        P->pose.hand_w[h] = smoothstep(0.35f, 0.9f, P->grip);
+    }
+}
+
 static void pebs_update(void) {
     for (int i = 0; i < s_nmal; i++) {
         Player* P = &s_pl[i];
@@ -858,7 +894,7 @@ static void pebs_update(void) {
         V3 goal;
         float base_yaw;
         stand_spot(i, &goal, &base_yaw);
-        if (s_time_total < DT * 1.5f) P->at = goal, P->yaw = base_yaw;
+        if (s_phase == PH_INTRO && s_pt < DT * 1.5f) P->at = goal, P->yaw = base_yaw, P->grip = 1;
         float moved = v3_len(v3_sub(goal, P->at));
         P->at = v3_lerp(P->at, goal, 1 - expf(-6.0f * DT));
         PebAnim a = moved > 0.06f ? PEB_WALK : PEB_IDLE;
@@ -882,9 +918,14 @@ static void pebs_update(void) {
         P->pose.t += DT;
         P->pose.speed = moved * 6;
         P->pose.face = face;
-        P->pose.lean = 0.25f + (m->heavy ? 0.15f : 0) + (m->lunge_t > 0 ? 0.2f : 0);
-        float look = atan2f(m->p.x - P->at.x, m->p.z - P->at.z);
-        P->yaw = approach_angle(P->yaw, base_yaw + clampf(wrap_pi(look - base_yaw), -0.6f, 0.6f), 8.0f);
+        // playing: turned side-on to the cue, leaning further the longer the reach
+        bool playing = a == PEB_IDLE || a == PEB_WALK;
+        V2 reach = v2_sub(m->p, v2(P->at.x, P->at.z));
+        float lean = playing ? 0.12f + 0.2f * saturate((v2_len(reach) - 0.7f) / 1.1f) + (m->heavy ? 0.1f : 0) + (m->lunge_t > 0 ? 0.15f : 0) : 0;
+        P->pose.lean = approach(P->pose.lean, lean, 10.0f);
+        float look = atan2f(reach.x, reach.z) - 0.35f * P->grip;
+        P->yaw = approach_angle(P->yaw, base_yaw + clampf(wrap_pi(look - base_yaw), -0.8f, 0.6f), 8.0f);
+        hold_cue(i, playing);
     }
     scene_update(s_phase == PH_TALLY);
 }

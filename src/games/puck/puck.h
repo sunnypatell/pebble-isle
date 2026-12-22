@@ -11,8 +11,9 @@
 
 // ---- table-local space: origin at the centre of the playing surface, y up, x along the
 // table (left goal at -x), z toward the camera. the camera sits at +z looking toward -z
-#define TABLE_H     0.62f          // surface height above the deck (waist height on a scaled peb)
-#define PEB_SCALE   1.25f
+#define TABLE_H     0.56f          // surface height above the deck (waist height on a scaled peb)
+#define PEB_SCALE   1.32f
+#define FAN_SCALE   1.2f
 // the playing surface's half extents depend on the table (long 1v1/2v2 or square for 3-4)
 extern float g_hl, g_hw;
 #define HL          g_hl
@@ -201,6 +202,7 @@ void art_draw_streaks(const Trail* trail, int ntrail);
 void art_cue(int i, V3 knob, V3 butt); // the cue from mallet i's knob to its player, table-local
 extern Mtx g_tbl;                       // table-local -> world
 V3   tbl_w(V3 local);
+V3   tbl_l(V3 world);
 void tbl_draw(const Mesh* m, V3 pos, float yaw, V3 scl, GXColor tint);   // unlit, baked colours
 
 #endif

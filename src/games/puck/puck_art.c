@@ -35,6 +35,7 @@ static V3 w2l_dir(V3 w) {
     return v3(g_tbl[0][0] * w.x + g_tbl[1][0] * w.y + g_tbl[2][0] * w.z, g_tbl[0][1] * w.x + g_tbl[1][1] * w.y + g_tbl[2][1] * w.z,
               g_tbl[0][2] * w.x + g_tbl[1][2] * w.y + g_tbl[2][2] * w.z);
 }
+V3 tbl_l(V3 w) { return w2l_dir(v3_sub(w, v3(g_tbl[0][3], g_tbl[1][3], g_tbl[2][3]))); }
 
 static C3 env(V3 r) {
     if (r.y < 0) return c3_lerp(c3_s(SKY_HOR, 0.8f), c3_s(DECK_C, 0.45f), saturate(-r.y * 3));
@@ -344,8 +345,10 @@ static void extrude_cap(V2 at, V2 outv, V2 dir, const float* po, const float* py
 #define C_CHUTE   rgb(46, 34, 28)
 
 static Mesh *s_m_surface, *s_m_cavity, *s_m_frame, *s_m_lip, *s_m_rod, *s_m_brass, *s_m_inlay, *s_m_shade, *s_m_chute, *s_m_legs;
-static Mesh *s_m_bumper, *s_m_mirror, *s_m_glint, *s_m_puck, *s_m_puck_inlay, *s_m_collar, *s_m_mallet[MAX_MALLETS], *s_m_deckshade;
+static Mesh *s_m_bumper, *s_m_mirror, *s_m_glint, *s_m_puck, *s_m_puck_inlay, *s_m_collar, *s_m_mallet[MAX_MALLETS], *s_m_deckshade, *s_m_stick;
 static int s_nmal_mesh;
+static GXColor s_mal_col[MAX_MALLETS];
+static V3 s_cue[MAX_MALLETS][2];
 static V2 s_shadow_dir;   // surface offset of a shadow per unit of height
 
 #define XO (g_ph.t.xo)
@@ -775,7 +778,7 @@ static void build_bodies(const GXColor* cols, int nmal) {
     for (int k = 0; k < 16; k++) mr[k] = mr0[k] * s_mk, my[k] = my0[k] * s_mk * 0.92f;
     s_nmal_mesh = nmal;
     for (int i = 0; i < nmal; i++) {
-        GXColor c = cols[i], wal = rgb(78, 52, 38);
+        GXColor c = s_mal_col[i] = cols[i], wal = rgb(78, 52, 38);
         GXColor mc[15] = {wal, wal, wal, wal, c, c, c, c, c, c, c, c, c, c, c};
         mb_begin(0);
         art_lathe(v3(0, 0, 0), mr, my, mc, 16, 18);
@@ -791,6 +794,9 @@ static void build_bodies(const GXColor* cols, int nmal) {
         s_m_bumper = mb_end(0);
         art_bake(s_m_bumper, MAT_BRASS, NULL);
     }
+    mb_begin(0);
+    mb_cylinder(NULL, 10, true, WHITE);
+    s_m_stick = mb_end(0);
     mb_begin(0);
     mb_torus(NULL, 0.026f * s_mk, 0.0075f * s_mk, 14, 5, C_BRASS);
     s_m_collar = mb_end(0);
@@ -849,7 +855,7 @@ void art_init(const GXColor* cols, int nmal) {
 
 void art_free(void) {
     Mesh** all[] = {&s_m_surface, &s_m_cavity, &s_m_mirror, &s_m_glint, &s_m_bumper, &s_m_frame, &s_m_lip, &s_m_rod, &s_m_brass, &s_m_inlay, &s_m_shade, &s_m_chute,
-                    &s_m_legs, &s_m_puck, &s_m_puck_inlay, &s_m_collar, &s_m_deckshade};
+                    &s_m_legs, &s_m_puck, &s_m_puck_inlay, &s_m_collar, &s_m_deckshade, &s_m_stick};
     for (int i = 0; i < ARRAY_LEN(all); i++) {
         mesh_free(*all[i]);
         *all[i] = NULL;
@@ -920,6 +926,42 @@ static void draw_mallet(int i) {
     gfx_gloss(0);
 }
 
+void art_cue(int i, V3 knob, V3 butt) { s_cue[i][0] = knob, s_cue[i][1] = butt; }
+
+// how far something above the surface at a runs along d before it leaves the lacquer
+static float over_table(V3 a, V3 d) {
+    float tx = fabsf(d.x) > 1e-4f ? (HL - (d.x > 0 ? a.x : -a.x)) / fabsf(d.x) : 9;
+    float tz = fabsf(d.z) > 1e-4f ? (HW - (d.z > 0 ? a.z : -a.z)) / fabsf(d.z) : 9;
+    return minf(tx, tz);
+}
+
+static void stick(V3 a, V3 b, float r, GXColor col) {
+    V3 y = v3_sub(b, a), x = v3_norm(v3_cross(y, v3(0, 1, 0))), z = v3_norm(v3_cross(x, y));
+    Mtx l = {{x.x * r, y.x, z.x * r, a.x}, {x.y * r, y.y, z.y * r, a.y}, {x.z * r, y.z, z.z * r, a.z}}, mir, w;
+    if (s_mirror) {
+        guMtxScale(mir, 1, -1, 1);
+        mtx_mul(l, mir, l);
+    }
+    mtx_mul(w, g_tbl, l);
+    gfx_draw_soft(s_m_stick, w, col);
+}
+
+// maple shaft, brass ferrule at the mallet, a wrap in the player's colour under the hands
+static void draw_cue(int i) {
+    V3 a = s_cue[i][0], d = v3_sub(s_cue[i][1], a);
+    float len = v3_len(d);
+    if (len < 0.3f) return;
+    d = v3_scale(d, 1 / len);
+    // the lacquer mirrors only what hangs over it
+    if (s_mirror) len = minf(len, over_table(a, d));
+    float wrap = maxf(len - 0.42f, 0.1f);
+    gfx_gloss(s_mirror ? 0 : 0.4f);
+    stick(a, v3_add(a, v3_scale(d, 0.085f)), 0.017f, C_BRASS);
+    stick(v3_add(a, v3_scale(d, 0.08f)), v3_add(a, v3_scale(d, s_mirror ? len : wrap)), 0.012f, rgb(206, 160, 108));
+    if (!s_mirror) stick(v3_add(a, v3_scale(d, wrap)), v3_add(a, v3_scale(d, len)), 0.0145f, s_mal_col[i]);
+    gfx_gloss(0);
+}
+
 static void draw_bodies(void) {
     for (int i = 0; i < MAX_PUCKS; i++) {
         Puck* P = &g_ph.puck[i];
@@ -927,7 +969,7 @@ static void draw_bodies(void) {
         if (s_mirror && P->sinking) continue;
         draw_puck(i);
     }
-    for (int i = 0; i < g_ph.nmal && i < s_nmal_mesh; i++) draw_mallet(i);
+    for (int i = 0; i < g_ph.nmal && i < s_nmal_mesh; i++) draw_mallet(i), draw_cue(i);
     gfx_gloss(s_mirror ? 0 : 0.85f);
     for (int i = 0; i < g_ph.t.nbump; i++) {
         float r = g_ph.t.bump[i].r;
@@ -1000,6 +1042,17 @@ void art_draw_table(void) {
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
     tbl_draw(s_m_shade, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
+    for (int i = 0; i < s_nmal_mesh; i++) {
+        // a cue's shadow: a soft line on the lacquer from the mallet to the rail
+        V3 a = s_cue[i][0], d = v3_sub(s_cue[i][1], a);
+        d.y = 0;
+        d = v3_norm(d);
+        V2 o = v2_scale(s_shadow_dir, a.y);
+        float half = over_table(a, d) * 0.5f;
+        Mtx w;
+        local_mtx(w, v3(a.x + o.x + d.x * half, 0.001f, a.z + o.z + d.z * half), atan2f(d.x, d.z), v3(0.022f, 1, half));
+        gfx_draw_tex(s_m_glint, w, &g_tex_dot, rgba(20, 12, 16, 120), false);
+    }
     if (s_has_glint) {
         // the sun in the lacquer: a broad warm sheen round a hot core, stretched toward the eye
         gfx_blend(BLEND_ADD);
