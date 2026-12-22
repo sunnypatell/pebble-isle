@@ -19,16 +19,20 @@ static const float RING_OUT[NRING] = {3, 8, 18, 38, 80, 170, 380, 820};
 static float s_gx[MAXV], s_gz[MAXV];
 static int s_nx, s_nz;
 static Mesh* s_surf;
-static float* s_depth;          // seabed depth per vertex
-static float* s_wmask;          // wave strength per vertex (fades on the coarse rings)
-static u8* s_shade;             // baked sun visibility per vertex
-static u8* s_detail;            // ripple strength per vertex (second colour channel): fades with distance
+typedef struct {
+    float wave, shine;          // swell strength (none on the coarse rings), how much the sun glints
+    float murk, clear;          // optical depth of the water, and how much of the bed may show at all
+    float body[3];              // the water's own color
+    float inv, steep, glare;    // from the current view: 1 / distance, slope exaggeration, how straight into the sun
+} Cell;
+static Cell* s_cell;
+static u32* s_detail;           // ripple strength per vertex (second color channel): fades with distance
 static float s_sky[33][3];
-static float s_sx[4][MAXV], s_cx[4][MAXV], s_sz[4][MAXV], s_cz[4][MAXV], s_sz0[4][MAXV], s_cz0[4][MAXV];
+static float s_wx[MAXV][8], s_wz[MAXV][8];           // sine and cosine of each wave along x and z
 static u32 s_parity;
-static V3 s_last_eye;
-static int s_far_t;
-static bool s_row_far[MAXV];
+static Camera s_seen;           // the view the surface is shaded for
+static int s_settle;            // frames until every row has been shaded for it; below zero, none ever was
+static u8 s_first[MAXV], s_last[MAXV];               // the columns of each row that view can show
 
 // the sea floor's depth on a fine grid over the fishing water (the terrain query is not cheap)
 #define GD_X0 50.0f
@@ -87,12 +91,10 @@ static inline float fexp(float x) {
 }
 
 static inline float rsq(float x) {
-    double e;
-    __asm__("frsqrte %0,%1" : "=f"(e) : "f"((double)x));
-    double hx = 0.5 * (double)x;
-    e = e * (1.5 - hx * e * e);
-    e = e * (1.5 - hx * e * e);
-    return (float)e;
+    float e;
+    __asm__("frsqrte %0,%1" : "=f"(e) : "f"(x));
+    e *= 1.5f - 0.5f * x * e * e;
+    return e * (1.5f - 0.5f * x * e * e);
 }
 
 static u32 hash2(int x, int y, int s) {
@@ -271,44 +273,40 @@ static float look_depth(float x, float z) {
 static void build_surface(void) {
     build_grid_lines();
     int nv = s_nx * s_nz;
-    s_depth = pi_alloc(sizeof(float) * nv, 32, "reel water depth");
-    s_wmask = pi_alloc(sizeof(float) * nv, 32, "reel water mask");
-    s_shade = pi_alloc(nv, 32, "reel water shade");
-    s_detail = pi_alloc(nv * 4, 32, "reel water detail");
+    s_cell = pi_alloc(sizeof(Cell) * nv, 32, "reel water cells");
+    s_detail = pi_alloc(sizeof(u32) * nv, 32, "reel water detail");
     mb_begin(0);
     for (int j = 0; j < s_nz; j++)
         for (int i = 0; i < s_nx; i++) {
             float x = s_gx[i], z = s_gz[j];
-            int k = j * s_nx + i;
-            float far = maxf(maxf(DX0 - x, x - DX1), maxf(DZ0 - z, z - DZ1));
-            s_wmask[k] = 1.0f - smoothstep(0.0f, 18.0f, far);
-            s_depth[k] = look_depth(x, z);
-            s_shade[k] = (u8)(clampf(world_shade(x, z), 0, 1) * 255);
+            static const float shallow[3] = {22, 112, 128}, deep[3] = {12, 56, 98};
+            float far = maxf(maxf(DX0 - x, x - DX1), maxf(DZ0 - z, z - DZ1)), d = look_depth(x, z), sun = saturate(world_shade(x, z));
+            Cell* c = &s_cell[j * s_nx + i];
+            *c = (Cell){.wave = 1.0f - smoothstep(0.0f, 18.0f, far), .murk = d * 0.27f, .clear = 1.0f - smoothstep(3.7f, 4.7f, d)};
+            if (c->wave < 0.001f) c->wave = 0;
+            c->shine = 1.6f * sun * c->wave;
+            for (int k = 0; k < 3; k++) c->body[k] = lerpf(shallow[k], deep[k], saturate(d / 5.0f)) * (0.8f + 0.2f * sun);
             mb_vert(v3(x, 0, z), v3(0, 1, 0), rgba(30, 90, 120, 200));
         }
     // wave tables: the x part never changes, the z part turns with time by angle addition
     for (int w = 0; w < 4; w++) {
         for (int i = 0; i < s_nx; i++) {
-            s_sx[w][i] = sinf(WAVES[w].kx * s_gx[i]);
-            s_cx[w][i] = cosf(WAVES[w].kx * s_gx[i]);
+            s_wx[i][w * 2] = sinf(WAVES[w].kx * s_gx[i]);
+            s_wx[i][w * 2 + 1] = cosf(WAVES[w].kx * s_gx[i]);
         }
         for (int j = 0; j < s_nz; j++) {
-            s_sz0[w][j] = sinf(WAVES[w].kz * s_gz[j]);
-            s_cz0[w][j] = cosf(WAVES[w].kz * s_gz[j]);
+            s_wz[j][w * 2] = sinf(WAVES[w].kz * s_gz[j]);
+            s_wz[j][w * 2 + 1] = cosf(WAVES[w].kz * s_gz[j]);
         }
     }
-    for (int j = 0; j < s_nz; j++) {
-        bool far = true;
-        for (int i = 0; i < s_nx; i++) far = far && s_wmask[j * s_nx + i] <= 0.001f;
-        s_row_far[j] = far;
-    }
-    s_far_t = 0;
-    s_last_eye = v3(0, -100, 0);
+    memset(s_first, 0, sizeof s_first);
+    memset(s_last, s_nx - 1, sizeof s_last);
+    s_settle = -1;
     for (int j = 0; j < s_nz - 1; j++)
         for (int i = 0; i < s_nx - 1; i++) {
             int a = j * s_nx + i;
             // cells wholly under dry land never show
-            if (s_depth[a] <= 0 && s_depth[a + 1] <= 0 && s_depth[a + s_nx] <= 0 && s_depth[a + s_nx + 1] <= 0) continue;
+            if (s_cell[a].murk <= 0 && s_cell[a + 1].murk <= 0 && s_cell[a + s_nx].murk <= 0 && s_cell[a + s_nx + 1].murk <= 0) continue;
             mb_quad(a + s_nx, a + s_nx + 1, a + 1, a);
         }
     s_surf = mb_end(0);
@@ -520,13 +518,10 @@ void water_free(void) {
     s_surf = s_caus = s_weed = s_grass = s_jetty = s_bar = NULL;
     pi_free(s_gd);
     s_gd = NULL;
-    pi_free(s_depth);
-    pi_free(s_wmask);
-    pi_free(s_shade);
+    pi_free(s_cell);
     pi_free(s_detail);
+    s_cell = NULL;
     s_detail = NULL;
-    s_depth = s_wmask = NULL;
-    s_shade = NULL;
     tex_free(&s_tx_ripple);
     tex_free(&s_tx_caustic);
     tex_free(&s_tx_glint);
@@ -569,118 +564,140 @@ float water_haze(V3 p, V3 eye, float* fres) {
     return 1.0f - fexp(-under * 0.28f / maxf(c, 0.55f));
 }
 
-static void shade_surface(void) {
-    const Camera* cam = gfx_current_camera();
-    V3 E = cam->eye;
+// which columns of each row are in view, with a cell or two to spare; an empty row has first > last
+static void find_seen(const Camera* cam) {
+    V3 E = cam->eye, f = v3_norm(v3_sub(cam->target, E)), r = v3_norm(v3_cross(f, cam->up)), u = v3_cross(r, f);
+    float tv = tanf(cam->fovy * PI_F / 360.0f), th = tv * UI_W / UI_H;
+    u8 a[MAXV], b[MAXV];
+    for (int j = 0; j < s_nz; j++) {
+        float dz = s_gz[j] - E.z, ahead = dz * f.z - E.y * f.y, lo = -2000, hi = 2000;
+        // inside the left and right planes, as p + q * dx >= 0
+        for (int k = -1; k <= 1; k += 2) {
+            float p = th * ahead + k * dz * r.z, q = th * f.x + k * r.x;
+            if (q > 1e-3f) lo = maxf(lo, -p / q);
+            else if (q < -1e-3f) hi = minf(hi, -p / q);
+        }
+        // and not wholly below the bottom of the screen
+        float p = tv * ahead + dz * u.z - E.y * u.y, q = tv * f.x + u.x;
+        bool out = lo > hi || (p + q * lo < 0 && p + q * hi < 0);
+        int i0 = 0, i1 = s_nx - 1;
+        while (i0 < s_nx - 1 && s_gx[i0 + 1] - E.x < lo) i0++;
+        while (i1 > 0 && s_gx[i1 - 1] - E.x > hi) i1--;
+        a[j] = (u8)(out ? s_nx : i0);
+        b[j] = (u8)(out ? 0 : i1);
+    }
+    for (int j = 0; j < s_nz; j++) {
+        // a triangle reaches into the rows either side of its own
+        int i0 = s_nx, i1 = 0;
+        for (int k = j > 0 ? j - 1 : 0; k <= j + 1 && k < s_nz; k++) {
+            if (a[k] < i0) i0 = a[k];
+            if (b[k] > i1) i1 = b[k];
+        }
+        s_first[j] = (u8)(i0 > 0 && i0 < s_nx ? i0 - 1 : i0);
+        s_last[j] = (u8)(i0 < s_nx && i1 < s_nx - 1 ? i1 + 1 : i1);
+    }
+}
+
+// shape and light of one row. `still`: it was shaded for this very view before, so only the swell moves it
+static void shade_row(int j, V3 E, V3 L, GXColor sunc, bool still) {
+    const int i0 = s_first[j], i1 = s_last[j], at = j * s_nx;
+    if (i0 > i1) return;
+    const float vz = s_gz[j] - E.z;
+    float P[4], Q[4];
+    for (int w = 0; w < 4; w++) {
+        float sw = sinf(WAVES[w].w * g_time), cw = cosf(WAVES[w].w * g_time), s0 = s_wz[j][w * 2], c0 = s_wz[j][w * 2 + 1];
+        P[w] = WAVES[w].a * (c0 * cw - s0 * sw);
+        Q[w] = WAVES[w].a * (s0 * cw + c0 * sw);
+    }
+    f32* pos = &s_surf->pos[at * 3];
+    u8* clr = &s_surf->clr[at * 4];
+    for (int i = i0; i <= i1; i++) {
+        Cell* v = &s_cell[at + i];
+        __builtin_prefetch(v + 3);
+        float h = 0, gx = 0, gz = 0;
+        if (v->wave > 0) {
+            const float* t = s_wx[i];
+#define SWELL(w) { float s = t[w * 2], c = t[w * 2 + 1], g = P[w] * c - Q[w] * s; h += P[w] * s + Q[w] * c; gx += WAVES[w].kx * g; gz += WAVES[w].kz * g; }
+            SWELL(0) SWELL(1) SWELL(2) SWELL(3)
+#undef SWELL
+            h *= v->wave;
+            pos[i * 3 + 1] = h;
+        } else if (still) continue;
+        float vx = s_gx[i] - E.x, vy = h - E.y;
+        if (!still) {
+            float l2 = vx * vx + E.y * E.y + vz * vz, inv = rsq(l2), dist = l2 * inv;
+            v->inv = inv;
+            // slopes exaggerated so the shading reads from the pier; far off they would only band the sky
+            v->steep = v->wave * lerpf(7.0f, 1.6f, smoothstep(14.0f, 60.0f, dist));
+            v->glare = (vx * L.x - E.y * L.y + vz * L.z) * inv;
+            // ripples fade into the distance, where any texture only tiles into a weave
+            s_detail[at + i] = (u32)(255.0f * (1.0f - smoothstep(18.0f, 80.0f, dist))) * 0x01010101u;
+        }
+        float inv = v->inv, nx = -gx * v->steep, nz = -gz * v->steep, s2 = nx * nx + nz * nz;
+        float ny = 1.0f - s2 * (0.5f - 0.375f * s2);         // 1 / sqrt(1 + s2) for slopes this small
+        float vn = (vx * nx + vy + vz * nz) * inv * ny, bounce = -2 * vn * ny;
+        float c = clampf(-vn, 0.02f, 1.0f), oc = 1 - c, oc2 = oc * oc;
+        float F = minf(0.035f + 1.05f * oc2 * oc2 * oc, 0.93f);
+        const float* sky = s_sky[(int)(saturate(vy * inv + bounce) * 32.0f)];
+        float sp = saturate(v->glare + h * inv * L.y + bounce * (nx * L.x + L.y + nz * L.z));
+        sp *= sp;
+        sp *= sp;
+        sp *= sp;
+        sp *= sp;
+        sp *= sp * v->shine;
+        // transparency: how much of the sand shows through on the way down and back. colors are stored at half
+        float own = 1 - F, a = 1, half = 0.5f;
+        if (v->clear > 0) {
+            float x = v->murk * (1.0f / 32.0f) / maxf(c, 0.24f), T = 1 - x * (1 - x * (0.5f - x * (1.0f / 6.0f)));
+            T *= T;                                          // e^-32x by five squarings
+            T *= T;
+            T *= T;
+            T *= T;
+            T *= T * v->clear;
+            a = 1 - T * own;
+            own *= 1 - T;
+            half = 0.5f / maxf(a, 0.06f);
+        }
+        float cr = (v->body[0] * own + sky[0] * F + sp * sunc.r) * half;
+        float cg = (v->body[1] * own + sky[1] * F + sp * sunc.g) * half;
+        float cb = (v->body[2] * own + sky[2] * F + sp * sunc.b) * half;
+        // lace where the water thins over the sand, up to 0.35 deep
+        if (v->murk < 0.0945f && v->murk > 0) {
+            float f = (1 - v->murk / 0.0945f) * (0.55f + 0.45f * sinf(g_time * 1.7f + s_gx[i] * 0.9f + s_gz[j] * 0.6f));
+            cr = lerpf(cr, 122, f * 0.75f);
+            cg = lerpf(cg, 122, f * 0.75f);
+            cb = lerpf(cb, 118, f * 0.75f);
+            a = maxf(a, f * 0.7f);
+        }
+        u8* q = &clr[i * 4];
+        q[0] = (u8)minf(cr, 255);
+        q[1] = (u8)minf(cg, 255);
+        q[2] = (u8)minf(cb, 255);
+        q[3] = (u8)(minf(maxf(a, sp * 0.8f), 1.0f) * 255);
+    }
+    DCFlushRange(pos + i0 * 3, (i1 - i0 + 1) * 12);
+    DCFlushRange(clr + i0 * 4, (i1 - i0 + 1) * 4);
+    if (!still) DCFlushRange(s_detail + at + i0, (i1 - i0 + 1) * 4);
+}
+
+void water_shade(const Camera* cam) {
     V3 L;
     GXColor sunc, amb;
     gfx_sun_get(&L, &sunc, &amb);
     L = v3_scale(L, -1);
-    for (int w = 0; w < 4; w++) {
-        float sw = sinf(WAVES[w].w * g_time), cw = cosf(WAVES[w].w * g_time);
-        for (int j = 0; j < s_nz; j++) {
-            s_sz[w][j] = s_sz0[w][j] * cw + s_cz0[w][j] * sw;
-            s_cz[w][j] = s_cz0[w][j] * cw - s_sz0[w][j] * sw;
-        }
+    if (s_settle < 0) {
+        // the whole sheet once, so nothing the camera may swing to is ever blank
+        for (int j = 0; j < s_nz; j++) shade_row(j, cam->eye, L, sunc, false);
+        s_settle = 0;
     }
-    // the far rings only depend on the view: refresh them when the camera moves, else rarely
-    bool far = v3_dist(E, s_last_eye) > 0.05f || ++s_far_t >= 30;
-    if (far) {
-        s_far_t = 0;
-        s_last_eye = E;
-    }
-    const float bs[3] = {22, 112, 128}, bd[3] = {12, 56, 98};
-    const float foam[3] = {244, 244, 236};
-    f32* pos = s_surf->pos;
-    u8* clr = s_surf->clr;
+    if (memcmp(cam, &s_seen, sizeof s_seen)) {
+        s_seen = *cam;
+        s_settle = 3;
+        find_seen(cam);
+    } else if (s_settle > 0) s_settle--;
     // a third of the rows each frame: every vertex refreshes at 20 hz, smooth swell hides it
     s_parity = (s_parity + 1) % 3;
-    for (int j = 0; j < s_nz; j++) {
-        if (s_row_far[j] ? !far : (j % 3) != (int)s_parity && !far) continue;
-        float z = s_gz[j];
-        for (int i = 0; i < s_nx; i++) {
-            int k = j * s_nx + i;
-            float m = s_wmask[k];
-            if (m <= 0.001f && !far) continue;
-            float d = s_depth[k];
-            float x = s_gx[i];
-            float h = 0, gx = 0, gz = 0;
-            if (m > 0.001f)
-                for (int w = 0; w < 4; w++) {
-                    float sn = s_sx[w][i] * s_cz[w][j] + s_cx[w][i] * s_sz[w][j];
-                    float cs = s_cx[w][i] * s_cz[w][j] - s_sx[w][i] * s_sz[w][j];
-                    h += WAVES[w].a * sn;
-                    gx += WAVES[w].a * WAVES[w].kx * cs;
-                    gz += WAVES[w].a * WAVES[w].kz * cs;
-                }
-            h *= m;
-            pos[k * 3 + 1] = h;
-            // slopes exaggerated so the shading reads from the pier
-            float vx = x - E.x, vy = h - E.y, vz = z - E.z;
-            float vi = rsq(vx * vx + vy * vy + vz * vz);
-            // far off, the swell would only band the sky's reflection: flatten it with distance
-            float ex = m * lerpf(7.0f, 1.6f, smoothstep(14.0f, 60.0f, 1.0f / vi));
-            float nx = -gx * ex, nz = -gz * ex, ny = 1;
-            float ni = rsq(nx * nx + 1 + nz * nz);
-            nx *= ni;
-            ny *= ni;
-            nz *= ni;
-            vx *= vi;
-            vy *= vi;
-            vz *= vi;
-            float vn = vx * nx + vy * ny + vz * nz;
-            float c = clampf(-vn, 0.02f, 1.0f), oc = 1 - c;
-            float oc2 = oc * oc;
-            float F = clampf(0.035f + 1.05f * oc2 * oc2 * oc, 0, 0.93f);
-            float ry = vy - 2 * vn * ny;
-            int e = (int)(saturate(ry) * 32.0f);
-            float sr = s_sky[e][0], sg = s_sky[e][1], sb = s_sky[e][2];
-            float sh = s_shade[k] * (1.0f / 255.0f);
-            float rx = vx - 2 * vn * nx, rz = vz - 2 * vn * nz;
-            float sp = saturate(rx * L.x + ry * L.y + rz * L.z);
-            sp *= sp;
-            sp *= sp;
-            sp *= sp;
-            sp *= sp;
-            sp = sp * sp * 1.6f * sh * m;
-            // transparency: how much of the sand shows through on the way down and back
-            float T = fexp(-d * 0.27f / maxf(c, 0.24f));
-            T *= 1.0f - smoothstep(3.7f, 4.7f, d);
-            float dk = saturate(d / 5.0f);
-            float br = lerpf(bs[0], bd[0], dk), bg = lerpf(bs[1], bd[1], dk), bb = lerpf(bs[2], bd[2], dk);
-            float tf = (1 - T) * (1 - F);
-            float a = 1 - T * (1 - F);
-            float lit = 0.8f + 0.2f * sh;
-            float cr = (br * tf * lit + sr * F) + sp * sunc.r;
-            float cg = (bg * tf * lit + sg * F) + sp * sunc.g;
-            float cb = (bb * tf * lit + sb * F) + sp * sunc.b;
-            float ia = 1.0f / maxf(a, 0.06f);
-            cr *= ia;
-            cg *= ia;
-            cb *= ia;
-            // lace where the water thins over the sand
-            if (d < 0.35f && d > 0) {
-                float f = (1 - d / 0.35f) * (0.55f + 0.45f * sinf(g_time * 1.7f + x * 0.9f + z * 0.6f));
-                cr = lerpf(cr, foam[0], f * 0.75f);
-                cg = lerpf(cg, foam[1], f * 0.75f);
-                cb = lerpf(cb, foam[2], f * 0.75f);
-                a = maxf(a, f * 0.7f);
-            }
-            a = maxf(a, sp * 0.8f);
-            u8* q = &clr[k * 4];
-            q[0] = (u8)clampf(cr * 0.5f, 0, 255);
-            q[1] = (u8)clampf(cg * 0.5f, 0, 255);
-            q[2] = (u8)clampf(cb * 0.5f, 0, 255);
-            q[3] = (u8)clampf(a * 255, 0, 255);
-            // ripples fade into the distance, where any texture only tiles into a weave
-            u8 dv = (u8)(255.0f * (1.0f - smoothstep(18.0f, 80.0f, 1.0f / vi)));
-            u8* dq = &s_detail[k * 4];
-            dq[0] = dq[1] = dq[2] = dq[3] = dv;
-        }
-    }
-    DCFlushRange(pos, s_surf->nverts * 12);
-    DCFlushRange(clr, s_surf->nverts * 4);
-    DCFlushRange(s_detail, s_surf->nverts * 4);
+    for (int j = (int)s_parity; j < s_nz; j += 3) shade_row(j, cam->eye, L, sunc, s_settle == 0);
     GX_InvVtxCache();
 }
 
@@ -789,7 +806,7 @@ void water_draw_decor(void) {
 
 void water_draw_surface(void) {
     if (!g_under_view) return;
-    shade_surface();
+    water_shade(gfx_current_camera());
     load_identity_model();
     // the list's normal index doubles as the colour index, its colour index as the detail one
     GX_ClearVtxDesc();

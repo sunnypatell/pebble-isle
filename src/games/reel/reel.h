@@ -229,6 +229,7 @@ void water_init(void);
 void water_free(void);
 void water_draw_under(void);                 // caustics, weed, decor: before the fish
 void water_draw_surface(void);               // the transparent surface (writes depth)
+void water_shade(const Camera* cam);         // refreshes a third of the surface for a view that is or will be shown
 void water_draw_over(void);                  // rings, glitter, foam: after the surface
 void water_draw_decor(void);                 // the sandbar's dry crown; from the front, the old jetty and buoy
 float water_height(float x, float z);        // the animated surface

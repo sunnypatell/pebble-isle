@@ -428,6 +428,11 @@ static void camera_setup(void) {
     view_make(&s_vplay, eye, tgt, 50.0f + (k - 1.0f) * 14.0f);
 }
 
+// where the opening shot cuts to: over their shoulders, before it settles onto the water
+static Camera cut_view(void) {
+    return (Camera){v3_add(s_vplay.eye, v3(0, 0.8f, -1.2f)), s_vplay.target, {0, 1, 0}, s_vplay.fovy, 0.2f, 900.0f};
+}
+
 static void init(const MatchSetup* setup) {
     test_exempt_frame();
     g_set = *setup;
@@ -497,6 +502,8 @@ static void init(const MatchSetup* setup) {
         fish_spawn_round(true);
     }
     camera_setup();
+    Camera cut = cut_view();
+    water_shade(&cut);
     s_gallery = test_get_int("fishgallery", 0);
     test_log("reel: %d anglers, cpu skill %d, seed %u, variant %d%s, log %d species", g_nang, setup->cpu_skill, (unsigned)setup->seed, g_variant,
              g_ladder ? ", ladder" : "", log_species_count());
@@ -886,8 +893,7 @@ static void camera_for_frame(Camera* c) {
         fov = 44;
     } else if (g_phase == PH_INTRO && first) {
         // then over their shoulders, settling onto the water for the countdown
-        float u = ease_out_cubic(saturate((g_pt - INTRO_FRONT) / 1.2f));
-        eye = v3_lerp(v3_add(eye, v3(0, 0.8f, -1.2f)), eye, u);
+        eye = v3_lerp(cut_view().eye, eye, ease_out_cubic(saturate((g_pt - INTRO_FRONT) / 1.2f)));
     } else if (g_phase == PH_TALLY) {
         // back out on the water for the weigh-in, everyone holding up their best
         float u = ease_out_cubic(saturate(g_pt / 2.0f));
@@ -1009,6 +1015,11 @@ static void draw(void) {
     pf_mark(PF_UNDER);
     water_draw_surface();
     if (!g_under_view) world_draw_sea(0);
+    if (!g_under_view && g_phase == PH_INTRO) {
+        // the opening shot looks the other way: the water behind it is made ready for the cut
+        Camera cut = cut_view();
+        water_shade(&cut);
+    }
     pf_mark(PF_SURFACE);
     art_draw_fish_all();
     pf_mark(PF_FISH);
