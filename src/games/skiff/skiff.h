@@ -161,6 +161,7 @@ typedef struct {
     float recoil, flash, sink_t, motor_yaw, speed, scrape_t, hit_t;
     float swim_x, swim_z;         // where the skipper is swimming after a sinking
     bool visible;                 // false while hidden in a fog bank
+    float glimpse;                // still lit by its last shot
     int sinks, shots, hits, banks, mines_laid;
     PebPose pose;
     float peb_yaw;

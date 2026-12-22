@@ -779,8 +779,15 @@ static bool update(void) {
     for (int i = s_n; i < g_nboats; i++) {
         AiOut o;
         Boat* b = &g_boat[i];
-        float dx = b->x - g_boat[0].x, dz = b->z - g_boat[0].z;
-        b->visible = !fog || b->sinking || b->flash > 0 || dx * dx + dz * dz < 7.5f * 7.5f;
+        // in fog a craft shows up close, or for a moment behind its own muzzle flash; mist rolls over the change
+        float dx = b->x - g_boat[0].x, dz = b->z - g_boat[0].z, sight = b->visible ? 8.2f : 7.5f;
+        b->glimpse = b->flash > 0 ? 0.5f : maxf(0, b->glimpse - DT);
+        bool seen = !fog || b->sinking || b->glimpse > 0 || dx * dx + dz * dz < sight * sight;
+        if (seen != b->visible && live)
+            for (int k = 0; k < 7; k++)
+                fx_spawn(FX_PUFF, to_world(b->x + rng_range(&g_srng, -1.2f, 1.2f), 0.5f + 0.1f * k, b->z + rng_range(&g_srng, -1.2f, 1.2f)),
+                         v3(rng_range(&g_srng, -0.9f, 0.9f), 0.2f, rng_range(&g_srng, -0.9f, 0.9f)), rgba(206, 200, 202, 170), 2.4f, 0.9f);
+        b->visible = seen;
         enemy_update(i, &o);
         b->in_x = live ? o.dx : 0;
         b->in_z = live ? o.dz : 0;
@@ -1082,14 +1089,16 @@ static void tally_camera(Camera* c) {
 
 // drifting banks of sea fog: soft warm-grey sheets sliding across the harbour
 static void draw_fog(void) {
+    // no depth test: a flat sheet of mist must not show where it cuts a wall. the opening shot flies in under it
+    float a = s_phase == PH_INTRO && s_round == 0 ? smoothstep(1.2f, 2.7f, s_pt) : 1;
     gfx_blend(BLEND_ALPHA);
-    gfx_depth(true, false);
+    gfx_depth(false, false);
     gfx_quads_begin(&g_tex_dot, 16);
     for (int k = 0; k < 16; k++) {
         float ph = g_time * 0.05f + k * 0.37f;
         float x = -ARENA_HX - 4 + fmodf(ph * 9.0f + k * 5.3f, 2 * ARENA_HX + 8), z = -ARENA_HZ + fmodf(k * 3.7f, 2 * ARENA_HZ);
         float sz = 7.5f + 2.5f * sinf(k * 1.9f);
-        gfx_quad(to_world(x, 1.2f + 0.4f * (k & 3), z), sz, sz * 0.7f, 0, rgba(206, 196, 196, 120));
+        gfx_quad(to_world(x, 1.2f + 0.4f * (k & 3), z), sz, sz * 0.7f, 0, rgba(206, 198, 200, (u8)(122 * a)));
     }
     gfx_quads_end();
     gfx_depth(true, true);
