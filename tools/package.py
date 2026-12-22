@@ -29,7 +29,6 @@ Make your own Peb in Peb Studio or bring your Miis, then play solo or with up to
 Controls: Wii Remote pointer + A/B. Saves to sd:/pebble/ (or usb:/pebble/).
 
 Copyright (c) 2026 Sunny Patel. All rights reserved. See LICENSE.txt and THIRD_PARTY_NOTICES.md.</long_description>
-  <ahb_access/>
 </app>
 """
 
