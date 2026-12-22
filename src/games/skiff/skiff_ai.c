@@ -12,7 +12,7 @@ typedef struct {
 static const Skill SKILLS[3] = {
     {0.55f, 0.45f, 0.8f, 0.20f, 0.35f, 0.35f, 0.00f, 0.25f, 0.05f, 7.5f},
     {0.32f, 0.25f, 0.5f, 0.09f, 0.75f, 0.65f, 0.25f, 0.6f, 0.15f, 7.0f},
-    {0.18f, 0.12f, 0.3f, 0.035f, 0.95f, 0.9f, 0.7f, 0.9f, 0.3f, 6.5f},
+    {0.18f, 0.12f, 0.3f, 0.035f, 0.95f, 0.9f, 0.5f, 0.9f, 0.3f, 6.5f},
 };
 
 typedef struct {
@@ -149,7 +149,7 @@ static void think(int i) {
     }
     Boat* t = &g_boat[b->target];
     // hold a fighting distance on a slow orbit around the mark
-    float keep = b->k->keep * (b->style == ST_SNIPER ? 1.35f : b->style == ST_BRAWLER ? 0.6f : 1.0f) * (b->kind == BK_HUNTER ? 1.6f : 1.0f);
+    float keep = b->k->keep * (b->style == ST_SNIPER ? 1.25f : b->style == ST_BRAWLER ? 0.6f : 1.0f) * (b->kind == BK_HUNTER ? 1.6f : 1.0f);
     float dx = me->x - t->x, dz = me->z - t->z, d = sqrtf(dx * dx + dz * dz) + 1e-4f;
     if (br(b, 0, 1) < (b->kind == BK_HUNTER ? 0.3f : 0.15f)) b->orbit = -b->orbit;
     float ang = atan2f(dx, dz) + b->orbit * 0.7f;
@@ -170,7 +170,7 @@ static void think(int i) {
     float lead = dist / BALL_SPEED * b->k->lead;
     float px = t->x + t->vx * lead, pz = t->z + t->vz * lead;
     // snipers settle their aim, brawlers snap off rough shots
-    float e = b->k->aim_err * dist * (b->style == ST_SNIPER ? 0.55f : b->style == ST_BRAWLER ? 1.35f : 1.0f);
+    float e = b->k->aim_err * dist * (b->style == ST_SNIPER ? 0.55f : b->style == ST_BRAWLER ? 1.2f : 1.0f);
     b->err_x = br(b, -e, e);
     b->err_z = br(b, -e, e);
     b->have_shot = false;
@@ -179,7 +179,7 @@ static void think(int i) {
         b->shot_x = px;
         b->shot_z = pz;
     } else {
-        float bank = b->k->bank_p * (b->style == ST_TRICKSTER ? 1.45f : b->style == ST_BRAWLER ? 0.4f : 1.0f);
+        float bank = b->k->bank_p * (b->style == ST_TRICKSTER ? 1.2f : b->style == ST_BRAWLER ? 0.4f : 0.8f);
         float ax = 0, az = 0;
         if (br(b, 0, 1) < bank && find_bank(mx, mz, px, pz, &ax, &az)) {
             b->have_shot = !self_risk(me, mx, mz, ax, az);
@@ -309,7 +309,7 @@ void ai_update(int i, AiOut* out) {
         bool aligned = fabsf(wrap_pi(want - me->turret)) < 0.12f;
         // never shoot point blank into a wall
         bool safe = clear_path(mx, mz, mx + sinf(me->turret) * 3.2f, mz + cosf(me->turret) * 3.2f);
-        float fp = b->k->fire_p * (b->style == ST_BRAWLER ? 1.6f : b->style == ST_SNIPER ? 0.6f : 1.0f) * (b->kind == BK_HUNTER ? 0.5f : 1.0f);
+        float fp = b->k->fire_p * (b->style == ST_BRAWLER ? 1.6f : b->style == ST_SNIPER ? 0.9f : b->style == ST_HUNTER ? 1.25f : 1.0f) * (b->kind == BK_HUNTER ? 0.5f : 1.0f);
         if (aligned && safe && br(b, 0, 1) < fp * 0.25f) {
             out->fire = true;
             b->fire_wait = b->k->react * br(b, 0.5f, 1.2f);
