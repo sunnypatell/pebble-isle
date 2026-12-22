@@ -1145,6 +1145,8 @@ static void init(const MatchSetup* setup) {
     memset(s_fuzz_mode, 0, sizeof s_fuzz_mode);
     memset(s_fuzz_t, 0, sizeof s_fuzz_t);
     memset(s_fuzz_off, 0, sizeof s_fuzz_off);
+    s_fw_bar = -1;
+    s_cal_shot = false;
     s_resync = 0;
     s_clock_frame = s_step_frame = gfx_frame_count();
     s_disc_at = test_get_int("disconnect_at", 0);
@@ -1494,7 +1496,7 @@ static void shutdown(void) {
     art_free();
     hud_sprites_free();
     music_set_tempo(1.0f);
-    audio_set_volume(1.0f, 1.0f);
+    if (s_sync) audio_set_volume(1.0f, 1.0f);
     audio_ambience_volume(1);
     audio_ambience(AMB_NONE, false);
     world_life_focus(v3(0, 0, 0), 0);
