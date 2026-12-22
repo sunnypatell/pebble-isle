@@ -778,9 +778,11 @@ static bool in_hands(int i, int sp, float len, V3* p, float* yaw) {
     const Peb* peb = peb_of(i);
     if (!peb_hand_world(peb, g_ang[i].at, 0, &r) || !peb_hand_world(peb, g_ang[i].at, 1, &l)) return false;
     const Shape* sh = &SHAPES[SPECIES[sp].shape];
-    float half = sp_junk(sp) ? 0.12f : is_flat(sp) ? sh->wmax * 0.6f : sh->hmax * 0.55f;
-    float y = angler_yaw(i);
-    *p = v3_add(v3_lerp(r, l, 0.5f), v3(sinf(y) * 0.045f, 0.02f + half * len, cosf(y) * 0.045f));
+    // a ray is held from behind, resting on its wing it would hide the face
+    bool ray = SPECIES[sp].shape == SH_RAY;
+    float half = sp_junk(sp) ? 0.12f : ray ? 0 : is_flat(sp) ? sh->wmax * 0.6f : sh->hmax * 0.55f;
+    float y = angler_yaw(i), ahead = ray ? 0.075f : 0.045f;
+    *p = v3_add(v3_lerp(r, l, 0.5f), v3(sinf(y) * ahead, 0.02f + half * len, cosf(y) * ahead));
     *yaw = atan2f(l.x - r.x, l.z - r.z);
     return true;
 }
