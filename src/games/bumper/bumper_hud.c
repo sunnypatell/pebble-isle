@@ -75,7 +75,7 @@ void bb_draw_wave_warning(void) {
     if (in < 0.3f) return;
     float bx = left ? UI_SAFE_X + 8 : UI_W - UI_SAFE_X - 8 - bw;
     float by = clampf(y, 110, UI_H - 150) - bh * 0.5f;
-    d2_shadow(bx, by + 4, bw, bh, 4, 10, rgba(0, 10, 30, 80));
+    d2_skew_shadow(bx, by + 4, bw, bh, 10, 0, 10, rgba(0, 10, 30, 80));
     d2_skew_rect(bx, by, bw, bh, 10, NAVY);
     d2_skew_rect(left ? bx + bw - 14 : bx, by, 14, bh, 10, color_lerp(rgb(255, 196, 41), WHITE, pulse * 0.4f));
     text_font(FONT_DISPLAY);
@@ -109,7 +109,7 @@ void bb_hud_sudden(float t) {
     float in = ease_out_cubic(saturate(t / 0.3f));
     float pulse = 0.5f + 0.5f * sinf(t * 8);
     float w = 260 * in, h = 40, x = UI_W * 0.5f - w * 0.5f, y = 18;
-    d2_shadow(x, y + 3, w, h, 4, 10, rgba(40, 0, 10, 70));
+    d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(40, 0, 10, 70));
     d2_skew_rect(x, y, w, h, 10, color_lerp(rgb(206, 44, 52), rgb(236, 72, 66), pulse));
     if (in > 0.6f) {
         text_font(FONT_DISPLAY);
@@ -205,7 +205,7 @@ static void tube_icon(float cx, float cy, float r, GXColor c, float a) {
 
 void bb_hud_ladder_bar(void) {
     float x = UI_W - 18 - 200, y = 18, w = 200, h = 40;
-    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 10, 30, 60));
+    d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 10, 30, 60));
     d2_skew_rect(x, y, w, h, 10, NAVY);
     text_font(FONT_DISPLAY);
     char buf[16];

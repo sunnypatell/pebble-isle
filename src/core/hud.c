@@ -39,14 +39,14 @@ static float display_width(const char* s, float size) {
 }
 
 // digits in fixed cells so a ticking clock never jitters sideways
-static void digits(const char* s, float cx, float y, float size, GXColor fill) {
+void hud_digits(const char* s, float x, float y, float size, int align, GXColor fill) {
     text_font(FONT_DISPLAY);
     float cell = text_width("0", size) * 1.04f, w = 0;
     for (const char* p = s; *p; p++) {
         char ch[2] = {*p, 0};
         w += (*p >= '0' && *p <= '9') ? cell : text_width(ch, size);
     }
-    float x = cx - w * 0.5f;
+    x -= w * 0.5f * align;
     for (; *s; s++) {
         char ch[2] = {*s, 0};
         float cw = (*s >= '0' && *s <= '9') ? cell : text_width(ch, size);
@@ -116,13 +116,12 @@ void hud_timer(float sec) {
     float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f + sx, y = 18 - (kick - 1) * 14 + sy;
     // the red flashes brighter on each new second
     GXColor box = hurry ? color_lerp(HUD_RED, rgb(255, 104, 92), 1 - saturate((1 - frac) * 4)) : HUD_DARK;
-    d2_skew_rect(x + 2, y + 3, w, h, 12, rgba(0, 16, 40, 34));
-    d2_skew_rect(x + 4, y + 7, w, h, 12, rgba(0, 16, 40, 22));
+    d2_skew_shadow(x, y + 4, w + 5, h, 12, 0, 12, HUD_SHADOW);
     d2_skew_rect_grad(x, y, w, h, 12, fade(lighter(box, 0.1f), 0.94f), fade(box, 0.94f));
     d2_skew_rect(x + w - 2, y, 7, h, 12, hurry ? WHITE : HUD_ACCENT);
     char buf[16];
     snprintf(buf, sizeof buf, "%d:%02d", (whole / 60) % 100, whole % 60);
-    digits(buf, x + w * 0.5f + 16 * kick, y + h * 0.5f + 1, 36 * kick, WHITE);
+    hud_digits(buf, x + w * 0.5f + 16 * kick, y + h * 0.5f + 1, 36 * kick, ALIGN_CENTER, WHITE);
     float cx = x + 30 * kick, cy = y + h * 0.5f + 1, r = 10 * kick;
     GXColor ic = hurry ? WHITE : HUD_ACCENT;
     d2_rect(cx - 2, cy - r - 4.5f, 4, 3.5f, ic);
@@ -135,8 +134,8 @@ void hud_timer(float sec) {
         char n[4];
         snprintf(n, sizeof n, "%d", whole);
         float ds = 78 * (0.7f + 0.3f * pop);
-        digits(n, UI_W * 0.5f + 3, y + h + 56 + 3, ds, rgba(0, 10, 30, (u8)(90 * fadeo)));
-        digits(n, UI_W * 0.5f, y + h + 56, ds, fade(whole <= 3 ? rgb(255, 96, 86) : WHITE, 0.92f * fadeo));
+        hud_digits(n, UI_W * 0.5f + 3, y + h + 56 + 3, ds, ALIGN_CENTER, rgba(0, 10, 30, (u8)(90 * fadeo)));
+        hud_digits(n, UI_W * 0.5f, y + h + 56, ds, ALIGN_CENTER, fade(whole <= 3 ? rgb(255, 96, 86) : WHITE, 0.92f * fadeo));
     }
 }
 
@@ -178,22 +177,22 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
     }
     s_lead_last = lead_mask;
 
+    // a slanted seat tab and score panel; the text's left edge follows the slant
+    const float sk = 9, tw = cw < 160 ? 36 : 43;
+    for (int i = 0; i < n; i++) d2_skew_shadow(x0 + i * (cw + gap), y + 4, cw - sk, ch, sk, 0, 12, HUD_SHADOW);
     for (int i = 0; i < n; i++) {
         float x = x0 + i * (cw + gap);
         GXColor c = PLAYER_COLORS[i];
         bool lead = lead_mask & (1 << i);
-        d2_shadow(x, y + 4, cw, ch, 2, 12, HUD_SHADOW);
-        d2_rect_grad(x, y, cw, ch, fade(WHITE, 0.96f), fade(rgb(238, 241, 245), 0.96f));
-        if (lead) d2_rect(x, y, cw, 3, HUD_GOLD);
-        // seat tab
-        float tw = 46;
-        d2_skew_rect_grad(x - 4, y, tw, ch, 10, lighter(c, 0.08f), darker(c, 0.12f));
+        d2_skew_rect_grad(x + tw - 4, y, cw - sk - tw + 4, ch, sk, fade(WHITE, 0.96f), fade(rgb(238, 241, 245), 0.96f));
+        if (lead) d2_skew_rect(x + tw + sk * (1 - 3 / ch), y, cw - sk - tw, 3, sk * 3 / ch, HUD_GOLD);
+        d2_skew_rect_grad(x, y, tw, ch, sk, lighter(c, 0.08f), darker(c, 0.12f));
         char tag[8];
         snprintf(tag, sizeof tag, "P%d", (i + 1) % 10);
-        display(s->human[i] ? tag : "CPU", x + tw * 0.5f, y + ch * 0.5f + 1, s->human[i] ? 24 : 17, ALIGN_CENTER, WHITE, NO_OUTLINE);
-        float tx = x + tw + 10, room = cw - tw - 16;
+        display(s->human[i] ? tag : "CPU", x + (tw + sk) * 0.5f, y + ch * 0.5f + 1, s->human[i] ? 24 : 17, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        float tx = x + tw + 9, room = cw - tw - 19;
         float ns = text_width(s->peb[i].name, 13) > room ? 13 * room / text_width(s->peb[i].name, 13) : 13;
-        text_draw(s->peb[i].name, tx, y + 14, ns, ALIGN_LEFT, HUD_SOFT, NO_OUTLINE);
+        text_draw(s->peb[i].name, tx + 3.5f, y + 14, ns, ALIGN_LEFT, HUD_SOFT, NO_OUTLINE);
         float pt = now - s_label_t[i];
         float k = pt < 0.22f ? 1 + 0.14f * sinf(saturate(pt / 0.22f) * PI_F) : 1;
         const char* lab = labels[i] ? labels[i] : "";
@@ -205,8 +204,8 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
             float e = ease_out_cubic(saturate((now - s_lead_t[i]) / 0.25f));
             // seated on the chip's top edge
             float cyy = y - 3.6f + (1 - e) * 6;
-            crown(x + cw - 16, cyy + 1.2f, 8 * e, rgba(120, 80, 0, 90));
-            crown(x + cw - 16, cyy, 8 * e, HUD_GOLD);
+            crown(x + cw - 14, cyy + 1.2f, 8 * e, rgba(120, 80, 0, 90));
+            crown(x + cw - 14, cyy, 8 * e, HUD_GOLD);
         }
     }
 }
@@ -217,7 +216,7 @@ bool hud_banner(const char* text, float t, GXColor color) {
     float y = UI_H * 0.42f, h = 112;
     float x = (1 - in) * -UI_W * 1.1f + out * UI_W * 1.1f;
     d2_safe_exempt(in < 0.999f || out > 0.001f);   // sliding in or out across the edge is the point
-    d2_shadow(x - 40, y - h * 0.5f + 6, UI_W + 80, h, 2, 24, HUD_SHADOW);
+    d2_skew_shadow(x - 40, y - h * 0.5f + 6, UI_W + 80, h, 24, 0, 24, HUD_SHADOW);
     d2_skew_rect_grad(x - 40, y - h * 0.5f, UI_W + 80, h, 24, fade(lighter(color, 0.06f), 0.95f), fade(darker(color, 0.2f), 0.95f));
     d2_rect(x - 40, y - h * 0.5f + 7, UI_W + 80, 2, rgba(255, 255, 255, 140));
     d2_rect(x - 40, y + h * 0.5f - 9, UI_W + 80, 2, rgba(255, 255, 255, 140));
@@ -310,12 +309,13 @@ void hud_glyph_text(const char* line, float x, float y, float size, int align, G
 
 void hud_hint(const char* line, float alpha) {
     if (!line || alpha <= 0) return;
-    float s = 18;
+    float s = 18, room = UI_W - 2 * UI_SAFE_X - 54;
     float tw = hud_glyph_text_width(line, s);
+    if (tw > room) { s *= room / tw; tw = room; }
     float h = 36, w = tw + 44;
     // sits just above the score chips, inside the title-safe area
     float x = UI_W * 0.5f - w * 0.5f, y = HUD_CHIPS_TOP - h - 10;
-    d2_skew_rect(x + 2, y + 3, w, h, 8, rgba(0, 16, 40, (u8)(40 * alpha)));
+    d2_skew_shadow(x - 9, y + 3, w + 9, h, 8, 0, 10, rgba(0, 16, 40, (u8)(64 * alpha)));
     d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(240 * alpha)));
     d2_skew_rect(x - 9, y, 6, h, 8, fade(HUD_ACCENT, alpha));
     hud_glyph_text(line, x + 22, y + h * 0.5f, s, ALIGN_LEFT, fade(HUD_INK, alpha), NO_OUTLINE);

@@ -60,7 +60,7 @@ static void scissor_full(void) { GX_SetScissor(0, 0, g_rmode->fbWidth, g_rmode->
 static bool lite(void) { return g.nviews > 1; }
 
 static void panel(float x, float y, float w, float h, float skew, float a) {
-    if (!lite()) d2_shadow(x, y + 3, w + skew, h, 3, 8, rgba(0, 10, 30, (u8)(60 * a)));
+    if (!lite()) d2_skew_shadow(x, y + 3, w, h, skew, 0, 8, rgba(0, 10, 30, (u8)(60 * a)));
     d2_skew_rect_grad(x, y, w, h, skew, with_alpha(PANEL1, a * PANEL1.a / 255.0f), with_alpha(PANEL0, a * PANEL0.a / 255.0f));
 }
 
@@ -306,7 +306,7 @@ void gl_hud_view(int vi) {
         int shown = r->lap + 1 > gC.laps ? gC.laps : r->lap + 1;
         bool final = r->lap == gC.laps - 1 && !r->finished && gC.laps > 1;
         float w = 112 * k, h = 24 * k;
-        if (!lite()) d2_shadow(bx, by + 2, w, h, 3, 6, rgba(0, 10, 30, 40));
+        if (!lite()) d2_skew_shadow(bx, by + 2, w, h, 8 * k, 0, 6, rgba(0, 10, 30, 40));
         d2_skew_rect(bx, by, w, h, 8 * k, final ? rgb(228, 64, 52) : LIGHT);
         text_font(FONT_UI);
         text_draw(final ? "FINAL LAP" : "LAP", bx + 12 * k, by + h * 0.5f, 13 * k, ALIGN_LEFT, final ? WHITE : MUTED, NO_OUTLINE);
@@ -322,14 +322,14 @@ void gl_hud_view(int vi) {
         gl_format_time(tb, sizeof tb, r->finished ? r->finish_time : g.race_t + g.penalty);
         float w = 140 * k, h = 40 * k, x = sr - w - 12 * k, y = st;
         panel(x, y, w, h, 12 * k, 1.0f);
+        hud_digits(tb, x + w - 6 * k, y + h * 0.52f, 30 * k, ALIGN_RIGHT, WHITE);
         text_font(FONT_DISPLAY);
-        text_draw(tb, x + w - 6 * k, y + h * 0.52f, 30 * k, ALIGN_RIGHT, WHITE, NO_OUTLINE);
         int done = r->finished ? gC.nrings : r->next_ring;
         snprintf(rb, sizeof rb, "%d/%d", done, gC.nrings);
         float y2 = y + h + 6 * k, h2 = 24 * k;
         // quadrants keep only time, lap and place up top
         if (g.nviews <= 2) {
-            if (!lite()) d2_shadow(x + 20 * k, y2 + 2, w - 20 * k, h2, 3, 6, rgba(0, 10, 30, 40));
+            if (!lite()) d2_skew_shadow(x + 20 * k, y2 + 2, w - 20 * k, h2, 8 * k, 0, 6, rgba(0, 10, 30, 40));
             d2_skew_rect(x + 20 * k, y2, w - 20 * k, h2, 8 * k, LIGHT);
             float pp = r->pass_t < 0.3f ? 1.0f + 0.35f * (1.0f - ease_out_back(r->pass_t / 0.3f)) : 1.0f;
             if (!lite()) {

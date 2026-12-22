@@ -179,8 +179,7 @@ void ui_outline(float x, float y, float w, float h, float r, float t, GXColor c)
 
 void ui_skew_shadow(float x, float y, float w, float h, float sk, float a) {
     if (a <= 0.01f) return;
-    d2_skew_rect(x + 2, y + 3, w, h, sk, rgba(0, 16, 40, (u8)(34 * a)));
-    d2_skew_rect(x + 4, y + 7, w, h, sk, rgba(0, 16, 40, (u8)(22 * a)));
+    d2_skew_shadow(x + 1, y + 4, w, h, sk, 0, 10, rgba(0, 16, 40, (u8)(66 * a)));
 }
 
 // accent band with a soft halo, drawn only outside the element so it never tints it

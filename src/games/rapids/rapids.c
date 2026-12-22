@@ -1084,12 +1084,10 @@ static void draw_clock(void) {
     char buf[16];
     fmt_time(g_time, buf, sizeof buf);
     float w = 150, h = 44, x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 2;
-    d2_skew_rect(x + 2, y + 3, w, h, 12, rgba(0, 16, 40, 40));
+    d2_skew_shadow(x, y + 4, w + 5, h, 12, 0, 12, rgba(0, 16, 40, 60));
     d2_skew_rect_grad(x, y, w, h, 12, rgba(36, 46, 64, 240), rgba(20, 27, 40, 240));
     d2_skew_rect(x + w - 2, y, 7, h, 12, C_ACCENT);
-    text_font(FONT_DISPLAY);
-    text_draw(buf, x + w * 0.5f + 4, y + h * 0.5f + 1, 30, ALIGN_CENTER, WHITE, NO_OUTLINE);
-    text_font(FONT_UI);
+    hud_digits(buf, x + w * 0.5f + 4, y + h * 0.5f + 1, 30, ALIGN_CENTER, WHITE);
 }
 
 // the river as a ribbon across the top: gates, drops, the finish and every crew on it

@@ -3309,7 +3309,7 @@ static void draw_announce(void) {
     if (s_ann_big) text_font(FONT_DISPLAY);
     float size = s_ann_big ? 30 : 19, w = rich_width(s_ann, size) + 56, h = s_ann_big ? 44 : 34;
     float x = UI_W * 0.5f - w * 0.5f + slide, y = 70;
-    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 10, 30, (u8)(70 * a)));
+    d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 10, 30, (u8)(70 * a)));
     if (s_ann_big) {
         d2_skew_rect_grad(x, y, w, h, 10, with_alpha(rgb(255, 216, 110), a), with_alpha(rgb(232, 168, 48), a));
         rich_draw(s_ann, x + w * 0.5f, y + h * 0.5f, size, with_alpha(C_INK, a));

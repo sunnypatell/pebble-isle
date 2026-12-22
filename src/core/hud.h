@@ -31,5 +31,7 @@ void hud_hint(const char* line, float alpha);
 // a line with inline controller glyph tokens ("[A] Throw  [B] Jump"), y = text middle
 void  hud_glyph_text(const char* line, float x, float y, float size, int align, GXColor fill, GXColor outline);
 float hud_glyph_text_width(const char* line, float size);
+// display-font text whose digits sit in fixed cells, for anything that counts
+void  hud_digits(const char* s, float x, float y, float size, int align, GXColor fill);
 
 #endif

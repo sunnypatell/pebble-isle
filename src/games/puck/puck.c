@@ -1252,7 +1252,7 @@ static void draw_scorebug(void) {
         float avail = UI_W * 0.5f - inner - UI_SAFE_X;
         float w = minf(cnt == 1 ? 200.0f : 160.0f, (avail - gap * (cnt - 1)) / cnt);
         float x = left ? UI_W * 0.5f - inner - (cnt - k) * w - (cnt - 1 - k) * gap : UI_W * 0.5f + inner + k * (w + gap);
-        d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 12, 30, 60));
+        d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 12, 30, 60));
         d2_skew_rect_grad(x, y, w, h, 10, rgba(252, 252, 250, 240), rgba(236, 239, 243, 240));
         float bx = left ? x + 2 : x + w - 10;
         if (g_mode == MODE_TEAMS) {
@@ -1279,7 +1279,7 @@ static void draw_announce(void) {
     float a = saturate(s_ann_t / 0.2f) * (1 - smoothstep(2.2f, 2.6f, s_ann_t));
     float size = 19, w = text_width(s_ann, size) + 56, h = 34;
     float x = UI_W * 0.5f - w * 0.5f, y = 72;
-    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 10, 30, (u8)(70 * a)));
+    d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 10, 30, (u8)(70 * a)));
     d2_skew_rect(x, y, w, h, 8, rgba(18, 24, 40, (u8)(215 * a)));
     d2_skew_rect(x - 2, y, 7, h, 8, with_alpha(C_ACCENT, a));
     text_draw(s_ann, x + w * 0.5f + 3, y + h * 0.5f, size, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);

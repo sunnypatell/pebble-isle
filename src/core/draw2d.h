@@ -16,6 +16,7 @@ void d2_rrect(float x, float y, float w, float h, float r, GXColor c);
 void d2_rrect_grad(float x, float y, float w, float h, float r, GXColor top, GXColor bottom);
 void d2_rrect_outline(float x, float y, float w, float h, float r, float thick, GXColor c);
 void d2_shadow(float x, float y, float w, float h, float r, float blur, GXColor c);   // soft drop shadow
+void d2_skew_shadow(float x, float y, float w, float h, float skew, float r, float blur, GXColor c);   // the same for d2_skew_rect
 void d2_circle(float cx, float cy, float r, GXColor c);
 void d2_circle_grad(float cx, float cy, float r, GXColor inner, GXColor outer);
 // a disc at (cx, cy) whose gradient peaks at (hx, hy), which must lie inside it

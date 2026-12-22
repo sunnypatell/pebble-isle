@@ -848,7 +848,7 @@ static void draw_announce(void) {
     float a = saturate(s_ann_t / 0.2f) * (1 - smoothstep(2.2f, 2.6f, s_ann_t));
     float size = 18, w = text_width(s_ann, size) + 50, h = 32;
     float x = UI_W * 0.5f - w * 0.5f, y = 68;
-    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 10, 30, (u8)(70 * a)));
+    d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 10, 30, (u8)(70 * a)));
     d2_skew_rect(x, y, w, h, 8, rgba(18, 24, 40, (u8)(215 * a)));
     d2_skew_rect(x - 2, y, 7, h, 8, rgba(41, 182, 236, (u8)(255 * a)));
     text_draw(s_ann, x + w * 0.5f + 3, y + h * 0.5f, size, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);

@@ -279,7 +279,7 @@ void spot_ui_bank(void) {
     char buf[16];
     if (low) snprintf(buf, sizeof buf, "%.1f", b);
     else snprintf(buf, sizeof buf, "%d:%02d", (int)ceilf(b) / 60, (int)ceilf(b) % 60);
-    display_text(buf, x + w - 16, y + h * 0.5f + 1, 40 * (1 + 0.05f * beat), ALIGN_RIGHT, dark ? WHITE : INK);
+    hud_digits(buf, x + w - 16, y + h * 0.5f + 1, 40 * (1 + 0.05f * beat), ALIGN_RIGHT, dark ? WHITE : INK);
     float fill = saturate(b / 45.0f);
     d2_rect(x, y + h + 5, w, 4, rgba(255, 255, 255, 150));
     d2_rect(x, y + h + 5, maxf(4, w * fill), 4, low ? rgb(214, 52, 52) : ACCENT);

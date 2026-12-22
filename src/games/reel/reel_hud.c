@@ -72,7 +72,7 @@ static void draw_scorebug(void) {
             x = left ? UI_W * 0.5f - inner - (cnt - k) * w - (cnt - 1 - k) * gap : UI_W * 0.5f + inner + k * (w + gap);
             y = y0;
         }
-        d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 12, 30, 60));
+        d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 12, 30, 60));
         d2_skew_rect_grad(x, y, w, h, 10, C_PANEL, C_PANEL2);
         float bx = left ? x + 2 : x + w - 10;
         d2_skew_rect(bx, y, 8, h, 10, PLAYER_COLORS[s]);
@@ -132,7 +132,7 @@ static void draw_request_card(void) {
 static void draw_request_panel(void) {
     const Request* R = &REQUESTS[g_stage];
     float w = minf(330, UI_W * 0.5f - 90 - UI_SAFE_X), h = 62, x = UI_SAFE_X, y = UI_SAFE_Y;
-    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 12, 30, 60));
+    d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 12, 30, 60));
     d2_skew_rect_grad(x, y, w, h, 8, C_PANEL, C_PANEL2);
     d2_skew_rect(x + 2, y, 8, h, 8, C_ACCENT);
     char t[48], line[64];
@@ -410,7 +410,7 @@ static void draw_announce(void) {
     float a = saturate(t / 0.2f) * (1 - smoothstep(2.2f, 2.6f, t));
     float size = 19, w = text_width(s, size) + 56, h = 34;
     float x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 76;
-    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 10, 30, (u8)(70 * a)));
+    d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 10, 30, (u8)(70 * a)));
     d2_skew_rect(x, y, w, h, 8, rgba(18, 24, 40, (u8)(215 * a)));
     d2_skew_rect(x - 2, y, 7, h, 8, with_alpha(c, a));
     text_draw(s, x + w * 0.5f + 3, y + h * 0.5f, size, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);

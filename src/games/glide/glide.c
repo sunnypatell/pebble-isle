@@ -285,7 +285,7 @@ static void select_draw(void) {
         bool hov = ci == g.sel_hover, open = stage_unlocked(ci);
         float lift = hov ? 3 : 0;
         y -= lift;
-        d2_shadow(x, y + 4, w + 10, h, 3, 8, rgba(0, 8, 24, 90));
+        d2_skew_shadow(x, y + 4, w, h, 10, 0, 8, rgba(0, 8, 24, 90));
         d2_skew_rect_grad(x, y, w, h, 10, hov ? rgb(255, 255, 255) : rgba(244, 247, 251, open ? 236 : 120),
                           hov ? rgb(226, 238, 250) : rgba(226, 232, 242, open ? 236 : 120));
         d2_skew_rect(x, y, 5, h, 10, ci == 0 ? rgb(41, 182, 236) : hov ? rgb(41, 182, 236) : rgba(30, 36, 50, open ? 200 : 80));
@@ -633,7 +633,7 @@ static void medal_panel(void) {
     if (t < 0) return;
     float in = ease_out_cubic(t / 0.4f);
     float w = 420, h = 120, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.58f;
-    d2_shadow(x, y + 6, w + 18, h, 4, 14, rgba(0, 8, 24, (u8)(110 * in)));
+    d2_skew_shadow(x, y + 6, w, h, 18, 0, 14, rgba(0, 8, 24, (u8)(110 * in)));
     d2_skew_rect_grad(x, y, w, h, 18, rgba(28, 38, 58, (u8)(230 * in)), rgba(14, 20, 34, (u8)(230 * in)));
     progress_draw_medal((Medal)g.medal, x + 70, y + h * 0.5f + 8, 64 * in, g.end_t);
     text_font(FONT_DISPLAY);

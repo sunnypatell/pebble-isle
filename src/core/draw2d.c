@@ -90,24 +90,40 @@ static void convex(const float* xy, const GXColor* cols, int n, float feather) {
     if (feather <= 0) return;
 
     static float nx[MAXP], ny[MAXP];
+    int first = -1, last = -1;
     for (int i = 0; i < n; i++) {
         int j = (i + 1) % n;
         float ex = xy[j * 2] - xy[i * 2], ey = xy[j * 2 + 1] - xy[i * 2 + 1];
         float l = sqrtf(ex * ex + ey * ey);
-        float ux = l > 1e-5f ? ey / l : 0, uy = l > 1e-5f ? -ex / l : 0;
+        nx[i] = ny[i] = 0;
+        if (l < 1e-3f) continue;
+        float ux = ey / l, uy = -ex / l;
         float mx = (xy[i * 2] + xy[j * 2]) * 0.5f - cx, my = (xy[i * 2 + 1] + xy[j * 2 + 1]) * 0.5f - cy;
         if (ux * mx + uy * my < 0) { ux = -ux; uy = -uy; }
         nx[i] = ux; ny[i] = uy;
+        if (first < 0) first = i;
+        last = i;
+    }
+    if (last < 0) return;
+    // points that share a spot (a square corner) take the edge before them, so they all miter the same way
+    static u8 before[MAXP], after[MAXP];
+    for (int i = 0, e = last; i < n; i++) {
+        before[i] = (u8)e;
+        if (nx[i] != 0 || ny[i] != 0) e = i;
+    }
+    for (int i = n - 1, e = first; i >= 0; i--) {
+        if (nx[i] != 0 || ny[i] != 0) e = i;
+        after[i] = (u8)e;
     }
     float kx = feather * fx(), ky = feather;
     GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (n + 1) * 2);
     for (int k = 0; k <= n; k++) {
-        int i = k % n, p = (i + n - 1) % n;
-        float ax = nx[p] + nx[i], ay = ny[p] + ny[i];
+        int i = k % n, p = before[i], q = after[i];
+        float ax = nx[p] + nx[q], ay = ny[p] + ny[q];
         float l = sqrtf(ax * ax + ay * ay);
-        if (l < 1e-5f) { ax = nx[i]; ay = ny[i]; l = 1; }
+        if (l < 1e-5f) { ax = nx[q]; ay = ny[q]; l = 1; }
         ax /= l; ay /= l;
-        float d = ax * nx[i] + ay * ny[i];
+        float d = ax * nx[q] + ay * ny[q];
         float miter = d > 0.35f ? 1.0f / d : 2.8f;
         GXColor o = cols[i]; o.a = 0;
         v(xy[i * 2], xy[i * 2 + 1], cols[i], 0.5f, 0.5f);
@@ -193,12 +209,49 @@ void d2_rrect_outline(float x, float y, float w, float h, float r, float t, GXCo
     }
 }
 
-void d2_shadow(float x, float y, float w, float h, float r, float blur, GXColor c) {
-    static float xy[MAXP * 2];
-    float s = blur * 0.5f;
-    int n = rrect_pts(xy, x + s, y + s, maxf(w - 2 * s, 1), maxf(h - 2 * s, 1), maxf(r - s, 0));
-    convex1(xy, n, c, blur);
+// soft shadow of a (skewed) rounded rect: a solid core, then rings that fan round the corners and fall off smoothly
+void d2_skew_shadow(float x, float y, float w, float h, float skew, float r, float blur, GXColor c) {
+    if (c.a == 0 || w <= 0 || h <= 0) return;
+    enum { RINGS = 4, ARC = 6 };
+    float half = minf(blur, minf(w, h)) * 0.5f, slant = sqrtf(1 + skew * skew / (h * h));
+    float in = clampf(maxf(r, half), 0, minf(w / slant, h) * 0.5f);
+    // the core's corners: tr, br, bl, tl of the outline moved in by the corner radius
+    float y0 = y + in, y1 = y + h - in, off = in * slant;
+    float s0 = skew * (1 - in / h), s1 = skew * (in / h);
+    const float px[4] = {x + w + s0 - off, x + w + s1 - off, x + s1 + off, x + s0 + off}, py[4] = {y0, y1, y1, y0};
+    // edge directions, clockwise from the top: up, right, down, left; the sides lean with the skew
+    float lean = atan2f(skew, h);
+    const float dir[5] = {-0.5f * PI_F, lean, 0.5f * PI_F, PI_F + lean, 1.5f * PI_F};
+    static float ux[4 * (ARC + 1)], uy[4 * (ARC + 1)];
+    int arc = clampi((int)(blur * 0.25f + r * 0.2f) + 2, 2, ARC), n = 0;
+    for (int k = 0; k < 4; k++)
+        for (int i = 0; i <= arc; i++, n++) {
+            float a = lerpf(dir[k], dir[k + 1], (float)i / arc);
+            ux[n] = cosf(a); uy[n] = sinf(a);
+        }
+    use_tex(&g_tex_white);
+    float d0 = in - half;
+    GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT1, n + 2);
+    v(x + (w + skew) * 0.5f, y + h * 0.5f, c, 0.5f, 0.5f);
+    for (int i = 0; i <= n; i++) { int j = i % n, k = j / (arc + 1); v(px[k] + ux[j] * d0, py[k] + uy[j] * d0, c, 0.5f, 0.5f); }
+    GX_End();
+    for (int g = 0; g < RINGS; g++) {
+        float f0 = (float)g / RINGS, f1 = (float)(g + 1) / RINGS;
+        float ra = d0 + 2 * half * f0, rb = d0 + 2 * half * f1;
+        GXColor a = c, b = c;
+        a.a = (u8)(c.a * (1 - f0 * f0 * (3 - 2 * f0)) + 0.5f);
+        b.a = (u8)(c.a * (1 - f1 * f1 * (3 - 2 * f1)) + 0.5f);
+        GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (n + 1) * 2);
+        for (int i = 0; i <= n; i++) {
+            int j = i % n, k = j / (arc + 1);
+            v(px[k] + ux[j] * ra, py[k] + uy[j] * ra, a, 0.5f, 0.5f);
+            v(px[k] + ux[j] * rb, py[k] + uy[j] * rb, b, 0.5f, 0.5f);
+        }
+        GX_End();
+    }
 }
+
+void d2_shadow(float x, float y, float w, float h, float r, float blur, GXColor c) { d2_skew_shadow(x, y, w, h, 0, r, blur, c); }
 
 static int circle_pts(float* xy, float cx, float cy, float r) {
     int n = clampi((int)(r * 0.6f) + 12, 12, 64);
