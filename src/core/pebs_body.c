@@ -153,21 +153,29 @@ static float front_phi(float x, float y) {
     return asinf(clampf(spow(x / trow(y).wx, 1 / e), -1, 1));
 }
 
-// a strip of cloth down the front, half width w0 at the bottom and w1 at the top
-static void front_strip(float w0, float w1, float y0, float y1, float grow, float dip, int nu, int nv, int ink, float sh) {
-    int b = pb_count();
-    for (int j = 0; j <= nv; j++) {
-        float t = (float)j / nv, y = lerpf(y0, y1, t), w = lerpf(w0, w1, t);
+// the same point on the flat facets a level draws
+static V3 torso_on(float phi, float y, float grow, float dip, int lod) {
+    int a = 0, b = 0;
+    while (b < TROWS - 1 && (TORSO[b].lod < lod || TORSO[b].y <= y)) { if (TORSO[b].lod >= lod) a = b; b++; }
+    float t = clampf((y - TORSO[a].y) / (TORSO[b].y - TORSO[a].y), 0, 1);
+    return v3_lerp(torso_at(phi, TORSO[a].y, grow, dip), torso_at(phi, TORSO[b].y, grow, dip), t);
+}
+
+// a strip of cloth down the front, w0 to w1 wide either side of the middle, bent where the torso bends
+static void front_strip(float w0, float w1, float y0, float y1, float grow, float dip, int nu, int lod, int ink, float sh) {
+    int prev = -1;
+    for (int j = 0; j <= TROWS; j++) {
+        float y = j == 0 ? y0 : j == TROWS ? y1 : TORSO[j].y;
+        if (j && j < TROWS && (TORSO[j].lod < lod || y < y0 + 0.02f || y > y1 - 0.02f)) continue;
+        int b = pb_count();
+        float w = lerpf(w0, w1, (y - y0) / (y1 - y0));
         for (int i = 0; i <= nu; i++) {
             float phi = front_phi(lerpf(-w, w, (float)i / nu), y);
-            bb_v(torso_at(phi, y, grow, dip), hem_bone(phi, y), ink, sh * torso_shade(phi, y));
+            bb_v(torso_on(phi, y, grow, dip, lod), hem_bone(phi, y), ink, sh * torso_shade(phi, y));
         }
+        for (int i = 0; prev >= 0 && i < nu; i++) pb_quad(prev + i, prev + i + 1, b + i + 1, b + i);
+        prev = b;
     }
-    for (int j = 0; j < nv; j++)
-        for (int i = 0; i < nu; i++) {
-            int a = b + j * (nu + 1) + i;
-            pb_quad(a, a + 1, a + nu + 2, a + nu + 1);
-        }
 }
 
 static void button(float phi, float y, float grow, float dip, int seg, int ink, float r) {
@@ -451,7 +459,7 @@ static Mesh* upper_body(int body, int lod) {
     }
     if (body == 1 && lod < PL_FAR) {
         // polo: a placket with small buttons, and the collar open on a v of skin above it
-        front_strip(0.0115f, 0.0115f, 0.70f, 1.04f, 0.0026f, dip, 1, near ? 4 : 2, INK_CLOTH, 0.92f);
+        front_strip(0.0115f, 0.0115f, 0.70f, 1.04f, 0.0026f, dip, 1, lod, INK_CLOTH, 0.92f);
         v_skin(lod);
         fold_collar(lod == PL_HERO ? 40 : lod == PL_FULL ? 18 : 8, lod, dip);
         if (near)
@@ -462,7 +470,7 @@ static Mesh* upper_body(int body, int lod) {
         static const CRow S[] = {{0.0080f, -0.0110f, 0.70f, PL_HERO, 0}, {0.0100f, -0.0060f, 0.90f, PL_MED, 0}, {0.0060f, 0.0230f, 0.90f, PL_FULL, 0},
                                  {0.0030f, 0.0275f, 0.86f, PL_MED, 0}, {-0.0010f, 0.0230f, 0.6f, PL_HERO, 0}, {-0.0050f, -0.0040f, 0.4f, PL_MED, 0}};
         collar(S, ARRAY_LEN(S), cs, lod, 0, dip, 0, INK_CLOTH);
-        front_strip(0.0034f, 0.0034f, -0.10f, 1.17f, 0.0066f, dip, 1, near ? 9 : 5, INK_TRIM, 1);
+        front_strip(0.0034f, 0.0034f, -0.10f, 1.17f, 0.0066f, dip, 1, lod, INK_TRIM, 1);
         int b = pb_count();
         for (int j = 0; j < 2; j++)
             for (int k = -1; k <= 1; k += 2) bb_v(neckline(k * 0.06f, (j ? 0.0075f : 0.0115f) + (near ? 0 : 0.0030f), j ? 0.0225f : -0.0080f, dip), BU_TORSO, INK_TRIM, 1);
