@@ -92,8 +92,8 @@ Captured from the game running in Dolphin, with the owner's own Peb as player on
 
 - **Peb Studio.** A full character creator (body, face, hair, hats, colors, proportions) with a live 3D
   preview, plus a built-in cast of hand-designed sample Pebs for CPU opponents and crowds.
-- **Import your Miis.** Peb Studio reads the console owner's own Mii data, from the console or from a
-  database exported to an SD card or USB drive, and rebuilds each Mii as a Peb in the game's art style.
+- **Import your Miis.** Peb Studio rebuilds each of your Miis as a Peb in the game's art style. It reads a
+  Mii database you exported to an SD card or USB drive, or the console's own copy if the system allows it.
   Kana and hangul names are romanized. See [compatibility](docs/COMPATIBILITY.md) for every console,
   video mode and region the game supports.
 - **Party mode.** Every game in a row, placement points, standings between rounds and a trophy ceremony.

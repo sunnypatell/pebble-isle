@@ -935,19 +935,30 @@ static bool in_roster(const Peb* p) {
     return false;
 }
 
+// why there is nobody to import, and what helps
+static void draw_no_miis(void) {
+    static const char* const SAY[3][3] = {
+        {"No Miis on this Wii yet", "Make some in the Mii Channel, then come back.", "Or put an exported RFL_DB.dat in the SD card's pebble folder."},
+        {"This Wii's Miis can't be read", "The console doesn't share them with this app.", "Put an exported RFL_DB.dat in the SD card's pebble folder."},
+        {"The Mii data is damaged", "RFL_DB.dat is cut off or was changed.", "Export it again into the SD card's pebble folder."},
+    };
+    MiiDbStatus st = mii_last_status();
+    const char* const* say = SAY[st == MII_DB_OK || st == MII_DB_MISSING ? 0 : st == MII_DB_DENIED || st == MII_DB_UNREADABLE ? 1 : 2];
+    float w = 460, h = 136, x = UI_W * 0.5f - w * 0.5f, y = 170, cx = x + w * 0.5f + 2;
+    ui_panel(x, y, w, h, UI_R, 1);
+    d2_rect(x, y, 5, h, UI_ACCENT);
+    ui_display(say[0], cx, y + 42, ui_display_fit(say[0], 30, w - 40), ALIGN_CENTER, UI_INK, NO_OUTLINE);
+    text_draw(say[1], cx, y + 78, 17, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
+    text_draw(say[2], cx, y + 104, 15, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
+}
+
 static void draw_import(void) {
     int cols = wide() ? 6 : 4, per = cols * 2, pages = (s_nfound + per - 1) / per;
     char sub[40];
-    if (s_nfound) snprintf(sub, sizeof sub, "%d Mii%s on this console", s_nfound, s_nfound == 1 ? "" : "s");
-    else snprintf(sub, sizeof sub, "Miis on this console");
+    if (s_nfound) snprintf(sub, sizeof sub, "%d Mii%s found", s_nfound, s_nfound == 1 ? "" : "s");
+    else snprintf(sub, sizeof sub, "From this console or the SD card");
     backdrop("Import from Wii", sub);
-    if (!s_nfound) {
-        float w = 460, h = 132, x = UI_W * 0.5f - w * 0.5f, y = 170;
-        ui_panel(x, y, w, h, UI_R, 1);
-        d2_rect(x, y, 5, h, UI_ACCENT);
-        ui_display("No Miis on this Wii yet", x + w * 0.5f + 2, y + 48, 30, ALIGN_CENTER, UI_INK, NO_OUTLINE);
-        text_draw("Make some in the Mii Channel, then come back.", x + w * 0.5f + 2, y + 88, 17, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
-    }
+    if (!s_nfound) draw_no_miis();
     Grid g = grid_of(cols, 2);
     const char* names[12];
     int first = s_page * per, shown = s_nfound - first < per ? s_nfound - first : per;
