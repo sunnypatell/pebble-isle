@@ -9,7 +9,7 @@
 #define DOME_SEG 36
 static const float DOME_ELEV[] = {-90, -25, -6, -1.5f, 0, 1.5f, 4, 8, 13, 20, 29, 40, 53, 67, 80, 90};
 #define DOME_RINGS ARRAY_LEN(DOME_ELEV)
-static Mesh *s_dome, *s_dome_lo;
+static Mesh *s_dome, *s_dome_lo, *s_wedge[6];   // the dome's wedges share its vertices
 static Mesh* s_stars;
 static u8* s_star_base;               // per-star rgba
 static float* s_star_ph;
@@ -124,6 +124,25 @@ static void build_dome(void) {
             mb_quad(a, a + 1, b + 1, b);
         }
     s_dome = mb_end(0);
+    for (int w = 0; w < 6; w++) {
+        mb_begin(0);
+        for (int v = 0; v < s_dome->nverts; v++) mb_vert(v3(0, 0, 0), v3(0, 1, 0), WHITE);
+        for (int r = 0; r < DOME_RINGS - 1; r++)
+            for (int k = w * DOME_SEG / 6; k < (w + 1) * DOME_SEG / 6; k++) {
+                u16 a = r * (DOME_SEG + 1) + k, b = a + DOME_SEG + 1;
+                mb_quad(a, a + 1, b + 1, b);
+            }
+        Mesh* m = s_wedge[w] = mb_end(0);
+        free(m->pos); free(m->nrm); free(m->clr);
+        m->pos = s_dome->pos; m->nrm = s_dome->nrm; m->clr = s_dome->clr;
+    }
+}
+
+// whether a wedge of the sky can come into a view with this half angle, looking up or down included
+static bool wedge_seen(int w, V3 f, float half) {
+    float off = fabsf(wrap_pi(atan2f(f.x, f.z) - TAU_F * (w + 0.5f) / 6)) - TAU_F / 12, flat = sqrtf(maxf(1 - f.y * f.y, 0));
+    if (off <= 0) return true;
+    return (off < PI_F * 0.5f ? asinf(flat * sinf(off)) : acosf(minf(fabsf(f.y), 1))) < half;
 }
 
 static void build_stars(void) {
@@ -423,7 +442,7 @@ void wk_build(void) {
 
 // ---------------------------------------------------------------- per time of day
 
-static GXColor sky_color(V3 d) {
+GXColor wk_sky_color(V3 d) {
     V3 sun = v3_scale(g_wp.sun_dir, -1);
     float e = d.y;
     GXColor c;
@@ -431,12 +450,13 @@ static GXColor sky_color(V3 d) {
         c = color_lerp(g_wp.sky_horizon, g_wp.sky_mid, smoothstep(0.0f, 0.3f, e));
         c = color_lerp(c, g_wp.sky_top, smoothstep(0.18f, 0.95f, e));
     } else {
-        c = color_lerp(g_wp.sky_horizon, g_wp.fog, smoothstep(0.0f, -0.08f, e));
+        c = color_lerp(g_wp.sky_horizon, g_wp.fog, smoothstep(0.0f, -0.05f, e));
     }
     // warm glow toward the sun, strongest along the horizon
     float s = v3_dot(d, v3_norm(sun));
     float sx = v3_dot(v3_norm(v3(d.x, 0, d.z)), v3_norm(v3(sun.x, 0, sun.z)));
     float glow = powf(saturate(s), 8.0f) * 0.75f + powf(saturate(sx * 0.5f + 0.5f), 3.0f) * smoothstep(0.45f, 0.0f, fabsf(e)) * 0.55f;
+    if (e < 0) glow *= smoothstep(-0.05f, 0.0f, e);
     c = color_lerp(c, g_wp.sky_glow, saturate(glow));
     return c;
 }
@@ -446,7 +466,7 @@ void wk_bake(void) {
         Mesh* m = dm ? s_dome_lo : s_dome;
         for (int i = 0; i < m->nverts; i++) {
             V3 d = v3(m->pos[i * 3], m->pos[i * 3 + 1], m->pos[i * 3 + 2]);
-            GXColor c = sky_color(d);
+            GXColor c = wk_sky_color(d);
             u8* p = &m->clr[i * 4];
             p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = 255;
         }
@@ -569,6 +589,9 @@ static void draw_gulls(void) {
         const Gull* g = &GULLS[i];
         float a = g_wt * g->w + g->ph;
         V3 p = v3(g->c.x + cosf(a) * g->r, g->h + sinf(g_wt * 0.4f + g->ph) * 1.6f, g->c.z + sinf(a) * g->r);
+        // one crossing right in front of the camera lifts over it
+        float near = v3_dist_xz(p, wr_eye());
+        p.y += 9 * (1 - smoothstep(3, 16, near)) * smoothstep(14, 4, fabsf(p.y - wr_eye().y));
         if (!wr_visible(p, 2.0f)) continue;
         float dist = wr_dist(p);
         if (dist > 70 * wr_lod() || wr_detail() >= 2) continue;
@@ -577,7 +600,8 @@ static void draw_gulls(void) {
         V3 t = v3(-sinf(a) * dir, 0, cosf(a) * dir);
         float yaw = atan2f(t.x, t.z), bank = -0.38f * dir;
         float cyc = fmodf(g_wt * 0.35f + g->ph, 1.0f);
-        float flap = cyc < 0.45f ? sinf(g_wt * 9.0f + g->ph) * 0.55f : 0.12f + 0.04f * sinf(g_wt * 2 + g->ph);
+        float beat = smoothstep(0, 0.09f, cyc) * smoothstep(0.5f, 0.38f, cyc);
+        float flap = lerpf(0.12f + 0.04f * sinf(g_wt * 2 + g->ph), sinf(g_wt * 9.0f + g->ph) * 0.55f, beat);
         Mtx body, wing, local;
         float s = 1.1f;
         mtx_trs_euler(body, p, v3(0.05f, yaw, bank), v3(s, s, s));
@@ -604,9 +628,11 @@ void wk_draw(void) {
     gfx_depth(false, false);
     gfx_cull(GX_CULL_NONE);
     mtx_trs(m, eye, 0, v3(R, R, R));
-    Mesh* dome = wr_detail() >= 2 ? s_dome_lo : s_dome;
-    gfx_draw_unlit(dome, m, WHITE);
-    wr_stat(WS_SKY, dome);
+    V3 f = v3_norm(v3_sub(cam->target, eye));
+    float half = atanf(2.2f * tanf(cam->fovy * PI_F / 360.0f)) + 0.03f;
+    if (wr_detail() >= 2) { gfx_draw_unlit(s_dome_lo, m, WHITE); wr_stat(WS_SKY, s_dome_lo); }
+    for (int w = 0; w < 6 && wr_detail() < 2; w++)
+        if (wedge_seen(w, f, half)) { gfx_draw_unlit(s_wedge[w], m, WHITE); wr_stat(WS_SKY, s_wedge[w]); }
     gfx_cull(GX_CULL_BACK);
 
     V3 sun = v3_scale(g_wp.sun_dir, -1);
