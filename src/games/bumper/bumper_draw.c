@@ -836,20 +836,27 @@ static void draw_foam(void) {
     alpha_on();
     gfx_cull(GX_CULL_NONE);
     float wash = 0.8f + 0.2f * sinf(bb.time * 2.1f);
-    bool whole = true;
-    for (int s = 0; s < bb.ring[BB_RINGS - 1].n && whole; s++) whole = bb.ring[BB_RINGS - 1].seg[s].state == SEG_SOLID;
-    if (whole) foam(m_foam_full, v3(0, 0, 0), bb.time * 0.012f, wash);
+    const int rim = BB_RINGS - 1;
+    bool whole[BB_RINGS];
+    for (int k = 0; k < BB_RINGS; k++) {
+        whole[k] = k || bb.core_r >= bb.ring[0].r1;
+        for (int s = 0; s < bb.ring[k].n && whole[k]; s++) whole[k] = bb.ring[k].seg[s].state == SEG_SOLID;
+    }
+    if (whole[rim]) foam(m_foam_full, v3(0, 0, 0), bb.time * 0.012f, wash);
     for (int k = 1; k < BB_RINGS; k++) {
         const BbRing* r = &bb.ring[k];
+        // water can only show beside a ring that has lost something
+        const bool in = !whole[k - 1], out = k < rim && !whole[k + 1];
+        if (whole[k] && !in && !out) continue;
         float step = TAU_F / r->n;
         for (int s = 0; s < r->n; s++) {
             if (!seg_stands(k, s)) continue;
             float phi = bb_sector_angle(k, s);
-            bool open[4] = {k == BB_RINGS - 1 && !whole, false, !seg_stands(k, (s + 1) % r->n), !seg_stands(k, (s + r->n - 1) % r->n)};
+            bool open[4] = {k == rim && !whole[k], false, !seg_stands(k, (s + 1) % r->n), !seg_stands(k, (s + r->n - 1) % r->n)};
             for (int q = -1; q <= 1; q++) {
-                float a = phi + q * 0.35f * step;
-                open[FOAM_OUT] |= k < BB_RINGS - 1 && !bb_supported(cosf(a) * (r->r1 + 0.2f), sinf(a) * (r->r1 + 0.2f));
-                open[FOAM_IN] |= !bb_supported(cosf(a) * (r->r0 - 0.2f), sinf(a) * (r->r0 - 0.2f));
+                float a = phi + q * 0.35f * step, c = cosf(a), n = sinf(a), r1 = r->r1 + 0.2f, r0 = r->r0 - 0.2f;
+                open[FOAM_OUT] |= out && !bb_supported(c * r1, n * r1);
+                open[FOAM_IN] |= in && !bb_supported(c * r0, n * r0);
             }
             for (int e = 0; e < 4; e++)
                 if (open[e]) foam(m_foam[k][e], v3(0, 0, 0), -phi, wash);

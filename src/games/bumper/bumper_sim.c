@@ -145,8 +145,7 @@ void bb_raft_reset(int shape) {
 
 void bb_ring_polar(int k, float x, float z, int* sector) {
     const BbRing* r = &bb.ring[k];
-    float a = atan2f(z, x) - r->off;
-    a = fmodf(a, TAU_F);
+    float a = atan2f(z, x) - r->off;   // off stays under half a turn, so one wrap is enough
     if (a < 0) a += TAU_F;
     *sector = clampi((int)(a / (TAU_F / r->n)), 0, r->n - 1);
 }
@@ -187,6 +186,18 @@ float bb_outer_radius(void) {
     return bb.core_r;
 }
 
+// everything within this radius stands firm, so a probe in there needs no closer look
+static float firm_radius(void) {
+    float r = 0;
+    for (int k = 0; k < BB_RINGS; k++) {
+        for (int s = 0; s < bb.ring[k].n; s++)
+            if (bb.ring[k].seg[s].state != SEG_SOLID) return r;
+        r = k ? RING_R[k + 1] : minf(bb.core_r, RING_R[1]);
+        if (r < RING_R[k + 1]) break;
+    }
+    return r;
+}
+
 float bb_edge_dist(V3 p, V3* away) {
     static float cs[16], sn[16];
     static bool init;
@@ -194,13 +205,15 @@ float bb_edge_dist(V3 p, V3* away) {
         for (int d = 0; d < 16; d++) { cs[d] = cosf(d * TAU_F / 16); sn[d] = sinf(d * TAU_F / 16); }
         init = true;
     }
-    float best = 9;
+    float best = 9, firm = maxf(firm_radius() - 0.01f, 0), firm2 = firm * firm;
     V3 push = v3(0, 0, 0);
     if (!bb_supported_safe(p.x, p.z)) best = 0;
     for (int d = 0; d < 16; d++) {
         float hit = 9;
-        for (float s = 0.35f; s <= 3.5f; s += 0.35f)
-            if (!bb_supported_safe(p.x + cs[d] * s, p.z + sn[d] * s)) { hit = s; break; }
+        for (float s = 0.35f; s <= 3.5f; s += 0.35f) {
+            float x = p.x + cs[d] * s, z = p.z + sn[d] * s;
+            if (x * x + z * z >= firm2 && !bb_supported_safe(x, z)) { hit = s; break; }
+        }
         if (hit < best) best = hit;
         if (hit < 9) push = v3_add(push, v3_scale(v3(-cs[d], 0, -sn[d]), 1.0f / (hit * hit)));
     }
