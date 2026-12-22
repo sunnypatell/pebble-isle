@@ -42,6 +42,24 @@ void wb_beam(V3 a, V3 b, float w, float d, GXColor col) {
     mb_box(m, col);
 }
 
+#define BAR_UNDER 1                    // sides are always there; the rest only where it can be seen
+#define BAR_TOP 2
+// a w x h bar bent along a row of points; it has no ends
+static void bar(const V3* p, int n, float w, float h, GXColor top, GXColor col, int faces) {
+    V3 q0[4], q1[4];
+    for (int k = 0; k < n; k++) {
+        V3 t = v3_norm(v3_sub(p[k + 1 < n ? k + 1 : k], p[k ? k - 1 : 0])), s = v3_norm(v3(t.z, 0, -t.x)), u = v3_cross(t, s);
+        for (int c = 0; c < 4; c++) q1[c] = v3_add(p[k], v3_add(v3_scale(s, (c == 1 || c == 2 ? 0.5f : -0.5f) * w), v3_scale(u, (c < 2 ? 0.5f : -0.5f) * h)));
+        if (k) {
+            if (faces & BAR_TOP) wb_flat_quad(q0[0], q1[0], q1[1], q0[1], top);
+            wb_flat_quad(q0[1], q1[1], q1[2], q0[2], col);
+            if (faces & BAR_UNDER) wb_flat_quad(q0[2], q1[2], q1[3], q0[3], color_scale(col, 0.7f));
+            wb_flat_quad(q0[3], q1[3], q1[0], q0[0], col);
+        }
+        memcpy(q0, q1, sizeof q0);
+    }
+}
+
 // an upward-facing rectangle at height y
 void wb_top_quad(float x0, float z0, float x1, float z1, float y, GXColor c) {
     u16 a = mb_count();
@@ -190,10 +208,11 @@ static void window(Mtx xf, V3 c, float w, float h, GXColor shutter, bool shutter
     // one frame slab behind the glass, a sill and a mullion
     wb_box_xf(xf, v3(c.x, c.y, c.z + 0.01f), v3(w + 0.16f, h + 0.16f, 0.06f), 0, frame);
     wb_box_xf(xf, v3(c.x, c.y - h * 0.5f - 0.08f, c.z + 0.07f), v3(w + 0.26f, 0.08f, 0.16f), 0, frame);
-    wb_box_xf(xf, v3(c.x, c.y, c.z + 0.065f), v3(0.05f, h, 0.04f), 0, frame);
+    wb_box_xf(xf, v3(c.x, c.y, c.z + 0.075f), v3(0.05f, h, 0.05f), 0, frame);
+    wb_box_xf(xf, v3(c.x, c.y + h * 0.12f, c.z + 0.07f), v3(w, 0.04f, 0.04f), 0, frame);
     if (shutters)
         for (int s = -1; s <= 1; s += 2) wb_box_xf(xf, v3(c.x + s * (w * 0.5f + 0.32f), c.y, c.z + 0.04f), v3(0.44f, h + 0.06f, 0.06f), 0, shutter);
-    V3 g = mtx_apply(xf, v3(c.x, c.y, c.z + 0.04f));
+    V3 g = mtx_apply(xf, v3(c.x, c.y, c.z + 0.06f));
     wp_add_glass(g, v3(w, h, 0.02f), atan2f(xf[0][2], xf[2][2]));
 }
 
@@ -521,6 +540,8 @@ void wb_build_lighthouse(V3* lamp_pos) {
     mtx_trs(xf, b, 0, v3(1, 1, 1));
     GXColor white = rgb(244, 242, 236), red = rgb(176, 62, 54), stone = rgb(186, 178, 166), dark = rgb(58, 64, 72);
     if (g_wb_lod >= 2) {
+        mtx_trs(l, v3(0, -0.4f, 0), 0, v3(2.6f, 1.0f, 2.6f)); mtx_mul(m, xf, l);
+        wb_frustum(m, 1.04f, 1.0f, 8, color_scale(stone, 0.9f), stone, true);
         mtx_trs(l, v3(0, 0.6f, 0), 0, v3(1, 9.8f, 1)); mtx_mul(m, xf, l);
         wb_frustum(m, 2.0f, 1.45f, 8, white, white, false);
         mtx_trs(l, v3(0, 10.4f, 0), 0, v3(1, 1.2f, 1)); mtx_mul(m, xf, l);
@@ -701,68 +722,89 @@ void wb_build_pier(void) {
 
 // ---------------------------------------------------------------- bridge
 
-// a timber footbridge with a gentle arch where the lighthouse trail crosses the river
-void wb_build_bridge(void) {
-    // find the trail point nearest the river by sampling along the river
-    float best = 1e9f;
-    V3 c = v3(0, 0, 0);
+// where the lighthouse trail crosses the river: both ends stand on dry ground
+bool wb_bridge_span(V3* e0, V3* e1, float* rise) {
+    float best = 1e9f, bt = 0, total = 0;
+    V3 c = v3(0, 0, 0), flow = v3(0, 0, 1), dir;
+    for (int i = 0; i + 1 < WT_RIVER_N; i++) total += v3_dist_xz(v3(g_river[i].x, 0, g_river[i].z), v3(g_river[i + 1].x, 0, g_river[i + 1].z));
     for (int k = 0; k <= 200; k++) {
-        float t = k / 200.0f, acc = 0, total = 0;
-        for (int i = 0; i + 1 < WT_RIVER_N; i++) total += v3_dist_xz(v3(g_river[i].x, 0, g_river[i].z), v3(g_river[i + 1].x, 0, g_river[i + 1].z));
-        V3 p = v3(g_river[0].x, 0, g_river[0].z);
+        float t = k / 200.0f, acc = 0;
         for (int i = 0; i + 1 < WT_RIVER_N; i++) {
             V3 a = v3(g_river[i].x, 0, g_river[i].z), b = v3(g_river[i + 1].x, 0, g_river[i + 1].z);
             float l = v3_dist_xz(a, b);
-            if (acc + l >= t * total) { p = v3_lerp(a, b, (t * total - acc) / l); break; }
+            if (acc + l >= t * total) {
+                V3 p = v3_lerp(a, b, (t * total - acc) / l);
+                float d = wt_trail_dist(p.x, p.z);
+                if (d < best) { best = d; c = p; bt = t; flow = v3_norm(v3_sub(b, a)); }
+                break;
+            }
             acc += l;
         }
-        float d = wt_trail_dist(p.x, p.z);
-        if (d < best) { best = d; c = p; }
     }
-    // span the bridge across the river, perpendicular to the flow
-    float bt = 0;
-    V3 flow = v3(0, 0, 1);
-    for (int i = 0; i + 1 < WT_RIVER_N; i++) {
-        V3 a = v3(g_river[i].x, 0, g_river[i].z), b = v3(g_river[i + 1].x, 0, g_river[i + 1].z);
-        V3 ab = v3_sub(b, a);
-        float t = saturate(v3_dot(v3_sub(c, a), ab) / v3_dot(ab, ab));
-        if (v3_dist_xz(v3_add(a, v3_scale(ab, t)), c) < 0.3f) { flow = v3_norm(ab); bt = (i + t) / (WT_RIVER_N - 1); }
+    dir = wt_trail_dir(c.x, c.z);
+    float half = wt_river_half(bt) / maxf(fabsf(dir.x * flow.z - dir.z * flow.x), 0.5f) + 0.9f, ext[2];
+    for (int q = 0; q < 2; q++)
+        for (ext[q] = half; ext[q] < half + 5; ext[q] += 0.2f) {
+            V3 p = v3_add(c, v3_scale(dir, q ? ext[q] : -ext[q]));
+            if (wt_height(p.x, p.z) > maxf(0.6f, wt_river_level(bt) - 0.5f)) break;
+        }
+    *e0 = v3_sub(c, v3_scale(dir, ext[0]));
+    *e1 = v3_add(c, v3_scale(dir, ext[1]));
+    e0->y = wt_height(e0->x, e0->z) + 0.02f;
+    e1->y = wt_height(e1->x, e1->z) + 0.02f;
+    *rise = maxf(wt_river_level(bt) + 1.35f - (e0->y + e1->y) * 0.5f, 0.7f);
+    return best < 4;
+}
+// the walking surface at s (0..1) along the span
+V3 wb_bridge_at(V3 e0, V3 e1, float rise, float s) {
+    V3 p = v3_lerp(e0, e1, s);
+    p.y += rise * (1 - (2 * s - 1) * (2 * s - 1));
+    return p;
+}
+
+void wb_build_bridge(void) {
+    V3 e0, e1;
+    float rise;
+    wb_bridge_span(&e0, &e1, &rise);
+    V3 dir = v3_norm(v3(e1.x - e0.x, 0, e1.z - e0.z)), side = v3(dir.z, 0, -dir.x);
+    float len = v3_dist_xz(e0, e1);
+    GXColor plank = rgb(176, 146, 108), beam = rgb(120, 96, 74), rail = rgb(200, 184, 156);
+    if (g_wb_lod >= 2) {
+        for (int k = 0; k < 6; k++) wb_beam(wb_bridge_at(e0, e1, rise, k / 6.0f), wb_bridge_at(e0, e1, rise, (k + 1) / 6.0f), 2.0f, 0.2f, plank);
+        return;
     }
-    V3 dir = v3(-flow.z, 0, flow.x);
-    float half = wt_river_half(bt) + 2.2f;
-    V3 e0 = v3_sub(c, v3_scale(dir, half)), e1 = v3_add(c, v3_scale(dir, half));
-    float y0 = world_island_height(e0.x, e0.z), y1 = world_island_height(e1.x, e1.z);
-    float top = maxf(maxf(y0, y1), wt_river_level(bt) + 1.4f);
-    float yaw = atan2f(dir.x, dir.z);
-    GXColor plank = rgb(170, 140, 104), beam = rgb(120, 96, 74), rail = rgb(200, 184, 156);
-    const int N = g_wb_lod >= 2 ? 4 : 14;
-    V3 prevL = v3(0, 0, 0), prevR = v3(0, 0, 0);
-    V3 side = v3(flow.x, 0, flow.z);
-    for (int k = 0; k <= N; k++) {
-        float s = (float)k / N;
-        float arch = sinf(PI_F * s) * 0.7f;
-        float y = (s < 0.2f ? lerpf(y0, top, s / 0.2f) : s > 0.8f ? lerpf(top, y1, (s - 0.8f) / 0.2f) : top) + arch;
-        V3 p = v3_lerp(e0, e1, s);
-        p.y = y;
-        if (g_wb_lod >= 2) {
-            if (k > 0) wb_beam(prevL, p, 2.0f, 0.3f, plank);
-            prevL = p;
-            continue;
+    const int N = g_wb_lod ? 8 : 10;
+    V3 deck[11], line[11];
+    for (int k = 0; k <= N; k++) deck[k] = v3_sub(wb_bridge_at(e0, e1, rise, (float)k / N), v3(0, 0.1f, 0));
+    // one dark bed under the planks; from a distance it is the whole deck
+    bar(deck, N + 1, 1.84f, g_wb_lod ? 0.2f : 0.06f, g_wb_lod ? plank : color_scale(beam, 0.6f), beam, BAR_TOP | BAR_UNDER);
+    int np = g_wb_lod ? 0 : (int)(len / 0.27f);
+    for (int k = 0; k < np; k++) {
+        V3 a = wb_bridge_at(e0, e1, rise, (float)k / np), b = wb_bridge_at(e0, e1, rise, (k + 1.0f) / np);
+        V3 t = v3_scale(v3_sub(b, a), 0.465f), dn = v3_scale(v3_norm(v3_cross(side, t)), 0.07f), c = v3_lerp(a, b, 0.5f);
+        V3 w = v3_scale(side, 0.93f + 0.035f * h01(wt_hash(k, 17)));
+        GXColor col = wb_vary(plank, wt_hash(k, 61), 0.08f);
+        V3 l0 = v3_sub(v3_sub(c, w), t), l1 = v3_add(v3_sub(c, w), t), r1 = v3_add(v3_add(c, w), t), r0 = v3_sub(v3_add(c, w), t);
+        wb_flat_quad(l0, l1, r1, r0, col);
+        wb_flat_quad(r0, r1, v3_add(r1, dn), v3_add(r0, dn), color_scale(col, 0.85f));
+        wb_flat_quad(v3_add(l0, dn), v3_add(l1, dn), l1, l0, color_scale(col, 0.85f));
+    }
+    for (int sd = -1; sd <= 1; sd += 2) {
+        V3 off = v3_scale(side, sd * 0.86f);
+        static const struct { float y, w, h; } BAR[3] = {{0.92f, 0.06f, 0.09f}, {0.5f, 0.04f, 0.05f}, {-0.17f, 0.12f, 0.22f}};
+        for (int r = 0; r < (g_wb_lod ? 2 : 3); r++) {
+            for (int k = 0; k <= N; k++) line[k] = v3_add(wb_bridge_at(e0, e1, rise, (float)k / N), v3_add(off, v3(0, BAR[r].y, 0)));
+            bar(line, N + 1, BAR[r].w, BAR[r].h, r < 2 ? rail : beam, r < 2 ? rail : beam, r == 2 ? BAR_UNDER : g_wb_lod && r ? 0 : BAR_UNDER | BAR_TOP);
         }
-        if (k < N) wb_box(v3_add(p, v3_scale(dir, half / N)), v3(1.9f, 0.1f, 0.34f), yaw + PI_F * 0.5f, wb_vary(plank, wt_hash(k, 61), 0.06f));
-        V3 L = v3_add(p, v3_scale(side, 0.95f)), R = v3_sub(p, v3_scale(side, 0.95f));
-        if (k % 2 == 0) {
-            wb_pole(v3_add(L, v3(0, -0.1f, 0)), v3_add(L, v3(0, 0.95f, 0)), 0.06f, 0.05f, 5, beam, beam, true);
-            wb_pole(v3_add(R, v3(0, -0.1f, 0)), v3_add(R, v3(0, 0.95f, 0)), 0.06f, 0.05f, 5, beam, beam, true);
+        for (int k = 0; k <= N; k += 2) {
+            V3 p = v3_add(wb_bridge_at(e0, e1, rise, (float)k / N), off);
+            wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0, 0.95f, 0)), 0.055f, 0.048f, g_wb_lod ? 3 : 5, beam, beam, false);
         }
-        if (k > 0) {
-            wb_beam(v3_add(prevL, v3(0, 0.9f, 0)), v3_add(L, v3(0, 0.9f, 0)), 0.06f, 0.08f, rail);
-            wb_beam(v3_add(prevR, v3(0, 0.9f, 0)), v3_add(R, v3(0, 0.9f, 0)), 0.06f, 0.08f, rail);
-            wb_beam(v3_add(prevL, v3(0, -0.12f, 0)), v3_add(L, v3(0, -0.12f, 0)), 0.14f, 0.2f, beam);
-            wb_beam(v3_add(prevR, v3(0, -0.12f, 0)), v3_add(R, v3(0, -0.12f, 0)), 0.14f, 0.2f, beam);
+        // legs where the banks take the load
+        for (int q = 0; q < 2; q++) {
+            V3 p = v3_add(wb_bridge_at(e0, e1, rise, q ? 0.8f : 0.2f), off);
+            wb_pole(v3(p.x, wt_height(p.x, p.z) - 0.4f, p.z), v3(p.x, p.y - 0.1f, p.z), 0.09f, 0.08f, g_wb_lod ? 4 : 6, beam, beam, false);
         }
-        prevL = L;
-        prevR = R;
     }
 }
 
@@ -797,7 +839,7 @@ void wb_build_hotel(void) {
     wb_box_xf(xf, v3(0, fh * floors * 0.5f, 0), v3(W, fh * floors, D), 0, wall);
     for (int f = 0; f <= floors; f++) wb_box_xf(xf, v3(0, f * fh, 0), v3(W + 0.12f, 0.16f, D + 0.12f), 0, trim);
     // ground floor: glazed lobby with a canopy
-    V3 g = mtx_apply(xf, v3(0, 1.15f, D * 0.5f + 0.01f));
+    V3 g = mtx_apply(xf, v3(0, 1.15f, D * 0.5f + (g_wb_lod ? 0.01f : 0.05f)));
     if (g_wb_lod) wb_box(g, v3(5.0f, 1.8f, 0.06f), PI_F * 0.5f, rgb(70, 86, 102));
     else wp_add_glass(g, v3(5.0f, 1.8f, 0.03f), PI_F * 0.5f);
     wb_box_xf(xf, v3(0, 2.3f, D * 0.5f + 0.9f), v3(6.0f, 0.14f, 1.8f), 0, rgb(58, 96, 140));
@@ -806,7 +848,7 @@ void wb_build_hotel(void) {
     for (int f = 1; f < floors; f++)
         for (int b = 0; b < 5; b++) {
             float x = -W * 0.5f + 1.2f + b * (W - 2.4f) / 4, y = f * fh;
-            V3 wc = mtx_apply(xf, v3(x, y + 1.1f, D * 0.5f + 0.01f));
+            V3 wc = mtx_apply(xf, v3(x, y + 1.1f, D * 0.5f + (g_wb_lod ? 0.01f : 0.05f)));
             if (g_wb_lod) wb_box(wc, v3(1.0f, 1.6f, 0.06f), PI_F * 0.5f, rgb(70, 86, 102));
             else wp_add_glass(wc, v3(1.0f, 1.6f, 0.03f), PI_F * 0.5f);
             wb_box_xf(xf, v3(x, y + 0.1f, D * 0.5f + 0.5f), v3(1.7f, 0.12f, 1.0f), 0, trim);
@@ -884,22 +926,24 @@ void wb_build_roads(void) {
     int n;
     const float* pts = wt_road_pts(&n);
     GXColor curb = rgb(196, 190, 180);
-    int start = 0;
-    for (int i = 0; i <= n; i++) {
+    V3 path[64], line[64];
+    for (int i = 0, start = 0; i <= n; i++) {
         if (i < n && pts[i * 2] < 1e8f) continue;
+        int m = 0;
         for (int k = start; k + 1 < i; k++) {
             V3 a = v3(pts[k * 2], 0, pts[k * 2 + 1]), b = v3(pts[k * 2 + 2], 0, pts[k * 2 + 3]);
-            V3 d = v3_norm(v3_sub(b, a)), sd = v3(-d.z, 0, d.x);
-            int steps = (int)(v3_dist_xz(a, b) / 1.0f) + 1;
-            for (int s = 0; s < steps; s++) {
-                V3 p0 = v3_lerp(a, b, (float)s / steps), p1 = v3_lerp(a, b, (float)(s + 1) / steps);
-                for (int e = -1; e <= 1; e += 2) {
-                    V3 q0 = v3_add(p0, v3_scale(sd, e * 1.65f)), q1 = v3_add(p1, v3_scale(sd, e * 1.65f));
-                    q0.y = world_island_height(q0.x, q0.z) + 0.07f;
-                    q1.y = world_island_height(q1.x, q1.z) + 0.07f;
-                    wb_beam(q0, q1, 0.26f, 0.16f, curb);
-                }
+            int steps = (int)(v3_dist_xz(a, b) / 1.5f) + 1;
+            for (int s = k > start; s <= steps && m < 64; s++) path[m++] = v3_lerp(a, b, (float)s / steps);
+        }
+        for (int e = -1; e <= 1; e += 2) {
+            for (int k = 0; k < m; k++) {
+                V3 t = v3_norm(v3_sub(path[k + 1 < m ? k + 1 : k], path[k ? k - 1 : 0])), q = v3_add(path[k], v3_scale(v3(-t.z, 0, t.x), e * 1.65f));
+                // the kerb runs down into the ground at both ends of the road
+                float end = minf(v3_dist_xz(path[k], path[0]), v3_dist_xz(path[k], path[m - 1]));
+                q.y = world_island_height(q.x, q.z) + lerpf(-0.1f, 0.07f, smoothstep(0, 2, end));
+                line[k] = q;
             }
+            bar(line, m, 0.26f, 0.16f, curb, color_scale(curb, 0.92f), BAR_TOP);
         }
         start = i + 1;
     }
@@ -999,22 +1043,19 @@ static void wb_hull(const Hull* h) {
                 hull_quad(a, b, c, d, na, nb, nc, nd, col, out);
             }
         }
-    // flat transom at the stern
-    u16 c0 = mb_vert(v3(0, (hull_top(h, 0) + hull_keel(h, 0)) * 0.5f, -h->len * 0.5f), v3(0, 0, -1), h->hull);
-    const int TS = 8;
-    u16 r0 = mb_count();
-    for (int k = 0; k <= TS; k++) {
-        float a2 = PI_F * k / TS, y = lerpf(hull_top(h, 0), hull_keel(h, 0), sinf(a2 * 0.5f) * sinf(a2 * 0.5f));
-        float side = k <= TS / 2 ? -1.0f : 1.0f;
-        float yy = k <= TS / 2 ? lerpf(hull_top(h, 0), hull_keel(h, 0), (float)k / (TS / 2)) : lerpf(hull_keel(h, 0), hull_top(h, 0), (float)(k - TS / 2) / (TS / 2));
-        (void)y;
-        V3 p = hull_pt(h, 0, yy, side, NULL);
-        GXColor col = yy > hull_top(h, 0) - 0.07f ? h->band : yy > h->wl + 0.12f ? h->hull : yy > h->wl ? h->stripe : h->bottom;
-        mb_vert(p, v3(0, 0, -1), col);
-    }
-    for (int k = 0; k < TS; k++) mb_tri(c0, r0 + k + 1, r0 + k);
+    // the stern is closed band by band, so its stripes meet the sides'
+    float top = hull_top(h, 0), keel = hull_keel(h, 0);
+    float lv[6] = {top, top - 0.07f, h->wl + 0.12f, h->wl, lerpf(h->wl, keel, 0.55f), keel};
+    GXColor bc[5] = {h->band, h->hull, h->stripe, h->bottom, h->bottom};
+    V3 aft = v3(0, 0, -1);
+    for (int q = 0; q < 5; q++)
+        hull_quad(hull_pt(h, 0, lv[q], -1, NULL), hull_pt(h, 0, lv[q + 1], -1, NULL), hull_pt(h, 0, lv[q + 1], 1, NULL), hull_pt(h, 0, lv[q], 1, NULL),
+                  aft, aft, aft, aft, bc[q], aft);
     if (h->open) {
         // open boat: a darker inner skin and a floor of boards
+        V3 fw = v3(0, 0, 1), in0 = v3(0, 0, 0.03f);
+        hull_quad(v3_add(hull_pt(h, 0, top, -0.92f, NULL), in0), v3_add(hull_pt(h, 0, h->wl - 0.05f, -0.92f, NULL), in0), v3_add(hull_pt(h, 0, h->wl - 0.05f, 0.92f, NULL), in0),
+                  v3_add(hull_pt(h, 0, top, 0.92f, NULL), in0), fw, fw, fw, fw, color_scale(h->deck, 0.8f), fw);
         for (int side = -1; side <= 1; side += 2)
             for (int i = 0; i < NS; i++) {
                 float t0 = (float)i / NS, t1 = (float)(i + 1) / NS;
