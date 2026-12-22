@@ -378,17 +378,29 @@ static Mesh* build_lane(void) {
     return mb_end(0);
 }
 
-// charge ring filled to k of CHARGE_SEGS segments, one mesh per fill level so a ring is one draw
+// flat ring from r0 to r1 over angles a0..a1 whose edges fade out, so it stays smooth at any size
+static void soft_band(float r0, float r1, float a0, float a1, int segs) {
+    const float f = 0.035f, R[4] = {r0 - f, r0 + f, r1 - f, r1 + f};
+    GXColor in = WHITE, out = rgba(255, 255, 255, 0);
+    for (int i = 0; i < segs; i++) {
+        float p0 = a0 + (a1 - a0) * i / segs, p1 = a0 + (a1 - a0) * (i + 1) / segs;
+        for (int b = 0; b < 3; b++) {
+            GXColor ca = b == 0 ? out : in, cb = b == 2 ? out : in;
+            quad4(polar(R[b], p0, 0), polar(R[b], p1, 0), polar(R[b + 1], p1, 0), polar(R[b + 1], p0, 0), v3(0, 1, 0), ca, ca, cb, cb);
+        }
+    }
+}
+
+// charge gauge filled to k of CHARGE_SEGS steps, one mesh per level so a gauge is one draw
 static Mesh* build_arc(int k) {
     mb_begin(0);
-    float step = TAU_F / CHARGE_SEGS;
-    for (int i = 0; i < k; i++) band_top(0.84f, 1.0f, i * step, i * step + step * 0.8f, 0, 2, WHITE);
+    soft_band(0.86f, 1.0f, 0, TAU_F * k / CHARGE_SEGS, k * 2);
     return mb_end(0);
 }
 
 static Mesh* build_annulus(float r0, float r1) {
     mb_begin(0);
-    band_top(r0, r1, 0, TAU_F, 0, 40, WHITE);
+    soft_band(r0, r1, 0, TAU_F, 48);
     return mb_end(0);
 }
 
@@ -826,59 +838,43 @@ static int leader_mask(void) {
 }
 
 static void draw_ground_marks(void) {
+    Mtx m;
     alpha_on();
-    if (bb.ball.state == 1 || bb.ball.state == 2) {
-        float h = bb.ball.pos.y - BB_DECK_Y;
-        float k = 1.0f / (1.0f + h * 0.15f);
-        if (bb.ball.state == 1) {
-            float t = saturate(1 - h / 16.0f);
-            draw_blob_at(bb.ball.pos, 0.4f + 0.5f * t, 0.25f + 0.35f * t);
-            Mtx m;
-            float pr = 0.95f + 0.1f * sinf(bb.time * 18);
-            raft_local(m, v3(bb.ball.pos.x, BB_DECK_Y + 0.02f, bb.ball.pos.z), 0, v3(pr, 1, pr));
-            gfx_draw_unlit(m_annulus, m, rgba(255, 120, 80, 190));
-        }
-        (void)k;
+    if (bb.ball.state == 1) {
+        // where the ball is about to land
+        float t = saturate(1 - (bb.ball.pos.y - BB_DECK_Y) / 16.0f), pr = 0.95f + 0.1f * sinf(bb.time * 18);
+        draw_blob_at(bb.ball.pos, 0.4f + 0.5f * t, 0.25f + 0.35f * t);
+        raft_local(m, v3(bb.ball.pos.x, BB_DECK_Y + 0.02f, bb.ball.pos.z), 0, v3(pr, 1, pr));
+        gfx_draw_unlit(m_annulus, m, rgba(255, 120, 80, 210));
     }
     int lead = leader_mask();
+    float base = -atan2f(bb.fwd.z, bb.fwd.x);
     for (int i = 0; i < bb.n; i++) {
         BbPlayer* p = &bb.pl[i];
         if (p->state != PS_DECK) continue;
-        bool human = bb.setup.human[i];
         GXColor col = PLAYER_COLORS[i];
-        Mtx m;
         V3 at = v3(p->pos.x, BB_DECK_Y + 0.02f, p->pos.z);
-        // a thin ring in the slot color under every tube, gold for whoever leads the match
-        raft_local(m, at, 0, v3(1.06f, 1, 1.06f));
-        gfx_draw_unlit(m_annulus, m, (lead >> i) & 1 ? rgba(255, 200, 60, 230) : with_alpha(col, human ? 0.7f : 0.45f));
+        bool win = bb_in_power_window(p), late = p->held_t > BB_CHARGE_T + BB_POWER_WIN;
+        // one ring in the slot colour under every tube, gold for whoever leads. it is also the charge gauge
+        float r = win ? 1.12f + 0.03f * sinf(bb.time * 40) : 1.06f;
+        raft_local(m, at, base, v3(r, 1, r));
+        GXColor ring = (lead >> i) & 1 ? rgba(255, 200, 60, 230) : with_alpha(col, bb.setup.human[i] ? 0.7f : 0.45f);
+        gfx_draw_unlit(m_annulus, m, p->charging ? rgba(10, 18, 36, 130) : ring);
         if (p->brace) {
-            float pr = 1.18f + 0.04f * sinf(bb.time * 20);
+            float pr = 1.24f + 0.03f * sinf(bb.time * 20);
             raft_local(m, at, 0, v3(pr, 1, pr));
             gfx_draw_unlit(m_annulus, m, p->brace_t <= BB_PARRY_WIN ? rgba(150, 230, 255, 240) : rgba(220, 236, 250, 170));
         }
-        if (p->charging) {
-            int lit = (int)(p->charge * CHARGE_SEGS + 0.5f);
-            bool win = bb_in_power_window(p);
-            bool late = p->held_t > BB_CHARGE_T + BB_POWER_WIN;
-            float rr = 1.28f;
-            float base = atan2f(bb.fwd.z, bb.fwd.x);
-            raft_local(m, at, -base, v3(rr, 1, rr));
-            gfx_draw_unlit(m_arc[CHARGE_SEGS], m, rgba(10, 18, 36, 120));
-            if (lit > 0) {
-                GXColor c = with_alpha(col, 0.95f);
-                if (win) c = color_lerp(rgb(255, 255, 255), ACCENT, 0.5f + 0.5f * sinf(bb.time * 40));
-                else if (late) c = with_alpha(color_scale(col, 0.6f), 0.8f);
-                raft_local(m, v3_add(at, v3(0, 0.003f, 0)), -base, v3(rr, 1, rr));
-                gfx_draw_unlit(m_arc[clampi(lit, 1, CHARGE_SEGS)], m, c);
-            }
-            V3 dir = v3(p->in.aim.x - p->pos.x, 0, p->in.aim.z - p->pos.z);
-            if (v3_len(dir) < 0.3f) dir = v3(sinf(p->face), 0, cosf(p->face));
-            dir = v3_norm(dir);
-            float len = 0.7f + 1.9f * p->charge;
-            V3 start = v3_add(at, v3_scale(dir, BB_TUBE_R + 0.25f));
-            raft_local(m, start, atan2f(dir.x, dir.z), v3(0.9f + 0.4f * p->charge, 1, len));
-            gfx_draw_unlit(m_arrow, m, win ? rgba(255, 255, 255, 230) : with_alpha(col, 0.8f));
-        }
+        if (!p->charging) continue;
+        raft_local(m, v3_add(at, v3(0, 0.004f, 0)), base, v3(r, 1, r));
+        int lit = (int)(p->charge * CHARGE_SEGS + 0.5f);
+        GXColor c = win ? color_lerp(WHITE, rgb(255, 236, 150), 0.5f + 0.5f * sinf(bb.time * 40)) : late ? with_alpha(color_scale(col, 0.7f), 0.85f) : col;
+        if (lit > 0) gfx_draw_unlit(m_arc[clampi(lit, 1, CHARGE_SEGS)], m, c);
+        V3 dir = v3(p->in.aim.x - p->pos.x, 0, p->in.aim.z - p->pos.z);
+        if (v3_len(dir) < 0.3f) dir = v3(sinf(p->face), 0, cosf(p->face));
+        dir = v3_norm(dir);
+        raft_local(m, v3_add(at, v3_scale(dir, BB_TUBE_R + 0.4f)), atan2f(dir.x, dir.z), v3(0.9f + 0.4f * p->charge, 1, 0.7f + 1.9f * p->charge));
+        gfx_draw_unlit(m_arrow, m, win ? rgba(255, 255, 255, 230) : with_alpha(col, 0.8f));
     }
     alpha_off();
 }
