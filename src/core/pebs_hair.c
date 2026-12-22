@@ -641,19 +641,26 @@ static void locs(HB* b) {
     int count[2] = {b->lod <= PL_FULL ? 15 : b->lod == PL_MED ? 10 : 7, b->lod <= PL_FULL ? 14 : b->lod == PL_MED ? 9 : 6};
     for (int layer = 0; layer < 2; layer++)
         for (int i = 0; i < count[layer]; i++) {
-            float u = (i + 0.5f) / count[layer], yaw = lerpf(layer ? 0.92f : 1.12f, TAU_F - (layer ? 0.92f : 1.12f), u) + 0.05f * sinf(i * 3.1f);
-            float root = b->fit == FIT_HAT ? rim_line(yaw) - 0.06f : layer ? 0.98f : 0.30f;
-            float back = smoothstep(0.4f, -0.6f, cosf(yaw)), len = (layer ? 0.235f : 0.225f) + 0.045f * back + 0.018f * sinf(i * 2.7f);
+            // the outer ropes hang in the gaps between the inner ones
+            float u = (i + 0.5f * layer) / (count[0] - 1), yaw = lerpf(1.02f, TAU_F - 1.02f, u) + 0.03f * sinf(i * 3.1f + layer);
+            // under a hat or a band they come out below its edge
+            bool held = b->fit != FIT_LOOSE, close = b->lod <= PL_FULL;
+            float edge = b->fit == FIT_BAND ? band_line(yaw) : rim_line(yaw), root = layer ? 0.98f : 0.62f, turn = 0.10f;
+            if (held) {
+                root = !close ? edge - 0.05f : b->fit == FIT_BAND ? edge + 0.05f : rim_top(yaw);
+                turn = minf(0.10f, edge - (close ? 0.12f : 0.26f));
+            }
+            float back = smoothstep(0.4f, -0.6f, cosf(yaw)), len = 0.230f + 0.045f * back + 0.018f * sinf(i * 2.7f + layer) - HY * (0.0998f - sinf(turn));
             V3 p[8];
             float r[8];
             for (int k = 0; k < nn; k++) {
                 float t = (float)k / (nn - 1), over = 0.5f;   // over the curve of the head, then straight down
-                float pitch = lerpf(root, 0.10f, minf(t / over, 1));
-                V3 q = skull(yaw + 0.05f * sinf(i * 1.9f) * t, pitch, k ? 1.060f + (layer ? 0.045f : 0.0f) + 0.025f * t : 1.01f);
+                float pitch = lerpf(root, turn, minf(t / over, 1)), out = smoothstep(0, over, t);
+                V3 q = skull(yaw + 0.04f * sinf(i * 1.9f) * t, pitch, lerpf(close ? 0.94f : 0.90f, (held ? 1.02f : 1.06f) + 0.035f * layer, held ? out * out : sqrtf(out)) + 0.025f * t);
                 float fall = maxf(t - over, 0) / (1 - over);
                 float zb = smoothstep(-0.12f, -0.20f, q.y - len * fall) * (1 - back);
                 p[k] = v3(q.x * (1 - 0.18f * zb), q.y - len * fall, q.z - 0.050f * zb - 0.010f * fall);
-                r[k] = 0.0142f * (1 - 0.20f * t) * (b->lod > PL_FULL ? 1.35f : 1);
+                r[k] = (b->lod == PL_FAR ? 0.0265f : b->lod == PL_MED ? 0.0205f : 0.0142f) * (1 - 0.20f * t);
             }
             int base = pb_count();
             for (int k = 0; k < nn; k++) {
