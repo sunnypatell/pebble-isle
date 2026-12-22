@@ -664,6 +664,9 @@ void art_ghost(bool on, float x, float z, float y, float yaw) {
     s_ghost_p = v3(x, y, z);
     s_ghost_yaw = yaw;
 }
+bool art_ghost_tag(float* x, float* y) {
+    return s_ghost_on && cam_project(v3_add(s_ghost_p, v3(0, 1.0f, 0)), x, y) && *x > 0 && *x < UI_W && *y > 0 && *y < UI_H;
+}
 void art_set_rhythm(int i, bool on) { s_rhythm_on[i] = on; }
 void art_set_aim(int i, bool on, float x, float z) {
     s_aim_on[i] = on;

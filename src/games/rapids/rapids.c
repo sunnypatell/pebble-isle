@@ -1181,43 +1181,38 @@ static void draw_edge_markers(void) {
     }
 }
 
+// tags name the crews at the start; after that the rafts' colours do, and only people keep a tag
+static float tag_alpha(int i) {
+    float a = s_pl[i].human && !s_solo ? 1.0f : 0.0f;
+    return maxf(a, 1.0f - saturate((g_time - 3.0f) * 2));
+}
+
 static void draw_tags(void) {
     draw_edge_markers();
     labels_begin();
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
-        if (r->scoop_t > 0.15f) continue;
         float x, y;
-        if (!cam_project(v3_add(r->p, v3(0, 1.75f, 0)), &x, &y)) continue;
+        if (r->scoop_t > 0.15f || tag_alpha(i) <= 0 || !cam_project(v3_add(r->p, v3(0, 1.75f, 0)), &x, &y)) continue;
         if (x < 0 || x > UI_W || y < 0 || y > UI_H) continue;
+        // the countdown has the middle of the screen
+        if (s_phase == PH_COUNT && fabsf(x - UI_W * 0.5f) < 150 && fabsf(y - UI_H * 0.42f) < 70) continue;
         char buf[24];
-        if (s_solo) snprintf(buf, sizeof buf, "%s", s_set.peb[i].name);
-        else if (s_pl[i].human) snprintf(buf, sizeof buf, "P%d  %s", i + 1, ordinal(s_pl[i].place));
-        else snprintf(buf, sizeof buf, "%s  %s", s_set.peb[i].name, ordinal(s_pl[i].place));
+        if (s_pl[i].human && !s_solo) snprintf(buf, sizeof buf, "P%d", i + 1);
+        else snprintf(buf, sizeof buf, "%s", s_set.peb[i].name);
         // tags stay below the clock and the river ribbon
-        labels_add(i, x, maxf(y, UI_SAFE_Y + 104), buf, PLAYER_COLORS[i], WHITE, s_pl[i].human ? 2 : 1, 1.0f);
+        labels_add(i, x, maxf(y, UI_SAFE_Y + 104), buf, PLAYER_COLORS[i], WHITE, s_pl[i].human ? 2 : 1, tag_alpha(i));
     }
+    float x, y;
+    if (s_solo && s_phase == PH_RACE && art_ghost_tag(&x, &y))
+        labels_add(MAX_RAFTS, x, maxf(y, UI_SAFE_Y + 104), s_ghost_n[s_course] > 1 ? "Your best" : "Pace crew", rgb(92, 112, 138), WHITE, 0, 0.9f);
     labels_draw();
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
         Player* P = &s_pl[i];
-        if (P->popup_t > 0 && P->popup_t < 1.1f) {
-            // callouts rise from the crew's own score chip, so they never sit on a name tag
-            float px, py;
-            if (!s_solo) {
-                int n = s_n;
-                float gap = 12, cw = minf(184, (UI_W - 2 * UI_SAFE_X - gap * (n - 1)) / n);
-                px = UI_W * 0.5f - (n * cw + (n - 1) * gap) * 0.5f + i * (cw + gap) + cw * 0.5f;
-                px = clampf(px, UI_SAFE_X + 84, UI_W - UI_SAFE_X - 84);
-                py = HUD_CHIPS_TOP - 18;
-                if (s_phase == PH_RACE && s_hint_id >= 0 && s_hint_t < 4.5f) py -= 50;   // clear of the hint plate
-                hud_popup(px, py, P->popup, P->popup_c, P->popup_t);
-            } else if (cam_project(v3_add(r->p, v3(0, 2.6f, 0)), &px, &py)) {
-                px = clampf(px, UI_SAFE_X + 60, UI_W - UI_SAFE_X - 60);
-                py = clampf(py, UI_SAFE_Y + 100, HUD_CHIPS_TOP - 40);
-                hud_popup(clampf(px + 70, UI_SAFE_X + 60, UI_W - UI_SAFE_X - 60), py, P->popup, P->popup_c, P->popup_t);
-            }
-        }
+        // callouts pop up beside their crew, right of the name tag
+        if (P->human && P->popup_t > 0 && P->popup_t < 1.1f && r->scoop_t <= 0.15f && cam_project(v3_add(r->p, v3(0, 1.6f, 0)), &x, &y))
+            hud_popup(clampf(x + 86, UI_SAFE_X + 80, UI_W - UI_SAFE_X - 80), clampf(y, UI_SAFE_Y + 150, HUD_CHIPS_TOP - 60), P->popup, P->popup_c, P->popup_t);
     }
 }
 

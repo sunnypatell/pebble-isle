@@ -191,6 +191,7 @@ void art_draw_effects(void);         // mist, spray, light shafts (after particl
 void art_raft_pose(int i, int crew, PebPose* out);
 void art_set_crew(int i, const Peb* stern, const Peb* bow);
 void art_ghost(bool on, float x, float z, float y, float yaw);
+bool art_ghost_tag(float* x, float* y);   // where a tag over the ghost belongs on screen; false when it is out of view
 void art_gate_taken(int i, int gate);
 void art_set_aim(int i, bool on, float x, float z);
 void art_set_rhythm(int i, bool on);  // the stroke ring around a raft somebody is paddling
