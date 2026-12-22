@@ -651,6 +651,16 @@ static void dancers_update(void) {
         P->look_y = 0;
         if (g_art.fireworks > 0 || (party > 0.92f && D->move == 2)) P->anim = PEB_CHEER;
         else if (party > 0.7f && D->move == 0 && fmodf(b, 16.0f) > 12) P->anim = PEB_WAVE;
+        // arms: clapping on the beat, up and swaying, or pumping from the elbows
+        float w = P->anim == PEB_IDLE ? 1 : 0, clap = powf(0.5f + 0.5f * cosf(ph * TAU_F), 3.0f), reach = 0.4f + 0.6f * party;
+        for (int k = 0; k < 2; k++) {
+            float s = k ? 1.0f : -1.0f, alt = sinf(ph * PI_F + k * PI_F);
+            V3 h = D->move == 0   ? v3(s * lerpf(0.05f + 0.12f * reach, 0.022f, clap), 0.15f + 0.03f * reach, 0.19f)
+                   : D->move == 1 ? v3(s * 0.19f + 0.07f * sway * reach, lerpf(0.1f, 0.4f, smoothstep(0.5f, 0.85f, party)) + 0.03f * bounce, 0.1f)
+                                  : v3(s * 0.17f, 0.07f + 0.05f * alt * reach, 0.13f + 0.07f * alt * reach);
+            P->hand_at[k] = h;
+            P->hand_w[k] = approach(P->hand_w[k], w, 8.0f);
+        }
     }
 }
 
