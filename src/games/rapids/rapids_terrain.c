@@ -16,7 +16,7 @@
 #define VCOLS     13
 
 typedef struct {
-    Mesh *water, *foam, *bed, *bank[2], *bank_lo[2], *vault, *lid, *portal;
+    Mesh *water[2], *foam[2], *bed, *bank[2], *bank_lo[2], *vault, *lid, *portal;   // water: near and far
     V3 c;
     float r, wr;                     // bounds of the whole chunk with its banks, and of the water alone
     int i0, i1;
@@ -321,11 +321,42 @@ static int water_rows(int i0, int i1, Row* rows) {
     return n;
 }
 
+typedef struct { V3 p; GXColor col; float u, v; } WVert;
+
+// far away every other row and column will do; the end rows keep all of theirs, so the seams stay shut
+static Mesh* water_mesh(WVert vert[][WCOLS], const Row* rows, int nr, bool far) {
+    mb_begin(0);
+    int a = 0, na = 0;
+    for (int r = 0; r < nr; r++) {
+        bool thin = far && r > 0 && r < nr - 1;
+        if (thin && (r & 1) && !rows[r].ov) continue;
+        int b = 0, nb = 0;
+        for (int j = 0; j < WCOLS; j += thin ? 2 : 1, nb++) {
+            const WVert* w = &vert[r][j];
+            int id = mb_vert_uv(w->p, v3(0, 1, 0), w->col, w->u, w->v);
+            if (!nb) b = id;
+        }
+        if (na == nb)
+            for (int j = 0; j + 1 < nb; j++) mb_quad((u16)(a + j), (u16)(b + j), (u16)(b + j + 1), (u16)(a + j + 1));
+        else if (na) {
+            int full = na > nb ? a : b, half = na > nb ? b : a;
+            for (int j = 0; j + 1 < WCOLS; j += 2) {
+                mb_tri((u16)(full + j), (u16)(half + j / 2), (u16)(full + j + 1));
+                mb_tri((u16)(full + j + 1), (u16)(half + j / 2), (u16)(half + j / 2 + 1));
+                mb_tri((u16)(full + j + 1), (u16)(half + j / 2 + 1), (u16)(full + j + 2));
+            }
+        }
+        a = b;
+        na = nb;
+    }
+    return mb_end(0);
+}
+
 static void build_water(Chunk* ch) {
+    static WVert vert[CHUNK * 2 + 16][WCOLS];
     Row rows[CHUNK * 2 + 16];
     int nr = water_rows(ch->i0, ch->i1, rows);
     for (int pass = 0; pass < 2; pass++) {
-        mb_begin(0);
         int hint = ch->i0;
         for (int r = 0; r < nr; r++) {
             CSample c;
@@ -368,16 +399,10 @@ static void build_water(Chunk* ch) {
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light((int)(rows[r].s / CDS), p), c.cave));
                     col.a = (u8)(fm * 255);
                 }
-                mb_vert_uv(p, v3(0, 1, 0), col, d * 0.2f, (c.tau + back / 1.4f) * 0.5f);
+                vert[r][j] = (WVert){p, col, d * 0.2f, (c.tau + back / 1.4f) * 0.5f};
             }
         }
-        for (int r = 0; r + 1 < nr; r++)
-            for (int j = 0; j + 1 < WCOLS; j++) {
-                u16 a = (u16)(r * WCOLS + j), b = (u16)(r * WCOLS + j + 1), cc = (u16)((r + 1) * WCOLS + j + 1), dd = (u16)((r + 1) * WCOLS + j);
-                mb_quad(a, dd, cc, b);
-            }
-        if (pass == 0) ch->water = mb_end(0);
-        else ch->foam = mb_end(0);
+        for (int far = 0; far < 2; far++) (pass == 0 ? ch->water : ch->foam)[far] = water_mesh(vert, rows, nr, far);
     }
 }
 
@@ -722,7 +747,8 @@ void terrain_build(void) {
 void terrain_free(void) {
     for (int i = 0; i < s_nch; i++) {
         Chunk* ch = &s_ch[i];
-        Mesh* ms[] = {ch->water, ch->foam, ch->bed, ch->bank[0], ch->bank[1], ch->bank_lo[0], ch->bank_lo[1], ch->vault, ch->lid, ch->portal};
+        Mesh* ms[] = {ch->water[0], ch->water[1], ch->foam[0], ch->foam[1], ch->bed, ch->bank[0], ch->bank[1], ch->bank_lo[0], ch->bank_lo[1],
+                      ch->vault, ch->lid, ch->portal};
         for (int k = 0; k < ARRAY_LEN(ms); k++)
             if (ms[k]) mesh_free(ms[k]);
         memset(ch, 0, sizeof *ch);
@@ -743,6 +769,44 @@ static bool water_vis(const Chunk* ch) { return fr_visible(ch->c, ch->wr); }
 #define CLEAR_FAR  50.0f
 // far enough that its nearest point is well into the haze
 static bool chunk_far(const Chunk* ch) { return v3_dist(ch->c, g_fr.eye) - ch->r * 0.6f > 52.0f; }
+
+static void bind_arrays(const Mesh* m) {
+    GX_ClearVtxDesc();
+    GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);
+    GX_SetVtxDesc(GX_VA_NRM, GX_INDEX16);
+    GX_SetVtxDesc(GX_VA_CLR0, GX_INDEX16);
+    GX_SetVtxDesc(GX_VA_TEX0, GX_INDEX16);
+    GX_SetArray(GX_VA_POS, m->pos, 12);
+    GX_SetArray(GX_VA_NRM, m->nrm, 12);
+    GX_SetArray(GX_VA_CLR0, m->clr, 4);
+    GX_SetArray(GX_VA_TEX0, m->uv, 8);
+}
+
+static void draw_mesh(const Mesh* m, int cost) {
+    bind_arrays(m);
+    GX_CallDispList(m->dl, m->dl_size);
+    gfx_count(m->ntris, 1);
+    g_cost[cost] += m->ntris;
+}
+
+static void tex_mtx(u32 id, float su, float sv, float ou, float ov) {
+    Mtx m = {{su, 0, 0, ou}, {0, sv, 0, fmodf(ov, 1.0f)}, {0, 0, 1, 0}};
+    GX_LoadTexMtxImm(m, id, GX_MTX2x4);
+}
+
+static void load_identity_model(void) {
+    Mtx view;
+    gfx_view_mtx(view);
+    GX_LoadPosMtxImm(view, GX_PNMTX0);
+    GX_LoadNrmMtxImm(view, GX_PNMTX0);
+    GX_SetCurrentMtx(GX_PNMTX0);
+}
+
+static void baked_light(void) {
+    GX_SetNumChans(1);
+    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+}
 
 void terrain_draw_opaque(void) {
     Mtx id;
@@ -776,23 +840,6 @@ void terrain_draw_opaque(void) {
     }
 }
 
-static void bind_arrays(const Mesh* m) {
-    GX_ClearVtxDesc();
-    GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);
-    GX_SetVtxDesc(GX_VA_NRM, GX_INDEX16);
-    GX_SetVtxDesc(GX_VA_CLR0, GX_INDEX16);
-    GX_SetVtxDesc(GX_VA_TEX0, GX_INDEX16);
-    GX_SetArray(GX_VA_POS, m->pos, 12);
-    GX_SetArray(GX_VA_NRM, m->nrm, 12);
-    GX_SetArray(GX_VA_CLR0, m->clr, 4);
-    GX_SetArray(GX_VA_TEX0, m->uv, 8);
-}
-
-static void tex_mtx(u32 id, float su, float sv, float ou, float ov) {
-    Mtx m = {{su, 0, 0, ou}, {0, sv, 0, fmodf(ov, 1.0f)}, {0, 0, 1, 0}};
-    GX_LoadTexMtxImm(m, id, GX_MTX2x4);
-}
-
 // a texture coordinate that runs 0 to 1 over a range of distance from the eye
 static void depth_coord(u16 coord, u32 mtx, float near, float far) {
     float k = 1.0f / (far - near);
@@ -802,19 +849,9 @@ static void depth_coord(u16 coord, u32 mtx, float near, float far) {
     GX_SetTexCoordGen(coord, GX_TG_MTX2x4, GX_TG_POS, mtx);
 }
 
-static void load_identity_model(void) {
-    Mtx view;
-    gfx_view_mtx(view);
-    GX_LoadPosMtxImm(view, GX_PNMTX0);
-    GX_LoadNrmMtxImm(view, GX_PNMTX0);
-    GX_SetCurrentMtx(GX_PNMTX0);
-}
-
 // body: vertex colour x two ripple layers drifting with the current (mid grey is neutral)
 static void setup_body(float t) {
-    GX_SetNumChans(1);
-    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    baked_light();
     tex_mtx(GX_TEXMTX0, 1.0f, 1.0f, 0.0f, -t * 0.5f);
     tex_mtx(GX_TEXMTX1, 1.7f, 0.62f, 0.31f, -t * 0.5f * 0.62f * 0.93f);
     GX_SetNumTexGens(3);
@@ -870,13 +907,6 @@ static void setup_foam(float t) {
     GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
-static void draw_chunk_mesh(const Mesh* m) {
-    bind_arrays(m);
-    GX_CallDispList(m->dl, m->dl_size);
-    gfx_count(m->ntris, 1);
-    g_cost[COST_WATER] += m->ntris;
-}
-
 void terrain_draw_water(void) {
     float t = g_anim;
     load_identity_model();
@@ -885,11 +915,11 @@ void terrain_draw_water(void) {
     gfx_depth(true, true);
     setup_body(t);
     for (int i = 0; i < s_nch; i++)
-        if (s_ch[i].water && s_ch[i].water->dl_size && water_vis(&s_ch[i])) draw_chunk_mesh(s_ch[i].water);
+        if (water_vis(&s_ch[i])) draw_mesh(s_ch[i].water[chunk_far(&s_ch[i])], COST_WATER);
     gfx_depth(true, false);
     setup_foam(t);
     for (int i = 0; i < s_nch; i++)
-        if (s_ch[i].foam && s_ch[i].foam->dl_size && water_vis(&s_ch[i])) draw_chunk_mesh(s_ch[i].foam);
+        if (water_vis(&s_ch[i])) draw_mesh(s_ch[i].foam[chunk_far(&s_ch[i])], COST_WATER);
     // sun glitter: the foam mesh's colour carries the sunlight, taking off what shade reaches keeps it in the sun.
     // red alone decides: skylight is blue and would light flecks in the shadows
     gfx_blend(BLEND_ADD);
@@ -941,7 +971,7 @@ void terrain_draw_water(void) {
     GX_SetTevAlphaOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     for (int i = 0; i < s_nch; i++) {
         const Chunk* ch = &s_ch[i];
-        if (ch->foam && ch->foam->dl_size && water_vis(ch) && v3_dist(ch->c, g_fr.eye) - ch->wr < 32.0f) draw_chunk_mesh(ch->foam);
+        if (water_vis(ch) && v3_dist(ch->c, g_fr.eye) - ch->wr < 32.0f) draw_mesh(ch->foam[0], COST_WATER);
     }
     gfx_depth(true, true);
     gfx_cull(GX_CULL_BACK);
@@ -955,9 +985,7 @@ void terrain_draw_falls(void) {
     gfx_blend(BLEND_ALPHA);
     gfx_cull(GX_CULL_NONE);
     gfx_depth(true, false);
-    GX_SetNumChans(1);
-    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    baked_light();
     GX_SetNumTexGens(1);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0);
     tex_bind(&g_tx_fall, GX_TEXMAP0);
