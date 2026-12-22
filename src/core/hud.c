@@ -117,7 +117,7 @@ void hud_timer(float sec) {
     // the red flashes brighter on each new second
     GXColor box = hurry ? color_lerp(HUD_RED, rgb(255, 104, 92), 1 - saturate((1 - frac) * 4)) : HUD_DARK;
     d2_skew_shadow(x, y + 4, w + 5, h, 12, 0, 12, HUD_SHADOW);
-    d2_skew_rect_grad(x, y, w, h, 12, fade(lighter(box, 0.1f), 0.94f), fade(box, 0.94f));
+    d2_skew_rect_grad(x, y, w, h, 12, lighter(box, 0.1f), box);
     d2_skew_rect(x + w - 2, y, 7, h, 12, hurry ? WHITE : HUD_ACCENT);
     char buf[16];
     snprintf(buf, sizeof buf, "%d:%02d", (whole / 60) % 100, whole % 60);
@@ -184,7 +184,7 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
         float x = x0 + i * (cw + gap);
         GXColor c = PLAYER_COLORS[i];
         bool lead = lead_mask & (1 << i);
-        d2_skew_rect_grad(x + tw - 4, y, cw - sk - tw + 4, ch, sk, fade(WHITE, 0.96f), fade(rgb(238, 241, 245), 0.96f));
+        d2_skew_rect_grad(x + tw - 4, y, cw - sk - tw + 4, ch, sk, WHITE, rgb(238, 241, 245));
         if (lead) d2_skew_rect(x + tw + sk * (1 - 3 / ch), y, cw - sk - tw, 3, sk * 3 / ch, HUD_GOLD);
         d2_skew_rect_grad(x, y, tw, ch, sk, lighter(c, 0.08f), darker(c, 0.12f));
         char tag[8];
@@ -217,7 +217,7 @@ bool hud_banner(const char* text, float t, GXColor color) {
     float x = (1 - in) * -UI_W * 1.1f + out * UI_W * 1.1f;
     d2_safe_exempt(in < 0.999f || out > 0.001f);   // sliding in or out across the edge is the point
     d2_skew_shadow(x - 40, y - h * 0.5f + 6, UI_W + 80, h, 24, 0, 24, HUD_SHADOW);
-    d2_skew_rect_grad(x - 40, y - h * 0.5f, UI_W + 80, h, 24, fade(lighter(color, 0.06f), 0.95f), fade(darker(color, 0.2f), 0.95f));
+    d2_skew_rect_grad(x - 40, y - h * 0.5f, UI_W + 80, h, 24, lighter(color, 0.06f), darker(color, 0.2f));
     d2_rect(x - 40, y - h * 0.5f + 7, UI_W + 80, 2, rgba(255, 255, 255, 140));
     d2_rect(x - 40, y + h * 0.5f - 9, UI_W + 80, 2, rgba(255, 255, 255, 140));
     float tx = UI_W * 0.5f + (1 - in) * -160 + out * UI_W * 1.4f;
