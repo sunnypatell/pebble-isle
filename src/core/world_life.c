@@ -3,6 +3,7 @@
 // island life: people, boats and animals going about their day, inside a fixed budget
 #include "world_life.h"
 #include "world_internal.h"
+#include "world_clutter.h"
 #include "pebs_internal.h"
 #include "crowd.h"
 #include "app.h"
@@ -12,6 +13,7 @@
 
 #include <ogc/lwp_watchdog.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 // ================================================================ tuning
 
@@ -26,21 +28,26 @@
 #define GRID_X0 (-84.0f)
 
 // per world_detail level
-static const u32 BUDGET_T[3] = {8000, 4000, 1500};
+static const u32 BUDGET_T[3] = {8000, 4000, 1400};
 // the whole frame stays under the console budget: life takes what the scene leaves, dropping at
 // once when a heavy game needs the room and coming back slowly so figures never flicker
-#define FRAME_TRI_CAP 56000.0f
-static float s_room = 8000;
-static u32 s_room_frame, s_life_acc, s_life_prev;
-static const int BUDGET_D[3] = {60, 40, 24};
-static const int REAL_N[3] = {5, 3, 1};          // real pebs per view
+#define FRAME_TRI_CAP 52000.0f
+static float s_room = 8000, s_scene;
+static u32 s_room_frame, s_life_acc, s_life_prev, s_world_mark, s_world_view[4];
+static int s_view, s_nview = 1;
+static const int BUDGET_D[3] = {240, 90, 30};
+static const int REAL_N[3] = {10, 5, 2};         // real pebs per view
 // cpu per view for real pebs (ms, dolphin estimate) and what each lod costs
-static const float REAL_MS[3] = {0.15f, 0.09f, 0.04f};
+static const float REAL_MS[3] = {0.6f, 0.24f, 0.08f};
 static const float PEB_MS[3] = {0.085f, 0.06f, 0.034f};
-static const float REAL_MAX[3] = {22, 14, 9};
-static const float FIGA_MAX[3] = {15, 11, 8};     // near figures
-static const float FIGB_MAX[3] = {95, 62, 42};    // far figures
-static const float DOT_MAX[3] = {170, 115, 80};
+// how tall a person stands on screen, in ui pixels, decides how they are drawn: distance alone
+// is wrong for a narrow lens and for whoever stands beside the camera
+#define PX_FULL 140.0f
+#define PX_REAL 40.0f
+#define PX_FIGA 15.0f
+#define PX_FIGB 5.0f
+#define PX_DOT 2.6f
+#define PX_KEEP 0.86f              // whoever has a level keeps it a little below its threshold
 // cpu per view for re-posing figures (ms): past it, figures that kept their slot keep last frame's pose
 static const float FIG_MS[3] = {0.12f, 0.08f, 0.05f};
 // real character cost per lod without clothes, hair and hat (lab-measured, with a margin)
@@ -87,6 +94,11 @@ typedef struct {
     u8 was_real, pad2[3];  // drawn as a real character last frame
     s16 sk;                // this frame's cached skeleton, -1 none
     s16 fslot;             // figure slot last frame: near slots first, then far (-1 none)
+    u8 fig, hair, aside, want;   // near figure last frame; hair to draw: 0 none, 1 short, 2 long
+    float tall, dist;      // height on screen and distance in this view
+    float idle_look, turn; // where someone at rest glances; how fast they are turning on the spot (rad/s)
+    float gest_k;          // how far into a gesture (cheer, wave) a figure's arms are
+    u8 gest, pad4[3];
     u16 cost_t[3];         // triangles and draws as a real character, per lod
     u8 cost_d[3];
     s16 partner, seat;
@@ -164,7 +176,7 @@ static V3 s_eye;
 static bool s_have_eye;
 static V3 s_focus;
 static float s_focus_r, s_focus_ground;
-static bool s_focus_on, s_focus_placed, s_focus_crowd;
+static bool s_focus_on, s_focus_placed, s_focus_crowd, s_focus_seen;
 static int s_look0, s_nlook;    // onlooker pool
 static u32 s_tris, s_draws;
 static float s_ms_upd, s_ms_draw, s_ms_real, s_ms_fig, s_ms_sh, s_ms_crit, s_ms_agents;
@@ -173,7 +185,7 @@ static int s_undrawn;           // updates since the island was last drawn
 static float s_ms_other;        // a view's draw cost besides real characters, figures and shadows
 static float s_allow_real, s_allow_fig;
 // what island life may spend per frame, update and every view together (ms, dolphin estimate)
-#define LIFE_MS 0.56f
+#define LIFE_MS 1.2f
 static int s_nreal, s_nfa, s_nfb, s_ndot, s_nshadow;
 static bool s_force_fig, s_lab_off;
 static int s_cast_next;
@@ -393,47 +405,13 @@ static void build_shore(void) {
     }
 }
 
-// the footbridge where the lighthouse trail crosses the river (same span as the bridge builder)
-static bool bridge_span(V3* e0, V3* e1, float* y0, float* y1, float* top) {
-    float best = 1e9f, total = 0;
-    V3 c = v3(0, 0, 0);
-    for (int i = 0; i + 1 < WT_RIVER_N; i++) total += v3_dist_xz(v3(g_river[i].x, 0, g_river[i].z), v3(g_river[i + 1].x, 0, g_river[i + 1].z));
-    for (int k = 0; k <= 200; k++) {
-        float t = k / 200.0f, acc = 0;
-        V3 p = v3(g_river[0].x, 0, g_river[0].z);
-        for (int i = 0; i + 1 < WT_RIVER_N; i++) {
-            V3 a = v3(g_river[i].x, 0, g_river[i].z), b = v3(g_river[i + 1].x, 0, g_river[i + 1].z);
-            float l = v3_dist_xz(a, b);
-            if (acc + l >= t * total) { p = v3_lerp(a, b, (t * total - acc) / l); break; }
-            acc += l;
-        }
-        float d = wt_trail_dist(p.x, p.z);
-        if (d < best) { best = d; c = p; }
-    }
-    float bt = 0;
-    V3 flow = v3(0, 0, 1);
-    for (int i = 0; i + 1 < WT_RIVER_N; i++) {
-        V3 a = v3(g_river[i].x, 0, g_river[i].z), b = v3(g_river[i + 1].x, 0, g_river[i + 1].z), ab = v3_sub(b, a);
-        float t = saturate(v3_dot(v3_sub(c, a), ab) / v3_dot(ab, ab));
-        if (v3_dist_xz(v3_add(a, v3_scale(ab, t)), c) < 0.3f) { flow = v3_norm(ab); bt = (i + t) / (WT_RIVER_N - 1); }
-    }
-    V3 dir = v3(-flow.z, 0, flow.x);
-    float half = wt_river_half(bt) + 2.2f;
-    *e0 = v3_sub(c, v3_scale(dir, half));
-    *e1 = v3_add(c, v3_scale(dir, half));
-    *y0 = world_island_height(e0->x, e0->z);
-    *y1 = world_island_height(e1->x, e1->z);
-    *top = maxf(maxf(*y0, *y1), wt_river_level(bt) + 1.4f);
-    return best < 4;
-}
-
 static void build_trail(void) {
     // the lighthouse trail from the beach, over the footbridge and up to the terrace gate
     static const float T[] = {4, 11, 5, 3, 6, -3, 9.5f, -10, 16, -20, 28, -29, 40, -35, 48.5f, -39.5f};
     V3 e0, e1;
-    float y0, y1, top;
-    bool br = bridge_span(&e0, &e1, &y0, &y1, &top);
-    V3 ab = v3_sub(e1, e0);
+    float rise;
+    bool br = wb_bridge_span(&e0, &e1, &rise);
+    V3 ab = v3(e1.x - e0.x, 0, e1.z - e0.z);
     int prev = -1, before = -1, after = -1;
     for (int i = 0; i + 1 < ARRAY_LEN(T) / 2; i++) {
         float ax = T[i * 2], az = T[i * 2 + 1], bx = T[i * 2 + 2], bz = T[i * 2 + 3];
@@ -444,7 +422,7 @@ static void build_trail(void) {
             float t = (float)s / k, x = lerpf(ax, bx, t), z = lerpf(az, bz, t);
             // on the span the walk follows the deck, so nobody wades the river
             if (br) {
-                float u = v3_dot(v3_sub(v3(x, 0, z), e0), ab) / v3_dot(ab, ab);
+                float u = ((x - e0.x) * ab.x + (z - e0.z) * ab.z) / v3_dot(ab, ab);
                 V3 q = v3_add(e0, v3_scale(ab, saturate(u)));
                 if (u > -0.15f && u < 1.15f && v3_dist_xz(q, v3(x, 0, z)) < 3.0f) {
                     if (before < 0) before = prev;
@@ -463,11 +441,9 @@ static void build_trail(void) {
     bool flip = v3_dist_xz(v3(nb0->x, 0, nb0->z), e1) < v3_dist_xz(v3(nb0->x, 0, nb0->z), e0);
     int pd = before;
     for (int k = 0; k <= 6; k++) {
-        float s = lerpf(0.04f, 0.96f, k / 6.0f), ss = flip ? 1 - s : s;
-        float arch = sinf(PI_F * ss) * 0.7f;
-        float y = (ss < 0.2f ? lerpf(y0, top, ss / 0.2f) : ss > 0.8f ? lerpf(top, y1, (ss - 0.8f) / 0.2f) : top) + arch + 0.05f;
-        V3 p = v3_lerp(e0, e1, ss);
-        int id = node_add(p.x, p.z, y, 0.3f, NF_DECK, AREA_TRAIL);
+        float s = k / 6.0f;
+        V3 p = wb_bridge_at(e0, e1, rise, flip ? 1 - s : s);
+        int id = node_add(p.x, p.z, p.y, 0.3f, NF_DECK, AREA_TRAIL);
         link(pd, id);
         pd = id;
     }
@@ -608,8 +584,8 @@ static void find_furniture(void) {
             obs_add(b.x, b.z, 0.4f);
         } else if (o->kind == WC_BOX && fabsf(o->hx - 0.3f) < 0.01f && fabsf(o->hz - 0.75f) < 0.01f) {
             float g = o->y0 - 0.1f;
-            V3 q = local_pt(x, z, o->yaw, 0, -0.22f);
-            seat_add(q.x, g + 0.37f, q.z, o->yaw, SK_LOUNGER, area_of(x, z));
+            V3 q = local_pt(x, z, o->yaw, 0, -0.27f);
+            seat_add(q.x, g + 0.4f, q.z, o->yaw, SK_LOUNGER, area_of(x, z));
             obs_add(x, z, 0.75f);
         } else if (o->kind == WC_ELLIPSOID && fabsf(o->r - 1.1f) < 0.01f && fabsf(o->ry - 0.3f) < 0.01f) {
             // cafe table: two chairs either side, the sitters face the table
@@ -696,7 +672,7 @@ static void find_swim_spots(void) {
             float a = pass ? rng_range(&s_rng, -PI_F, PI_F) : rng_range(&s_rng, 1.0f, 2.9f);
             float d = pass ? rng_range(&s_rng, 14, 34) : rng_range(&s_rng, 13, 26);
             float x = B.x + sinf(a) * d, z = B.z + cosf(a) * d, h = world_island_height(x, z);
-            if (h > -0.45f || h < -1.7f) continue;
+            if (h > -0.95f || h < -2.4f) continue;
             if (v3_dist_xz(v3(x, 0, z), bay) < g_spot_r[SPOT_BAY] + 2 || x > g_pier_start.x - 6) continue;
             // within a short swim of the sand
             bool shore = false;
@@ -759,6 +735,18 @@ static GXColor shoe_color(const Peb* p) {
     return opts[(p->outfit * 3 + p->eyes) % 5 == 0 ? 3 : (p->outfit % 3 == 0 ? 1 : 0)];
 }
 
+// average colour of a character part (they are packed to 565 once built)
+static GXColor part_mean(const Mesh* m, GXColor none) {
+    if (!m || !m->nverts) return none;
+    u32 r = 0, g = 0, b = 0, n = m->nverts;
+    bool packed = m->hull == (f32*)m;
+    for (u32 i = 0; i < n; i++) {
+        if (packed) { u16 c = ((const u16*)(const void*)m->clr)[i]; r += (c >> 11) << 3; g += (c >> 5 & 63) << 2; b += (c & 31) << 3; }
+        else { r += m->clr[i * 4]; g += m->clr[i * 4 + 1]; b += m->clr[i * 4 + 2]; }
+    }
+    return rgb((u8)(r / n), (u8)(g / n), (u8)(b / n));
+}
+
 static void dress(Agent* a, int cast, u32 seed, bool second) {
     a->peb = *peb_guest(cast);
     // a second visit by the same face comes back in other clothes
@@ -774,6 +762,13 @@ static void dress(Agent* a, int cast, u32 seed, bool second) {
     a->col[R_PANTS] = pants_color(p);
     a->col[R_SKIN] = skin;
     a->col[R_HAIR] = p->hair ? color_scale(peb_hair_color(p), 1.1f) : color_scale(skin, 0.94f);
+    a->hair = p->hair ? (hair_covers_ears(p->hair % PEB_HAIRS) ? 2 : 1) : 0;
+    int ht = p->hat % PEB_HATS;
+    if (ht && hat_covers_hair(ht)) {
+        const PartMesh* hm = &g_pm.hat[ht][p->hair != 0][PL_FAR];
+        a->col[R_HAIR] = part_mean(hm->fixed, a->col[R_SHIRT]);
+        a->hair = 1;
+    }
     a->col[R_SHOES] = shoe_color(p);
     a->col[R_EYE] = rgb(40, 34, 32);
     a->col[R_ARM] = body >= 2 ? a->col[R_SHIRT] : skin;
@@ -841,6 +836,8 @@ static void place_on_edge(Agent* a, int from, int to, float t) {
     a->yaw = fatan2(n1->x - n0->x, n1->z - n0->z);
 }
 
+#define PAIR_GAP 0.8f                  // shoulder to shoulder, arms free
+
 static void spawn_walkers(u8 area, int n, int pairs, u8 tod, float speed, u8 kind, u8 carry) {
     int n0 = L->area_n0[area], n1 = L->area_n1[area];
     if (n1 <= n0) return;
@@ -861,7 +858,7 @@ static void spawn_walkers(u8 area, int n, int pairs, u8 tod, float speed, u8 kin
             if (!f) return;
             f->partner = (s16)(a - L->ag);
             a->partner = (s16)(f - L->ag);
-            f->x = a->x + 0.6f; f->z = a->z; f->y = a->y; f->yaw = a->yaw;
+            f->x = a->x - cosf(a->yaw) * PAIR_GAP; f->z = a->z + sinf(a->yaw) * PAIR_GAP; f->y = a->y; f->yaw = a->yaw;
             f->cruise = a->cruise;
             f->from = a->from; f->to = a->to;
             a->cruise *= 0.94f;
@@ -893,7 +890,7 @@ static void spawn_seated(u8 kind, int max, float frac, u8 tod, u8 carry) {
         a->x = s->x; a->y = s->y; a->z = s->z; a->yaw = s->yaw; a->face_yaw = s->yaw;
         a->px = s->x; a->pz = s->z;
         a->carry = carry;
-        if (kind == SK_LOUNGER) a->lean = a->lean_want = -0.62f;
+        if (kind == SK_LOUNGER) a->lean = a->lean_want = -0.86f;
         else if (kind == SK_BENCH) a->lean = a->lean_want = -0.1f;
         else if (kind == SK_MYTOWEL) a->lean = a->lean_want = -1.42f;
         else if (kind == SK_RAIL) a->lean = a->lean_want = -0.3f;
@@ -1092,12 +1089,13 @@ static void find_fish_spots(void) {
         // never across the runabout's circuit
         float ex = (x - 96) / 22, ez = (z - 12) / 28;
         if (ex * ex + ez * ez < 1.4f) continue;
-        bool ok = true;
+        const V3 arch = {80, 0, -35.5f};
+        bool ok = v3_dist_xz(v3(x, 0, z), arch) > 15;
         for (int i = 0; i < s_nfish_spot; i++) if (v3_dist_xz(v3(x, 0, z), s_fish_spot[i]) < 9) ok = false;
         // the run from the last spot stays in deep water
         for (int i = 1; i < 12 && ok && s_nfish_spot; i++) {
             V3 p = v3_lerp(s_fish_spot[s_nfish_spot - 1], v3(x, 0, z), i / 12.0f);
-            if (world_island_height(p.x, p.z) > -1.5f) ok = false;
+            if (world_island_height(p.x, p.z) > -1.5f || v3_dist_xz(p, arch) < 13) ok = false;
         }
         if (ok) s_fish_spot[s_nfish_spot++] = v3(x, 0, z);
     }
@@ -1185,7 +1183,7 @@ static void boats_update(float dt) {
     ferry_pose(f, f->t);
     Boat* y0 = &s_boat[BOAT_YACHT0];
     y0->t = fmodf(y0->t + dt, TAU_F / 0.018f);
-    yacht_pose(y0, y0->t, v3(-118, 0, -30), 34, 62, 0.018f);
+    yacht_pose(y0, y0->t, v3(-128, 0, -30), 34, 62, 0.018f);
     Boat* y1 = &s_boat[BOAT_YACHT1];
     y1->t = fmodf(y1->t + dt, TAU_F / 0.016f);
     yacht_pose(y1, y1->t, v3(10, 0, 118), 70, 18, -0.016f);
@@ -1459,7 +1457,8 @@ static void fig_skel(const Agent* a, PebAnim anim, Skel* s, bool far) {
             bool run = anim == PEB_RUN;
             float sp = maxf(a->speed, run ? 2.0f : 0.6f);
             float stride = run ? clampf(0.34f + 0.11f * sp, 0.36f, 0.72f) : clampf(0.24f + 0.12f * sp, 0.22f, 0.46f);
-            float q = stride * 0.25f;
+            // at a standstill the stride is nothing, so walking off and stopping never snap
+            float go = run ? 1 : saturate((a->speed + a->turn * 0.12f) * 2.6f), q = stride * 0.25f * go;
             for (int i = 0; i < 2; i++) {
                 float sg = i ? 1.0f : -1.0f;
                 float u = a->phase + i * 0.5f;
@@ -1469,7 +1468,7 @@ static void fig_skel(const Agent* a, PebAnim anim, Skel* s, bool far) {
                 else {
                     float v = (u - 0.5f) * 2;
                     z = -q + 2 * q * smoothstep(0, 1, v);
-                    lift = (run ? 0.12f : 0.055f) * sinf(v * PI_F);
+                    lift = (run ? 0.12f : 0.055f * go) * sinf(v * PI_F);
                 }
                 foot[i] = v3(sg * b->foot_x * 0.9f, lift, z);
                 if (run) {
@@ -1507,24 +1506,6 @@ static void fig_skel(const Agent* a, PebAnim anim, Skel* s, bool far) {
             }
             kp = v3(0, 1, 0.3f);
             pitch = 0.06f;
-            break;
-        }
-        case PEB_CHEER: case PEB_CELEBRATE: {
-            float ph = fmodf(t * 1.9f, 1.0f), hop = sinf(ph * PI_F);
-            root.y = 0.06f * hop - 0.02f;
-            pitch = -0.08f;
-            for (int i = 0; i < 2; i++) {
-                float sg = i ? 1.0f : -1.0f;
-                hand[i] = v3(sg * (b->shoulder_x + 0.1f), sy + 0.24f + 0.03f * sinf(t * 12 + i), 0.04f);
-                ep[i] = v3(sg, -0.2f, -0.5f);
-                foot[i].y = 0.05f * hop;
-            }
-            break;
-        }
-        case PEB_WAVE: {
-            float w = sinf(t * TAU_F * 1.6f);
-            hand[0] = v3(-b->shoulder_x - 0.11f + 0.05f * w, sy + 0.2f, 0.07f);
-            ep[0] = v3(-1, -0.8f, 0);
             break;
         }
         case PEB_SAD:
@@ -1571,6 +1552,24 @@ static void fig_skel(const Agent* a, PebAnim anim, Skel* s, bool far) {
             foot[0].z = 0.02f;
             foot[1].z = -0.02f;
             break;
+        }
+    }
+    if (a->gest_k > 0.01f) {
+        float k = a->gest_k * a->gest_k * (3 - 2 * a->gest_k);
+        if (a->gest == PEB_WAVE) {
+            float w = sinf(t * TAU_F * 1.6f);
+            hand[0] = v3_lerp(hand[0], v3(-b->shoulder_x - 0.11f + 0.05f * w, sy + 0.2f, 0.07f), k);
+            ep[0] = v3_lerp(ep[0], v3(-1, -0.8f, 0), k);
+        } else {
+            float ph = fmodf(t * 1.9f, 1.0f), hop = sinf(ph * PI_F) * k;
+            root.y += 0.06f * hop - 0.02f * k;
+            pitch -= 0.1f * k;
+            for (int i = 0; i < 2; i++) {
+                float sg = i ? 1.0f : -1.0f;
+                hand[i] = v3_lerp(hand[i], v3(sg * (b->shoulder_x + 0.1f), sy + 0.24f + 0.03f * sinf(t * 12 + i), 0.04f), k);
+                ep[i] = v3_lerp(ep[i], v3(sg, -0.2f, -0.5f), k);
+                foot[i].y += 0.05f * hop;
+            }
         }
     }
     pitch += a->lean;
@@ -1666,7 +1665,10 @@ static void agent_skel(Agent* a, Skel* s) {
         return;
     }
     PebFace f;
-    fig_skel(a, anim_of(a, &f), s, a->tier == 2);
+    PebAnim an = anim_of(a, &f);
+    // the arms' gesture is layered on, the body keeps standing or walking under it
+    if (an == PEB_WAVE || an == PEB_CHEER) an = a->speed > 0.12f ? PEB_WALK : PEB_IDLE;
+    fig_skel(a, an, s, a->tier == 2);
 }
 
 // once per person per frame: the figure, its shadow and whatever it carries share one pose
@@ -1680,106 +1682,174 @@ static const Skel* skel_get(Agent* a, Skel* tmp) {
 
 // ================================================================ figure meshes
 
-enum { PA_THIGH0, PA_THIGH1, PA_SHIN0, PA_SHIN1, PA_UARM0, PA_UARM1, PA_FARM0, PA_FARM1, PA_FOOT0, PA_FOOT1, PA_TORSO, PA_HEAD, PA_COUNT };
-enum { PB_LEG0, PB_LEG1, PB_ARM0, PB_ARM1, PB_TORSO, PB_HEAD, PB_COUNT };
-#define FIGA_CHUNKS 4
-#define FIGA_PER 8
+enum { PA_THIGH0, PA_THIGH1, PA_SHIN0, PA_SHIN1, PA_UARM0, PA_UARM1, PA_FARM0, PA_FARM1, PA_HAND0, PA_HAND1, PA_FOOT0, PA_FOOT1,
+       PA_TORSO, PA_NECK, PA_HEAD, PA_HAIR, PA_LOCKS, PA_COUNT };
+enum { PB_THIGH0, PB_THIGH1, PB_SHIN0, PB_SHIN1, PB_ARM0, PB_ARM1, PB_TORSO, PB_HEAD, PB_HAIR, PB_COUNT };
+#define FIGA_CHUNKS 8
+#define FIGA_PER 4
 #define FIGB_CHUNKS 4
 #define FIGB_PER 12
 static Tpl *s_tA, *s_tB;
 static Dyn* s_figA[FIGA_CHUNKS];
 static Dyn* s_figB[FIGB_CHUNKS];
+// a batch's first few slots as lists of their own, shared by all batches: a lone figure costs one figure
+#define CUT_B 2                        // the small ones go two at a time
+typedef struct { void* dl; u32 size, ntris; } Cut;
+static Cut s_cutA[FIGA_PER], s_cutB[FIGB_PER / CUT_B];
 
-static u8 head_role(float x, float y, float z) {
-    (void)x;
-    // hair over the crown and the back of the head, face and jaw in skin
-    return (y > 0.42f || (z < -0.1f && y > -0.35f) || (z < 0.25f && y > 0.15f)) ? R_HAIR : R_SKIN;
-}
+static u8 skin_role(float x, float y, float z) { (void)x; (void)y; (void)z; return R_SKIN; }
 
-static void tpl_torso(Tpl* t, u8 part, int n) {
-    // hips (pants) to the waist, a hard colour change, shirt to the shoulders, capped
-    int b0 = t->nv;
-    static const float Y[4] = {-0.06f, 0.36f, 0.36f, 1.0f}, R[4] = {0.92f, 0.95f, 0.95f, 1.0f};
-    static const u8 RO[4] = {R_PANTS, R_PANTS, R_SHIRT, R_SHIRT};
-    for (int r = 0; r < 4; r++)
+// pants to the waist, a hard colour change, then the shirt out to the shoulders and in to the neck
+static void tpl_torso(Tpl* t, u8 part, int n, bool near) {
+    static const float Y[5] = {-0.08f, 0.3f, 0.3f, 0.78f, 1.0f}, R[5] = {0.9f, 0.9f, 0.93f, 1.06f, 0.8f};
+    static const u8 RO[5] = {R_PANTS, R_PANTS, R_SHIRT, R_SHIRT, R_SHIRT};
+    int b0 = t->nv, rows = near ? 5 : 4;
+    for (int r = 0; r < rows; r++)
         for (int k = 0; k < n; k++) {
-            float a = TAU_F * k / n, s = sinf(a), c = cosf(a);
-            tv(t, s * R[r], Y[r], c * R[r] * (r == 3 ? 0.9f : 1.0f), s, r == 3 ? 0.3f : 0, c, part, RO[r]);
+            float a = TAU_F * k / n + PI_F / n, s = sinf(a), c = cosf(a), up = r == 4 ? 0.8f : r == 3 ? 0.25f : 0;
+            tv(t, s * R[r], near || r < 3 ? Y[r] : 1.0f, c * R[r] * (r >= 3 ? 0.92f : 1.0f), s, up, c, part, RO[r]);
         }
-    for (int band = 0; band < 2; band++) {
-        int lo = b0 + band * 2 * n, hi = lo + n;
+    for (int r = 0; r + 1 < rows; r++) {
+        if (r == 1) continue;   // the two waist rows sit on each other
         for (int k = 0; k < n; k++) {
-            int k1 = (k + 1) % n;
-            float a = TAU_F * (k + 0.5f) / n;
-            V3 out = v3(sinf(a), 0, cosf(a));
-            tt_out(t, lo + k, lo + k1, hi + k1, out);
-            tt_out(t, lo + k, hi + k1, hi + k, out);
+            int lo = b0 + r * n, k1 = (k + 1) % n;
+            float a = TAU_F * (k + 1.0f) / n;
+            V3 out = v3(sinf(a), 0.1f, cosf(a));
+            tt_out(t, lo + k, lo + k1, lo + n + k1, out);
+            tt_out(t, lo + k, lo + n + k1, lo + n + k, out);
         }
     }
-    int top = tv(t, 0, 1.1f, 0, 0, 1, 0, part, R_SHIRT);
-    for (int k = 0; k < n; k++) tt_out(t, b0 + 3 * n + k, b0 + 3 * n + (k + 1) % n, top, v3(0, 1, 0));
+    int top = tv(t, 0, near ? 1.07f : 1.1f, 0, 0, 1, 0, part, R_SHIRT), rim = b0 + (rows - 1) * n;
+    for (int k = 0; k < n; k++) tt_out(t, rim + k, rim + (k + 1) % n, top, v3(0, 1, 0));
+}
+
+// a cap of hair just outside the skull: high over the brow, down past the ears behind
+static void tpl_hair(Tpl* t, u8 part, int n, int rings) {
+    int top = tv(t, 0, 1.08f, -0.05f, 0, 1, 0, part, R_HAIR), b0 = t->nv;
+    for (int r = 1; r <= rings; r++)
+        for (int k = 0; k < n; k++) {
+            float a = TAU_F * k / n + PI_F / n, front = smoothstep(-0.2f, 0.75f, cosf(a));
+            float low = lerpf(-0.42f, 0.5f, front), y = r == rings ? low : lerpf(1.0f, low, 0.42f);
+            float q = sqrtf(maxf(1 - y * y, 0)), g = 1.07f + 0.03f * (1 - front);
+            tv(t, sinf(a) * q * g, y * g, cosf(a) * q * g - 0.02f, sinf(a) * q, y + 0.15f, cosf(a) * q, part, R_HAIR);
+        }
+    for (int k = 0; k < n; k++) tt_out(t, top, b0 + k, b0 + (k + 1) % n, v3(0, 1, 0));
+    for (int r = 0; r + 1 < rings; r++)
+        for (int k = 0; k < n; k++) {
+            int a = b0 + r * n + k, b = b0 + r * n + (k + 1) % n;
+            V3 out = v3(t->p[a][0] + t->p[b][0], 0.4f, t->p[a][2] + t->p[b][2]);
+            tt_out(t, a, b, b + n, out);
+            tt_out(t, a, b + n, a + n, out);
+        }
 }
 
 static void build_figure_templates(void) {
-    // near: knees, elbows and shoes
-    s_tA = tpl_new(160, 200);
+    // near: knees, elbows, hands and shoes, a neck, and hair as its own shape
+    s_tA = tpl_new(260, 300);
     Tpl* t = s_tA;
     for (int i = 0; i < 2; i++) {
-        tpl_tube(t, (u8)(PA_THIGH0 + i), 4, 1.0f, 0.86f, 0, 1, R_PANTS, R_PANTS, 0, PI_F * 0.25f);
-        tpl_tube(t, (u8)(PA_SHIN0 + i), 4, 1.0f, 0.8f, 0, 1, R_SHIN, R_SHIN, 0, PI_F * 0.25f);
-        tpl_tube(t, (u8)(PA_UARM0 + i), 4, 1.0f, 0.9f, 0, 1, R_SHIRT, R_SHIRT, 0, PI_F * 0.25f);
-        tpl_tube(t, (u8)(PA_FARM0 + i), 4, 1.0f, 0.85f, 0, 1, R_ARM, R_SKIN, 1, PI_F * 0.25f);
-        tpl_tube(t, (u8)(PA_FOOT0 + i), 4, 0.8f, 1.0f, 0, 1, R_SHOES, R_SHOES, 3, PI_F * 0.25f);
+        tpl_tube(t, (u8)(PA_THIGH0 + i), 5, 1.0f, 0.84f, 0, 1.02f, R_PANTS, R_PANTS, 0, 0);
+        tpl_tube(t, (u8)(PA_SHIN0 + i), 5, 1.0f, 0.78f, -0.02f, 1, R_SHIN, R_SHIN, 0, 0);
+        tpl_tube(t, (u8)(PA_UARM0 + i), 5, 1.05f, 1.0f, -0.12f, 1.02f, R_SHIRT, R_SHIRT, 3, 0);
+        tpl_tube(t, (u8)(PA_FARM0 + i), 5, 0.92f, 0.76f, -0.02f, 1, R_ARM, R_ARM, 0, 0);
+        tpl_sphere(t, (u8)(PA_HAND0 + i), 4, 3, skin_role);
+        tpl_tube(t, (u8)(PA_FOOT0 + i), 5, 0.85f, 1.0f, 0, 1, R_SHOES, R_SHOES, 3, 0);
     }
-    tpl_torso(t, PA_TORSO, 6);
-    tpl_sphere(t, PA_HEAD, 6, 4, head_role);
+    tpl_torso(t, PA_TORSO, 6, true);
+    tpl_tube(t, PA_NECK, 4, 1, 0.9f, 0, 1, R_SKIN, R_SKIN, 0, 0);
+    tpl_sphere(t, PA_HEAD, 8, 5, skin_role);
     for (int s = -1; s <= 1; s += 2) {
-        float ex = s * 0.36f, ey = 0.06f, ez = 0.955f, w = 0.1f, h = 0.15f;
+        float ex = s * 0.33f, ey = 0.02f, ez = 0.955f, w = 0.075f, h = 0.12f;
         int a = tv(t, ex - w, ey, ez, 0, 0, 1, PA_HEAD, R_EYE), b = tv(t, ex, ey - h, ez, 0, 0, 1, PA_HEAD, R_EYE);
         int c = tv(t, ex + w, ey, ez, 0, 0, 1, PA_HEAD, R_EYE), d = tv(t, ex, ey + h, ez - 0.01f, 0, 0, 1, PA_HEAD, R_EYE);
         tt_out(t, a, b, c, v3(0, 0, 1));
         tt_out(t, a, c, d, v3(0, 0, 1));
     }
-    // far: one tube per limb
-    s_tB = tpl_new(64, 72);
+    tpl_hair(t, PA_HAIR, 8, 2);
+    // long hair hangs behind as a curved sheet (y 0..1 down from the nape)
+    for (int k = 0; k <= 3; k++) {
+        float a = PI_F + (k / 3.0f - 0.5f) * 2.6f;
+        for (int r = 0; r < 2; r++) tv(t, sinf(a) * (r ? 0.86f : 1.04f), (float)r, cosf(a) * (r ? 0.8f : 1.02f), sinf(a), 0, cosf(a), PA_LOCKS, R_HAIR);
+    }
+    for (int k = 0; k < 3; k++) {
+        int q = t->nv - 8 + k * 2;
+        tt_both(t, q, q + 2, q + 3, q + 1);
+    }
+    // far: straight limbs, the same hard colour edges
+    s_tB = tpl_new(100, 110);
     t = s_tB;
     for (int i = 0; i < 2; i++) {
-        tpl_tube(t, (u8)(PB_LEG0 + i), 3, 1.0f, 0.8f, 0, 1, R_PANTS, R_SHIN, 0, 0);
-        tpl_tube(t, (u8)(PB_ARM0 + i), 3, 1.0f, 0.85f, 0, 1, R_SHIRT, R_ARM, 0, 0);
+        tpl_tube(t, (u8)(PB_THIGH0 + i), 3, 1.0f, 0.9f, 0, 1, R_PANTS, R_PANTS, 0, 0);
+        tpl_tube(t, (u8)(PB_SHIN0 + i), 3, 0.95f, 0.8f, 0, 1, R_SHIN, R_SHIN, 0, 0);
+        tpl_tube(t, (u8)(PB_ARM0 + i), 3, 1.0f, 0.85f, 0, 1, R_ARM, R_ARM, 0, 0);
     }
-    tpl_tube(t, PB_TORSO, 4, 0.95f, 1.0f, -0.05f, 1.0f, R_PANTS, R_SHIRT, 1, PI_F * 0.25f);
-    tpl_sphere(t, PB_HEAD, 5, 3, head_role);
+    tpl_torso(t, PB_TORSO, 4, false);
+    tpl_sphere(t, PB_HEAD, 6, 3, skin_role);
+    tpl_hair(t, PB_HAIR, 5, 1);
 }
 
-static void fig_parts_A(const Skel* s, PartT* q) {
-    float lw = s->lw;
+static void part_none(PartT* q, V3 at) { part_frame(q, at, v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), 0, 0, 0); }
+
+static void fig_parts_A(const Agent* a, const Skel* s, PartT* q) {
+    float lw = s->lw, hx = HX * s->hs * s->hsx, hy = HY * s->hs, hz = HZ * s->hs;
     for (int i = 0; i < 2; i++) {
         part_seg(&q[PA_THIGH0 + i], s->hip[i], s->knee[i], 0.05f * lw, 0.05f * lw, s->right);
         part_seg(&q[PA_SHIN0 + i], s->knee[i], s->ank[i], 0.042f * lw, 0.042f * lw, s->right);
-        part_seg(&q[PA_UARM0 + i], s->sh[i], s->el[i], 0.036f * lw, 0.036f * lw, s->right);
-        part_seg(&q[PA_FARM0 + i], s->el[i], s->hand[i], 0.032f * lw, 0.032f * lw, s->right);
+        part_seg(&q[PA_UARM0 + i], s->sh[i], s->el[i], 0.037f * lw, 0.037f * lw, s->right);
+        part_seg(&q[PA_FARM0 + i], s->el[i], s->hand[i], 0.034f * lw, 0.034f * lw, s->right);
+        V3 fa = v3_norm(v3_sub(s->hand[i], s->el[i]));
+        part_seg(&q[PA_HAND0 + i], v3_add(s->hand[i], v3_scale(fa, 0.012f)), v3_add(s->hand[i], v3_scale(fa, 0.062f)), 0.034f, 0.03f, s->right);
         V3 heel = v3_sub(s->ank[i], v3_scale(v3_sub(s->toe[i], s->ank[i]), 0.35f));
         heel.y = s->toe[i].y;
-        part_seg(&q[PA_FOOT0 + i], heel, s->toe[i], 0.045f, 0.038f, s->right);
+        part_seg(&q[PA_FOOT0 + i], heel, s->toe[i], 0.047f, 0.038f, s->right);
     }
     part_seg(&q[PA_TORSO], s->pelvis, v3_add(s->chest, v3_scale(s->up, 0.02f)), 0.118f * s->wx, 0.086f * s->wz, s->right);
-    part_frame(&q[PA_HEAD], s->head, s->right, s->up, s->fwd, HX * s->hs * s->hsx, HY * s->hs, HZ * s->hs);
+    part_seg(&q[PA_NECK], s->chest, v3_sub(s->head, v3_scale(s->up, hy * 0.55f)), 0.042f, 0.042f, s->right);
+    part_frame(&q[PA_HEAD], s->head, s->right, s->up, s->fwd, hx, hy, hz);
+    if (a->hair) part_frame(&q[PA_HAIR], s->head, s->right, s->up, s->fwd, hx, hy, hz);
+    else part_none(&q[PA_HAIR], s->head);
+    if (a->hair == 2) part_frame(&q[PA_LOCKS], v3_add(s->head, v3_scale(s->up, hy * 0.1f)), s->right, v3_scale(s->up, -1), s->fwd, hx, hy * 2.1f, hz);
+    else part_none(&q[PA_LOCKS], s->head);
 }
 
-static void fig_parts_B(const Skel* s, PartT* q) {
+static void fig_parts_B(const Agent* a, const Skel* s, PartT* q) {
     float lw = s->lw;
     for (int i = 0; i < 2; i++) {
-        part_seg(&q[PB_LEG0 + i], s->hip[i], s->ank[i], 0.05f * lw, 0.05f * lw, s->right);
+        V3 mid = v3_scale(v3_add(s->hip[i], s->ank[i]), 0.5f);
+        part_seg(&q[PB_THIGH0 + i], s->hip[i], mid, 0.05f * lw, 0.05f * lw, s->right);
+        part_seg(&q[PB_SHIN0 + i], mid, s->toe[i], 0.045f * lw, 0.045f * lw, s->right);
         part_seg(&q[PB_ARM0 + i], s->sh[i], s->hand[i], 0.036f * lw, 0.036f * lw, s->right);
     }
     part_seg(&q[PB_TORSO], s->pelvis, v3_add(s->chest, v3_scale(s->up, 0.02f)), 0.118f * s->wx, 0.086f * s->wz, s->right);
     part_frame(&q[PB_HEAD], s->head, s->right, s->up, s->fwd, HX * s->hs * s->hsx, HY * s->hs, HZ * s->hs);
+    if (a->hair) part_frame(&q[PB_HAIR], s->head, s->right, s->up, s->fwd, HX * s->hs * s->hsx, HY * s->hs, HZ * s->hs);
+    else part_none(&q[PB_HAIR], s->head);
+}
+
+static void build_cuts(Tpl* t, Cut* cut, int n, int step) {
+    for (int c = 0; c < n; c++) {
+        Dyn* d = dyn_new(t, (c + 1) * step, NULL);
+        Mesh* m = d->m;
+        cut[c] = (Cut){m->dl, m->dl_size, m->ntris};
+        free(m->pos); free(m->nrm); free(m->clr);
+        pi_free(m);
+        pi_free(d);
+    }
+}
+
+static Dyn* figure_batch(Tpl* t, int per, const Cut* all) {
+    Dyn* d = dyn_new(t, per, NULL);
+    free(d->m->dl);
+    d->m->dl = all->dl;
+    return d;
 }
 
 static void build_figure_meshes(void) {
     build_figure_templates();
-    for (int c = 0; c < FIGA_CHUNKS; c++) s_figA[c] = dyn_new(s_tA, FIGA_PER, NULL);
-    for (int c = 0; c < FIGB_CHUNKS; c++) s_figB[c] = dyn_new(s_tB, FIGB_PER, NULL);
+    build_cuts(s_tA, s_cutA, FIGA_PER, 1);
+    build_cuts(s_tB, s_cutB, FIGB_PER / CUT_B, CUT_B);
+    for (int c = 0; c < FIGA_CHUNKS; c++) s_figA[c] = figure_batch(s_tA, FIGA_PER, &s_cutA[FIGA_PER - 1]);
+    for (int c = 0; c < FIGB_CHUNKS; c++) s_figB[c] = figure_batch(s_tB, FIGB_PER, &s_cutB[FIGB_PER / CUT_B - 1]);
 }
 
 // ================================================================ cast shadows
@@ -1905,7 +1975,7 @@ static int s_nperch;
 
 typedef struct {
     V3 p, v;
-    float yaw, pitch, bank, flap, fold, t, timer, head;
+    float yaw, pitch, bank, flap, flap_k, fold, t, timer, head;
     int perch, target;
     u8 st;
     V3 c, h0, h1, t0, t1;
@@ -2205,7 +2275,7 @@ static void gulls_update(float dt) {
                 g->timer -= dt;
                 g->head = 0.6f * sinf(g->t * 0.7f + i) * (sinf(g->t * 0.23f + i * 2) > 0.3f ? 1 : 0);
                 g->flap = 0;
-                g->fold = 1;
+                g->fold = appr(g->fold, 1, 6, dt);
                 // the occasional shuffle round on the post
                 if (fmodf(g->t + i * 3.1f, 9.0f) < dt) g->yaw = s_perch[g->perch].yaw + rng_range(&s_rng, -0.5f, 0.5f);
                 bool scare = (s_frame + (u32)i) % 6 == 0 && spooked(g->p, s_perch[g->perch].kind ? 3.4f : 2.6f);
@@ -2258,6 +2328,7 @@ static void gulls_update(float dt) {
                 break;
             }
         }
+        g->flap_k = appr(g->flap_k, g->flap, 7, dt);
         if (g->st != GS_PERCH) {
             float hs = sqrtf(g->v.x * g->v.x + g->v.z * g->v.z);
             if (hs > 0.05f) {
@@ -2443,7 +2514,7 @@ static float avoid(Agent* a, float fx, float fz, float* dodge_want) {
                 if (d2 > look * look || fabsf(o->y - a->y) > 1.2f) continue;
                 float d = sqrtf(d2) + 1e-4f;
                 // personal space: never overlap; seated and standing people hold their place
-                float ps = (o->kind == AK_SIT || o->kind == AK_LIE) ? 0.62f : 0.56f;
+                float ps = (o->kind == AK_SIT || o->kind == AK_LIE) ? 0.68f : 0.64f;
                 if (d < ps) {
                     bool fixed = o->speed < 0.05f && o->kind != AK_WALK && o->kind != AK_FOLLOW;
                     float push = (ps - d) * (fixed ? 1.0f : 0.5f);
@@ -2603,12 +2674,21 @@ static bool oncoming(const Agent* a) {
     return false;
 }
 
+// the partner is no obstacle to a companion, but never walked through either: round, not across
+static void keep_clear(Agent* a, const Agent* o) {
+    float dx = a->x - o->x, dz = a->z - o->z, d = sqrtf(dx * dx + dz * dz), gap = PAIR_GAP - 0.1f;
+    if (d >= gap) return;
+    if (d < 0.01f) { dx = -cosf(o->yaw); dz = sinf(o->yaw); d = 1; }
+    a->x = o->x + dx / d * gap;
+    a->z = o->z + dz / d * gap;
+}
+
 static void follow_update(Agent* a, float dt) {
     Agent* l = &L->ag[a->partner];
     if (l->st == ST_PAUSE) {
         // stand beside the partner and chat, turned half toward them
         float lx = cosf(l->yaw), lz = -sinf(l->yaw);
-        float tx = l->x - lx * 0.62f, tz = l->z - lz * 0.62f;
+        float tx = l->x - lx * PAIR_GAP, tz = l->z - lz * PAIR_GAP;
         float dx = tx - a->x, dz = tz - a->z, d = sqrtf(dx * dx + dz * dz);
         if (d > 0.15f) {
             a->yaw = appr_ang(a->yaw, fatan2(dx, dz), 5, dt);
@@ -2619,13 +2699,14 @@ static void follow_update(Agent* a, float dt) {
         }
         a->x += sinf(a->yaw) * a->speed * dt;
         a->z += cosf(a->yaw) * a->speed * dt;
+        keep_clear(a, l);
         return;
     }
     // walk at the partner's shoulder, or fall in behind while people pass the other way
     float lfx = sinf(l->yaw), lfz = cosf(l->yaw), lrx = lfz, lrz = -lfx;
     if (((s_frame + (u32)(a - L->ag)) & 3) == 0 && oncoming(l)) a->timer = 1.2f;
     else a->timer = maxf(a->timer - dt, 0);
-    float side = a->timer > 0 ? 0.0f : 0.62f, back = a->timer > 0 ? -0.75f : 0.1f;
+    float side = a->timer > 0 ? 0.0f : PAIR_GAP, back = a->timer > 0 ? -0.85f : 0.1f;
     float tx = l->x - lrx * side + lfx * back, tz = l->z - lrz * side + lfz * back;
     float dx = tx - a->x, dz = tz - a->z, d = sqrtf(dx * dx + dz * dz);
     float along = dx * lfx + dz * lfz;
@@ -2637,6 +2718,7 @@ static void follow_update(Agent* a, float dt) {
     avoid(a, sinf(a->yaw), cosf(a->yaw), &dummy);
     a->x += sinf(a->yaw) * a->speed * dt;
     a->z += cosf(a->yaw) * a->speed * dt;
+    keep_clear(a, l);
     a->from = l->from;
     a->to = l->to;
 }
@@ -2647,7 +2729,7 @@ static void react_to_camera(Agent* a, float dt) {
     if (!s_have_eye || a->kind == AK_LOOK) return;
     float dx = s_eye.x - a->x, dz = s_eye.z - a->z, d2 = dx * dx + dz * dz;
     // a pair glance across at each other as they talk
-    float lx = a->kind == AK_FOLLOW && sinf(a->t * 0.37f) > 0.6f ? 0.8f : 0.0f, ly = 0;
+    float lx = a->kind == AK_FOLLOW && sinf(a->t * 0.37f) > 0.6f ? 0.8f : a->idle_look, ly = 0;
     float d = 0, to_cam = 0, off = 9;
     if (d2 < 49) {
         d = sqrtf(d2);
@@ -2690,7 +2772,7 @@ static void swim_update(Agent* a, float dt) {
     a->yaw = appr_ang(a->yaw, a->face_yaw, 1.2f, dt);
     a->speed = appr(a->speed, want, 1.5f, dt);
     float nx = a->x + sinf(a->yaw) * a->speed * dt, nz = a->z + cosf(a->yaw) * a->speed * dt;
-    if (world_island_height(nx, nz) < -0.45f) { a->x = nx; a->z = nz; }
+    if (world_island_height(nx, nz) < -0.85f) { a->x = nx; a->z = nz; }
     else a->face_yaw += PI_F * 0.5f;
     a->y = ws_wave(a->x, a->z);
     a->phase += dt * (0.6f + 0.25f * a->speed);
@@ -2699,6 +2781,7 @@ static void swim_update(Agent* a, float dt) {
 static void agent_update(Agent* a, float dt) {
     // an hour wraps unseen, and keeps float steps exact however long a session runs
     a->t = a->t + dt > 3600 ? a->t + dt - 3600 : a->t + dt;
+    float yaw0 = a->yaw;
     switch (a->kind) {
         case AK_WALK: case AK_JOG: walk_update(a, dt); break;
         case AK_FOLLOW: follow_update(a, dt); break;
@@ -2710,6 +2793,7 @@ static void agent_update(Agent* a, float dt) {
                 a->timer = rng_range(&s_rng, 3, 9);
                 float base = a->seat >= 0 ? L->seat[a->seat].yaw : a->yaw;
                 a->face_yaw = base + (a->kind == AK_STAND ? rng_range(&s_rng, -0.35f, 0.35f) : 0);
+                a->idle_look = rng_f(&s_rng) < 0.35f ? 0 : rng_range(&s_rng, -0.75f, 0.75f);
                 if (a->kind == AK_FISH) a->lean_want = rng_f(&s_rng) < 0.25f ? -0.45f : -0.3f;
             }
             a->yaw = appr_ang(a->yaw, a->face_yaw, 1.5f, dt);
@@ -2755,10 +2839,16 @@ static void agent_update(Agent* a, float dt) {
         a->y = ground_at(a);
         float sp = a->speed;
         float stride = a->kind == AK_JOG ? clampf(0.34f + 0.11f * sp, 0.36f, 0.72f) : clampf(0.24f + 0.12f * sp, 0.22f, 0.46f);
-        a->phase += sp * dt / stride;
+        a->phase += maxf(sp, minf(a->turn * 0.22f, 0.5f)) * dt / stride;
         if (a->phase > 1000) a->phase -= 1000;
         if (s_focus_on && v3_dist_xz(v3(a->x, 0, a->z), s_focus) < s_focus_r + 4.2f) a->hide = 1;
     }
+    a->turn = appr(a->turn, a->kind == AK_SIT || a->kind == AK_LIE ? 0 : fabsf(wrap_pi(a->yaw - yaw0)) / dt, 10, dt);
+    PebFace pf;
+    PebAnim an = anim_of(a, &pf);
+    bool gesture = an == PEB_WAVE || an == PEB_CHEER;
+    if (gesture) a->gest = (u8)an;
+    a->gest_k = clampf(a->gest_k + (gesture ? dt : -dt) * 5.5f, 0, 1);
     react_to_camera(a, dt);
     if ((s_frame + (u32)(a - L->ag)) % 32 == 0) a->shade = world_shade(a->x, a->z);
 }
@@ -2816,6 +2906,10 @@ static bool stand_ok(float x, float z, float gy) {
         if (fabsf(hx - h) > 0.18f) return false;
     }
     if (solid_hit(x, z, 0.32f, h + 0.05f, h + 1.6f)) return false;
+    // games stand people along the pier's rails, so onlookers leave that way open
+    V3 e = g_spot[SPOT_PIER_END];
+    float rx = PIER_END_X * 0.5f - fabsf(x - e.x), rz = PIER_END_Z * 0.5f - fabsf(z - e.z);
+    if (rx > -0.2f && rz > -0.2f && minf(rx, rz) < 1.5f) return false;
     // the sitters, stall and furniture people keep their places
     for (int i = 0; i < s_nseat; i++) {
         const Seat* s = &L->seat[i];
@@ -2869,6 +2963,7 @@ static void focus_place(void) {
     }
     for (int j = placed; j < s_nlook; j++) L->ag[s_look0 + j].look_on = 0;
     s_focus_placed = true;
+    s_focus_seen = false;
     s_nnear_solid = -1;
 }
 
@@ -2928,7 +3023,8 @@ static PebAnim anim_of(const Agent* a, PebFace* face) {
         default: break;
     }
     if (a->wave_t > 0) return PEB_WAVE;
-    return a->speed > 0.12f ? PEB_WALK : PEB_IDLE;
+    // turning round on the spot takes steps too
+    return a->speed > 0.12f || a->turn > 0.7f ? PEB_WALK : PEB_IDLE;
 }
 
 static GXColor dot_col(GXColor c, float shade) {
@@ -2959,10 +3055,33 @@ static u32 fig_every(const Agent* a, float d, bool near) {
     return d > 22 ? 1 : 0;
 }
 
+// the detail level for someone this tall on screen, and the best one that still fits
+static int real_lod(const Agent* a) { return a->tall >= PX_FULL * (a->was_real && a->lod == 0 ? PX_KEEP : 1) ? 0 : 1; }
+
+// an onlooker between the camera and the game, or one the bottom of the picture would cut in half
+static bool in_the_way(const Agent* a, const Camera* cam) {
+    float ca = fatan2(cam->eye.x - s_focus.x, cam->eye.z - s_focus.z), pa = fatan2(a->x - s_focus.x, a->z - s_focus.z);
+    if (fabsf(wrap_pi(pa - ca)) < 0.9f && v3_dist_xz(cam->eye, s_focus) < s_focus_r + 12) return true;
+    if (a->tall < 80) return false;
+    float x, y, vx, vy, vw, vh;
+    gfx_viewport_get(&vx, &vy, &vw, &vh);
+    return !gfx_project(v3(a->x, a->y + 0.1f, a->z), &x, &y) || y > vy + vh;
+}
+
 // the fixed costs of everything else come off the people's budget first
 static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int fixed_d, V3 sun, float sun_k, u32* out_t, int* out_d) {
     int nv = 0;
     s_nsk = 0;
+    float vh;
+    gfx_viewport_get(NULL, NULL, NULL, &vh);
+    float kpx = vh * 0.5f / tanf(cam->fovy * PI_F / 360.0f), small = 1.0f / sqrtf(lk);
+    V3 fw = v3_norm(v3_sub(cam->target, cam->eye));
+    // whoever is in the way is settled at a cut and stays settled while the camera glides
+    static V3 last_eye, last_fw;
+    bool cut = v3_dist(last_eye, cam->eye) > 1.2f || v3_dot(last_fw, fw) < 0.96f || !s_focus_seen;
+    last_eye = cam->eye;
+    last_fw = fw;
+    s_focus_seen = true;
     for (int i = 0; i < s_nag; i++) {
         Agent* a = &L->ag[i];
         a->seen = 0;
@@ -2971,33 +3090,31 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
         a->sk = -1;
         if (!agent_active(a)) { a->fslot = -1; continue; }
         V3 c = v3(a->x, a->y + 0.5f, a->z);
-        float d = v3_dist(c, cam->eye);
-        if (d > DOT_MAX[det] * lk || !wr_visible(c, 0.8f)) { a->fslot = -1; continue; }
-        // onlookers right in front of the game camera step out of its way
-        if (a->kind == AK_LOOK) {
-            float ca = fatan2(cam->eye.x - s_focus.x, cam->eye.z - s_focus.z), pa = fatan2(a->x - s_focus.x, a->z - s_focus.z);
-            if (fabsf(wrap_pi(pa - ca)) < 0.9f && v3_dist_xz(cam->eye, s_focus) < s_focus_r + 12) continue;
-        }
+        a->tall = kpx / maxf(v3_dot(v3_sub(c, cam->eye), fw), 0.3f);
+        a->dist = v3_dist(c, cam->eye);
+        if (a->kind == AK_LOOK && cut) a->aside = in_the_way(a, cam);
+        if (a->tall < PX_DOT * small || !wr_visible(c, 0.8f)) { a->fslot = -1; continue; }
+        if (a->kind == AK_LOOK && a->aside) continue;
         int k = nv++;
-        while (k > 0 && L->vd[k - 1] > d) { L->vd[k] = L->vd[k - 1]; L->vis[k] = L->vis[k - 1]; k--; }
-        L->vd[k] = d;
+        while (k > 0 && L->vd[k - 1] < a->tall) { L->vd[k] = L->vd[k - 1]; L->vis[k] = L->vis[k - 1]; k--; }
+        L->vd[k] = a->tall;
         L->vis[k] = (u16)i;
         a->seen = 1;
     }
     u32 bt = BUDGET_T[det] < (u32)s_room ? BUDGET_T[det] : (u32)s_room;
     int bd = BUDGET_D[det];
-    // every visible person as a figure or a dot within slot and budget limits
+    // every visible person as a figure or a dot within slot and budget limits, the tallest first
     int nA = 0, nB = 0, ndot = 0;
     for (int k = 0; k < nv; k++) {
         Agent* a = &L->ag[L->vis[k]];
-        float d = L->vd[k];
-        if (d < FIGA_MAX[det] * lk && nA < FIGA_CHUNKS * FIGA_PER) { a->tier = 1; nA++; }
-        else if (d < FIGB_MAX[det] * lk && nB < FIGB_CHUNKS * FIGB_PER) { a->tier = 2; nB++; }
+        if (a->tall >= PX_FIGA * small * (a->fig ? PX_KEEP : 1) && nA < FIGA_CHUNKS * FIGA_PER) { a->tier = 1; nA++; }
+        else if (a->tall >= PX_FIGB * small && nB < FIGB_CHUNKS * FIGB_PER) { a->tier = 2; nB++; }
         else { a->tier = 4; ndot++; }
+        a->fig = a->tier == 1;
     }
-    u32 tA = (u32)s_figA[0]->ntris, tB = (u32)s_figB[0]->ntris;
+    u32 tA = s_cutA[0].ntris, tB = s_cutB[0].ntris;
     // blobs (2 triangles each) and dots (4) are drawn by the caller but budgeted here
-    #define FIG_T() ((u32)((nA + FIGA_PER - 1) / FIGA_PER) * tA + (u32)((nB + FIGB_PER - 1) / FIGB_PER) * tB)
+    #define FIG_T() ((u32)nA * tA + (u32)((nB + CUT_B - 1) / CUT_B) * tB)
     #define FIG_D() ((nA + FIGA_PER - 1) / FIGA_PER + (nB + FIGB_PER - 1) / FIGB_PER)
     #define COST_T() (fixed_t + FIG_T() + (u32)ndot * 4 + (u32)(nA + nB) * 2)
     #define COST_D() (fixed_d + FIG_D() + (ndot ? 1 : 0))
@@ -3013,28 +3130,44 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
     }
     u32 t_used = COST_T(), real_t = 0;
     int d_used = COST_D(), real_d = 0;
-    // the nearest are promoted to real characters while the triangle, draw and cpu budgets hold
+    // anyone tall enough to have a face is a real character while the budgets hold: all of them at
+    // medium detail first, then full detail for the closest
     int nreal = 0;
     float ms = 0;
-    for (int k = 0; k < nv && nreal < REAL_N[det] && !s_force_fig; k++) {
-        Agent* a = &L->ag[L->vis[k]];
-        float d = L->vd[k];
-        if (d > REAL_MAX[det] * lk || a->tier != 1) continue;
-        int lod = peb_lod_for(v3(a->x, a->y + 0.5f, a->z));
-        if (lod < 1 && d > 4.5f) lod = 1;
-        // whoever was real stays real while it fits; a newcomer needs room for its first, dearer draw
-        float extra = a->was_real ? 0 : 0.04f;
-        for (; lod <= 2; lod++)
-            if (t_used + a->cost_t[lod] <= bt && d_used + a->cost_d[lod] <= bd && ms + PEB_MS[lod] + extra <= s_allow_real + (a->was_real ? 0.03f : 0)) break;
-        if (lod > 2) continue;
-        a->tier = 0;
-        a->lod = (u8)lod;
-        t_used += a->cost_t[lod];
-        d_used += a->cost_d[lod];
-        real_t += a->cost_t[lod];
-        real_d += a->cost_d[lod];
-        ms += PEB_MS[lod];
-        nreal++;
+    for (int pass = 0; pass < 2 && !s_force_fig; pass++)
+        for (int k = 0; k < nv; k++) {
+            Agent* a = &L->ag[L->vis[k]];
+            if (a->tall < PX_REAL * small * (a->was_real ? PX_KEEP : 1)) continue;
+            // a newcomer needs room for its first, dearer draw
+            float extra = a->was_real ? 0 : 0.04f, room = s_allow_real + (a->was_real ? 0.03f : 0);
+            if (!pass) {
+                if (a->tier != 1 || nreal >= REAL_N[det]) continue;
+                int lod = 1;
+                for (; lod <= 2; lod++)
+                    if (t_used + a->cost_t[lod] <= bt && d_used + a->cost_d[lod] <= bd && ms + PEB_MS[lod] + extra <= room) break;
+                if (lod > 2) continue;
+                a->tier = 0;
+                a->want = (u8)real_lod(a);
+                a->lod = (u8)lod;
+                t_used += a->cost_t[lod];
+                d_used += a->cost_d[lod];
+                ms += PEB_MS[lod];
+                nreal++;
+            } else if (a->tier == 0 && a->want == 0 && a->lod == 1) {
+                u32 dt = a->cost_t[0] - a->cost_t[1];
+                int dd = a->cost_d[0] - a->cost_d[1];
+                if (t_used + dt > bt || d_used + dd > bd || ms + PEB_MS[0] - PEB_MS[1] > room) continue;
+                a->lod = 0;
+                t_used += dt;
+                d_used += dd;
+                ms += PEB_MS[0] - PEB_MS[1];
+            }
+        }
+    for (int k = 0; k < nv; k++) {
+        const Agent* a = &L->ag[L->vis[k]];
+        if (a->tier) continue;
+        real_t += a->cost_t[a->lod];
+        real_d += a->cost_d[a->lod];
     }
     u64 tr0 = gettime();
     for (int i = 0; i < s_nag; i++) L->ag[i].was_real = L->ag[i].tier == 0;
@@ -3045,7 +3178,7 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
         pose_reset(&pose);
         pose.anim = anim_of(a, &pose.face);
         pose.t = a->t;
-        pose.speed = a->speed;
+        pose.speed = maxf(a->speed, minf(a->turn * 0.22f, 0.5f));
         pose.look_x = a->look_x;
         pose.look_y = a->look_y;
         pose.lean = a->lean;
@@ -3063,7 +3196,8 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
         na += a->tier == 1;
         nb += a->tier == 2;
     }
-    int rangeA = ((na + FIGA_PER - 1) / FIGA_PER) * FIGA_PER, rangeB = ((nb + FIGB_PER - 1) / FIGB_PER) * FIGB_PER;
+    // no gaps between the slots in use, so no batch draws an empty one
+    int rangeA = na, rangeB = nb;
     u8 takenA[FIGA_CHUNKS * FIGA_PER], takenB[FIGB_CHUNKS * FIGB_PER];
     memset(takenA, 0, sizeof takenA);
     memset(takenB, 0, sizeof takenB);
@@ -3090,7 +3224,7 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
         if (a->tier != 1 && a->tier != 2) continue;
         s16 me = (s16)(a - L->ag);
         Skel tmp;
-        u32 every = fig_every(a, L->vd[k], a->tier == 1);
+        u32 every = fig_every(a, a->dist, a->tier == 1);
         if (a->tier == 1) {
             Dyn* d = s_figA[a->fslot / FIGA_PER];
             int sl = a->fslot % FIGA_PER;
@@ -3107,7 +3241,7 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
                 continue;
             }
             fms += 0.012f;
-            fig_parts_A(skel_get(a, &tmp), parts);
+            fig_parts_A(a, skel_get(a, &tmp), parts);
             dyn_write(d, sl, parts);
             dyn_colors(d, sl, me, a->col);
         } else {
@@ -3127,7 +3261,7 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
             }
             if (!skip) {
                 fms += 0.0045f;
-                fig_parts_B(skel_get(a, &tmp), parts);
+                fig_parts_B(a, skel_get(a, &tmp), parts);
                 dyn_write(d, sl, parts);
                 dyn_colors(d, sl, me, a->col);
             }
@@ -3142,8 +3276,10 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
     int nsh = 0;
     for (int k = 0; k < nv && nsh < SH_MAX && sun_k > 0; k++) {
         Agent* a = &L->ag[L->vis[k]];
-        float d = L->vd[k];
+        float d = a->dist;
         if (a->tier > 2 || d > 16 * lk || a->kind == AK_SWIM || a->kind == AK_CREW || a->shade < 0.2f) continue;
+        // the furniture under them has its own shadow
+        if (a->kind == AK_SIT && L->seat[a->seat].kind == SK_LOUNGER) continue;
         Skel tmp;
         const Skel* s = skel_get(a, &tmp);
         float fade = 1 - smoothstep(12 * lk, 16 * lk, d);
@@ -3219,29 +3355,22 @@ static void write_gulls(const Camera* cam, float lk) {
         part_frame(&q[GP_HEAD], hc, hr, up, hf, 0.12f * s, 0.12f * s, 0.13f * s);
         part_frame(&q[GP_BEAK], v3_add(hc, v3_scale(hf, 0.11f * s)), hr, up, hf, 0.035f * s, 0.035f * s, 0.14f * s);
         part_frame(&q[GP_TAIL], v3_add(body, v3_scale(fwd, -0.36f * s)), right, up, fwd, 0.14f * s, 0.1f * s, 0.2f * s);
-        float flap = g->flap > 0 ? sinf(g->t * 13.0f + i) * 0.75f : 0.1f + 0.05f * sinf(g->t * 2);
-        bool folded = g->fold > 0.5f;
+        float flap = lerpf(0.1f + 0.05f * sinf(g->t * 2), sinf(g->t * 13.0f + i) * 0.75f, g->flap_k);
+        float k = smoothstep(0, 1, g->fold);
         for (int w = 0; w < 2; w++) {
-            float sg = w ? -1.0f : 1.0f;
-            V3 out, chord = fwd;
-            if (folded) {
-                // folded along the side, tips crossing over the tail
-                out = v3_norm(v3_add(v3_scale(fwd, -0.95f), v3_add(v3_scale(right, sg * 0.25f), v3_scale(up, 0.12f))));
-                chord = v3_norm(v3_add(v3_scale(up, 0.85f), v3_scale(right, sg * -0.2f)));
-            } else {
-                out = v3_add(v3_scale(right, sg * cosf(flap)), v3_scale(up, sinf(flap)));
-            }
+            float sg = w ? -1.0f : 1.0f, a2 = flap * 1.5f - 0.15f;
+            // from spread to folded along the side with the tips crossing over the tail
+            V3 out = v3_add(v3_scale(right, sg * cosf(flap)), v3_scale(up, sinf(flap)));
+            V3 fold = v3_add(v3_scale(fwd, -0.95f), v3_add(v3_scale(right, sg * 0.25f), v3_scale(up, 0.12f)));
+            V3 out2 = v3_add(v3_scale(right, sg * cosf(a2)), v3_add(v3_scale(up, sinf(a2)), v3_scale(fwd, -0.35f)));
+            out = v3_norm(v3_lerp(out, fold, k));
+            out2 = v3_norm(v3_lerp(out2, fold, k));
+            V3 chord = v3_norm(v3_lerp(fwd, v3_add(v3_scale(up, 0.85f), v3_scale(right, sg * -0.2f)), k));
             V3 sh = v3_add(body, v3_add(v3_scale(right, sg * 0.05f * s), v3_add(v3_scale(up, 0.08f * s), v3_scale(fwd, 0.05f * s))));
-            float span = folded ? 0.34f * s : 0.62f * s;
+            float span = lerpf(0.62f, 0.34f, k) * s;
             V3 nrm = v3_cross(chord, out);
-            part_frame(&q[GP_WI0 + w], sh, out, nrm, chord, span, 1, (folded ? 0.1f : 0.3f) * s);
-            V3 tip = v3_add(sh, v3_scale(out, span));
-            V3 out2 = out;
-            if (!folded) {
-                float a2 = flap * 1.5f - 0.15f;
-                out2 = v3_norm(v3_add(v3_scale(right, sg * cosf(a2)), v3_add(v3_scale(up, sinf(a2)), v3_scale(fwd, -0.35f))));
-            }
-            part_frame(&q[GP_WO0 + w], tip, out2, nrm, chord, (folded ? 0.28f : 0.6f) * s, 1, (folded ? 0.08f : 0.22f) * s);
+            part_frame(&q[GP_WI0 + w], sh, out, nrm, chord, span, 1, lerpf(0.3f, 0.1f, k) * s);
+            part_frame(&q[GP_WO0 + w], v3_add(sh, v3_scale(out, span)), out2, nrm, chord, lerpf(0.6f, 0.28f, k) * s, 1, lerpf(0.22f, 0.08f, k) * s);
         }
         part_frame(&q[GP_LEG], v3_add(body, v3_scale(up, -0.04f)), right, v3(0, 1, 0), fwd, 0.15f, perched ? 0.09f : 0.001f, 1);
         dyn_write(s_dGull, i, q);
@@ -3373,6 +3502,52 @@ static void draw_dyn(Dyn* d, bool unlit, u32* tris, int* draws) {
     *draws += 1;
 }
 
+static void draw_batch(Dyn* d, const Cut* cut, int step, u32* tris, int* draws) {
+    int n = d->nslot;
+    while (n > 0 && !d->live[n - 1]) n--;
+    if (!n) return;
+    Mtx id;
+    mtx_identity(id);
+    const Cut* c = &cut[(n - 1) / step];
+    Mesh m = *d->m;
+    m.dl = c->dl; m.dl_size = c->size; m.ntris = c->ntris;
+    gfx_draw(&m, id, WHITE);
+    *tris += c->ntris;
+    *draws += 1;
+}
+
+static u32 world_tris(void) {
+    const u32* st = wr_stats();
+    u32 n = 0;
+    for (int i = 0; i < WS_COUNT; i++) n += st[i];
+    return n;
+}
+
+// what this view may spend. the rest of the frame costs what it did last time, corrected by what the island
+// has just drawn here: a cut to a dearer view is paid for before anyone is put into it
+static void find_room(void) {
+    u32 fr = gfx_frame_count(), clut, d, now = world_tris();
+    bool first = fr != s_room_frame;
+    if (first) {
+        bool on = fr == s_room_frame + 1;
+        s_life_prev = on ? s_life_acc : 0;
+        s_nview = on ? clampi(s_view, 1, 4) : 1;
+        if (!on) memset(s_world_view, 0, sizeof s_world_view);
+        s_life_acc = 0;
+        s_view = 0;
+        s_room_frame = fr;
+        s_scene = maxf((float)gfx_tris_last_frame() - s_life_prev, 0);
+    }
+    world_clutter_stats(&clut, &d);
+    u32 *w = &s_world_view[clampi(s_view, 0, 3)], cost = (now > s_world_mark ? now - s_world_mark : now) + clut;
+    s_scene += (float)cost - *w;
+    *w = cost;
+    s_view++;
+    float want = clampf((FRAME_TRI_CAP - s_scene) / s_nview, 1500.0f / s_nview, (float)BUDGET_T[0]);
+    if (want < s_room) s_room = want;
+    else if (first) s_room = approach(s_room, want, 3.0f);
+}
+
 void world_draw_life(void) {
     if (!s_ready || gfx_in_shadow_pass() || s_lab_off) return;
     u64 t0 = gettime();
@@ -3380,15 +3555,7 @@ void world_draw_life(void) {
     float lk = wr_lod();
     const Camera* cam = gfx_current_camera();
     s_eye = cam->eye;
-    u32 fr = gfx_frame_count();
-    if (fr != s_room_frame) {
-        s_life_prev = fr == s_room_frame + 1 ? s_life_acc : 0;
-        s_life_acc = 0;
-        s_room_frame = fr;
-        u32 last = gfx_tris_last_frame(), scene = last > s_life_prev ? last - s_life_prev : 0;
-        float want = clampf(FRAME_TRI_CAP - (float)scene, 1500, 8000);
-        s_room = want < s_room ? want : approach(s_room, want, 3.0f);
-    }
+    find_room();
     s_have_eye = true;
     s_undrawn = 0;
     s_tod = world_time();
@@ -3439,8 +3606,8 @@ void world_draw_life(void) {
     GX_InvVtxCache();
     u32 dt = 0;
     int dd = 0;
-    for (int c = 0; c < FIGA_CHUNKS; c++) draw_dyn(s_figA[c], false, &dt, &dd);
-    for (int c = 0; c < FIGB_CHUNKS; c++) draw_dyn(s_figB[c], false, &dt, &dd);
+    for (int c = 0; c < FIGA_CHUNKS; c++) draw_batch(s_figA[c], s_cutA, 1, &dt, &dd);
+    for (int c = 0; c < FIGB_CHUNKS; c++) draw_batch(s_figB[c], s_cutB, CUT_B, &dt, &dd);
     gfx_cull(GX_CULL_NONE);
     for (int i = 0; i < 4; i++) draw_dyn(crit[i], false, &tris, &draws);
     draw_dyn(s_dRod, false, &tris, &draws);
@@ -3516,6 +3683,7 @@ void world_draw_life(void) {
     // everything life submitted in this view
     s_tris = pt + tris + (s_nshadow ? (u32)s_shadow->ntris : 0) + (u32)nb * 2 + (u32)s_ndot * 4;
     s_life_acc += s_tris;
+    s_world_mark = world_tris();
     s_draws = (u32)(pd + draws) + (s_nshadow ? 1 : 0) + (nb ? 1 : 0) + (s_ndot ? 1 : 0);
     (void)dt;
     (void)dd;
