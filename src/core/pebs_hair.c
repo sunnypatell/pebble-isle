@@ -231,6 +231,8 @@ static const float COL_MED[] = {0, 0.55f, 0.90f, 1.18f, 1.34f, 1.49f, 2.00f, 2.5
 static const float COL_FAR[] = {0, 0.7854f, 1.5708f, 2.3562f, 3.1416f};   // the far head's own columns, so nothing pokes through
 static const float* const COLS[PL_COUNT] = {COL_HERO, COL_FULL, COL_MED, COL_FAR};
 static const int NCOL[PL_COUNT] = {ARRAY_LEN(COL_HERO), ARRAY_LEN(COL_FULL), ARRAY_LEN(COL_MED), ARRAY_LEN(COL_FAR)};
+// how deep the edge tucks in: past the sunken scalp and the middle of a facet, or daylight shows at the temples
+static const float TUCK[PL_COUNT] = {-0.035f, -0.060f, -0.125f, -0.150f};
 static const int CAP_ROWS[PL_COUNT] = {13, 7, 4, 2}, UNDER_ROWS[PL_COUNT] = {7, 4, 3, 2};   // UNDER: mostly hidden by locks
 
 // a crown hat hides everything above its rim, so hair under one stops a little way in
@@ -257,7 +259,7 @@ static int cap(const HB* b, float open) {
             if (b->lod == PL_FAR && (b->style == 12 || b->style == 14)) h0 -= 0.24f * smoothstep(0.5f, 0.9f, cosf(yaw));
             float pitch = thin && j > 0 ? maxf(THIN[j], h0) : lerpf(h0, cap_top(b->fit, b->lod, yaw, h0), powf(t, 1.12f));
             float h = maxf(h_at(b, yaw, pitch), thin ? 0.09f : LOW[b->lod]);
-            if (j < 0) { pitch -= 0.035f; h = b->lod == PL_FAR ? -0.15f : -0.025f; }
+            if (j < 0) { pitch -= 0.035f; h = TUCK[b->lod]; }
             // the edge lies in its own shade
             float sh = fabsf(yaw) > open ? 1.0f : j < 0 ? 0.70f : 0.84f + 0.16f * smoothstep(0, 0.35f, t);
             hv(b, skull(yaw, pitch, 1 + h), dir_of(yaw, pitch), yaw, sh);
@@ -302,7 +304,7 @@ static void lock(HB* b, const Lock* L) {
     int base = pb_count();
     float tone = 0.94f + 0.12f * rng_f(&b->rng);
     float uo = rng_f(&b->rng);
-    float free_t = 2;
+    float free_t = 2, sink = b->lod == PL_HERO ? 0.016f : b->lod == PL_FULL ? 0.024f : 0.038f;   // under the cap's flat facets
     for (int j = 0; j <= nl; j++) {
         float t = (float)j / nl, phi = lerpf(L->a, L->b, t);
         float psi = L->psi + (L->sway * sinf(t * 4.4f + 0.6f) + L->drift * t * t) / maxf(sinf(phi), 0.35f);
@@ -318,7 +320,7 @@ static void lock(HB* b, const Lock* L) {
             float y2 = dir_yaw(dk), p2 = dir_pitch(dk);
             float cover = b->s->edge;
             if (p2 >= hairline(b->style, y2)) cover = cap_height(b->style, &b->flow, y2, p2);
-            float h = cover + L->lift * grow * (bare ? 0.55f + 0.45f * arch : arch) + L->tip * t * t - (bare ? 0 : 0.016f * (1 - arch));
+            float h = cover + L->lift * grow * (bare ? 0.55f + 0.45f * arch : arch) + L->tip * t * t - (bare ? 0 : sink * (1 - arch));
             h = press(b->fit, y2, p2, h);
             V3 p = skull(y2, p2, 1 + h);
             float sh = tone * (0.66f + 0.34f * arch) * (0.80f + 0.20f * smoothstep(0, 0.4f, t));
@@ -386,7 +388,7 @@ static void curl_cloud(HB* b, const Cloud* k) {
             // the rim rounds over like the edge of a cushion
             float e = minf(t / lerpf(0.20f, 0.34f, smoothstep(0.2f, 0.9f, cosf(yaw))), 1), round = sqrtf(1 - (1 - e) * (1 - e));
             float h = lerpf(-0.03f, cloud_height(k, skull(yaw, pitch, 1)), round) + k->height * (best - 0.45f) * round;
-            h = j ? maxf(press(b->fit, yaw, pitch, h), 0.02f) : b->lod == PL_FAR ? -0.15f : -0.03f;
+            h = j ? maxf(press(b->fit, yaw, pitch, h), 0.02f) : TUCK[b->lod];
             hv(b, skull(yaw, pitch, 1 + h), d, yaw, (0.62f + 0.42f * best) * (0.74f + 0.26f * round));
         }
     for (int j = 0; j < nv; j++) pb_rows(base + j * n, base + (j + 1) * n, n, false);
@@ -402,8 +404,8 @@ static const float OPEN[PL_COUNT] = {0.97f, 0.96f, 0.90f, 0.785f};
 typedef struct { float len, wave, curl, spread; } Hang;   // curl turns the ends in (+) or out (-)
 
 // a vertex of the hanging sheet, t down from the cap's lower edge. it falls clear of the
-// shoulders and ends in soft points; in is the face turned toward the neck
-static int hang_v(const HB* b, const Hang* k, float yaw, float t, bool in, float shade) {
+// shoulders and ends in soft points; in < 1 moves it toward the neck
+static int hang_v(const HB* b, const Hang* k, float yaw, float t, float in, float shade) {
     float side = smoothstep(2.1f, 1.1f, fabsf(yaw));            // 1 beside the face, 0 behind
     float clump = cosf(yaw * 5.5f + 0.8f * sinf(yaw * 3.1f));
     float p0 = hairline(b->style, yaw);
@@ -414,7 +416,7 @@ static int hang_v(const HB* b, const Hang* k, float yaw, float t, bool in, float
     // below the jaw it has to hang behind the shoulders
     float zb = smoothstep(-0.125f, -0.195f, y) * side;
     V3 p = v3(top.x * r * (1 - 0.30f * zb), y, top.z * r - 0.060f * zb - 0.006f * t);
-    if (in) { p.x *= 0.92f; p.z = p.z * 0.92f + 0.002f; }
+    if (in < 1) { p.x *= in; p.z = p.z * in + 0.002f; }
     float u, v;
     strand_uv(b, dir_of(yaw, p0), yaw, &u, &v);
     return pb_uv(p, grey(shade * (1 - 0.14f * t) * (1 + 0.06f * clump) * b->s->shade), u, v + (top.y - y) / HX * 0.45f);
@@ -431,7 +433,7 @@ static void curtain(HB* b, int row, Hang k) {
     int prev = 0;
     for (int j = 1; j <= nv; j++) {
         int first = pb_count();
-        for (int c = 0; c < nc; c++) hang_v(b, &k, YAW(c), (float)j / nv, false, 1);
+        for (int c = 0; c < nc; c++) hang_v(b, &k, YAW(c), (float)j / nv, 1, 1);
         for (int c = 0; c + 1 < nc; c++) {
             int a0 = j == 1 ? row + col[c] : prev + c, a1 = j == 1 ? row + col[c + 1] : prev + c + 1;
             pb_quad(a0, first + c, first + c + 1, a1);
@@ -442,14 +444,15 @@ static void curtain(HB* b, int row, Hang k) {
     // it bends with the outside: a flat inside would leave the far side an outline round thin air
     int in = pb_count(), last = in + nv * nc;
     for (int j = 0; j <= nv; j++)
-        for (int c = 0; c < nc; c++) hang_v(b, &k, YAW(c), (float)j / nv, true, 0.48f);
+        for (int c = 0; c < nc; c++) hang_v(b, &k, YAW(c), (float)j / nv, 0.92f, 0.48f);
     for (int j = 0; j < nv; j++) pb_rows(in + j * nc, in + (j + 1) * nc, nc, false);
-    if (b->lod == PL_FAR) return;
-    for (int c = 0; c + 1 < nc; c++) pb_quad(prev + c, last + c, last + c + 1, prev + c + 1);
+    // a far head's facets fall short of the hair beside it, so there the edge reaches in behind them
+    bool far = b->lod == PL_FAR;
+    for (int c = 0; c + 1 < nc && !far; c++) pb_quad(prev + c, last + c, last + c + 1, prev + c + 1);
     for (int e = 0; e < 2; e++) {
         int s = pb_count();
         for (int j = 0; j <= nv; j++)
-            for (int q = 0; q < 2; q++) hang_v(b, &k, YAW(e ? nc - 1 : 0), (float)j / nv, q, q ? 0.6f : 0.95f);
+            for (int q = 0; q < 2; q++) hang_v(b, &k, YAW(e ? nc - 1 : 0), (float)j / nv, !q ? 1 : far ? 0.72f : 0.92f, q ? 0.6f : 0.95f);
         for (int j = 0; j < nv; j++) {
             int g = s + j * 2;
             if (e) pb_quad(g, g + 2, g + 3, g + 1);
