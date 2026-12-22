@@ -54,7 +54,7 @@ void table_build(Table* t, float hl, float hw, int goal_mask, float goal_hw) {
     V2 pts[96];
     bool gap[96];
     int n = 0;
-    const int seg = 6;
+    const int seg = CORNER_SEG;
     // side order round the loop, the arc that follows each, and each side's running direction
     static const int order[4] = {0, 2, 1, 3};
     static const float arc0[4] = {PI_F, PI_F * 1.5f, 0, PI_F * 0.5f};

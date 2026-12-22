@@ -471,6 +471,13 @@ static float to_rect(V2 c, V2 d) {
     return minf(tx, tz);
 }
 
+// the lip turns a corner in chords, so the frame has to follow the chords or light shows between them
+static float lip_r(float a) {
+    const float step = PI_F * 0.5f / CORNER_SEG;
+    float mid = (clampi((int)(a / step), 0, CORNER_SEG - 1) + 0.5f) * step;
+    return (CORNER_R + LIP) * cosf(step * 0.5f) / cosf(a - mid) - 0.0015f;
+}
+
 static void build_frame(void) {
     float us = 1.6f;
     mb_begin(0);
@@ -494,7 +501,7 @@ static void build_frame(void) {
             }
             for (int k = 0; k + 1 < na; k++) {
                 V2 d0 = v2(cosf(ang[k]), sinf(ang[k])), d1 = v2(cosf(ang[k + 1]), sinf(ang[k + 1]));
-                V2 i0 = v2_add(c, v2_scale(d0, CORNER_R + LIP)), i1 = v2_add(c, v2_scale(d1, CORNER_R + LIP));
+                V2 i0 = v2_add(c, v2_scale(d0, lip_r(ang[k] - a0))), i1 = v2_add(c, v2_scale(d1, lip_r(ang[k + 1] - a0)));
                 V2 o0 = v2_add(c, v2_scale(d0, to_rect(c, d0))), o1 = v2_add(c, v2_scale(d1, to_rect(c, d1)));
                 frame_strip(i0, i1, o0, o1, us);
             }
@@ -575,10 +582,10 @@ static void build_brass(void) {
     static const float py[] = {0.0f, 0.0f, RAIL_H + 0.004f, RAIL_H + 0.014f, RAIL_H + 0.02f, RAIL_H + 0.021f};
     GXColor bc[5] = {C_BRASS, C_BRASS, C_BRASS, C_BRASS, C_BRASS};
     for (int i = 0; i < t->npost; i++) art_lathe(v3(t->post[i].x, 0, t->post[i].z), pr, py, bc, 6, 14);
-    // a brass bead framing the top and a band round the apron
+    // a brass bead framing the top, no thinner than the console can draw steadily, and a band round the apron
     float in = 0.03f, y = RAIL_H + 0.0012f;
-    for (int sz = -1; sz <= 1; sz += 2) rect_flat(-XO + in, sz * (ZO - in) - 0.005f, XO - in, sz * (ZO - in) + 0.005f, y, C_BRASS);
-    for (int sx = -1; sx <= 1; sx += 2) rect_flat(sx * (XO - in) - 0.005f, -(ZO - in), sx * (XO - in) + 0.005f, ZO - in, y, C_BRASS);
+    for (int sz = -1; sz <= 1; sz += 2) rect_flat(-XO + in, sz * (ZO - in) - 0.008f, XO - in, sz * (ZO - in) + 0.008f, y, C_BRASS);
+    for (int sx = -1; sx <= 1; sx += 2) rect_flat(sx * (XO - in) - 0.006f, -(ZO - in), sx * (XO - in) + 0.006f, ZO - in, y, C_BRASS);
     band(-0.045f, -0.03f, 0.005f);
     band(-APRON, -APRON + 0.012f, 0.004f);
     // brass lips round each goal slot
@@ -637,6 +644,18 @@ static void build_inlay(void) {
     s_m_inlay = mb_end(0);
 }
 
+// inward step at polyline point i that lands on the bisector between its two segments
+static V2 shade_mitre(const V2* p, int n, int i, V2 in) {
+    V2 m = v2_norm(v2_add(seg_out(p, i > 0 ? i - 1 : 0), seg_out(p, i < n - 1 ? i : n - 2)));
+    return v2_scale(m, -1.0f / maxf(-v2_dot(m, in), 0.3f));
+}
+
+static void strip_flat(V2 a, V2 b, V2 ma, V2 mb, float r0, float r1, float y, GXColor c0, GXColor c1) {
+    V3 up = v3(0, 1, 0);
+    V2 q[4] = {v2_add(a, v2_scale(ma, r0)), v2_add(b, v2_scale(mb, r0)), v2_add(b, v2_scale(mb, r1)), v2_add(a, v2_scale(ma, r1))};
+    oquad(vx(v2_to3(q[0], y), up, c0, 0, 0), vx(v2_to3(q[1], y), up, c0, 0, 0), vx(v2_to3(q[2], y), up, c1, 0, 0), vx(v2_to3(q[3], y), up, c1, 0, 0));
+}
+
 // contact darkening along every rail and the sun's shadow of the rails on the lacquer
 static void build_shade(void) {
     mb_begin(0);
@@ -644,24 +663,20 @@ static void build_shade(void) {
     GXColor dk = rgba(22, 14, 18, 0);
     V3 up = v3(0, 1, 0);
     float y = 0.0008f;
-    for (int r = 0; r < t->nrail; r++)
-        for (int i = 0; i + 1 < t->rail_n[r]; i++) {
-            V2 a = t->rail[r][i], b = t->rail[r][i + 1], o = seg_out(t->rail[r], i), in = v2_scale(o, -1);
-            // contact line
-            V2 a1 = v2_add(a, v2_scale(in, 0.035f)), b1 = v2_add(b, v2_scale(in, 0.035f));
-            oquad(vx(v3(a.x, y, a.z), up, with_alpha(dk, 0.5f), 0, 0), vx(v3(b.x, y, b.z), up, with_alpha(dk, 0.5f), 0, 0),
-                  vx(v3(b1.x, y, b1.z), up, dk, 0, 0), vx(v3(a1.x, y, a1.z), up, dk, 0, 0));
+    for (int r = 0; r < t->nrail; r++) {
+        const V2* p = t->rail[r];
+        int n = t->rail_n[r];
+        for (int i = 0; i + 1 < n; i++) {
+            V2 in = v2_scale(seg_out(p, i), -1);
+            V2 ma = shade_mitre(p, n, i, in), mb = shade_mitre(p, n, i + 1, in);
+            strip_flat(p[i], p[i + 1], ma, mb, 0, 0.035f, y, with_alpha(dk, 0.5f), dk);
             // cast shadow: the rail top's edge thrown along the sun
             float reach = v2_dot(v2_scale(s_shadow_dir, RAIL_H), in) - 0.03f;
-            if (reach > 0.005f) {
-                V2 a2 = v2_add(a, v2_scale(in, reach)), b2 = v2_add(b, v2_scale(in, reach));
-                V2 a3 = v2_add(a, v2_scale(in, reach + 0.025f)), b3 = v2_add(b, v2_scale(in, reach + 0.025f));
-                oquad(vx(v3(a.x, y, a.z), up, with_alpha(dk, 0.32f), 0, 0), vx(v3(b.x, y, b.z), up, with_alpha(dk, 0.32f), 0, 0),
-                      vx(v3(b2.x, y, b2.z), up, with_alpha(dk, 0.26f), 0, 0), vx(v3(a2.x, y, a2.z), up, with_alpha(dk, 0.26f), 0, 0));
-                oquad(vx(v3(a2.x, y, a2.z), up, with_alpha(dk, 0.26f), 0, 0), vx(v3(b2.x, y, b2.z), up, with_alpha(dk, 0.26f), 0, 0),
-                      vx(v3(b3.x, y, b3.z), up, dk, 0, 0), vx(v3(a3.x, y, a3.z), up, dk, 0, 0));
-            }
+            if (reach < 0.005f) continue;
+            strip_flat(p[i], p[i + 1], ma, mb, 0, reach, y, with_alpha(dk, 0.32f), with_alpha(dk, 0.26f));
+            strip_flat(p[i], p[i + 1], ma, mb, reach, reach + 0.025f, y, with_alpha(dk, 0.26f), dk);
         }
+    }
     s_m_shade = mb_end(0);
 
     // the table's shadow on the deck: a soft rounded rectangle thrown along the sun
@@ -693,10 +708,14 @@ static void build_chute(void) {
         float H, L;
         table_side(T->goal[g].side, &t, &o, &H, &L);
         float b0 = H, b1 = H + POCKET_D, a = GOAL_HW;
+        GXColor mid = color_lerp(top, bot, RAIL_H / (RAIL_H - d));
         for (int k = -1; k <= 1; k += 2) {
-            V2 p0 = sp(t, o, k * a, b0), p1 = sp(t, o, k * a, b1);
+            // above the surface the rail's end cap already closes the first stretch
+            V2 p0 = sp(t, o, k * a, b0), p1 = sp(t, o, k * a, b1), pl = sp(t, o, k * a, b0 + LIP);
             V3 n = v3(-k * t.x, 0, -k * t.z);
-            oquad(vx(v3(p0.x, RAIL_H, p0.z), n, top, 0, 0), vx(v3(p1.x, RAIL_H, p1.z), n, top, 0, 0), vx(v3(p1.x, d, p1.z), n, bot, 0, 0),
+            oquad(vx(v3(pl.x, RAIL_H, pl.z), n, top, 0, 0), vx(v3(p1.x, RAIL_H, p1.z), n, top, 0, 0), vx(v3(p1.x, 0, p1.z), n, mid, 0, 0),
+                  vx(v3(pl.x, 0, pl.z), n, mid, 0, 0));
+            oquad(vx(v3(p0.x, 0, p0.z), n, mid, 0, 0), vx(v3(p1.x, 0, p1.z), n, mid, 0, 0), vx(v3(p1.x, d, p1.z), n, bot, 0, 0),
                   vx(v3(p0.x, d, p0.z), n, bot, 0, 0));
         }
         V2 q0 = sp(t, o, -a, b1), q1 = sp(t, o, a, b1), f0 = sp(t, o, -a, b0), f1 = sp(t, o, a, b0);

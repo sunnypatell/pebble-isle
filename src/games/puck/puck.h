@@ -21,6 +21,7 @@ extern float g_hl, g_hw;
 #define RECT_HW     0.85f
 #define SQUARE_H    1.12f
 #define CORNER_R    0.16f          // rounded rail corners
+#define CORNER_SEG  6
 extern float g_goal_hw;            // goal mouth half width: wider on the crowded square table
 #define GOAL_HW     g_goal_hw
 #define POCKET_D    0.16f          // depth of the goal slot behind the end rail
