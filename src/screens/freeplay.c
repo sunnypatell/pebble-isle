@@ -20,7 +20,7 @@ static int focused(void) { return wrap_i(s_target); }
 
 #define CARD_Y UI_TOP
 #define CARD_H 268.0f
-#define ART_H 128.0f
+#define ART_H 118.0f
 static float card_w(void) { return UI_W > 700 ? 300 : 272; }
 // neighbours peek in from the sides; on 4:3 only their art edge shows
 static float spacing(void) { return UI_W > 700 ? 268 : 236; }
