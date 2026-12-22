@@ -55,7 +55,8 @@ static TimeOfDay s_prev_time;
 static Rng s_rng;
 static int s_leader, s_lead_changes;
 static float s_win_t;                // when the first raft crossed
-static int s_finish_order[MAX_RAFTS], s_nfinished;
+static int s_nfinished;
+static float s_end_t;                // the clock stops here once the race is over
 static int s_hitpause;
 static float s_music_layer, s_amb_vol;
 static int s_upd_frame;
@@ -427,8 +428,7 @@ static void init(const MatchSetup* setup) {
     s_prev_time_chk = -1;
     s_rec_n = 0;
     s_cam_init = false;
-    memset(s_finish_order, 0, sizeof s_finish_order);
-    memset(s_off_t, 0, sizeof s_off_t);
+    s_end_t = -1;
     for (int i = 0; i < MAX_RAFTS; i++) g_catchup[i] = 1.0f;
     s_fuzz = test_get_int("fuzz", 0);
     s_fuzz_rng.s = setup->seed * 2246822519u + 3266489917u;
@@ -760,15 +760,16 @@ static void race_rules(void) {
         // finish line (checked against where the raft was before this frame's substeps)
         if (s_frame_s0[i] < g_crs.finish_s && r->s >= g_crs.finish_s) {
             r->finished = true;
-            r->finish_t = g_time;
-            s_finish_order[s_nfinished++] = i;
+            // the moment within this step, so a photo finish goes to the crew that was ahead
+            r->finish_t = g_time - DT * saturate((r->s - g_crs.finish_s) / maxf(r->s - s_frame_s0[i], 1e-3f));
+            s_nfinished++;
             if (s_win_t < 0) s_win_t = g_time;
             bool first = s_nfinished == 1;
             sfx_play(first ? SFX_CHEER : SFX_APPLAUSE, first ? 0.6f : 0.4f, 1.0f, pan_of(r->p));
             world_life_react(first ? LIFE_CHEER : LIFE_APPLAUSE);
             fx_burst(FX_CONFETTI, v3_add(r->p, v3(0, 2.5f, 0)), first ? 40 : 16, 3.0f, PLAYER_COLORS[i], 0.14f);
             rumble(i, 10);
-            test_log("rapids: slot %d finished %d at %.2fs (+%.1f pen) gates=%d", i, s_nfinished, g_time, r->penalty, r->gates);
+            test_log("rapids: slot %d finished %d at %.2fs (+%.1f pen) gates=%d", i, s_nfinished, r->finish_t, r->penalty, r->gates);
             continue;
         }
         if (s_solo) continue;
@@ -785,6 +786,13 @@ static void race_rules(void) {
 static void update_leader(void) {
     int order[MAX_RAFTS];
     standings(order);
+    // two crews side by side keep their places until one is clearly ahead
+    for (int k = 0; k + 1 < g_nraft; k++) {
+        const Raft *a = &g_raft[order[k]], *b = &g_raft[order[k + 1]];
+        if (s_pl[order[k + 1]].place && s_pl[order[k + 1]].place < s_pl[order[k]].place && !a->finished && a->penalty == b->penalty && a->s - b->s < 0.4f) {
+            int t = order[k]; order[k] = order[k + 1]; order[k + 1] = t;
+        }
+    }
     for (int k = 0; k < g_nraft; k++) s_pl[order[k]].place = k + 1;
     int lead = order[0];
     if (s_leader < 0) s_leader = lead;
@@ -928,6 +936,8 @@ static bool update(void) {
             if (all || timeout) {
                 s_phase = PH_FINISH;
                 s_pt = 0;
+                s_end_t = g_time;
+                for (int i = 0; i < g_nraft && all; i++) s_end_t = i ? maxf(s_end_t, g_raft[i].finish_t) : g_raft[i].finish_t;
                 if (s_solo) {
                     if (g_raft[0].finished) solo_finish();
                     sfx_play(s_medal >= 1 ? SFX_FANFARE : SFX_TIMEUP, 0.6f, 1.0f, 0);
@@ -1082,7 +1092,7 @@ static void fmt_time(float t, char* out, int n) {
 
 static void draw_clock(void) {
     char buf[16];
-    fmt_time(g_time, buf, sizeof buf);
+    fmt_time(s_end_t >= 0 ? s_end_t : g_time, buf, sizeof buf);
     float w = 150, h = 44, x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 2;
     d2_skew_shadow(x, y + 4, w + 5, h, 12, 0, 12, rgba(0, 16, 40, 60));
     d2_skew_rect_grad(x, y, w, h, 12, rgba(36, 46, 64, 240), rgba(20, 27, 40, 240));
