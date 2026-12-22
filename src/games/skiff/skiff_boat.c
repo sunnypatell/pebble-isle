@@ -101,12 +101,6 @@ static V3 hull_nrm(int i, int j) {
     return n;
 }
 
-static void quad_out(u16 a, u16 b, u16 c, u16 d, V3 pa, V3 pb, V3 pc, V3 out) {
-    V3 n = v3_cross(v3_sub(pb, pa), v3_sub(pc, pa));
-    if (v3_dot(n, out) >= 0) mb_quad(a, b, c, d);
-    else mb_quad(a, d, c, b);
-}
-
 // one colour band of the hull skin between profile points j0..j1, both sides
 static void hull_band(int j0, int j1, GXColor col, bool uv) {
     for (int side = -1; side <= 1; side += 2) {
@@ -127,7 +121,7 @@ static void hull_band(int j0, int j1, GXColor col, bool uv) {
                 pb.x *= side;
                 pc.x *= side;
                 V3 mid = v3_scale(v3_add(pa, pc), 0.5f);
-                quad_out(a, b, c, d, pa, pb, pc, v3(mid.x, mid.y - 0.1f, 0));
+                sk_quad_out(a, b, c, d, pa, pb, pc, v3(mid.x, mid.y - 0.1f, 0));
             }
     }
 }
@@ -138,7 +132,7 @@ static void transom_band(int j0, int j1, GXColor col) {
         V3 l0 = v3(-r0.x, r0.y, r0.z), l1 = v3(-r1.x, r1.y, r1.z);
         V3 n = v3(0, 0, -1);
         u16 a = mb_vert(l0, n, col), b = mb_vert(r0, n, col), c = mb_vert(r1, n, col), d = mb_vert(l1, n, col);
-        quad_out(a, b, c, d, l0, r0, r1, n);
+        sk_quad_out(a, b, c, d, l0, r0, r1, n);
     }
 }
 
@@ -163,12 +157,12 @@ static void build_hull(void) {
             V3 up = v3(0, 1, 0);
             u16 q0 = mb_vert_uv(p0, up, WHITE, a.z, 0), q1 = mb_vert_uv(p1, up, WHITE, b.z, 0), q2 = mb_vert_uv(p2, up, WHITE, b.z, 0.1f),
                 q3 = mb_vert_uv(p3, up, WHITE, a.z, 0.1f);
-            quad_out(q0, q1, q2, q3, p0, p1, p2, up);
+            sk_quad_out(q0, q1, q2, q3, p0, p1, p2, up);
             // the cap's outer lip
             V3 l0 = v3(p0.x, a.y - 0.01f, a.z), l1 = v3(p1.x, b.y - 0.01f, b.z), on = v3((float)side, 0, 0);
             u16 r0 = mb_vert_uv(l0, on, WHITE, a.z, 0.2f), r1 = mb_vert_uv(l1, on, WHITE, b.z, 0.2f), r2 = mb_vert_uv(p1, on, WHITE, b.z, 0.25f),
                 r3 = mb_vert_uv(p0, on, WHITE, a.z, 0.25f);
-            quad_out(r0, r1, r2, r3, l0, l1, p1, on);
+            sk_quad_out(r0, r1, r2, r3, l0, l1, p1, on);
         }
     {
         V3 st = hull_pt(0, 6);
@@ -196,9 +190,9 @@ static void build_hull(void) {
             u16 a = base + i * 6, b = a + 6;
             V3 pa = hull_pt(i, 6), pb = hull_pt(i + 1, 6);
             V3 up = v3(0, 1, 0);
-            quad_out(a + 2, b + 2, b + 3, a + 3, v3(side * (pa.x - 0.075f), pa.y, pa.z), v3(side * (pb.x - 0.075f), pb.y, pb.z),
+            sk_quad_out(a + 2, b + 2, b + 3, a + 3, v3(side * (pa.x - 0.075f), pa.y, pa.z), v3(side * (pb.x - 0.075f), pb.y, pb.z),
                      v3(side * (pb.x - 0.075f), DECK_Y, pb.z), v3(-side, 0, 0));
-            quad_out(a + 4, b + 4, b + 5, a + 5, v3(side * (pa.x - 0.075f), DECK_Y, pa.z), v3(side * (pb.x - 0.075f), DECK_Y, pb.z),
+            sk_quad_out(a + 4, b + 4, b + 5, a + 5, v3(side * (pa.x - 0.075f), DECK_Y, pa.z), v3(side * (pb.x - 0.075f), DECK_Y, pb.z),
                      v3(0, DECK_Y, pb.z), up);
         }
     }

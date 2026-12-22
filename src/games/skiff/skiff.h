@@ -137,6 +137,8 @@ float sk_noise(float x, float y, int px, int py);
 float sk_hash(int x, int y);
 // builder helpers: T * Ry * Rx * Rz * S
 void sk_trs(Mtx out, V3 p, V3 r, V3 s);
+// a quad wound to face out, whatever order its corners come in (pa, pb, pc: the first three)
+void sk_quad_out(u16 a, u16 b, u16 c, u16 d, V3 pa, V3 pb, V3 pc, V3 out);
 void sk_box(V3 c, V3 size, V3 rot, GXColor col);
 void sk_box_uv(V3 c, V3 size, V3 rot, GXColor col, float uv_scale);
 void sk_beam(V3 a, V3 b, float w, float h, GXColor col);

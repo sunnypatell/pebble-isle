@@ -100,17 +100,17 @@ static float texel(int kind, float u, float v, int x, int y) {
             return saturate(0.68f + tone + 0.22f * (grain - 0.5f) - bevel - streak - lichen - 0.34f * joint);
         }
         case TX_COPING: {
-            // long capping slabs: one course, joints every slab, worn arrises and scuffed tops
+            // capping slabs, one course deep. the tile covers 6 x 1.44 units, so grain is finer along than across
             float nb = 5, cu = u * nb;
             int bi = (int)floorf(cu);
             float f = cu - bi;
             float jit = 0.12f * (sk_hash(bi % 5, 17) - 0.5f);
-            float joint = smoothstep(0.016f, 0.006f, fminf(fabsf(f - jit), fabsf(f - 1 - jit)) / nb * 5);
+            float joint = smoothstep(0.013f, 0.005f, minf(fabsf(f - jit), fabsf(f - 1 - jit)));
             float tone = 0.12f * (sk_hash(bi % 5, 29) - 0.5f);
-            float grain = sk_noise(u * 20, v * 20, 20, 20) * 0.5f + sk_noise(u * 70, v * 70, 70, 70) * 0.3f + sk_hash(x, y) * 0.2f;
-            float edge = 0.1f * smoothstep(0.12f, 0.02f, fminf(v, 1 - v));
-            float scuff = 0.06f * smoothstep(0.6f, 0.85f, sk_noise(u * 12, v * 4, 12, 4));
-            return saturate(0.74f + tone + 0.2f * (grain - 0.5f) - edge - scuff - 0.3f * joint);
+            float grain = sk_noise(u * 36, v * 9, 36, 9) * 0.35f + sk_noise(u * 110, v * 27, 110, 27) * 0.4f + sk_hash(x, y) * 0.25f;
+            float edge = 0.08f * smoothstep(0.09f, 0.01f, minf(v, 1 - v));
+            float scuff = 0.07f * smoothstep(0.55f, 0.85f, sk_noise(u * 26, v * 7, 26, 7));
+            return saturate(0.76f + tone + 0.22f * (grain - 0.5f) - edge - scuff - 0.3f * joint);
         }
         case TX_WATER: {
             // the ripples' lit and shaded faces around mid grey (x2 modulate keeps the base)
@@ -164,7 +164,7 @@ static void tex_mips(Texture* t, int w, int h, int kind) {
 void sk_tex_build(void) {
     tex_mips(&g_tx_wood, 128, 128, TX_WOOD);
     tex_mips(&g_tx_stone, 128, 128, TX_STONE);
-    tex_mips(&g_tx_coping, 128, 128, TX_COPING);
+    tex_mips(&g_tx_coping, 256, 64, TX_COPING);
     tex_mips(&g_tx_water, 128, 128, TX_WATER);
     tex_mips(&g_tx_glint, 128, 128, TX_GLINT);
     tex_mips(&g_tx_foam, 128, 128, TX_FOAM);
@@ -274,6 +274,12 @@ void sk_trs(Mtx out, V3 p, V3 r, V3 s) {
     out[0][3] = p.x;
     out[1][3] = p.y;
     out[2][3] = p.z;
+}
+
+void sk_quad_out(u16 a, u16 b, u16 c, u16 d, V3 pa, V3 pb, V3 pc, V3 out) {
+    V3 n = v3_cross(v3_sub(pb, pa), v3_sub(pc, pa));
+    if (v3_dot(n, out) >= 0) mb_quad(a, b, c, d);
+    else mb_quad(a, d, c, b);
 }
 
 void sk_box(V3 c, V3 size, V3 rot, GXColor col) {

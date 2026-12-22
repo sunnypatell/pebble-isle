@@ -38,6 +38,8 @@ static Obstacle* add_round(int kind, float x, float z, float r) {
     return o;
 }
 
+#define LAMP_H  1.75f              // the far lanterns stay clear of the chips along the top
+#define FILLET  1.25f              // half size of the blocks that cut the basin's corners
 static void add_lamp(float x, float z, float top) {
     Arena* a = &g_arena;
     if (a->nlamps < ARRAY_LEN(a->lamps)) a->lamps[a->nlamps++] = v3(x, top, z);
@@ -55,8 +57,8 @@ static void walls_and_spawns(void) {
     add_box(OB_WALL, -hx - t * 0.5f, 0, t * 0.5f, hz, 0);
     add_box(OB_WALL, hx + t * 0.5f, 0, t * 0.5f, hz, 0);
     for (int sx = -1; sx <= 1; sx += 2)
-        for (int sz = -1; sz <= 1; sz += 2) add_box(OB_WALL, sx * hx, sz * hz, 1.25f, 1.25f, PI_F * 0.25f);
-    float lamp_y = WALL_TOP + 2.35f;
+        for (int sz = -1; sz <= 1; sz += 2) add_box(OB_WALL, sx * hx, sz * hz, FILLET, FILLET, PI_F * 0.25f);
+    float lamp_y = WALL_TOP + LAMP_H;
     for (int k = -1; k <= 1; k += 2) {
         add_lamp(k * 8.6f, -hz - t * 0.5f, lamp_y);
         add_lamp(k * 8.6f, hz + t * 0.5f, lamp_y);
@@ -87,7 +89,7 @@ static void build_boatyard(void) {
     o->variant = 1;
     add_round(OB_BARRELS, 3.0f, -5.0f, 0.62f);
     add_round(OB_BARRELS, -3.0f, 5.2f, 0.62f);
-    add_lamp(0, 0, WALL_TOP + 2.35f);
+    add_lamp(0, 0, WALL_TOP + LAMP_H);
     a->sand_x = -7.5f;
     a->sand_z = 0.5f;
     a->sand_r = 3.2f;
@@ -141,8 +143,8 @@ static void arena_build_lantern_quay(void) {
     }
     a->boom_at = 18.0f;
 
-    add_lamp(-3.2f, -hz + 3.0f, WALL_TOP + 2.35f);
-    add_lamp(3.2f, hz - 3.0f, WALL_TOP + 2.35f);
+    add_lamp(-3.2f, -hz + 3.0f, WALL_TOP + LAMP_H);
+    add_lamp(3.2f, hz - 3.0f, WALL_TOP + LAMP_H);
 }
 
 // ---------------------------------------------------------------- queries
@@ -305,30 +307,115 @@ static void long_frame(const Obstacle* o, float* L, float* W, float* yaw) {
     *yaw = o->yaw + (swap ? PI_F * 0.5f : 0);
 }
 
-// a wall or jetty block: stacked courses so the wet band has vertices to shade, a coping cap above
+// stacked courses so the wet band has vertices to shade. a corner fillet shows only the face across the corner
 static void masonry(const Obstacle* o) {
+    static const float YS[4] = {-1.4f, 0.06f, 0.40f, WALL_TOP - 0.16f};
     float L, W, yaw;
     long_frame(o, &L, &W, &yaw);
-    float ys[4] = {-1.1f, 0.06f, 0.40f, WALL_TOP - 0.16f};
     for (int k = 0; k < 3; k++) {
-        float y0 = ys[k], y1 = ys[k + 1];
+        float y0 = YS[k], y1 = YS[k + 1];
+        if (o->kind == OB_WALL && o->yaw != 0) {
+            V3 n = v3_norm(v3(-o->x / ARENA_HX, 0, -o->z / ARENA_HZ)), t = v3(-n.z, 0, n.x), c = v3(o->x + n.x * FILLET, 0, o->z + n.z * FILLET);
+            u16 i[4];
+            V3 q[4];
+            for (int v = 0; v < 4; v++) {
+                float a = (v == 1 || v == 2) ? FILLET : -FILLET, y = v < 2 ? y0 : y1;
+                q[v] = v3(c.x + t.x * a, y, c.z + t.z * a);
+                i[v] = mb_vert_uv(q[v], n, C_STONE, a / 2.6f, (v < 2 ? y0 - y1 : y1 - y0) * 0.5f / 2.6f);
+            }
+            sk_quad_out(i[0], i[1], i[2], i[3], q[0], q[1], q[2], n);
+            continue;
+        }
         sk_box_uv(v3(o->x, (y0 + y1) * 0.5f, o->z), v3(L * 2, y1 - y0, W * 2), v3(0, yaw, 0), C_STONE, 2.6f);
     }
 }
 
-static void coping_cap(const Obstacle* o) {
-    float L, W, yaw;
-    long_frame(o, &L, &W, &yaw);
-    float y = WALL_TOP - 0.08f;
-    sk_box_uv(v3(o->x, y, o->z), v3(L * 2 + 0.14f, 0.16f, W * 2 + 0.14f), v3(0, yaw, 0), C_COPING, 6.0f);
-    // a worn arris along each exposed edge catches the low sun
-    float c = cosf(yaw), s = sinf(yaw);
-    for (int side = -1; side <= 1; side += 2) {
-        float ax = s * side, az = c * side;
-        float ex = o->x + ax * (W + 0.07f), ez = o->z + az * (W + 0.07f);
-        if (arena_point_solid(o->x + ax * (W + 0.5f), o->z + az * (W + 0.5f), 0)) continue;
-        sk_box_uv(v3(ex, WALL_TOP - 0.005f, ez), v3(L * 2 + 0.1f, 0.075f, 0.075f), v3(PI_F * 0.25f, yaw, 0), rgb(218, 206, 186), 6.0f);
+// ---- the capping slabs: one ring round the basin, one course per jetty, no two in the same plane
+#define LIP     0.07f              // overhang past the wall face
+#define BEVEL   0.05f
+
+// stone under a lantern takes its light
+static GXColor lamplit(float x, float z, GXColor c) {
+    float w = 0;
+    for (int i = 0; i < g_arena.nlamps; i++) {
+        float dx = x - g_arena.lamps[i].x, dz = z - g_arena.lamps[i].z;
+        w += expf(-(dx * dx + dz * dz) * 0.5f);
     }
+    return color_lerp(c, rgb(255, 230, 184), minf(w, 1) * 0.95f);
+}
+
+// slabs between an inner edge a..b and an outer edge c..d; u runs along the course, v across it
+static void slab_course(V3 a, V3 b, V3 c, V3 d, int nu, int nv) {
+    u16 first = mb_count();
+    float len = v3_dist(a, b), ox = a.x + a.z;
+    for (int j = 0; j <= nv; j++)
+        for (int i = 0; i <= nu; i++) {
+            float u = (float)i / nu, v = (float)j / nv;
+            V3 p = v3_lerp(v3_lerp(a, b, u), v3_lerp(c, d, u), v);
+            mb_vert_uv(p, v3(0, 1, 0), lamplit(p.x, p.z, C_COPING), (ox + u * len) / 6.0f, v);
+        }
+    V3 up = v3(0, 1, 0), e0 = v3_scale(v3_sub(b, a), 1.0f / nu), e1 = v3_scale(v3_sub(c, a), 1.0f / nv);
+    for (int j = 0; j < nv; j++)
+        for (int i = 0; i < nu; i++) {
+            u16 q = first + j * (nu + 1) + i;
+            sk_quad_out(q, q + 1, q + nu + 2, q + nu + 1, a, v3_add(a, e0), v3_add(v3_add(a, e0), e1), up);
+        }
+}
+
+// the exposed edge from a to b (at the bevel's top) facing n: a worn bevel that catches the low sun, then the lip
+static void slab_edge(V3 a, V3 b, V3 n, bool plain) {
+    int k = plain ? 1 : (int)(v3_dist(a, b) / 1.0f) + 1;
+    V3 up = v3_norm(v3_add(n, v3(0, 1, 0)));
+    for (int i = 0; i < k; i++) {
+        V3 p = v3_lerp(a, b, (float)i / k), q = v3_lerp(a, b, (float)(i + 1) / k);
+        V3 lo = v3_add(v3_scale(n, BEVEL), v3(0, -BEVEL, 0)), foot = v3_add(v3_scale(n, BEVEL), v3(0, -0.17f, 0));
+        GXColor cp = lamplit(p.x, p.z, rgb(222, 212, 192)), cq = lamplit(q.x, q.z, rgb(222, 212, 192)), dk = rgb(150, 146, 138);
+        V3 p1 = v3_add(p, lo), q1 = v3_add(q, lo), p2 = v3_add(p, foot), q2 = v3_add(q, foot);
+        float u0 = (p.x + p.z) / 6.0f, u1 = (q.x + q.z) / 6.0f;
+        sk_quad_out(mb_vert_uv(p, up, cp, u0, 0.3f), mb_vert_uv(q, up, cq, u1, 0.3f), mb_vert_uv(q1, up, cq, u1, 0.34f), mb_vert_uv(p1, up, cp, u0, 0.34f), p, q, q1, up);
+        sk_quad_out(mb_vert_uv(p1, n, dk, u0, 0.4f), mb_vert_uv(q1, n, dk, u1, 0.4f), mb_vert_uv(q2, n, dk, u1, 0.5f), mb_vert_uv(p2, n, dk, u0, 0.5f), p1, q1, q2, n);
+    }
+}
+
+static void quay_cap(void) {
+    // the slab tops stop a bevel short of the lip. (xi, zi): straight runs, cut back to a and b by the fillets
+    float in = LIP - BEVEL, xi = ARENA_HX - in, zi = ARENA_HZ - in, xo = ARENA_HX + WALL_T + LIP - BEVEL, zo = ARENA_HZ + WALL_T + LIP - BEVEL;
+    float cut = FILLET * 1.41421f + in * 0.41421f, a = ARENA_HX - cut, b = ARENA_HZ - cut, y = WALL_TOP;
+    for (int s = -1; s <= 1; s += 2) {
+        V3 n = v3(0, 0, -s);
+        slab_course(v3(-a, y, s * zi), v3(a, y, s * zi), v3(-a, y, s * zo), v3(a, y, s * zo), 32, 2);
+        slab_edge(v3(-a, y, s * zi), v3(a, y, s * zi), n, false);
+        slab_edge(v3(-xo, y, s * zo), v3(xo, y, s * zo), v3(0, 0, s), true);
+        n = v3(-s, 0, 0);
+        slab_course(v3(s * xi, y, -b), v3(s * xi, y, b), v3(s * xo, y, -b), v3(s * xo, y, b), 1, 1);
+        slab_edge(v3(s * xi, y, -b), v3(s * xi, y, b), n, true);
+        slab_edge(v3(s * xo, y, -zo), v3(s * xo, y, zo), v3(s, 0, 0), true);
+        for (int t = -1; t <= 1; t += 2) {
+            // the corner itself: one five-sided slab
+            V3 c[5] = {v3(s * a, y, t * zi), v3(s * xi, y, t * b), v3(s * xo, y, t * b), v3(s * xo, y, t * zo), v3(s * a, y, t * zo)};
+            u16 i[5];
+            for (int k = 0; k < 5; k++) i[k] = mb_vert_uv(c[k], v3(0, 1, 0), C_COPING, c[k].x / 6.0f, c[k].z / 1.44f);
+            for (int k = 1; k < 4; k++) {
+                if (s * t > 0) mb_tri(i[0], i[k + 1], i[k]);
+                else mb_tri(i[0], i[k], i[k + 1]);
+            }
+            slab_edge(c[0], c[1], v3(-s * 0.70711f, 0, -t * 0.70711f), true);
+        }
+    }
+}
+
+static void jetty_cap(const Obstacle* o) {
+    float in = LIP - BEVEL, x0 = o->x - o->hx - in, x1 = o->x + o->hx + in, z0 = o->z - o->hz - in, z1 = o->z + o->hz + in, y = WALL_TOP;
+    // where it meets the quay the course simply butts up against the ring
+    float quay = ARENA_HZ - LIP;
+    bool far = z0 < -quay, near = z1 > quay;
+    if (far) z0 = -quay;
+    if (near) z1 = quay;
+    slab_course(v3(x0, y, z0), v3(x0, y, z1), v3(x1, y, z0), v3(x1, y, z1), 8, 4);
+    slab_edge(v3(x0, y, z0), v3(x0, y, z1), v3(-1, 0, 0), false);
+    slab_edge(v3(x1, y, z0), v3(x1, y, z1), v3(1, 0, 0), false);
+    if (!far) slab_edge(v3(x0, y, z0), v3(x1, y, z0), v3(0, 0, -1), false);
+    if (!near) slab_edge(v3(x0, y, z1), v3(x1, y, z1), v3(0, 0, 1), false);
 }
 
 // weed and slime at the tide line: a ragged skirt along every face the water touches
@@ -363,10 +450,10 @@ static void weed_skirt(const Obstacle* o) {
 
 static void bollard(float x, float z) {
     float y = WALL_TOP;
-    sk_cyl(v3(x, y, z), 0.13f, 0.30f, 6, C_IRON, false);
+    sk_cyl(v3(x, y, z), 0.13f, 0.30f, 10, C_IRON, false);
     Mtx m;
     sk_trs(m, v3(x, y + 0.30f, z), v3(0, 0, 0), v3(0.19f, 0.09f, 0.19f));
-    mb_hemisphere(m, 6, 2, C_IRON);
+    mb_hemisphere(m, 10, 2, C_IRON);
 }
 
 static void ladder(float x, float z, float nx, float nz) {
@@ -499,10 +586,9 @@ void arena_meshes_build(void) {
     s_m_weed = mb_end(0);
 
     mb_begin(0);
-    for (int i = 0; i < a->nobs; i++) {
-        Obstacle* o = &a->obs[i];
-        if (o->kind == OB_WALL || o->kind == OB_JETTY) coping_cap(o);
-    }
+    quay_cap();
+    for (int i = 0; i < a->nobs; i++)
+        if (a->obs[i].kind == OB_JETTY) jetty_cap(&a->obs[i]);
     s_m_coping = mb_end(0);
 
     mb_begin(0);
@@ -552,17 +638,17 @@ void arena_meshes_build(void) {
             // piles hold the pontoon at each end
             for (int s = -1; s <= 1; s += 2) {
                 float px = o->x + s * (o->hx + 0.22f), pz = o->z;
-                sk_cyl(v3(px, -1.2f, pz), 0.2f, 2.9f, 8, C_PILE, true);
-                sk_cyl(v3(px, 1.62f, pz), 0.22f, 0.08f, 8, rgb(70, 60, 52), true);
+                sk_cyl(v3(px, -1.2f, pz), 0.2f, 2.9f, 14, C_PILE, true);
+                sk_cyl(v3(px, 1.62f, pz), 0.22f, 0.08f, 14, rgb(70, 60, 52), true);
             }
         } else if (o->kind == OB_BOOM) {
             // the hinge pile the boom swings on
-            sk_cyl(v3(o->px, -1.2f, o->pz), 0.24f, 2.7f, 8, C_PILE, true);
+            sk_cyl(v3(o->px, -1.2f, o->pz), 0.24f, 2.7f, 14, C_PILE, true);
             Mtx m;
             sk_trs(m, v3(o->px, 0.35f, o->pz), v3(0, 0, 0), v3(1, 1, 1));
-            mb_torus(m, 0.27f, 0.05f, 8, 3, C_IRON);
+            mb_torus(m, 0.27f, 0.05f, 14, 4, C_IRON);
         } else if (o->kind == OB_POST) {
-            sk_cyl(v3(o->x, -1.2f, o->z), o->r, 3.0f, 10, C_PILE, true);
+            sk_cyl(v3(o->x, -1.2f, o->z), o->r, 3.0f, 14, C_PILE, true);
             Mtx m;
             sk_trs(m, v3(o->x, 0.9f, o->z), v3(0, 0, 0), v3(1, 1, 1));
             mb_torus(m, o->r + 0.03f, 0.045f, 12, 5, rgb(196, 176, 130));
