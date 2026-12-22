@@ -232,14 +232,15 @@ static void boost_gauge(const GlView* v, float x, float y, float k) {
 
 static void pops(const GlView* v, float k) {
     const GlRacer* r = &g.r[v->racer];
-    float cx = v->x + v->w * 0.5f, base = v->y + v->h * 0.24f;
+    // a quarter of a 4:3 screen has no room between the place and the clock: go below them
+    float cx = v->x + v->w * 0.5f, base = v->y + v->h * (v->w < 340 ? 0.4f : 0.24f);
     int shown = 0;
     text_font(FONT_DISPLAY);
     for (int i = 0; i < GL_POPS; i++) {
         const GlPop* p = &r->pop[i];
         if (p->age > 1.3f) continue;
         float in = ease_out_cubic(p->age / 0.18f);
-        float a = in * (1.0f - smoothstep(0.95f, 1.3f, p->age));
+        float a = in * (1.0f - smoothstep(0.95f, 1.3f, p->age)) * (g.phase == PH_END && g.nviews > 1 ? 1.0f - saturate(g.end_t * 5) : 1.0f);
         float s = 30 * k * p->size;
         float y = base + shown * 36 * k - 8 * k * ease_out_cubic(p->age);
         float w = text_width(p->text, s) + 34 * k;
@@ -432,8 +433,8 @@ void gl_hud_view(int vi) {
         char big[16], tb[16];
         if (out_of_time) snprintf(tb, sizeof tb, "DNF");
         else gl_format_time(tb, sizeof tb, r->finish_time + g.penalty);
-        // the finish banner crosses the middle of the screen: stay below it
-        float cx = v->x + v->w * 0.5f, cy = v->y + v->h * (g.nviews == 1 ? 0.7f : 0.62f);
+        // the finish banner crosses the middle of the screen: stay clear of it
+        float cx = v->x + v->w * 0.5f, cy = v->y + v->h * (g.nviews == 1 ? 0.7f : v->y > 0 ? 0.62f : 0.42f);
         float w = 300 * k, h = 62 * k, x = cx - w * 0.5f - (1 - in) * 60 * k;
         panel(x, cy - h * 0.5f, w, h, 16 * k, in);
         d2_skew_rect(x, cy - h * 0.5f, 6 * k, h, 16 * k, with_alpha(PLAYER_COLORS[v->racer], in));
