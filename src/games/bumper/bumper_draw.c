@@ -344,21 +344,35 @@ static Mesh* build_ball(void) {
     return mb_end(0);
 }
 
-// circular lane line of floats that marks the arena, one mesh
+// a lane float: a fat bead with rounded shoulders, threaded on the rope along the tangent at angle a
+static void lane_float(float a, GXColor c) {
+    static const float X[4] = {-0.19f, -0.11f, 0.11f, 0.19f}, R[4] = {0.07f, 0.18f, 0.18f, 0.07f}, NX[4] = {-0.8f, -0.35f, 0.35f, 0.8f};
+    const int SEG = 8;
+    V3 at = polar(BB_LANE_R, a, 0.02f), tan = v3(-sinf(a), 0, cosf(a)), out = v3(cosf(a), 0, sinf(a));
+    u16 base = mb_count();
+    for (int i = 0; i < 4; i++)
+        for (int j = 0; j <= SEG; j++) {
+            float t = TAU_F * j / SEG;
+            V3 rad = v3_add(v3_scale(out, cosf(t)), v3(0, sinf(t), 0));
+            mb_vert(v3_add(at, v3_add(v3_scale(tan, X[i]), v3_scale(rad, R[i]))), v3_norm(v3_add(rad, v3_scale(tan, NX[i]))), c);
+        }
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < SEG; j++) {
+            u16 p = base + i * (SEG + 1) + j, q = p + SEG + 1;
+            mb_quad(p, p + 1, q + 1, q);
+        }
+}
+
+// circular lane line of floats that marks the arena, one mesh. the buoys hang in gaps of their own
 static Mesh* build_lane(void) {
     mb_begin(0);
-    const int N = 84;
-    mb_torus(NULL, BB_LANE_R, 0.022f, 64, 3, rgb(230, 230, 224));
+    const int N = 76;
+    mb_torus(NULL, BB_LANE_R, 0.022f, 76, 4, rgb(230, 230, 224));
     for (int i = 0; i < N; i++) {
-        float a = TAU_F * i / N;
-        GXColor c = (i / 4) % 2 ? rgb(244, 244, 240) : rgb(220, 56, 52);
-        if (i % 21 < 4) c = ACCENT;
-        Mtx m;
-        mtx_trs_euler(m, polar(BB_LANE_R, a, 0.02f), v3(0, -(a + PI_F * 0.5f), PI_F * 0.5f), v3(0.19f, 0.32f, 0.19f));
-        Mtx t, mm;
-        guMtxTrans(t, 0, -0.5f, 0);
-        mtx_mul(mm, m, t);
-        mb_cylinder(mm, 6, true, c);
+        int q = i % 19;
+        float a = TAU_F * (i + 0.5f) / N + PI_F * 0.25f;
+        if (q == 0 || q == 18) continue;   // either side of a buoy
+        lane_float(a, q > 6 && q < 12 ? ACCENT : ((q + 2) / 3) % 2 ? rgb(244, 244, 240) : rgb(220, 56, 52));
     }
     return mb_end(0);
 }
@@ -1022,8 +1036,8 @@ static void draw_buoys(void) {
         float a = k * TAU_F / 4 + 0.785f;
         Mtx m;
         float bob = sinf(bb.time * 1.6f + k) * 0.06f;
-        mtx_trs(m, bb_world(v3(cosf(a) * (BB_LANE_R + 0.2f), bob, sinf(a) * (BB_LANE_R + 0.2f))), a, v3(0.7f, 0.7f, 0.7f));
-        world_draw_buoy(m, bb.time + k);
+        mtx_trs(m, bb_world(v3(cosf(a) * BB_LANE_R, bob, sinf(a) * BB_LANE_R)), a, v3(0.7f, 0.7f, 0.7f));
+        world_draw_buoy(m, sinf(bb.time * 1.6f + k));
     }
 }
 
