@@ -477,9 +477,9 @@ static V3 sole_line(float th, float k) {
 
 static void shoe(int side, int lod, float sock) {
     // {in from the sole line toward the ankle opening, height} at the toe and at the heel
-    static const float TOE[5][2] = {{0, 0.0160f}, {0.09f, 0.0300f}, {0.36f, 0.0390f}, {0.70f, 0.0490f}, {1, 0.0610f}};
-    static const float HEEL[5][2] = {{0, 0.0160f}, {0.05f, 0.0320f}, {0.26f, 0.0450f}, {0.62f, 0.0560f}, {1, 0.0650f}};
-    static const u8 ROW_LOD[5] = {PL_FULL, PL_FAR, PL_HERO, PL_FULL, PL_FAR};
+    static const float TOE[6][2] = {{0, 0.0160f}, {0.09f, 0.0300f}, {0.36f, 0.0390f}, {0.70f, 0.0490f}, {1, 0.0610f}, {1, 0.0610f}};
+    static const float HEEL[6][2] = {{0, 0.0160f}, {0.05f, 0.0320f}, {0.26f, 0.0450f}, {0.62f, 0.0560f}, {1, 0.0650f}, {1, 0.0650f}};
+    static const u8 ROW_LOD[6] = {PL_FULL, PL_FAR, PL_HERO, PL_FULL, PL_FAR, PL_MED};
     int B = BL_FOOT_R + side, seg = SEG_SHOE[lod];
     int prev = -1;
     for (int j = 0; j < 4; j++) {
@@ -502,18 +502,19 @@ static void shoe(int side, int lod, float sock) {
         prev = b;
     }
     prev = -1;
-    for (int j = 0; j < 5; j++) {
+    for (int j = 0; j < 6; j++) {
         if (ROW_LOD[j] < lod) continue;
         int b = pb_count();
+        bool opening = j == 5;
         for (int i = 0; i < seg; i++) {
             float th = TAU_F * i / seg, w = smoothstep(0.1f, 0.9f, cosf(th));
             V3 o = sole_line(th, 0.955f), a = v3(sinf(th) * 0.0235f, 0, -0.006f + cosf(th) * 0.0270f);
             float in = lerpf(HEEL[j][0], TOE[j][0], w), y = lerpf(HEEL[j][1], TOE[j][1], w);
             V3 p = v3(lerpf(o.x, a.x, in), y, lerpf(o.z, a.z, in));
             if (j == 0) p.y += 0.0045f * powf(maxf(0, cosf(th)), 3);
-            bb_v(p, B, INK_TRIM, j == 0 ? 0.78f : j == 4 ? 0.9f : 1.0f);
+            bb_v(p, B, opening ? INK_ALT : INK_TRIM, opening ? sock * 0.85f : j == 0 ? 0.78f : j == 4 ? 0.9f : 1.0f);
         }
-        if (prev >= 0)
+        if (prev >= 0 && !opening)
             for (int i = 0; i < seg; i++) pb_quad(prev + i, prev + (i + 1) % seg, b + (i + 1) % seg, b + i);
         prev = b;
     }
@@ -549,10 +550,11 @@ static void trousers(int side, int seg, int lod, bool stripe) {
         {S, 0, PL_FAR, 0, 0.0270f, 0.0412f, 0.0426f, 0, 0, 1}, {S, 0, PL_HERO, 0, 0.0850f, 0.0384f, 0.0400f, 0, -0.001f, 1},
         {S, 0, PL_HERO, 0, 0.1350f, 0.0368f, 0.0386f, 0, 0, 1}, {S, 0, PL_FAR, 0, 0.1680f, 0.0374f, 0.0402f, 0, 0.002f, 0.97f},
         {S, 0, PL_FULL, 1, 0.1680f, 0.0374f, 0.0402f, 0, 0.002f, 0.6f}, {S, 0, PL_FULL, 0, 0.1630f, 0.0240f, 0.0260f, 0, 0, 0.3f},
+        {S, 0, PL_FULL, 0, 0.1770f, 0.0225f, 0.0250f, 0, 0, 0.4f},
     };
     int out = side ? -1 : 1;
     loft_turned(r, ARRAY_LEN(r), seg, lod, stripe ? side_turn(out, seg) : 0);
-    if (stripe && lod < PL_FAR) side_stripe(r + 2, ARRAY_LEN(r) - 4, seg, lod, out, 0.14f, INK_ALT);
+    if (stripe && lod < PL_FAR) side_stripe(r + 2, ARRAY_LEN(r) - 5, seg, lod, out, 0.14f, INK_ALT);
 }
 
 static void shorts(int side, int seg, int lod) {
