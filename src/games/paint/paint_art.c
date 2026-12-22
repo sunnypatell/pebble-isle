@@ -167,6 +167,27 @@ static void build_curb(void) {
     s_m[M_CURB] = mb_end(0);
 }
 
+// a thin wire along an arc from angle a0 to a1 round c, in the plane of u and v
+static void wire(V3 c, V3 u, V3 v, float R, float a0, float a1, float r, GXColor col) {
+    const int N = 10, K = 5;
+    V3 w = v3_norm(v3_cross(u, v));
+    u16 first = mb_count();
+    for (int i = 0; i <= N; i++) {
+        float a = lerpf(a0, a1, (float)i / N);
+        V3 out = v3_add(v3_scale(u, cosf(a)), v3_scale(v, sinf(a))), p = v3_add(c, v3_scale(out, R));
+        for (int k = 0; k <= K; k++) {
+            float b = TAU_F * k / K;
+            V3 n = v3_add(v3_scale(out, cosf(b)), v3_scale(w, sinf(b)));
+            mb_vert(v3_add(p, v3_scale(n, r)), n, col);
+        }
+    }
+    for (int i = 0; i < N; i++)
+        for (int k = 0; k < K; k++) {
+            u16 q = first + i * (K + 1) + k;
+            mb_quad(q, q + K + 1, q + K + 2, q + 1);
+        }
+}
+
 static void build_fountain(void) {
     Mtx m;
     GXColor st = rgb(222, 214, 200), lt = rgb(244, 239, 230), dk = rgb(198, 188, 172);
@@ -215,16 +236,15 @@ static void build_planter(void) {
     for (int v = 0; v < 4; v++) {
         Rng r = {0x51ab + v * 977};
         mb_begin(0);
-        static const float blob[6][4] = {{0, 0.95f, 0, 0.52f}, {0.33f, 0.85f, 0.22f, 0.36f}, {-0.3f, 0.86f, 0.25f, 0.36f},
-                                         {0.22f, 0.86f, -0.32f, 0.36f}, {-0.28f, 0.84f, -0.25f, 0.34f}, {0.02f, 1.3f, 0.02f, 0.3f}};
-        for (int k = 0; k < 6; k++) {
-            GXColor g = k % 2 ? rgb(92, 178, 78) : rgb(104, 192, 86);
-            mtx_trs(m, v3(blob[k][0], blob[k][1], blob[k][2]), 0, v3(blob[k][3], blob[k][3] * 0.9f, blob[k][3]));
-            mb_sphere(m, 12, 8, g);
+        // leaves in clumps over a dome, darker low down and toward the soil
+        for (int k = 0; k < 24; k++) {
+            float t = (k + 0.5f) / 24, a = k * 2.39996f + 0.4f * rng_f(&r), ring = sqrtf(t) * 0.56f, y = 0.72f + 0.6f * (1 - t * t) + rng_range(&r, -0.04f, 0.04f);
+            float sz = rng_range(&r, 0.19f, 0.27f) * (1.15f - 0.35f * t), l = 0.72f + 0.42f * (y - 0.72f) / 0.6f + rng_range(&r, -0.06f, 0.06f);
+            mtx_trs(m, v3(cosf(a) * ring, y, sinf(a) * ring), a, v3(sz, sz * 0.85f, sz * 0.9f));
+            mb_sphere(m, 8, 5, color_scale(k % 3 ? rgb(84, 158, 66) : rgb(112, 180, 78), l));
         }
         for (int k = 0; k < 9; k++) {
-            float a = rng_range(&r, 0, TAU_F), y = rng_range(&r, 0.9f, 1.42f);
-            float rad = 0.62f - (y - 0.9f) * 0.5f;
+            float a = k * 2.39996f + rng_f(&r), t = (k + 0.7f) / 9.4f, rad = sqrtf(t) * 0.62f, y = 0.86f + 0.62f * (1 - t * t);
             GXColor c = hexc(petals[v][k % 2]);
             mtx_trs(m, v3(cosf(a) * rad, y, sinf(a) * rad), 0, v3(0.08f, 0.08f, 0.08f));
             mb_sphere(m, 6, 4, c);
@@ -254,8 +274,8 @@ static void build_crate(void) {
         mtx_trs(m, v3(-e * 0.97f, y, 0), 0, v3(w, w, s)); mb_box(m, WOOD_DARK);
     }
     // diagonal braces on the two faces the camera sees most
-    mtx_trs_euler(m, v3(0, s * 0.5f, e * 1.0f), v3(0, 0, 0.785f), v3(s * 1.2f, w * 0.8f, 0.04f)); mb_box(m, WOOD_DARK);
-    mtx_trs_euler(m, v3(e * 1.0f, s * 0.5f, 0), v3(0, 1.5708f, -0.785f), v3(s * 1.2f, w * 0.8f, 0.04f)); mb_box(m, WOOD_DARK);
+    mtx_trs_local(m, v3(0, s * 0.5f, e), v3(0, 0, 0.785f), v3(s * 1.12f, w * 0.8f, 0.05f)); mb_box(m, WOOD_DARK);
+    mtx_trs_local(m, v3(e, s * 0.5f, 0), v3(0, 1.5708f, -0.785f), v3(s * 1.12f, w * 0.8f, 0.05f)); mb_box(m, WOOD_DARK);
     s_m[M_CRATE] = mb_end(0);
 }
 
@@ -267,12 +287,12 @@ static void build_bench(void) {
         mtx_trs(m, v3(0, 0.46f, -0.18f + k * 0.17f), 0, v3(2.1f, 0.06f, 0.14f)); mb_box(m, wood);
     }
     for (int k = 0; k < 2; k++) {
-        mtx_trs_euler(m, v3(0, 0.66f + k * 0.2f, -0.3f), v3(-0.18f, 0, 0), v3(2.1f, 0.13f, 0.05f)); mb_box(m, wood);
+        mtx_trs_local(m, v3(0, 0.66f + k * 0.2f, -0.29f - k * 0.036f), v3(-0.18f, 0, 0), v3(2.1f, 0.13f, 0.05f)); mb_box(m, wood);
     }
     for (int k = -1; k <= 1; k += 2) {
         mtx_trs(m, v3(k * 0.88f, 0.22f, 0), 0, v3(0.08f, 0.44f, 0.5f)); mb_box(m, IRON);
         mtx_trs(m, v3(k * 0.88f, 0.48f, -0.02f), 0, v3(0.09f, 0.06f, 0.6f)); mb_box(m, IRON);
-        mtx_trs_euler(m, v3(k * 0.88f, 0.72f, -0.3f), v3(-0.18f, 0, 0), v3(0.08f, 0.5f, 0.06f)); mb_box(m, IRON);
+        mtx_trs_local(m, v3(k * 0.88f, 0.7f, -0.33f), v3(-0.18f, 0, 0), v3(0.08f, 0.52f, 0.05f)); mb_box(m, IRON);
     }
     s_m[M_BENCH] = mb_end(0);
 }
@@ -336,20 +356,27 @@ static void build_cans(void) {
         mtx_trs(m, v3(0, 0.385f, 0), 0, v3(0.2f, 1, 0.2f)); mb_disc(m, 16, paint);
         // a drip running down the side
         mtx_trs(m, v3(0.2f, 0.3f, 0.12f), 0, v3(0.06f, 0.1f, 0.06f)); mb_capsule(m, 0.5f, 0.6f, 8, paint);
-        mtx_trs_euler(m, v3(0, 0.39f, 0), v3(1.5708f, 0, 0), v3(1, 1, 1)); mb_torus(m, 0.2f, 0.012f, 12, 3, rgb(120, 128, 140));
+        wire(v3(0, 0.33f, 0), v3(1, 0, 0), v3_norm(v3(0, -0.62f, 0.78f)), 0.262f, 0, PI_F, 0.012f, rgb(120, 128, 140));
         s_m[M_CAN0 + c] = mb_end(0);
         // spilled puddle on the ground: an irregular blob
         mb_begin(0);
         Rng r = {0x77 + c * 31};
-        u16 ctr = mb_vert(v3(0, 0.006f, 0), UP, paint);
-        u16 first = mb_count();
-        int S = 20;
+        GXColor tone = paint_color(c);
+        const int S = 36;
         float ph = rng_range(&r, 0, TAU_F);
-        for (int s = 0; s < S; s++) {
-            float a = TAU_F * s / S, rr = 0.42f * (1 + 0.18f * sinf(3 * a + ph) + 0.1f * sinf(5 * a + ph * 2));
-            mb_vert(v3(cosf(a) * rr * 1.3f, 0.006f, sinf(a) * rr), UP, paint);
-        }
-        for (int s = 0; s < S; s++) mb_tri(ctr, first + (s + 1) % S, first + s);
+        static const float RK[4] = {0, 0.72f, 0.9f, 1}, LK[4] = {1.0f, 1.0f, 1.12f, 0.62f};
+        for (int k = 0; k < 4; k++)
+            for (int s = 0; s <= S; s++) {
+                float a = TAU_F * s / S, rr = 0.42f * RK[k] * (1 + 0.18f * sinf(3 * a + ph) + 0.1f * sinf(5 * a + ph * 2));
+                // light comes from the upper left, as on the painted floor
+                float lit = k == 2 ? 0.34f * maxf(0, -cosf(a - 0.8f)) : 0;
+                mb_vert(v3(cosf(a) * rr * 1.3f, 0.012f, sinf(a) * rr), UP, color_lerp(color_scale(tone, LK[k]), WHITE, lit));
+            }
+        for (int k = 0; k < 3; k++)
+            for (int s = 0; s < S; s++) {
+                u16 q = k * (S + 1) + s;
+                mb_quad(q, q + 1, q + S + 2, q + S + 1);
+            }
         s_m[M_PUDDLE0 + c] = mb_end(0);
     }
 }
@@ -518,7 +545,7 @@ void art_draw_obstacles(V3 org, const Obstacle* obs, int n, float t, GXColor wat
                 gfx_draw(s_m[M_CRATE], m, WHITE);
                 at(m, org, o->x + 0.18f, 1.12f, o->z + 0.1f, o->yaw + 0.5f, 1);
                 gfx_draw(s_m[M_CAN0 + (o->variant & 3)], m, WHITE);
-                mtx_trs_euler(m, arena_to_world(org, o->x - 0.22f, 1.16f, o->z - 0.15f), v3(1.45f, o->yaw + 0.8f + g_arena_yaw, 0), v3(ARENA_S, ARENA_S, ARENA_S));
+                mtx_trs_euler(m, arena_to_world(org, o->x - 0.22f, 1.18f, o->z - 0.15f), v3(1.5f, o->yaw + 0.8f + g_arena_yaw, 0), v3(ARENA_S, ARENA_S, ARENA_S));
                 gfx_draw(s_m[M_BRUSH], m, WHITE);
                 break;
             case OB_BENCH:
@@ -534,21 +561,17 @@ void art_draw_bomb(V3 pos, int slot, float spin, float scale, float stretch, boo
     scale *= ARENA_S;
     float sy = scale * (1 + stretch), sxz = scale / sqrtf(1 + maxf(stretch, -0.5f));
     mtx_trs_euler(m, pos, v3(spin * 0.3f, spin, 0), v3(sxz, sy, sxz));
+    gfx_gloss(0.9f);
     gfx_draw(s_m[M_BOMB], m, paint_color(slot));
     if (mega) gfx_draw(s_m[M_BAND], m, WHITE);
-    // glossy highlight toward the sun
-    gfx_blend(BLEND_ALPHA);
-    gfx_depth(true, false);
-    gfx_billboard(v3(pos.x - 0.07f * scale, pos.y + 0.1f * scale, pos.z + 0.08f * scale), 0.13f * scale, 0.1f * scale, 0.5f,
-                  rgba(255, 255, 255, 220), NULL);
-    gfx_depth(true, true);
-    gfx_blend(BLEND_OFF);
+    gfx_gloss(0);
 }
 
 void art_draw_pickup(V3 pos, int kind, float t, float scale) {
     Mtx m;
     float yaw = t * 2.2f;
     scale *= ARENA_S;
+    gfx_gloss(0.5f);
     switch (kind) {
         case PK_ROLLER:
             mtx_trs_euler(m, pos, v3(0, yaw, 0.35f), v3(scale, scale, scale));
@@ -564,6 +587,7 @@ void art_draw_pickup(V3 pos, int kind, float t, float scale) {
             gfx_draw(s_m[M_PK_SNEAKER], m, WHITE);
             break;
     }
+    gfx_gloss(0);
 }
 
 // back: how far the sleeve is drawn in toward the feet, so it stops at a wall instead of entering it
