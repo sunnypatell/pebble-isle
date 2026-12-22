@@ -75,7 +75,12 @@ float angler_yaw(int i) {
 // leaning on the rail while both hands are busy: butt on the deck, blank against the top beam
 #define REST_PITCH 1.19f
 #define REST_AIM   0.88f           // held ready: clear of the rail
-static V3 rest_butt(int i) { return v3(g_ang[i].at.x + 0.46f, DECK_Y + 0.17f, STAND_Z + 0.2f); }
+static V3 rest_butt(int i) {
+    float x = g_ang[i].at.x, side = 0.46f;
+    // at the weigh-in it stands on the outer side as the camera sees it, clear of the fish
+    if (g_phase == PH_TALLY) side = g_ladder || x < PIER_CX - 0.01f ? -0.72f : 0.72f;
+    return v3(x + side, DECK_Y + 0.17f, STAND_Z + 0.37f);
+}
 
 V3 rod_butt(int i) {
     const Angler* A = &g_ang[i];
@@ -967,6 +972,12 @@ void angler_carry_on(int i, const Angler* was) {
 
 void angler_let_go(int i) {
     if (g_ang[i].st == A_FIGHT) lose_bait_fish(i, LOST_THROWN);
+}
+
+void angler_weigh_in(int i) {
+    angler_let_go(i);
+    g_ang[i].rod_rest = 1;
+    bait_dangle(i, 1000);
 }
 
 void angler_retrieve_all(void) {

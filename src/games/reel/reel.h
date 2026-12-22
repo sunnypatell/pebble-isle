@@ -211,6 +211,7 @@ void angler_carry_on(int i, const Angler* was);
 void angler_update(int i, bool live);
 void angler_latch(int i);                    // keeps a press made while the hit-pause holds the match
 void angler_let_go(int i);                   // out of time: the fish gets away
+void angler_weigh_in(int i);                 // the same, with the rod already put aside
 void ai_think(int i);
 V3   rod_tip(int i);
 V3   rod_butt(int i);                         // where the right hand grips it

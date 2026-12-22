@@ -849,7 +849,7 @@ static bool update(void) {
             if (g_pt >= FINISH_TIME && (all_idle() || (g_pt >= FINISH_TIME + OVERTIME && !landing))) {
                 g_phase = PH_TALLY;
                 g_pt = 0;
-                for (int i = 0; i < g_nang; i++) angler_let_go(i);
+                for (int i = 0; i < g_nang; i++) angler_weigh_in(i);
                 sfx_play(SFX_FANFARE, 0.8f, 1.0f, 0);
                 world_life_react(LIFE_APPLAUSE);
                 audio_loops_stop();
