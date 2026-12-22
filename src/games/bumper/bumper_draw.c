@@ -1047,7 +1047,7 @@ static void draw_boats(void) {
         gfx_draw(m_boat, m, WHITE);
         for (int k = 0; k < 3; k++) {
             int idx = b * 3 + k;
-            const Peb* pb = peb_sample(idx * 7 + 3);
+            const Peb* pb = bb_cast_pick(idx * 7 + 3, bb.n);
             PebPose pose;
             pose_reset(&pose);
             float ct = bb.time - idx * 0.13f;

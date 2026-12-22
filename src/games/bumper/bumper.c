@@ -85,6 +85,12 @@ static void upper(char* dst, int n, const char* s) {
 
 // ---------------------------------------------------------------- setup
 
+// the cast member at k, or the next one along who is not already in one of the first n seats
+const Peb* bb_cast_pick(int k, int n) {
+    for (int i = 0; i < n; i++)
+        if (!strcmp(bb.setup.peb[i].name, peb_sample(k)->name)) k++, i = -1;
+    return peb_sample(k);
+}
 
 static void setup_ladder_stage(void) {
     const BbStage* st = &BB_STAGES[clampi(bb.stage_idx, 0, BB_STAGE_COUNT - 1)];
@@ -97,8 +103,7 @@ static void setup_ladder_stage(void) {
         bb.setup.human[slot] = false;
         bb.setup.pad[slot] = slot;
         // a recurring cast: each behaviour keeps its regulars across the ladder
-        int pick = st->pers[r] * 11 + (bb.stage_idx * 5 + r * 3) % 7;
-        bb.setup.peb[slot] = *peb_sample(pick);
+        bb.setup.peb[slot] = *bb_cast_pick(st->pers[r] * 11 + (bb.stage_idx * 5 + r * 3) % 7, slot);
     }
     bb.round_len = st->round_len;
     bb.shrink_at = st->shrink_at;

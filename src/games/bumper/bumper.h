@@ -223,6 +223,8 @@ void bb_bot_drive(int slot, const BbInput* want, u32 extra_buttons);
 extern bool bb_pacifist;
 const char* bb_pers_name(int pers);
 
+const Peb* bb_cast_pick(int k, int n);   // bumper.c
+
 // draw (bumper_draw.c)
 void bb_draw_init(void);
 void bb_draw_free(void);
