@@ -592,9 +592,9 @@ static void shorts(int side, int seg, int lod) {
         {T, INK_SKIN, PL_FULL, 1, 0.1400f, 0.0412f, 0.0436f, 0, 0, 0.7f}, {T, INK_SKIN, PL_HERO, 0, 0.1620f, 0.0400f, 0.0420f, 0, 0, 0.93f},
         {K, INK_SKIN, PL_MED, 0, 0, 0.0386f, 0.0412f, 0, 0.001f, 1}, {S, INK_SKIN, PL_FAR, 0, 0.0280f, 0.0370f, 0.0386f, 0, 0, 1},
         {S, INK_SKIN, PL_FULL, 0, 0.0640f, 0.0378f, 0.0402f, 0, -0.004f, 1}, {S, INK_SKIN, PL_HERO, 0, 0.1080f, 0.0322f, 0.0342f, 0, -0.003f, 1},
-        {S, INK_SKIN, PL_FAR, 0, 0.1480f, 0.0252f, 0.0272f, 0, 0, 0.98f}, {S, INK_SKIN, PL_HERO, 0, 0.1720f, 0.0238f, 0.0262f, 0, 0, 0.9f},
+        {S, INK_SKIN, PL_FAR, 0, 0.1480f, 0.0252f, 0.0272f, 0, 0, 0.98f}, {S, INK_SKIN, PL_HERO, 0, 0.1720f, 0.0188f, 0.0215f, 0, 0, 0.9f},
         {S, INK_ALT, PL_HERO, 1, 0.1420f, 0.0252f, 0.0272f, 0, 0, 0.8f}, {S, INK_ALT, PL_FAR, 1, 0.1408f, 0.0272f, 0.0294f, 0, 0, 0.97f},
-        {S, INK_ALT, PL_FAR, 0, 0.1720f, 0.0262f, 0.0290f, 0, 0, 0.93f},
+        {S, INK_ALT, PL_FAR, 0, 0.1720f, 0.0205f, 0.0235f, 0, 0, 0.90f},   // narrower than the shoe's opening
     };
     // below full detail the bare knee starts right at the hem
     if (lod > PL_FULL) r[10].cut = 1, r[10].lod = PL_FAR, r[10].bone = (u8)T, r[10].y = 0.1380f, r[7].rx = 0.0365f, r[7].rz = 0.0390f;
