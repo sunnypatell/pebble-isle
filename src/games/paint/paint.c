@@ -749,9 +749,14 @@ static void step_pickups(void) {
             continue;
         }
         if (pk->t < 0.42f || G.phase != PH_PLAY) continue;
-        for (int i = 0; i < G.n; i++) {
+        int i = -1;
+        float near = 0.95f * 0.95f;
+        for (int j = 0; j < G.n; j++) {
+            float d = dist2(G.pl[j].x, G.pl[j].z, pk->x, pk->z);
+            if (G.pl[j].stun_t <= 0 && d <= near) { near = d; i = j; }
+        }
+        if (i >= 0) {
             Player* p = &G.pl[i];
-            if (p->stun_t > 0 || dist2(p->x, p->z, pk->x, pk->z) > 0.95f * 0.95f) continue;
             pk->alive = false;
             p->pickups++;
             if (pk->kind == PK_ROLLER) p->roller_t = PICKUP_TIME;
@@ -764,7 +769,6 @@ static void step_pickups(void) {
             face(p, FACE_GRIN, 0.9f);
             p->pose.squash = 0.2f;
             rumble(i, 8);
-            break;
         }
     }
 }
