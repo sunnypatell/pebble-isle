@@ -279,7 +279,7 @@ static void free_textures(void) {
 
 #define ROCK_U 12
 static float s_rim[4][ROCK_U + 1];   // each boulder's outline at the waterline
-static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_lid, *s_shaft, *s_blade, *s_pole, *s_banner, *s_finish, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_fern, *s_beam;
+static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_lid, *s_shaft, *s_blade, *s_pole, *s_banner, *s_finish, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_fern, *s_beam, *s_ghost_crew;
 
 static void mtx_basis(Mtx m, V3 x, V3 y, V3 z, V3 p) {
     m[0][0] = x.x; m[0][1] = y.x; m[0][2] = z.x; m[0][3] = p.x;
@@ -359,6 +359,33 @@ static Mesh* build_tube(int NA, int NT, bool thwarts) {
 }
 
 // a cloth panel one unit wide hanging from y = 0; v picks the pattern, u how often it repeats
+static void rod(V3 a, V3 b, float r) {
+    V3 y = v3_sub(b, a), x = v3_norm(v3_cross(y, v3(0.2f, 0.1f, 1))), z = v3_norm(v3_cross(x, y));
+    Mtx m;
+    mtx_basis(m, v3_scale(x, r), y, v3_scale(z, r), a);
+    mb_cylinder(m, 6, true, WHITE);
+}
+
+// the ghost's two paddlers, plain figures in the places of a real crew
+static void build_ghost_crew(void) {
+    Mtx m;
+    mb_begin(0);
+    for (int c = 0; c < 2; c++) {
+        float s = c ? -1 : 1;
+        V3 at = v3(0.16f * s, 0.1f, c ? 0.42f : -0.66f), grip = v3_add(at, v3(0.06f * s, 0.6f, 0.36f)), blade = v3(1.0f * s, 0.06f, at.z + 0.5f);
+        mtx_trs_local(m, at, v3(0.22f, 0, 0), v3(1.2f, 1, 0.9f));
+        mb_capsule(m, 0.165f, 0.2f, 10, WHITE);
+        mtx_trs_local(m, v3_add(at, v3(0, 0.7f, 0.14f)), v3(0, 0, 0), v3(0.21f, 0.22f, 0.21f));
+        mb_sphere(m, 12, 9, WHITE);
+        rod(v3_add(at, v3(-0.17f * s, 0.42f, 0.1f)), grip, 0.055f);
+        rod(v3_add(at, v3(0.17f * s, 0.42f, 0.1f)), v3_lerp(grip, blade, 0.4f), 0.055f);
+        rod(blade, grip, 0.03f);
+        mtx_trs_local(m, blade, v3(0, 0, 0.9f * s), v3(0.2f, 0.4f, 0.05f));
+        mb_box(m, WHITE);
+    }
+    s_ghost_crew = mb_end(0);
+}
+
 static Mesh* build_banner(float repeats, float v0, float drop, float sag) {
     mb_begin(0);
     for (int k = 0; k <= 8; k++) {
@@ -681,7 +708,7 @@ void art_ghost(bool on, float x, float z, float y, float yaw) {
 static float ghost_clear(void) { return smoothstep(1.2f, 3.2f, v3_dist_xz(s_ghost_p, g_raft[0].p)); }
 bool art_ghost_tag(float* x, float* y, float* alpha) {
     *alpha = ghost_clear();
-    return s_ghost_on && *alpha > 0.02f && cam_project(v3_add(s_ghost_p, v3(0, 1.0f, 0)), x, y) && *x > 0 && *x < UI_W && *y > 0 && *y < UI_H;
+    return s_ghost_on && *alpha > 0.02f && cam_project(v3_add(s_ghost_p, v3(0, 1.5f, 0)), x, y) && *x > 0 && *x < UI_W && *y > 0 && *y < UI_H;
 }
 void art_set_rhythm(int i, bool on) { s_rhythm_on[i] = on; }
 void art_set_aim(int i, bool on, float x, float z) {
@@ -697,6 +724,7 @@ void art_init(void) {
     for (int v = 0; v < 4; v++)
         for (int m = 0; m < 2; m++) build_rock(v, m);
     build_raft();
+    build_ghost_crew();
     terrain_build();
     place_scenery();
     memset(s_wake, 0, sizeof s_wake);
@@ -729,7 +757,7 @@ void art_free(void) {
             if (s_rock[v][m]) mesh_free(s_rock[v][m]);
             s_rock[v][m] = NULL;
         }
-    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_lid, &s_shaft, &s_blade, &s_pole, &s_banner, &s_finish, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_fern, &s_beam};
+    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_lid, &s_shaft, &s_blade, &s_pole, &s_banner, &s_finish, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_fern, &s_beam, &s_ghost_crew};
     for (int i = 0; i < ARRAY_LEN(ms); i++) {
         if (*ms[i]) mesh_free(*ms[i]);
         *ms[i] = NULL;
@@ -950,15 +978,26 @@ static void draw_rafts(void) {
         draw_raft_body(i, false);
         lit_restore();
     }
-    if (s_ghost_on) {
-        Mtx m;
-        mtx_trs_euler(m, v3(s_ghost_p.x, s_ghost_p.y - DRAFT, s_ghost_p.z), v3(0, s_ghost_yaw, 0), v3(1, 1, 1));
-        gfx_blend(BLEND_ALPHA);
-        gfx_depth(true, false);
-        gfx_draw_unlit(s_tube, m, rgba(220, 240, 255, (u8)lerpf(36, 90, ghost_clear())));
-        gfx_depth(true, true);
-        gfx_blend(BLEND_OFF);
-    }
+}
+
+static void draw_ghost(void) {
+    if (!s_ghost_on || !fr_visible(s_ghost_p, 3.0f)) return;
+    Mtx raft, crew, lean;
+    mtx_trs_euler(raft, v3(s_ghost_p.x, s_ghost_p.y - DRAFT, s_ghost_p.z), v3(0, s_ghost_yaw, 0), v3(1, 1, 1));
+    mtx_trs_euler(lean, v3(0, 0, 0), v3(0.05f + 0.07f * sinf(g_anim * TAU_F / 0.9f), 0, 0), v3(1, 1, 1));
+    mtx_mul(crew, raft, lean);
+    // depth first: a see-through raft must not show its own far side
+    GX_SetColorUpdate(GX_FALSE);
+    gfx_draw_unlit(s_tube, raft, WHITE);
+    gfx_draw_unlit(s_ghost_crew, crew, WHITE);
+    GX_SetColorUpdate(GX_TRUE);
+    GXColor c = rgba(206, 232, 255, (u8)lerpf(40, 150, ghost_clear()));
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_draw_soft(s_tube, raft, c);
+    gfx_draw_soft(s_ghost_crew, crew, c);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
 }
 
 // ---------------------------------------------------------------- props
@@ -1532,6 +1571,7 @@ void art_draw_scene(void) {
     draw_rhythm();
     draw_aims();
     terrain_draw_falls();
+    draw_ghost();
 }
 
 void art_draw_effects(void) {
