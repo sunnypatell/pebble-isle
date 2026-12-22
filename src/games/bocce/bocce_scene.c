@@ -122,17 +122,23 @@ void scene_init(void) {
     memset(s_spec, 0, sizeof s_spec);
     s_cam_init = false;
     s_lean_goal = 0;
-    // onlookers under the umbrellas: a few on towels, a couple standing at the rope
+    // onlookers under the umbrellas: a few on towels, the others standing on the sand between them
     static const struct { float x, z, yaw; bool sit; } SPOT[NSPEC] = {
-        {3.72f, 5.0f, -1.9f, true},  {3.95f, 5.75f, -1.75f, true}, {3.62f, 7.6f, -1.6f, false}, {4.0f, 9.3f, -1.45f, true},
-        {3.6f, 10.0f, -1.5f, false}, {3.85f, 11.4f, -1.3f, true},  {3.48f, 12.6f, -1.2f, false},
+        {3.72f, 5.0f, -1.9f, true},  {3.95f, 5.75f, -1.75f, true}, {3.1f, 6.7f, -1.6f, false}, {4.0f, 9.3f, -1.45f, true},
+        {3.02f, 8.5f, -1.5f, false}, {3.75f, 11.3f, -1.3f, true},  {3.1f, 12.9f, -1.2f, false},
     };
-    int n = peb_guest_count();
+    int n = peb_guest_count(), at = (int)(G.set.seed % 4096u);
     s_nspec = n > 0 ? NSPEC : 0;
     for (int i = 0; i < s_nspec; i++) {
         Spec* s = &s_spec[i];
-        // skip the guests already playing
-        s->peb = peb_guest((int)((G.set.seed + 5 + i * 3) % (u32)n));
+        // nobody watches themselves play, or sits beside their twin
+        for (int k = 0; k < n; k++) {
+            s->peb = peb_guest(at++ % n);
+            bool taken = false;
+            for (int j = 0; j < MAX_PLAYERS; j++) taken = taken || ((j < G.n || G.ladder) && !strcmp(s->peb->name, G.peb[j].name));
+            for (int j = 0; j < i; j++) taken = taken || !strcmp(s->peb->name, s_spec[j].peb->name);
+            if (!taken) break;
+        }
         s->at = v3(SPOT[i].x, 0, SPOT[i].z);
         s->yaw = s->base_yaw = SPOT[i].yaw;
         s->sit = SPOT[i].sit;
