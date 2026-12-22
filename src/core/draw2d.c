@@ -633,7 +633,7 @@ void d2_pointer(float x, float y, int player, float press, float alpha) {
     d2_circle(bx, by, 9.5f, white);
     d2_circle(bx, by, 7.5f, dark);
     char n[2] = {(char)('1' + (player & 3)), 0};
-    s_safe_exempt = true;
+    bool was = d2_safe_exempt(true);
     text_draw(n, bx, by, 15, ALIGN_CENTER, white, NO_OUTLINE);
-    s_safe_exempt = false;
+    d2_safe_exempt(was);
 }
