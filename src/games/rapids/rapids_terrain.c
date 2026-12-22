@@ -293,7 +293,7 @@ static float foam_at(float s, float d, const Flow* f, const CSample* c) {
     for (int i = 0; i < C->nwave; i++) {
         const Waves* w = &C->wave[i];
         if (s < w->s0 || s > w->s1) continue;
-        float ph = sinf(TAU_F * (s - w->s0) / w->len);
+        float ph = sinf(crs_wave_phase(w, s, q));
         fm += w->amp * 2.2f * maxf(0.0f, ph - 0.3f) * saturate(1.0f - q * q);
     }
     fm += 0.45f * f->eddy * (1.0f - f->eddy) * 4.0f;
@@ -313,6 +313,9 @@ static int water_rows(int i0, int i1, Row* rows) {
     for (int i = i0; i <= i1; i++) {
         rows[n++] = (Row){i * CDS, 0, false};
         if (i == i1) break;
+        // a wave is three metres long: rows a metre apart would leave it looking like steps
+        for (int k = 0; k < g_crs.nwave; k++)
+            if (i * CDS >= g_crs.wave[k].s0 && (i + 1) * CDS <= g_crs.wave[k].s1) { rows[n++] = (Row){(i + 0.5f) * CDS, 0, false}; break; }
         for (int k = 0; k < g_crs.ndrop; k++) {
             const Drop* p = &g_crs.drop[k];
             if (p->s > i * CDS && p->s < (i + 1) * CDS) {
@@ -356,6 +359,16 @@ static Mesh* water_mesh(WVert vert[][WCOLS], const Row* rows, int nr, bool far) 
     return mb_end(0);
 }
 
+// no ledge runs dead straight across a river: the rows round a drop bend with its lip
+static float lip_bend(float s, float d) {
+    float bend = 0;
+    for (int i = 0; i < g_crs.ndrop; i++) {
+        float near = 1.0f - smoothstep(0.6f, 4.0f, fabsf(s - g_crs.drop[i].s));
+        if (near > 0) bend += near * (rn_noise2(d * 0.4f + 40.0f, i * 7.0f, 71) + 0.5f * rn_noise2(d + 40.0f, i * 7.0f, 73) - 0.75f);
+    }
+    return bend;
+}
+
 static void build_water(Chunk* ch) {
     static WVert vert[CHUNK * 2 + 16][WCOLS];
     Row rows[CHUNK * 2 + 16];
@@ -374,7 +387,8 @@ static void build_water(Chunk* ch) {
                 Flow f;
                 crs_flow(p.x, p.z, &hint, &f);
                 float vis = terrain_sun_vis(p, &hint) * (1.0f - c.cave * 0.85f);
-                p = v3(p.x + c.tx * back, rows[r].ov ? rows[r].y : fabsf(d) > c.hw ? c.y : f.y, p.z + c.tz * back);
+                float along = back + lip_bend(rows[r].s, d);
+                p = v3(p.x + c.tx * along, rows[r].ov ? rows[r].y : fabsf(d) > c.hw ? c.y : f.y, p.z + c.tz * along);
                 float fm = foam_at(rows[r].s, d, &f, &c);
                 if (rows[r].ov) fm = maxf(fm, 0.35f);
                 GXColor col;

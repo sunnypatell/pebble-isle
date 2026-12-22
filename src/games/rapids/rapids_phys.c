@@ -332,7 +332,7 @@ static void waves(int i, Raft* r, float dt) {
         if (r->s < w->s0 || r->s > w->s1) continue;
         float q = r->d / maxf(c.hw, 1.0f);
         float env = smoothstep(w->s0, w->s0 + 3, r->s) * (1 - smoothstep(w->s1 - 3, w->s1, r->s)) * saturate(1.0f - q * q);
-        float slope = w->amp * env * TAU_F / w->len * cosf(TAU_F * (r->s - w->s0) / w->len);
+        float slope = w->amp * env * TAU_F / w->len * cosf(crs_wave_phase(w, r->s, q));
         // down the face of each wave and up the back of the next
         r->vx -= c.tx * slope * 5.0f * dt;
         r->vz -= c.tz * slope * 5.0f * dt;

@@ -95,6 +95,7 @@ void  crs_project(float x, float z, int* hint, float* s, float* d);
 void  crs_sample(float s, CSample* out);          // interpolated
 V3    crs_point(float s, float d);                // on the water surface
 V3    crs_surface(float s, float d);              // the same with the standing waves on it
+float crs_wave_phase(const Waves* w, float s, float q);   // q across the river, -1..1
 void  crs_flow(float x, float z, int* hint, Flow* f);
 float crs_line(int which, float s);
 float crs_wall_height(float s, float d);          // terrain above the bank at (s, d), course space

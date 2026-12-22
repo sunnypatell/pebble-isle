@@ -727,6 +727,11 @@ static int rock_lower(float s) {
     return lo;
 }
 
+// a crest bows upstream toward the banks and never stands quite in line
+float crs_wave_phase(const Waves* w, float s, float q) {
+    return TAU_F * ((s - w->s0) / w->len + 0.3f * q * q + 0.07f * sinf(q * 6.0f + s * 0.6f));
+}
+
 // standing waves, highest down the tongue; q is the offset from it, 1 at the edge of the channel
 static float wave_height(float s, float q) {
     const Course* C = &g_crs;
@@ -735,7 +740,7 @@ static float wave_height(float s, float q) {
         const Waves* w = &C->wave[i];
         if (s < w->s0 || s > w->s1) continue;
         float env = smoothstep(w->s0, w->s0 + 3, s) * (1 - smoothstep(w->s1 - 3, w->s1, s)) * saturate(1.0f - q * q);
-        y += w->amp * env * sinf(TAU_F * (s - w->s0) / w->len);
+        y += w->amp * env * sinf(crs_wave_phase(w, s, q));
     }
     return y;
 }
