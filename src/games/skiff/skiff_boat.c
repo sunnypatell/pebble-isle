@@ -753,9 +753,9 @@ static void boat_physics(int i) {
         water_push(bx, bz, 0.7f, 0.0016f * b->speed);
         water_push(b->x, b->z, 0.8f, 0.0006f * b->speed);
         float sx = b->x - fx * 1.5f, sz = b->z - fz * 1.5f;
-        water_foam(sx, sz, 0.42f, 0.035f * b->thr + 0.012f * b->speed);
-        if (b->speed > 2.4f)
-            for (int s = -1; s <= 1; s += 2) water_foam(b->x + fx * 0.6f + rx * s * 0.55f, b->z + fz * 0.6f + rz * s * 0.55f, 0.3f, 0.012f * b->speed);
+        water_foam(sx, sz, 0.55f, 0.05f * b->thr + 0.026f * b->speed);
+        if (b->speed > 1.8f)
+            for (int s = -1; s <= 1; s += 2) water_foam(b->x + fx * 0.5f + rx * s * 0.72f, b->z + fz * 0.5f + rz * s * 0.72f, 0.5f, 0.021f * b->speed);
     }
 
     // hull motion: pitch with acceleration, heel into turns, bob on the swell

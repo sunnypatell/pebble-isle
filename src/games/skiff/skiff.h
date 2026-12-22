@@ -16,7 +16,7 @@
 #define WALL_T        1.3f         // sea wall thickness
 #define WALL_TOP      0.95f        // sea wall top above the water
 #define BALL_Y        0.62f        // cannonball flight height
-#define SEA_DROP      0.45f        // the open sea is drawn this far down so its swell never pokes through the harbour
+#define SEA_DROP      0.75f        // the open sea is drawn this far down so its swell never pokes through the harbour
 
 // ---- water grid
 #define WG_CELL       0.5f
@@ -102,6 +102,7 @@ bool arena_push_circle(float* x, float* z, float r, float* nx, float* nz, int* h
 // first obstacle a moving ball touches this step: returns its index (or -1) and the reflect normal
 int  arena_ball_hit(float x, float z, float r, float* nx, float* nz);
 bool arena_point_solid(float x, float z, float pad);
+bool arena_point_masonry(float x, float z);
 void arena_meshes_build(void);
 void arena_meshes_free(void);
 void arena_draw(float t);
@@ -116,8 +117,9 @@ void  water_bake_view(V3 eye_world);
 void  water_reset(void);
 void  water_step(void);
 void  water_draw(float t);
-void  water_draw_overlays(float t);
 float water_height(float x, float z);
+float water_level(float x, float z);
+float water_crest(float x, float z, float r);
 void  water_gradient(float x, float z, float* gx, float* gz);
 void  water_push(float x, float z, float r, float amount);     // depress (amount > 0) or raise the surface
 void  water_foam(float x, float z, float r, float amount);
@@ -130,7 +132,7 @@ void sk_tex_free(void);
 // toon-ramp lighting x vertex color x a detail texture (NULL = plain toon), tinted
 void sk_draw(const Mesh* m, Mtx model, const Texture* detail, GXColor tint);
 void sk_draw_unlit_tex(const Mesh* m, Mtx model, const Texture* tex, GXColor tint);
-extern Texture g_tx_coping, g_tx_wood, g_tx_stone, g_tx_paint, g_tx_water, g_tx_glint, g_tx_foam;
+extern Texture g_tx_coping, g_tx_wood, g_tx_stone, g_tx_water, g_tx_glint, g_tx_foam, g_tx_ring;
 float sk_noise(float x, float y, int px, int py);
 float sk_hash(int x, int y);
 // builder helpers: T * Ry * Rx * Rz * S

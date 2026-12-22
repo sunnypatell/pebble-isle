@@ -18,8 +18,7 @@ void key_light_init(void) {
     g_key_amb = color_lerp(amb, rgb(90, 70, 80), 0.2f);
 }
 
-Texture g_tx_coping, g_tx_wood, g_tx_stone, g_tx_paint, g_tx_water, g_tx_glint, g_tx_foam;
-
+Texture g_tx_coping, g_tx_wood, g_tx_stone, g_tx_water, g_tx_glint, g_tx_foam, g_tx_ring;
 
 float sk_hash(int x, int y) {
     u32 h = (u32)x * 374761393u + (u32)y * 668265263u;
@@ -37,29 +36,31 @@ float sk_noise(float x, float y, int px, int py) {
     return lerpf(lerpf(sk_hash(xa, ya), sk_hash(xb, ya), fx), lerpf(sk_hash(xa, yb), sk_hash(xb, yb), fx), fy);
 }
 
-// tileable cellular noise: distance to the nearest and second-nearest feature point
-static void cells(float u, float v, int n, float* f1, float* f2) {
-    float x = u * n, y = v * n;
+// tileable cellular noise: distance to the nearest feature point
+static float cells(float u, float v, int n) {
+    float x = u * n, y = v * n, best = 9;
     int cx = (int)floorf(x), cy = (int)floorf(y);
-    float d1 = 9, d2 = 9;
     for (int j = -1; j <= 1; j++)
         for (int i = -1; i <= 1; i++) {
-            int gx = cx + i, gy = cy + j;
-            int wx = ((gx % n) + n) % n, wy = ((gy % n) + n) % n;
-            float px = gx + 0.15f + 0.7f * sk_hash(wx * 7 + 3, wy * 13 + 1), py = gy + 0.15f + 0.7f * sk_hash(wx * 11 + 5, wy * 3 + 9);
-            float d = sqrtf((px - x) * (px - x) + (py - y) * (py - y));
-            if (d < d1) {
-                d2 = d1;
-                d1 = d;
-            } else if (d < d2) {
-                d2 = d;
-            }
+            int gx = cx + i, gy = cy + j, wx = ((gx % n) + n) % n, wy = ((gy % n) + n) % n;
+            float dx = gx + 0.1f + 0.8f * sk_hash(wx * 7 + 3, wy * 13 + 1) - x, dy = gy + 0.1f + 0.8f * sk_hash(wx * 11 + 5, wy * 3 + 9) - y;
+            best = minf(best, dx * dx + dy * dy);
         }
-    *f1 = d1;
-    *f2 = d2;
+    return sqrtf(best);
 }
 
-enum { TX_WOOD, TX_STONE, TX_PAINT, TX_WATER, TX_GLINT, TX_FOAM, TX_COPING };
+// short bent wave crests at three scales, a touch longer across than along
+static float ripple_height(float u, float v) {
+    static const float F[3][4] = {{5, 8, 0.60f, 0}, {11, 17, 0.28f, 5.3f}, {23, 34, 0.12f, 2.7f}};
+    float wu = u + 0.07f * (sk_noise(u * 3, v * 4, 3, 4) - 0.5f), wv = v + 0.07f * (sk_noise(u * 4 + 3, v * 3, 4, 3) - 0.5f), r = 0;
+    for (int k = 0; k < 3; k++) {
+        float n = 2 * sk_noise(wu * F[k][0] + F[k][3], wv * F[k][1] + F[k][3], (int)F[k][0], (int)F[k][1]) - 1;
+        r += F[k][2] * (1 - n * n);
+    }
+    return r;
+}
+
+enum { TX_WOOD, TX_STONE, TX_WATER, TX_GLINT, TX_FOAM, TX_COPING, TX_RING };
 
 static float texel(int kind, float u, float v, int x, int y) {
     switch (kind) {
@@ -111,71 +112,73 @@ static float texel(int kind, float u, float v, int x, int y) {
             float scuff = 0.06f * smoothstep(0.6f, 0.85f, sk_noise(u * 12, v * 4, 12, 4));
             return saturate(0.74f + tone + 0.2f * (grain - 0.5f) - edge - scuff - 0.3f * joint);
         }
-        case TX_PAINT: {
-            // weathered marine paint: long brush streaks and faint mottling
-            float streak = sk_noise(u * 3, v * 40, 3, 40);
-            float mott = sk_noise(u * 10, v * 10, 10, 10);
-            return 0.86f + 0.06f * (streak - 0.5f) - 0.07f * mott + 0.03f * (sk_hash(x, y) - 0.5f);
-        }
         case TX_WATER: {
-            // soft crossing ripples around mid grey (x2 modulate keeps the base)
-            float a = sk_noise(u * 6, v * 6, 6, 6), b = sk_noise(u * 13 + 3.1f, v * 13, 13, 13), c = sk_noise(u * 26, v * 26 + 1.7f, 26, 26);
-            float r = 0.5f * a + 0.33f * b + 0.17f * c;
-            r = 0.5f + (r - 0.5f) * 1.5f;
-            return 0.5f + 0.1f * (r - 0.5f);
+            // the ripples' lit and shaded faces around mid grey (x2 modulate keeps the base)
+            float e = 1.6f / 128;
+            return 0.5f + 0.67f * (ripple_height(u, v) - ripple_height(u + e * 0.35f, v + e));
+        }
+        case TX_RING: {
+            float r = 2 * sqrtf((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f));
+            return smoothstep(0.80f, 0.85f, r) * (1 - smoothstep(0.93f, 0.98f, r));
         }
         case TX_GLINT: {
-            // sparse sharp highlights: small bright flecks where two noise fields peak together
-            float f1, f2;
-            cells(u, v, 16, &f1, &f2);
-            float fleck = smoothstep(0.16f, 0.04f, f1);
-            float n = sk_noise(u * 7, v * 7, 7, 7);
-            return saturate(fleck * smoothstep(0.62f, 0.85f, n));
+            // sparse flat flecks of light, longer across the view than along it
+            const int nu = 9, nv = 26;
+            float x = u * nu, y = v * nv, best = 0;
+            int cx = (int)floorf(x), cy = (int)floorf(y);
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++) {
+                    int gx = cx + i, gy = cy + j, wx = ((gx % nu) + nu) % nu, wy = ((gy % nv) + nv) % nv;
+                    if (sk_hash(wx * 5 + 1, wy * 9 + 2) > 0.42f) continue;
+                    float dx = (x - gx - 0.2f - 0.6f * sk_hash(wx * 7 + 3, wy * 13 + 1)) / (0.22f + 0.42f * sk_hash(wx + 31, wy + 7));
+                    float dy = (y - gy - 0.25f - 0.5f * sk_hash(wx * 11 + 5, wy * 3 + 9)) / (0.2f + 0.16f * sk_hash(wx + 3, wy + 71));
+                    best = maxf(best, smoothstep(1.0f, 0.15f, dx * dx + dy * dy) * (0.55f + 0.45f * sk_hash(wx + 77, wy + 5)));
+                }
+            return best;
         }
         default: {
-            // foam lacework: bright cell walls with holes, broken up by noise
-            float f1, f2, g1, g2;
-            cells(u, v, 7, &f1, &f2);
-            cells(u + 0.37f, v + 0.21f, 15, &g1, &g2);
-            float lace = smoothstep(0.22f, 0.02f, f2 - f1) * 0.75f + smoothstep(0.16f, 0.0f, g2 - g1) * 0.45f;
-            float body = smoothstep(0.35f, 0.75f, sk_noise(u * 5, v * 5, 5, 5));
-            return saturate(lace + body * 0.55f);
+            // a web with round holes of two sizes, at half scale: the water adds the amount and keeps what passes one half
+            float wu = u + 0.035f * (sk_noise(u * 6, v * 6, 6, 6) - 0.5f) + 0.012f * (sk_noise(u * 17, v * 17, 17, 17) - 0.5f);
+            float wv = v + 0.035f * (sk_noise(u * 6 + 9, v * 6 + 4, 6, 6) - 0.5f) + 0.012f * (sk_noise(u * 17 + 3, v * 17 + 8, 17, 17) - 0.5f);
+            float web = smoothstep(0.22f, 0.70f, cells(wu, wv, 8)) * (0.45f + 0.55f * smoothstep(0.12f, 0.62f, cells(wu + 0.31f, wv + 0.17f, 19)));
+            float body = 0.55f + 0.45f * sk_noise(u * 4 + 2, v * 4, 4, 4) + 0.3f * sk_noise(u * 10, v * 10 + 5, 10, 10);
+            return 0.5f * (0.16f + 0.84f * saturate(web * body));
         }
     }
 }
 
 // i8 detail maps through the engine's mip path, so they stay crisp near and calm far away
-static void tex_mips(Texture* t, int n, int kind) {
+static void tex_mips(Texture* t, int w, int h, int kind) {
     static u8 px[128 * 128 * 4];
-    for (int y = 0; y < n; y++)
-        for (int x = 0; x < n; x++) {
-            u8 l = (u8)clampf(texel(kind, (x + 0.5f) / n, (y + 0.5f) / n, x, y) * 255.0f + 0.5f, 0, 255);
-            u8* q = px + (y * n + x) * 4;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            u8 l = (u8)clampf(texel(kind, (x + 0.5f) / w, (y + 0.5f) / h, x, y) * 255.0f + 0.5f, 0, 255);
+            u8* q = px + (y * w + x) * 4;
             q[0] = q[1] = q[2] = q[3] = l;
         }
     int levels = 0;
-    for (int s = n; s >= 8; s >>= 1) levels++;
-    tex_create_mip(t, n, n, px, GX_TF_I8, true, levels);
+    for (int s = w < h ? w : h; s >= 8; s >>= 1) levels++;
+    tex_create_mip(t, w, h, px, GX_TF_I8, true, levels);
 }
 
 void sk_tex_build(void) {
-    tex_mips(&g_tx_wood, 128, TX_WOOD);
-    tex_mips(&g_tx_stone, 128, TX_STONE);
-    tex_mips(&g_tx_coping, 128, TX_COPING);
-    tex_mips(&g_tx_paint, 64, TX_PAINT);
-    tex_mips(&g_tx_water, 128, TX_WATER);
-    tex_mips(&g_tx_glint, 128, TX_GLINT);
-    tex_mips(&g_tx_foam, 128, TX_FOAM);
+    tex_mips(&g_tx_wood, 128, 128, TX_WOOD);
+    tex_mips(&g_tx_stone, 128, 128, TX_STONE);
+    tex_mips(&g_tx_coping, 128, 128, TX_COPING);
+    tex_mips(&g_tx_water, 128, 128, TX_WATER);
+    tex_mips(&g_tx_glint, 128, 128, TX_GLINT);
+    tex_mips(&g_tx_foam, 128, 128, TX_FOAM);
+    tex_mips(&g_tx_ring, 128, 128, TX_RING);
 }
 
 void sk_tex_free(void) {
     tex_free(&g_tx_wood);
     tex_free(&g_tx_stone);
     tex_free(&g_tx_coping);
-    tex_free(&g_tx_paint);
     tex_free(&g_tx_water);
     tex_free(&g_tx_glint);
     tex_free(&g_tx_foam);
+    tex_free(&g_tx_ring);
 }
 
 // ---------------------------------------------------------------- draws

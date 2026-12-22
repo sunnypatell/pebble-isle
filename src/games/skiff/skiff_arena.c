@@ -252,6 +252,18 @@ bool arena_point_solid(float x, float z, float pad) {
     return false;
 }
 
+bool arena_point_masonry(float x, float z) {
+    for (int i = 0; i < g_arena.nobs; i++) {
+        const Obstacle* o = &g_arena.obs[i];
+        if (o->kind != OB_WALL && o->kind != OB_JETTY) continue;
+        float cx, cz;
+        bool in;
+        closest(o, x, z, &cx, &cz, &in);
+        if (in) return true;
+    }
+    return false;
+}
+
 // ---------------------------------------------------------------- meshes
 
 static Mesh *s_m_stone, *s_m_coping, *s_m_iron, *s_m_deck, *s_m_floats, *s_m_piles, *s_m_glass, *s_m_tyres;
@@ -647,42 +659,18 @@ void arena_draw(float t) {
     }
 }
 
-// lantern halos and their broken reflections on the water
+// lantern halos. the light they throw is shaded into the slabs and the water themselves
 void arena_draw_glows(float t) {
     gfx_blend(BLEND_ADD);
     gfx_depth(true, false);
-    // warm pools thrown on the coping and the water at each lamp's foot
     gfx_quads_begin(&g_tex_dot, g_arena.nlamps * 2);
     for (int i = 0; i < g_arena.nlamps; i++) {
-        V3 p = g_arena.lamps[i];
-        float fl = 0.94f + 0.06f * sinf(t * 7.3f + i * 2.1f);
-        gfx_quad_ground(to_world(p.x, WALL_TOP + 0.012f, p.z), 2.0f * fl, 2.0f * fl, rgba(255, 170, 90, 95));
-        float wx = p.x, wz = p.z + (p.z < -0.5f ? 1.4f : p.z > 0.5f ? -1.4f : 1.9f);
-        if (fabsf(p.z) < ARENA_HZ - 0.5f) wz = p.z;
-        gfx_quad_ground(to_world(wx, 0.05f, wz), 3.2f * fl, 2.6f * fl, rgba(255, 150, 70, 80));
+        V3 p = g_arena.lamps[i], g = to_world(p.x, p.y - 0.17f, p.z);
+        float fl = 0.92f + 0.08f * sinf(t * 7.3f + i * 2.1f);
+        gfx_quad(g, 2.4f * fl, 2.4f * fl, 0, rgba(255, 168, 90, 74));
+        gfx_quad(g, 0.8f, 0.8f, 0, rgba(255, 226, 170, 170));
     }
     gfx_quads_end();
-    for (int i = 0; i < g_arena.nlamps; i++) {
-        V3 p = g_arena.lamps[i];
-        V3 g = to_world(p.x, p.y - 0.17f, p.z);
-        float fl = 0.92f + 0.08f * sinf(t * 7.3f + i * 2.1f);
-        gfx_billboard(g, 2.4f * fl, 2.4f * fl, 0, rgba(255, 168, 90, 70), NULL);
-        gfx_billboard(g, 0.8f, 0.8f, 0, rgba(255, 226, 170, 170), NULL);
-        // the reflection: a broken column of glints running from the wall foot toward the camera
-        const Camera* cam = gfx_current_camera();
-        V3 base = to_world(p.x, 0.05f, p.z);
-        V3 to = v3_norm(v3(cam->eye.x - base.x, 0, cam->eye.z - base.z));
-        for (int k = 0; k < 7; k++) {
-            float d = 0.9f + k * 0.62f;
-            float wob = sinf(t * 2.3f + k * 1.9f + i) * 0.16f * (1 + k * 0.25f);
-            V3 q = v3_add(base, v3(to.x * d - to.z * wob, 0, to.z * d + to.x * wob));
-            float lx = q.x - g_org.x, lz = q.z - g_org.z;
-            if (arena_point_solid(lx, lz, 0.1f)) continue;
-            q.y = water_height(lx, lz) + 0.06f;
-            float a = (1 - k / 7.0f) * (0.55f + 0.45f * sinf(t * 5.1f + k * 2.7f + i * 1.3f));
-            gfx_billboard(q, 0.55f - k * 0.03f, 0.16f, 0, rgba(255, 176, 96, (u8)(150 * saturate(a))), NULL);
-        }
-    }
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
 }
