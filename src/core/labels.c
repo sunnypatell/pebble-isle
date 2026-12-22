@@ -9,7 +9,8 @@
 #define MAX_LABELS 32
 #define MAX_IDS 256
 #define TEXT_SIZE 15.0f
-#define PAD_X 9.0f
+#define PAD_X 10.0f
+#define SKEW 5.0f
 #define H 22.0f
 #define GAP 3.0f
 
@@ -97,7 +98,7 @@ void labels_draw(void) {
         bool displaced = (l->ay - 8) - bottom > 6;
         bool below = l->y + H * 0.5f > l->ay - 2;
         GXColor bg = with_alpha(l->bg, a * 0.94f);
-        d2_shadow(l->x, l->y + 2, l->w, H, H * 0.5f, 6, rgba(0, 10, 30, (u8)(60 * a)));
+        d2_skew_shadow(l->x, l->y + 2, l->w - SKEW, H, SKEW, 0, 7, rgba(0, 10, 30, (u8)(70 * a)));
         if (below) {
             // pushed under its anchor (the anchor sits in the top margin): lead up to it
             d2_line(l->ax, l->ay - 2, cx, l->y, 2.0f, with_alpha(l->bg, a * 0.8f));
@@ -108,7 +109,7 @@ void labels_draw(void) {
         } else {
             d2_tri(cx - 6, bottom - 1, cx + 6, bottom - 1, cx, bottom + 6, bg);
         }
-        d2_rrect(l->x, l->y, l->w, H, H * 0.5f, bg);
+        d2_skew_rect(l->x, l->y, l->w - SKEW, H, SKEW, bg);
         text_draw(l->text, cx, l->y + H * 0.5f, TEXT_SIZE, ALIGN_CENTER, with_alpha(l->fg, a), NO_OUTLINE);
     }
 }
