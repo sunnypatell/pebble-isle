@@ -474,7 +474,7 @@ static void init(const MatchSetup* setup) {
     for (int i = 0; i < MAX_ANGLERS; i++) s_drag_loop[i] = s_reel_loop[i] = -1;
 
     s_prev_time = world_time();
-    world_set_time(TIME_MORNING);
+    world_set_time_now(TIME_MORNING);      // the water bakes in the pier's shade
     audio_ambience(AMB_PIER, false);
     audio_ambience_volume(0.7f);
     // the onlookers' ring runs across the back of the deck, well behind the anglers and their gear
