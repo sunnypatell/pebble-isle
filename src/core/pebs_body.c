@@ -330,7 +330,7 @@ static void long_sleeve(int side, int seg, int lod, bool stripe) {
     };
     if (lod == PL_MED) c[4].rx = 0.0112f, c[4].rz = 0.0136f, c[4].y = 0.1400f;   // no wrist inside: close on the hand itself
     loft_turned(c, ARRAY_LEN(c), seg, lod, stripe ? side_turn(out, seg) : 0);
-    if (stripe && lod < PL_FAR) side_stripe(r + 1, ARRAY_LEN(r) - 1, seg, lod, out, 0.17f, INK_TRIM);
+    if (stripe && lod < PL_FAR) side_stripe(r + 2, ARRAY_LEN(r) - 2, seg, lod, out, 0.17f, INK_TRIM);
 }
 
 // far away the hand is just the end of the arm
