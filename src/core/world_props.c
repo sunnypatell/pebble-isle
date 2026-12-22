@@ -158,10 +158,24 @@ static Baked s_baked[MAX_BAKED];
 static int s_nbaked;
 static u16 *s_vref, *s_vsite;
 
+#define SITE_TOP 0x8000      // shaded as the air above the prop
+
 // the vertices of one prop: the grid vertex under it (contact darkening) and its shading site
 static void vref_mark(u16 from, u16 to, float x, float z, u16 site) {
     u16 r = (u16)wt_grid_ref(x, z);
-    for (u32 v = from; v < to; v++) { s_vref[v] = r; s_vsite[v] = site; }
+    for (u32 v = from; v < to; v++) { s_vref[v] = r; s_vsite[v] = s_vsite[v] == SITE_TOP ? site | SITE_TOP : site; }
+}
+
+// a canopy is lit from above, never dimmed by the shadow it throws itself
+static void open_air(u16 from) { for (u32 v = from; v < mb_count(); v++) s_vsite[v] = SITE_TOP; }
+
+// the inside of a canopy from the pole out to its rim: daylight comes through the cloth or straw
+static void lining(V3 mid, V3 a, V3 b, GXColor c) {
+    V3 up = v3(0, 1, 0);
+    u16 v = mb_vert(mid, up, color_scale(c, 0.66f));
+    mb_vert(a, up, color_scale(c, 0.84f));
+    mb_vert(b, up, color_scale(c, 0.84f));
+    mb_tri(v, v + 1, v + 2);
 }
 
 static Mesh* bake_end(void) {
@@ -236,7 +250,8 @@ static void bake_range(Baked* b, int v0, int v1) {
         const f32* n = &m->nrm[v * 3];
         float ndl = n[0] * L.x + n[1] * L.y + n[2] * L.z;
         u16 st = b->site[v];
-        float sh = st != 0xffff ? wsm_site_shade(st, m->pos[v * 3 + 1]) : wsm_ground(m->pos[v * 3], m->pos[v * 3 + 2]);
+        float sh = st == 0xffff ? wsm_ground(m->pos[v * 3], m->pos[v * 3 + 2]) :
+                   wsm_site_shade(st & ~SITE_TOP, st & SITE_TOP ? 1e9f : m->pos[v * 3 + 1]);
         float k = smoothstep(-0.3f, 0.6f, ndl);
         const float* sm = s_bk.tab[(int)(sh * 32 + 0.5f)];
         float hi = (0.96f + 0.06f * k) * b->ao[v] * (1.0f / 255);
@@ -641,30 +656,41 @@ static void bench_geo(V3 p, float yaw) {
 
 static void palapa(V3 p, float yaw) {
     GXColor wood = rgb(150, 116, 84), straw = rgb(196, 170, 120), straw2 = rgb(176, 150, 102);
-    if (s_emit_xfar) {
-        wb_pole(v3_add(p, v3(0, -0.3f, 0)), v3_add(p, v3(0, 2.2f, 0)), 0.1f, 0.09f, 3, wood, wood, false);
-        Mtx m;
-        mtx_trs(m, v3_add(p, v3(0, 1.92f, 0)), yaw, v3(1.75f, 1.1f, 1.75f));
-        mb_cone(m, 6, true, straw);
-        return;
-    }
-    wb_pole(v3_add(p, v3(0, -0.3f, 0)), v3_add(p, v3(0, 2.4f, 0)), 0.09f, 0.08f, 6, wood, wood, false);
+    const float R = 1.75f, Y = 1.92f;
+    // thatch, lining and fringe hang from the same points of the eave, so no light shows between them
+    int n = s_emit_xfar ? 6 : s_emit_lod ? 8 : 12;
+    wb_pole(v3_add(p, v3(0, -0.3f, 0)), v3_add(p, v3(0, 2.62f, 0)), 0.09f, 0.08f, n / 2, wood, wood, false);
+    u16 v0 = mb_count();
     Mtx m;
-    mtx_trs(m, v3_add(p, v3(0, 1.92f, 0)), yaw, v3(1.75f, 0.28f, 1.75f));
-    wb_frustum(m, 1.0f, 0.86f, 12, straw2, straw, false);
-    mtx_trs(m, v3_add(p, v3(0, 2.199f, 0)), yaw, v3(1.504f, 0.83f, 1.504f));
-    mb_cone(m, 12, true, straw);
-    // ragged fringe: uneven straw tufts hanging from the eave
-    for (int i = 0; i < 16; i++) {
-        float a0 = yaw + TAU_F * i / 16, a1 = yaw + TAU_F * (i + 1) / 16, len = 0.22f + 0.16f * h01(wt_hash(i, 515));
-        V3 t0 = v3_add(p, v3(sinf(a0) * 1.76f, 1.94f, cosf(a0) * 1.76f)), t1 = v3_add(p, v3(sinf(a1) * 1.76f, 1.94f, cosf(a1) * 1.76f));
-        V3 b0 = v3_add(p, v3(sinf(a0) * 1.84f, 1.94f - len, cosf(a0) * 1.84f)), b1 = v3_add(p, v3(sinf(a1) * 1.84f, 1.94f - len * 0.8f, cosf(a1) * 1.84f));
-        GXColor fc = wb_vary(straw2, wt_hash(i, 77), 0.07f);
-        wb_flat_tri(t0, b0, b1, fc);
-        wb_flat_tri(t0, b1, t1, fc);
-        wb_flat_tri(t0, b1, b0, color_scale(fc, 0.75f));
-        wb_flat_tri(t0, t1, b1, color_scale(fc, 0.75f));
+    if (s_emit_xfar) {
+        mtx_trs(m, v3_add(p, v3(0, Y, 0)), yaw, v3(R, 1.1f, R));
+        mb_cone(m, n, false, straw);
+    } else {
+        mtx_trs(m, v3_add(p, v3(0, Y, 0)), yaw, v3(R, 0.28f, R));
+        wb_frustum(m, 1.0f, 0.86f, n, straw2, straw, false);
+        mtx_trs(m, v3_add(p, v3(0, Y + 0.279f, 0)), yaw, v3(R * 0.86f, 0.83f, R * 0.86f));
+        mb_cone(m, n, false, straw);
     }
+    for (int i = 0; i < n; i++) {
+        float a0 = yaw + TAU_F * i / n, a1 = yaw + TAU_F * (i + 1) / n, am = (a0 + a1) * 0.5f, rm = R * 1.03f * cosf(PI_F / n);
+        V3 d[3] = {v3(sinf(a0), 0, cosf(a0)), v3(sinf(am), 0, cosf(am)), v3(sinf(a1), 0, cosf(a1))};
+        V3 t0 = v3_add(p, v3(d[0].x * R, Y, d[0].z * R)), t1 = v3_add(p, v3(d[2].x * R, Y, d[2].z * R));
+        lining(v3_add(p, v3(0, 2.62f, 0)), t1, t0, straw2);
+        if (s_emit_xfar) continue;
+        // ragged fringe: neighbouring tufts share their corner, the straw between them hangs lower
+        float l0 = 0.17f + 0.12f * h01(wt_hash(i, 515)), l1 = 0.17f + 0.12f * h01(wt_hash((i + 1) % n, 515)), lm = 0.3f + 0.14f * h01(wt_hash(i, 77));
+        V3 b0 = v3_add(p, v3(d[0].x * R * 1.03f, Y - l0, d[0].z * R * 1.03f)), b1 = v3_add(p, v3(d[2].x * R * 1.03f, Y - l1, d[2].z * R * 1.03f));
+        V3 q[5] = {t0, b0, v3_add(p, v3(d[1].x * rm, Y - lm, d[1].z * rm)), b1, t1};
+        static const u8 AT[5] = {0, 0, 1, 2, 2};
+        GXColor fc = wb_vary(straw2, wt_hash(i, 77), 0.07f);
+        for (int in = 0; in < (s_emit_lod ? 1 : 2); in++) {
+            u16 v = mb_count();
+            for (int k = 0; k < 5; k++) mb_vert(q[k], in ? v3(0, 1, 0) : v3_norm(v3(d[AT[k]].x, 0.35f, d[AT[k]].z)), color_scale(fc, in ? 0.8f : 1));
+            if (in) { mb_tri(v, v + 2, v + 1); mb_tri(v, v + 4, v + 2); mb_tri(v + 4, v + 3, v + 2); }
+            else { mb_tri(v, v + 1, v + 2); mb_tri(v, v + 2, v + 4); mb_tri(v + 4, v + 2, v + 3); }
+        }
+    }
+    open_air(v0);
 }
 
 static void lounger(V3 p, float yaw, GXColor cushion) {
@@ -969,15 +995,17 @@ static void cafe_table(V3 p, float yaw, u32 seed) {
     Mtx m;
     mtx_trs(m, v3_add(p, v3(0, 0.72f, 0)), 0, v3(0.45f, 0.04f, 0.45f));
     mb_cylinder(m, 10, true, top);
-    wb_pole(v3_add(p, v3(0, 0.72f, 0)), v3_add(p, v3(0, 2.4f, 0)), 0.035f, 0.03f, 5, metal, metal, false);
+    wb_pole(v3_add(p, v3(0, 0.72f, 0)), v3_add(p, v3(0, 2.44f, 0)), 0.035f, 0.03f, 5, metal, metal, false);
+    u16 v0 = mb_count();
     for (int i = 0; i < 8; i++) {
         float a0 = yaw + TAU_F * i / 8, a1 = yaw + TAU_F * (i + 1) / 8;
         V3 apex = v3_add(p, v3(0, 2.45f, 0));
         V3 r0 = v3_add(p, v3(sinf(a0) * 1.15f, 1.98f, cosf(a0) * 1.15f)), r1 = v3_add(p, v3(sinf(a1) * 1.15f, 1.98f, cosf(a1) * 1.15f));
         GXColor c = (i & 1) ? canvas : rgb(240, 238, 232);
         wb_flat_tri(apex, r0, r1, c);
-        wb_flat_tri(apex, r1, r0, color_scale(c, 0.8f));
+        lining(apex, r1, r0, c);
     }
+    open_air(v0);
     for (int k = 0; k < 2; k++) {
         float a = yaw + k * PI_F + 0.5f;
         V3 cp = v3_add(p, v3(sinf(a) * 0.75f, 0, cosf(a) * 0.75f));
@@ -1001,9 +1029,10 @@ static void umbrella_geo(V3 p, float yaw, u32 seed) {
         }
         return;
     }
-    wb_pole(v3_add(p, v3(0, -0.3f, 0)), top, 0.04f, 0.035f, 5, w, w, false);
+    wb_pole(v3_add(p, v3(0, -0.3f, 0)), v3_add(top, v3(0, 0.07f, 0)), 0.04f, 0.035f, 5, w, w, false);
     // eight panels, each a shallow curve: crown, shoulder, then a rim that dips between the ribs
     const int N = 8;
+    u16 v0 = mb_count();
     for (int i = 0; i < N; i++) {
         float a0 = yaw + TAU_F * i / N, a1 = yaw + TAU_F * (i + 1) / N, am = (a0 + a1) * 0.5f;
         GXColor col = (i & 1) ? w : c;
@@ -1017,12 +1046,10 @@ static void umbrella_geo(V3 p, float yaw, u32 seed) {
         u16 d_ = mb_vert(r0, n1, color_scale(col, 0.95f)), e_ = mb_vert(rm, n1, color_scale(col, 0.95f)), f_ = mb_vert(r1, n1, color_scale(col, 0.95f));
         mb_tri(q, a_, b_); mb_tri(q, b_, c_);
         mb_tri(a_, d_, e_); mb_tri(a_, e_, b_); mb_tri(b_, e_, f_); mb_tri(b_, f_, c_);
-        // underside, darker, the same shape
-        GXColor uc = color_scale(col, 0.7f);
-        u16 uq = mb_vert(apex, v3(0, -1, 0), uc);
-        u16 ud = mb_vert(r0, v3(0, -1, 0), uc), ue = mb_vert(rm, v3(0, -1, 0), uc), uf = mb_vert(r1, v3(0, -1, 0), uc);
-        mb_tri(uq, ue, ud); mb_tri(uq, uf, ue);
+        lining(apex, rm, r0, col);
+        lining(apex, r1, rm, col);
     }
+    open_air(v0);
 }
 
 static void towel_geo(V3 p, float yaw, u32 seed) {
@@ -1060,14 +1087,16 @@ static void lifeguard_geo(V3 p, float yaw) {
     for (int s = -1; s <= 1; s += 2) wb_beam(mtx_apply(xf, v3(s * 0.35f, -0.2f, 1.1f)), mtx_apply(xf, v3(s * 0.35f, 2.25f, 0.7f)), 0.07f, 0.07f, wood);
     // sunshade
     V3 top = mtx_apply(xf, v3(0, 4.1f, -0.1f));
-    wb_pole(mtx_apply(xf, v3(0, 2.3f, -0.5f)), top, 0.04f, 0.04f, 5, wood, wood, false);
+    wb_pole(mtx_apply(xf, v3(0, 2.3f, -0.5f)), v3_add(top, v3(0, 0.03f, 0)), 0.04f, 0.04f, 5, wood, wood, false);
+    u16 v0 = mb_count();
     for (int i = 0; i < 8; i++) {
         float a0 = TAU_F * i / 8, a1 = TAU_F * (i + 1) / 8;
         V3 r0 = v3_add(top, v3(sinf(a0) * 1.2f, -0.45f, cosf(a0) * 1.2f)), r1 = v3_add(top, v3(sinf(a1) * 1.2f, -0.45f, cosf(a1) * 1.2f));
         GXColor col = (i & 1) ? wood : red;
         wb_flat_tri(v3_add(top, v3(0, 0.05f, 0)), r0, r1, col);
-        wb_flat_tri(v3_add(top, v3(0, 0.05f, 0)), r1, r0, color_scale(col, 0.78f));
+        lining(v3_add(top, v3(0, 0.05f, 0)), r1, r0, col);
     }
+    open_air(v0);
     // red rescue float hanging on the side
     Mtx m;
     mtx_trs_euler(m, mtx_apply(xf, v3(0.72f, 1.6f, 0.2f)), v3(0, yaw + PI_F * 0.5f, PI_F * 0.5f), v3(0.6f, 0.6f, 0.6f));
