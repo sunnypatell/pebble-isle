@@ -20,7 +20,6 @@
 
 // ---------------------------------------------------------------- tuning
 
-#define PERFECT_WIN   0.014f    // release this close to the mark and the throw is exactly as planned
 #define POWER_SLOPE   0.6f      // fractional speed error per meter unit off the mark
 #define SWING_FULL    2.6f      // excess g at the bottom of a full underarm swing
 #define WALK_TIME     0.65f

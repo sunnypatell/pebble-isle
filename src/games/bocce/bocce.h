@@ -34,6 +34,8 @@
 #define PEB_SCALE   1.15f
 #define NEEDLE_RATE 0.92f       // meter units per second while A is held
 #define TALLY_TIME  3.3f        // the slate between ends
+#define PERFECT_WIN 0.016f      // release this close to the mark and the throw is exactly as planned (at
+                                // 50 hz the needle can move 0.031 between two pictures)
 #define AIM_SETTLE  0.3f        // the camera's glide into the aim view; aiming starts after it
 #define RELEASE_SHOT 0.45f      // seconds of the release camera before the follow camera takes the ball
 enum { VIEW_LINE, VIEW_HEAD };

@@ -41,8 +41,8 @@ static void draw_meter(void) {
     if (!(G.phase == PH_AIM) && !(G.phase == PH_ROLL && G.pt < 0.9f)) return;
     float a = G.phase == PH_AIM ? 1 : 1 - smoothstep(0.5f, 0.9f, G.pt);
     if (!live && G.phase == PH_AIM && !P->human) a *= 0.85f;
-    float w = 26, h = 200, x = UI_W - UI_SAFE_X - 52, y = UI_H * 0.5f - h * 0.5f - 34;
-    panel(x - 14, y - 34, w + 28, h + 62, a);
+    float w = 26, h = 200, pw = 76, x = UI_W - UI_SAFE_X - pw * 0.5f - w * 0.5f - 2, y = UI_H * 0.5f - h * 0.5f - 34;
+    panel(x + w * 0.5f - pw * 0.5f, y - 34, pw, h + 62, a);
     text_font(FONT_DISPLAY);
     text_draw(P->swinging ? "SWING" : "POWER", x + w * 0.5f, y - 18, 15, ALIGN_CENTER, with_alpha(rgb(80, 88, 104), a), NO_OUTLINE);
     text_font(FONT_UI);
@@ -52,7 +52,7 @@ static void draw_meter(void) {
     d2_rect_grad(x + 3, fy, w - 6, y + h - 3 - fy, with_alpha(color_lerp(PLAYER_COLORS[G.turn], WHITE, 0.2f), a),
                  with_alpha(PLAYER_COLORS_DARK[G.turn], a));
     // the mark: the release point that throws exactly what the ring asks for
-    float my = y + h * (1 - G.mark), mw = 0.014f * h;
+    float my = y + h * (1 - G.mark), mw = PERFECT_WIN * h;
     d2_rect(x - 6, my - mw, w + 12, mw * 2, with_alpha(rgb(255, 214, 90), a * 0.9f));
     d2_rect(x - 8, my - 1, w + 16, 2, with_alpha(C_INK, a));
     d2_tri(x - 14, my - 6, x - 14, my + 6, x - 6, my, with_alpha(C_INK, a));
@@ -61,7 +61,7 @@ static void draw_meter(void) {
     if (G.perfect_t < 1.0f) {
         float k = 1 - G.perfect_t;
         text_font(FONT_DISPLAY);
-        text_draw("PERFECT", x + w * 0.5f, y + h + 15, 16, ALIGN_CENTER, with_alpha(rgb(214, 150, 20), a * k), NO_OUTLINE);
+        text_draw("PERFECT", x + w * 0.5f, y + h + 14, 16, ALIGN_CENTER, with_alpha(rgb(196, 132, 10), a * saturate(k * 2)), NO_OUTLINE);
         text_font(FONT_UI);
     }
 }
