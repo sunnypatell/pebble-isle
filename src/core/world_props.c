@@ -897,17 +897,24 @@ static u16 s_bld_site[MAX_BLD], s_hotel_site, s_lh_site, s_pier_site, s_marina_s
 static Texture s_tex_tiles;
 static V3 s_lh_lamp_pos;
 
-static void add_prop(PropKind k, float x, float z, float yaw, float s, u32 seed, float p0) {
-    if (s_nprops >= MAX_PROPS) return;
-    Prop* p = &s_props[s_nprops++];
-    p->kind = k; p->x = x; p->z = z; p->y = world_island_height(x, z); p->yaw = yaw; p->s = s; p->seed = seed; p->p0 = p0;
-    p->small = (k == P_FLOWERS || k == P_TUFT);
+static void stand(Prop* p, float x, float z) {
+    u8 k = p->kind;
+    float s = p->s;
+    p->x = x; p->z = z; p->y = world_island_height(x, z);
     static const float H[] = {[P_PALM] = 6.4f, [P_ROCK] = 1.0f, [P_BUSH] = 1.1f, [P_LAMP] = 3.0f, [P_BENCH] = 0.9f,
                               [P_PALAPA] = 3.0f, [P_LOUNGER] = 0.6f, [P_STACK] = 3.4f, [P_FLAGPOLE] = 6.0f, [P_PINE] = 4.8f,
                               [P_TREE] = 4.2f, [P_CAFE] = 2.3f, [P_UMBRELLA] = 2.4f, [P_LIFEGUARD] = 4.2f, [P_VIEWER] = 1.3f,
                               [P_WINDSOCK] = 3.0f};
-    float h = (k < (int)ARRAY_LEN(H) && H[k] > 0 ? H[k] : 0.8f) * (k == P_PALM ? s * (0.85f + 0.4f * p0) : k == P_LAMP || k == P_LOUNGER ? 1 : s);
+    float h = (k < (int)ARRAY_LEN(H) && H[k] > 0 ? H[k] : 0.8f) * (k == P_PALM ? s * (0.85f + 0.4f * p->p0) : k == P_LAMP || k == P_LOUNGER ? 1 : s);
     p->site = (u16)wsm_site(x, z, p->y, h);
+}
+
+static void add_prop(PropKind k, float x, float z, float yaw, float s, u32 seed, float p0) {
+    if (s_nprops >= MAX_PROPS) return;
+    Prop* p = &s_props[s_nprops++];
+    p->kind = k; p->yaw = yaw; p->s = s; p->seed = seed; p->p0 = p0;
+    p->small = (k == P_FLOWERS || k == P_TUFT);
+    stand(p, x, z);
     if (k == P_PALM) s_npalms++;
     if (k == P_BUSH) s_nveg++;
     if (k == P_ROCK) s_nrocks++;
@@ -1256,6 +1263,14 @@ static bool spaced(float x, float z, float d, u32 kind_mask) {
     return true;
 }
 
+static float bridge_dist(float x, float z) {
+    static V3 e[2];
+    static int known;
+    float rise;
+    if (!known) known = wb_bridge_span(&e[0], &e[1], &rise) ? 1 : 2;
+    return known == 1 ? minf(v3_dist_xz(v3(x, 0, z), e[0]), v3_dist_xz(v3(x, 0, z), e[1])) : 1e9f;
+}
+
 // clear of every boulder by r beyond its own width
 static bool off_rocks(float x, float z, float r) {
     for (int i = 0; i < s_nprops; i++) {
@@ -1484,6 +1499,81 @@ static void scatter_6(void) {
         if (n > 0.3f && rng_f(r) < 0.3f) add_prop(P_FLOWERS, x, z, 0, 1, rng_u32(r), 0);
         else if ((pd < 4.0f || n < -0.4f) && rng_f(r) < 0.35f) add_prop(P_TUFT, x, z, rng_range(r, 0, TAU_F), rng_range(r, 0.9f, 1.4f), rng_u32(r), 0);
     }
+}
+
+// half the width a thing keeps to itself, 0 for what lies flat or grows between
+static float room_of(const Prop* p) {
+    switch (p->kind) {
+        case P_PALAPA: return 1.9f;
+        case P_UMBRELLA: case P_CAFE: return 1.35f;
+        case P_LIFEGUARD: return 1.2f;
+        case P_LOUNGER: case P_BENCH: case P_BED: return 0.9f;
+        case P_PALM: case P_TREE: case P_PINE: case P_LAMP: case P_FLAGPOLE: case P_WINDSOCK: case P_VIEWER: case P_BARREL: return 0.4f;
+        case P_ROCK: return 1.2f * p->s;
+        default: return 0;
+    }
+}
+
+// the results and the party ceremony look out to sea over the podium: nothing tall stands between them and it,
+// nor behind the winners from any place those cameras take
+static bool on_stage(float x, float z, float r) {
+    float f = g_spot[SPOT_BEACH].x - x, s = z - g_spot[SPOT_BEACH].z;
+    if (f > 0) return f - r < 17 && s + r > -5.8f && s - r < 11;
+    return f > -24 && s + r > 0.56f * f - 2.2f && s - r < 1.3f - 0.42f * f;
+}
+
+// whether prop i and the n that belong to it could stand at x, z; shade keeps to the open sand south of the rocks
+static bool fits(int i, int n, float x, float z) {
+    float r = room_of(&s_props[i]), h = world_island_height(x, z);
+    bool moved = x != s_props[i].x || z != s_props[i].z;
+    if (h < (moved ? 0.56f : 0.45f) || h > 1.4f || on_stage(x, z, r) || wt_in_clearing(x, z, r) || !off_buildings(x, z)) return false;
+    if (s_props[i].kind != P_PALM && (z < g_spot[SPOT_BEACH].z - 9 || bridge_dist(x, z) < 6.5f || wt_path_dist(x, z) < r)) return false;
+    for (int k = 0; k < s_nprops; k++) {
+        const Prop* q = &s_props[k];
+        float o = room_of(q);
+        if (o <= 0 || (k >= i && k <= i + n)) continue;
+        for (int m = 0; m <= n; m++) {
+            const Prop* g = &s_props[i + m];
+            float dx = q->x - (x + g->x - s_props[i].x), dz = q->z - (z + g->z - s_props[i].z), d = o + maxf(room_of(g), 0.7f) + 0.3f;
+            if (dx * dx + dz * dz < d * d) return false;
+        }
+    }
+    return true;
+}
+
+// after the scatter: shade that stands in something else, in the way onto the bridge or in the stage's picture
+// moves along the beach with its towel or loungers, and boulders give way to whatever people built
+static int s_set_i;
+static void settle_props(void) {
+    V3 b = g_spot[SPOT_BEACH];
+    for (; s_set_i < s_nprops; s_set_i++) {
+        STEP_YIELD();
+        int i = s_set_i;
+        Prop* p = &s_props[i];
+        int with = p->kind == P_UMBRELLA ? 1 : p->kind == P_PALAPA ? 2 : p->kind == P_LIFEGUARD ? 0 : p->kind == P_PALM && on_stage(p->x, p->z, 0.4f) ? 0 : -1;
+        if (with < 0 || fits(i, with, p->x, p->z)) continue;
+        float a = atan2f(p->x - b.x, p->z - b.z), d = v3_dist_xz(v3(p->x, 0, p->z), b);
+        for (int k = 2; k < 1000; k++) {
+            float q = a + (k & 1 ? 0.03f : -0.03f) * (k / 10), r = d + 1.5f * (k / 2 % 5), x = b.x + sinf(q) * r, z = b.z + cosf(q) * r;
+            if (!fits(i, with, x, z)) continue;
+            float mx = x - p->x, mz = z - p->z;
+            for (int m = 0; m <= with; m++) stand(&s_props[i + m], s_props[i + m].x + mx, s_props[i + m].z + mz);
+            break;
+        }
+    }
+    int n = 0;
+    for (int i = 0; i < s_nprops; i++) {
+        const Prop p = s_props[i];
+        bool keep = true;
+        for (int k = 0; k < s_nprops && keep && p.kind == P_ROCK; k++) {
+            const Prop* q = &s_props[k];
+            if (q->kind == P_ROCK || q->kind == P_PALM || q->kind == P_TREE || q->kind == P_PINE || room_of(q) <= 0) continue;
+            float dx = q->x - p.x, dz = q->z - p.z, d = room_of(q) + room_of(&p);
+            keep = dx * dx + dz * dz > d * d;
+        }
+        if (keep) s_props[n++] = p;
+    }
+    s_nprops = n;
 }
 
 // grass card texture: tapered blades in alpha, darker toward the roots
@@ -2010,7 +2100,7 @@ static void build_end(void) {
 
 static int s_bstep, s_breg, s_bgrass;
 bool wp_build_step(void) {
-    static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_bark_texture, build_leaf_texture, build_far_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6};
+    static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_bark_texture, build_leaf_texture, build_far_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6, settle_props};
     static void (*const POST[])(void) = {log_regions, build_grass_card_tex, log_grass, build_emissive, build_flags, build_tile_tex, build_buoyline, build_prints, wx_build, region_boxes, build_end};
     int npre = ARRAY_LEN(PRE), npost = ARRAY_LEN(POST);
     s_step_t0 = gettime();
