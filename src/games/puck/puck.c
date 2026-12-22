@@ -28,7 +28,6 @@
 #define FINISH_TIME 2.4f
 #define TALLY_TIME  3.6f
 #define SHOT_CLOCK  8.0f
-#define TRAIL       10
 #define REC_N       96
 #define WIN_HOLD    0.5f           // the winning goal drops in full view before the replay cuts in
 #define REPLAY_FR   78             // frames the replay shows, that half second included
@@ -597,7 +596,6 @@ static void control(int i) {
 static void handle_events(void) {
     for (int k = 0; k < g_ph.nev; k++) {
         Event* e = &g_ph.ev[k];
-        V3 at = tbl_w(v3(e->at.x, 0.03f, e->at.z));
         float pan = pan_x(e->at.x);
         switch (e->kind) {
             case EV_MALLET: {
@@ -608,7 +606,7 @@ static void handle_events(void) {
                     m->hit_cd = 0.06f;
                 }
                 if (e->speed > 3.0f) {
-                    fx_burst(FX_SPARK, at, 5, 1.6f, rgba(255, 236, 190, 255), 0.05f);
+                    art_sparks(e->at, 5, 1.6f, rgb(255, 236, 190));
                     kick(0.15f + 0.1f * saturate((e->speed - 3) / 4), e->speed > 5.5f ? 3 : 0);
                 }
                 rumble(e->slot, e->speed > 3.0f ? 6 : 3);
@@ -622,7 +620,7 @@ static void handle_events(void) {
                     sfx_play(SFX_RAIL_TING, 0.3f + 0.55f * k2, (e->kind == EV_POST ? 1.15f : 1.0f) + 0.15f * k2, pan);
                     s_rail_snd_t = 0.05f;
                 }
-                if (e->speed > 3.5f) fx_burst(FX_SPARK, at, 4 + (int)(e->speed), 1.2f + e->speed * 0.25f, rgba(255, 210, 120, 255), 0.045f);
+                if (e->speed > 3.5f) art_sparks(e->at, 4 + (int)(e->speed), 1.2f + e->speed * 0.25f, rgb(255, 210, 120));
                 // off the post at speed: the onlookers draw breath
                 if (e->kind == EV_POST && e->speed > 3.0f) {
                     world_life_react(LIFE_GASP);
@@ -681,7 +679,7 @@ static void goal_scored(const Event* e) {
     V3 at = tbl_w(v3(e->at.x, 0.02f, e->at.z));
     sfx_play(SFX_GOAL_HORN, 0.75f, 1.0f, pan_x(e->at.x));
     sfx_play(scorer >= 0 ? SFX_APPLAUSE : SFX_GASP, 0.6f, 1.0f, 0);
-    fx_burst(FX_SPARK, at, 18, 2.2f, rgba(255, 220, 140, 255), 0.06f);
+    art_sparks(e->at, 18, 2.2f, rgb(255, 220, 140));
     fx_burst(FX_PUFF, at, 6, 0.5f, rgba(250, 244, 230, 160), 0.15f);
     kick(0.6f, 5);
     s_flash = 0.5f;
@@ -1165,6 +1163,7 @@ static bool update(void) {
         default: return true;
     }
     pebs_update();
+    art_sparks_step();
     s_flash = approach(s_flash, 0, 6.0f);
     s_shake = approach(s_shake, 0, 10.0f);
     s_bump_v = v3_scale(v3_add(s_bump_v, v3_scale(s_bump, -260.0f * DT)), expf(-14.0f * DT));
@@ -1235,24 +1234,27 @@ static void draw_pebs(void) {
     scene_draw(s_score, s_nside, s_side_col);
 }
 
-static void draw_trails(void) {
-    if (s_phase == PH_REPLAY) return;
-    gfx_blend(BLEND_ADD);
-    gfx_depth(true, false);
+// a fast puck draws a streak tinted by whoever struck it last; the replay takes its own from the recording
+static void draw_streaks(void) {
+    Trail t[MAX_PUCKS];
     for (int i = 0; i < MAX_PUCKS; i++) {
-        Puck* P = &g_ph.puck[i];
+        const Puck* P = &g_ph.puck[i];
+        t[i].n = 0;
         if (!P->live) continue;
-        float a = saturate((v2_len(P->v) - 2.0f) / 4.0f);
-        if (a <= 0.02f) continue;
-        for (int k = 1; k < TRAIL; k++) {
-            int idx = (s_trail_head - k + TRAIL) % TRAIL;
-            float f = 1 - (float)k / TRAIL, s = PUCK_R * 2.2f * (0.5f + 0.5f * f);
-            V2 q = s_trail[i][idx];
-            gfx_billboard(tbl_w(v3(q.x, PUCK_H * 0.6f, q.z)), s, s, 0, rgba(255, 226, 170, (u8)(70 * a * f)), NULL);
+        float speed = v2_len(P->v);
+        if (s_phase == PH_REPLAY) {
+            int f = (int)(s_pt * REPLAY_RATE);
+            t[i].p[t[i].n++] = P->p;
+            for (; t[i].n < TRAIL && f - t[i].n + 1 >= 0 && (rec_at(f - t[i].n + 1)->live >> i & 1); t[i].n++) t[i].p[t[i].n] = rec_at(f - t[i].n + 1)->pp[i];
+            speed = t[i].n > 3 ? v2_len(v2_sub(t[i].p[1], t[i].p[3])) * 30.0f : 0;
+        } else {
+            for (; t[i].n < TRAIL; t[i].n++) t[i].p[t[i].n] = s_trail[i][(s_trail_head - 1 - t[i].n + TRAIL) % TRAIL];
         }
+        t[i].alpha = 0.3f * saturate((speed - 1.6f) / 4.0f);
+        t[i].col = P->last_touch >= 0 ? color_lerp(rgb(255, 226, 170), PLAYER_COLORS[P->last_touch], 0.55f) : rgb(255, 226, 170);
+        if (t[i].alpha <= 0.01f) t[i].n = 0;
     }
-    gfx_depth(true, true);
-    gfx_blend(BLEND_OFF);
+    art_draw_streaks(t, MAX_PUCKS);
 }
 
 // clips a name to fit a plate
@@ -1467,7 +1469,7 @@ static void draw(void) {
     draw_pebs();
     art_draw_bodies_shadow();
     world_draw_sea(0);
-    draw_trails();
+    draw_streaks();
     fx_draw();
     draw_hud();
 }

@@ -192,6 +192,13 @@ void art_draw_bodies(void);            // pucks and mallets as they stand (shado
 // real shadow slots for the bodies, -1 = fall back to a blob (set by puck.c before drawing)
 extern int g_shadow_body[MAX_PUCKS + MAX_MALLETS];
 void art_draw_bodies_shadow(void);
+#define TRAIL 10
+typedef struct { V2 p[TRAIL]; int n; GXColor col; float alpha; } Trail;   // newest point first
+void art_sparks(V2 at, int n, float speed, GXColor c);
+void art_sparks_step(void);
+void art_draw_streaks(const Trail* trail, int ntrail);
+#define KNOB_Y 0.124f                  // where a cue meets the mallet's knob
+void art_cue(int i, V3 knob, V3 butt); // the cue from mallet i's knob to its player, table-local
 extern Mtx g_tbl;                       // table-local -> world
 V3   tbl_w(V3 local);
 void tbl_draw(const Mesh* m, V3 pos, float yaw, V3 scl, GXColor tint);   // unlit, baked colours

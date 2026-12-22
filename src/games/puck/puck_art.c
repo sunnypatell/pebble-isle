@@ -799,7 +799,18 @@ static void build_bodies(const GXColor* cols, int nmal) {
     art_bake(s_m_collar, MAT_BRASS, at);
 }
 
+// ---------------------------------------------------------------- light streaks: sparks and trails
+
+#define N_SPARK 56
+typedef struct { V3 p, v; GXColor c; float age, life; } Spark;
+static Spark s_spark[N_SPARK];
+static int s_spark_at;
+static Rng s_spark_rng;
+
 void art_init(const GXColor* cols, int nmal) {
+    memset(s_spark, 0, sizeof s_spark);
+    s_spark_at = 0;
+    s_spark_rng.s = 0x5a17u;
     s_sun = v3_scale(w2l_dir(v3_norm(v3(0.30f, -0.80f, -0.52f))), -1);
     s_eye = cam_eye();
     // where a shadow lands per unit of height above the surface
@@ -1006,6 +1017,59 @@ void art_draw_table(void) {
     for (int i = 0; i < MAX_PUCKS + MAX_MALLETS; i++)
         if (g_shadow_body[i] >= 0) gfx_shadow_cast(g_shadow_body[i], sy, 0.5f);
     draw_bodies();
+}
+
+void art_sparks(V2 at, int n, float speed, GXColor c) {
+    for (int k = 0; k < n; k++) {
+        Spark* q = &s_spark[s_spark_at++ % N_SPARK];
+        float a = rng_range(&s_spark_rng, 0, TAU_F), up = rng_range(&s_spark_rng, 0.25f, 0.9f), sp = speed * rng_range(&s_spark_rng, 0.5f, 1.2f);
+        *q = (Spark){v3(at.x, 0.03f, at.z), v3(cosf(a) * sp, up * sp * 0.8f, sinf(a) * sp), c, 0, rng_range(&s_spark_rng, 0.18f, 0.4f)};
+    }
+}
+
+void art_sparks_step(void) {
+    for (int k = 0; k < N_SPARK; k++) {
+        Spark* q = &s_spark[k];
+        if (q->age >= q->life) continue;
+        q->age += DT;
+        q->v = v3_scale(q->v, expf(-2.5f * DT));
+        q->v.y -= 7.0f * DT;
+        q->p = v3_add(q->p, v3_scale(q->v, DT));
+        if (q->p.y < 0.005f && fabsf(q->p.x) < XO && fabsf(q->p.z) < ZO) q->p.y = 0.005f, q->v.y = fabsf(q->v.y) * 0.4f;
+    }
+}
+
+// a soft line from a to b that always shows its broad side
+static void streak(Mtx view, V3 a, V3 b, float width, GXColor c) {
+    a = tbl_w(a), b = tbl_w(b);
+    V3 d = mtx_apply_dir(view, v3_sub(b, a));
+    gfx_quad(v3_lerp(a, b, 0.5f), sqrtf(d.x * d.x + d.y * d.y) * 1.25f + width, width, atan2f(d.y, d.x), c);
+}
+
+void art_draw_streaks(const Trail* trail, int ntrail) {
+    int n = 0;
+    for (int k = 0; k < N_SPARK; k++) n += s_spark[k].age < s_spark[k].life;
+    for (int i = 0; i < ntrail; i++) n += trail[i].n > 1 ? trail[i].n - 1 : 0;
+    if (!n) return;
+    Mtx view;
+    gfx_view_mtx(view);
+    gfx_blend(BLEND_ADD);
+    gfx_depth(true, false);
+    gfx_quads_begin(NULL, n);
+    for (int i = 0; i < ntrail; i++)
+        for (int k = 0; k + 1 < trail[i].n; k++) {
+            float f = 1 - (float)k / trail[i].n;
+            streak(view, v2_to3(trail[i].p[k], PUCK_H * 0.5f), v2_to3(trail[i].p[k + 1], PUCK_H * 0.5f), PUCK_R * (0.7f + 1.1f * f), with_alpha(trail[i].col, trail[i].alpha * f * f));
+        }
+    for (int k = 0; k < N_SPARK; k++) {
+        const Spark* q = &s_spark[k];
+        if (q->age >= q->life) continue;
+        float t = q->age / q->life;
+        streak(view, q->p, v3_sub(q->p, v3_scale(q->v, 0.028f)), 0.014f, with_alpha(q->c, 1 - t * t));
+    }
+    gfx_quads_end();
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
 }
 
 void art_draw_bodies_shadow(void) {
