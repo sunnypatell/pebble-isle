@@ -724,7 +724,10 @@ void angler_update(int i, bool live) {
             if (A->st_t > hold) {
                 f->live = false;
                 A->fish = -1;
-                A->bucket++;
+                if (!junk) {
+                    A->tail[A->bucket % 3] = f->sp;
+                    A->bucket++;
+                }
                 set_state(A, A_READY);
                 A->pose.anim = PEB_PUSH;
                 sfx_play(junk ? SFX_THUNK : SFX_FISH_FLOP, 0.5f, 0.85f, pan_of(A->at.x));

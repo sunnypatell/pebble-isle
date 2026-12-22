@@ -43,9 +43,14 @@ static f32* s_inst_hi[MAX_ANGLERS];
 static int s_lo_max, s_hi_max;
 Mesh* g_fish_mesh[SH_COUNT];
 
-static Mesh *s_float, *s_reel, *s_box, *s_bucket, *s_tail, *s_gull_body, *s_gull_wing, *s_boat, *s_rod_grip;
+static Texture s_tx_rod, s_tx_line;
+static Mesh *s_float, *s_float_cap, *s_reel, *s_crank, *s_box, *s_bucket, *s_tail, *s_gull_body, *s_gull_stand, *s_gull_wing[2], *s_boat, *s_rod_grip;
 
-typedef struct { V3 p, v; float yaw, flap, t, perch_t; int mode, perch; V3 to; } Gull;
+enum { GULL_PERCH, GULL_SOAR, GULL_SCRAPS };
+#define GULL_HOP  1.3f                 // seconds from its post down to the deck
+#define GULL_STAY 2.4f
+typedef struct { V3 p, to; float yaw, face, roll, flap, beat, t; int mode; } Gull;
+static const V3 GULL_POST[MAX_GULLS] = {{69.12f, 2.65f, 45.88f}, {82.88f, 2.65f, 45.88f}, {87.6f, 1.39f, 49.4f}, {80.0f, 6.0f, 60.0f}};
 static Gull s_gull[MAX_GULLS];
 static float s_boat_x, s_boat_t0;
 static V3 s_gull_over;
@@ -424,6 +429,116 @@ static void build_species(int spi, bool hi) {
 
 // ---------------------------------------------------------------- props
 
+// a wall turned about y from (radius, height) pairs, outside first; past `in` it is the inner face
+static void lathe(const float (*w)[2], int n, int seg, GXColor out, GXColor inner, int in) {
+    u16 base = mb_count();
+    for (int k = 0; k < n; k++) {
+        const float *a = w[k > 0 ? k - 1 : 0], *b = w[k < n - 1 ? k + 1 : n - 1];
+        V3 e = v3_norm(v3(b[1] - a[1], a[0] - b[0], 0));
+        for (int s = 0; s <= seg; s++) {
+            float q = s * TAU_F / seg, c = cosf(q), d = sinf(q);
+            mb_vert(v3(w[k][0] * d, w[k][1], w[k][0] * c), v3(e.x * d, e.y, e.x * c), k >= in ? inner : out);
+        }
+    }
+    for (int k = 0; k < n - 1; k++)
+        for (int s = 0; s < seg; s++) {
+            u16 q = (u16)(base + k * (seg + 1) + s);
+            mb_quad(q, q + 1, q + seg + 2, q + seg + 1);
+        }
+}
+
+// a round wire through points
+static void tube(const V3* p, int n, float r, int seg, GXColor c) {
+    u16 base = mb_count();
+    for (int k = 0; k < n; k++) {
+        V3 t = v3_norm(v3_sub(p[k < n - 1 ? k + 1 : k], p[k > 0 ? k - 1 : k]));
+        V3 u = v3_norm(v3_cross(t, fabsf(t.y) < 0.9f ? v3(0, 1, 0) : v3(1, 0, 0))), v = v3_cross(u, t);
+        for (int s = 0; s <= seg; s++) {
+            float a = s * TAU_F / seg;
+            V3 d = v3_add(v3_scale(u, cosf(a)), v3_scale(v, sinf(a)));
+            mb_vert(v3_add(p[k], v3_scale(d, r)), d, c);
+        }
+    }
+    for (int k = 0; k < n - 1; k++)
+        for (int s = 0; s < seg; s++) {
+            u16 q = (u16)(base + k * (seg + 1) + s);
+            mb_quad(q, q + seg + 1, q + seg + 2, q + 1);
+        }
+}
+
+// a herring gull along +z: body from bill to tail, two hinged wing parts, legs and folded wings to stand
+static void build_gull(void) {
+    Mtx m;
+    const GXColor white = rgb(248, 248, 244), grey = rgb(168, 178, 190), dark = rgb(38, 40, 46);
+    static const float R[][4] = {      // z, height, half width, half height
+        {0.232f, 0.092f, 0.006f, 0.006f}, {0.218f, 0.094f, 0.026f, 0.026f}, {0.190f, 0.097f, 0.040f, 0.041f}, {0.155f, 0.093f, 0.044f, 0.045f},
+        {0.115f, 0.070f, 0.043f, 0.047f}, {0.070f, 0.040f, 0.056f, 0.062f}, {0.010f, 0.018f, 0.078f, 0.078f}, {-0.060f, 0.012f, 0.082f, 0.076f},
+        {-0.130f, 0.016f, 0.068f, 0.058f}, {-0.195f, 0.024f, 0.042f, 0.033f}, {-0.250f, 0.030f, 0.020f, 0.012f},
+    };
+    enum { SEG = 12, NR = 11 };
+    mb_begin(0);
+    for (int k = 0; k < NR; k++)
+        for (int s = 0; s <= SEG; s++) {
+            float a = s * TAU_F / SEG, ca = cosf(a), sa = sinf(a);
+            // the mantle: grey over the back from the shoulders on
+            GXColor c = color_lerp(white, grey, smoothstep(0.35f, 0.55f, ca) * smoothstep(0.085f, 0.04f, R[k][0]) * smoothstep(-0.24f, -0.19f, R[k][0]));
+            float slope = k > 0 && k < NR - 1 ? (R[k + 1][2] - R[k - 1][2]) / (R[k - 1][0] - R[k + 1][0]) : k ? 1.0f : -1.0f;
+            mb_vert(v3(R[k][2] * sa, R[k][1] + R[k][3] * ca, R[k][0]), v3_norm(v3(sa, ca, -slope)), c);
+        }
+    for (int k = 0; k < NR - 1; k++)
+        for (int s = 0; s < SEG; s++) {
+            u16 q = (u16)(k * (SEG + 1) + s);
+            mb_quad(q, q + 1, q + SEG + 2, q + SEG + 1);
+        }
+    mtx_trs_local(m, v3(0, 0.030f, -0.295f), v3(0.06f, 0, 0), v3(0.085f, 0.008f, 0.13f));
+    mb_rounded_box(m, v3(1, 1, 1), 0.1f, 1, white);
+    mtx_trs_local(m, v3(0, 0.088f, 0.225f), v3(PI_F * 0.5f + 0.12f, 0, 0), v3(0.013f, 0.075f, 0.015f));
+    mb_cone(m, 6, false, rgb(240, 190, 56));
+    for (int k = -1; k <= 1; k += 2) {
+        mtx_trs_local(m, v3(k * 0.035f, 0.108f, 0.200f), v3(0, 0, 0), v3(0.008f, 0.008f, 0.008f));
+        mb_sphere(m, 5, 4, rgb(20, 20, 20));
+    }
+    s_gull_body = mb_end(0);
+    mb_begin(0);
+    for (int k = -1; k <= 1; k += 2) {
+        mtx_trs_local(m, v3(k * 0.072f, 0.030f, -0.085f), v3(0.05f, k * 0.10f, k * -0.12f), v3(0.022f, 0.058f, 0.185f));
+        mb_sphere(m, 8, 8, grey);
+        mtx_trs_local(m, v3(k * 0.045f, 0.034f, -0.285f), v3(0.05f, k * 0.16f, 0), v3(0.012f, 0.020f, 0.10f));
+        mb_sphere(m, 6, 6, dark);
+        mtx_trs_local(m, v3(k * 0.034f, -0.215f, 0.0f), v3(0, 0, 0), v3(0.007f, 0.17f, 0.007f));
+        mb_cylinder(m, 5, false, rgb(226, 168, 120));
+        mtx_trs_local(m, v3(k * 0.034f, -0.212f, 0.022f), v3(0, 0, 0), v3(0.05f, 0.008f, 0.07f));
+        mb_box(m, rgb(226, 168, 120));
+    }
+    s_gull_stand = mb_end(0);
+    // wings: spanwise sections of leading and trailing edge, both faces; the outer one hinges at the wrist
+    static const float IN[][3] = {{0, 0.070f, -0.080f}, {0.10f, 0.084f, -0.082f}, {0.20f, 0.100f, -0.066f}, {0.30f, 0.108f, -0.044f}};
+    static const float OUT[][3] = {{0, 0.108f, -0.044f}, {0.10f, 0.084f, -0.046f}, {0.20f, 0.040f, -0.052f}, {0.29f, -0.014f, -0.060f}, {0.35f, -0.066f, -0.072f}};
+    for (int w = 0; w < 2; w++) {
+        const float (*S)[3] = w ? OUT : IN;
+        int n = w ? 5 : 4;
+        mb_begin(0);
+        for (int face = 0; face < 2; face++) {
+            u16 base = mb_count();
+            for (int k = 0; k < n; k++) {
+                float tip = w ? smoothstep(0.17f, 0.24f, S[k][0]) : 0;
+                GXColor c = color_lerp(face ? white : grey, dark, tip), edge = color_lerp(face ? white : color_lerp(grey, white, 0.6f), dark, tip);
+                V3 nn = v3(0, face ? -1 : 1, 0);
+                mb_vert(v3(S[k][0], 0.004f, S[k][1]), nn, c);
+                mb_vert(v3(S[k][0], 0.010f, lerpf(S[k][1], S[k][2], 0.45f)), nn, c);
+                mb_vert(v3(S[k][0], 0, S[k][2]), nn, edge);
+            }
+            for (int k = 0; k < n - 1; k++)
+                for (int e = 0; e < 2; e++) {
+                    u16 q = (u16)(base + k * 3 + e);
+                    if (face) mb_quad(q, q + 1, q + 4, q + 3);
+                    else mb_quad(q, q + 3, q + 4, q + 1);
+                }
+        }
+        s_gull_wing[w] = mb_end(0);
+    }
+}
+
 static void build_props(void) {
     Mtx m;
     // float: a slim two-tone bobber with an antenna (white body, coloured top added by tint pass)
@@ -463,60 +578,36 @@ static void build_props(void) {
         mb_box(m, rgb(200, 164, 90));
     }
     s_box = mb_end(0);
-    // bucket: galvanised with a rim, a handle and water inside
-    mb_begin(0);
-    mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, 0), v3(0.2f, 0.36f, 0.2f));
-    mb_cylinder(m, 14, true, rgb(160, 166, 170));
-    mtx_trs_local(m, v3(0, 0.34f, 0), v3(0, 0, 0), v3(0.215f, 0.035f, 0.215f));
-    mb_cylinder(m, 14, true, rgb(186, 190, 194));
-    mtx_trs_local(m, v3(0, 0.3f, 0), v3(0, 0, 0), v3(0.19f, 0.01f, 0.19f));
-    mb_disc(m, 14, rgb(70, 110, 120));
-    mtx_trs_local(m, v3(0, 0.36f, 0), v3(PI_F * 0.5f, 0, 0), v3(1, 1, 1));
-    mb_torus(m, 0.2f, 0.008f, 14, 4, rgb(90, 92, 96));
-    s_bucket = mb_end(0);
-    // a fish tail poking out of the bucket
-    mb_begin(0);
-    mtx_trs_local(m, v3(0, 0.06f, 0), v3(0, 0, 0), v3(0.03f, 0.12f, 0.07f));
-    mb_sphere(m, 6, 4, rgb(190, 196, 200));
-    mtx_trs_local(m, v3(0, 0.2f, 0), v3(0, 0, 0), v3(0.01f, 0.06f, 0.09f));
-    mb_box(m, rgb(150, 156, 160));
-    s_tail = mb_end(0);
-    // gull: white body, grey mantle, black-tipped wings, yellow bill
-    mb_begin(0);
-    mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, 0), v3(0.11f, 0.11f, 0.24f));
-    mb_sphere(m, 10, 6, rgb(246, 246, 244));
-    mtx_trs_local(m, v3(0, 0.05f, -0.03f), v3(0, 0, 0), v3(0.1f, 0.06f, 0.2f));
-    mb_sphere(m, 10, 5, rgb(176, 184, 194));
-    mtx_trs_local(m, v3(0, 0.1f, 0.19f), v3(0, 0, 0), v3(0.07f, 0.07f, 0.08f));
-    mb_sphere(m, 8, 5, rgb(248, 248, 246));
-    mtx_trs_local(m, v3(0, 0.09f, 0.27f), v3(PI_F * 0.5f, 0, 0), v3(0.018f, 0.08f, 0.014f));
-    mb_cone(m, 6, false, rgb(240, 196, 60));
-    mtx_trs_local(m, v3(0, 0.0f, -0.28f), v3(0, 0, 0), v3(0.07f, 0.02f, 0.1f));
-    mb_box(m, rgb(40, 40, 44));
-    for (int k = -1; k <= 1; k += 2) {
-        mtx_trs_local(m, v3(k * 0.035f, 0.13f, 0.235f), v3(0, 0, 0), v3(0.012f, 0.012f, 0.012f));
-        mb_sphere(m, 4, 3, rgb(20, 20, 20));
-        mtx_trs_local(m, v3(k * 0.04f, -0.2f, 0.0f), v3(0, 0, 0), v3(0.012f, 0.12f, 0.012f));
-        mb_cylinder(m, 4, false, rgb(220, 160, 90));
-    }
-    s_gull_body = mb_end(0);
-    // one wing, root at the origin, spanning +x
+    // bucket: ribbed galvanised wall rolled over at the rim, open down to the water in it
     mb_begin(0);
     {
-        V3 a = v3(0, 0, 0.08f), b = v3(0, 0, -0.08f), c = v3(0.32f, 0.01f, -0.06f), d = v3(0.32f, 0.01f, 0.06f);
-        V3 e = v3(0.55f, 0.0f, -0.1f), f = v3(0.5f, 0.0f, 0.0f);
-        GXColor g1 = rgb(178, 186, 196), g2 = rgb(30, 30, 34);
-        u16 ia = mb_vert(a, v3(0, 1, 0), g1), ib = mb_vert(b, v3(0, 1, 0), g1), ic = mb_vert(c, v3(0, 1, 0), g1), id = mb_vert(d, v3(0, 1, 0), g1);
-        u16 ie = mb_vert(e, v3(0, 1, 0), g2), iff = mb_vert(f, v3(0, 1, 0), g2);
-        mb_quad(ia, id, ic, ib);
-        mb_quad(id, iff, ie, ic);
-        u16 ja = mb_vert(a, v3(0, -1, 0), rgb(232, 234, 236)), jb = mb_vert(b, v3(0, -1, 0), rgb(232, 234, 236)), jc = mb_vert(c, v3(0, -1, 0), rgb(232, 234, 236)),
-            jd = mb_vert(d, v3(0, -1, 0), rgb(232, 234, 236));
-        u16 je = mb_vert(e, v3(0, -1, 0), g2), jf = mb_vert(f, v3(0, -1, 0), g2);
-        mb_quad(ja, jb, jc, jd);
-        mb_quad(jd, jc, je, jf);
+        static const float W[][2] = {{0.158f, 0}, {0.170f, 0.09f}, {0.177f, 0.105f}, {0.174f, 0.12f}, {0.188f, 0.235f}, {0.195f, 0.25f}, {0.192f, 0.265f}, {0.201f, 0.34f},
+                                     {0.213f, 0.348f}, {0.216f, 0.360f}, {0.207f, 0.370f}, {0.194f, 0.364f}, {0.188f, 0.340f}, {0.170f, 0.21f}};
+        lathe(W, ARRAY_LEN(W), 14, rgb(166, 172, 178), rgb(92, 98, 106), 11);
+        mtx_trs_local(m, v3(0, 0.25f, 0), v3(0, 0, 0), v3(0.177f, 1, 0.177f));
+        mb_disc(m, 14, rgb(58, 104, 118));
+        // the handle, fallen to one side
+        V3 h[11];
+        for (int k = 0; k < 11; k++) {
+            float a = PI_F * k / 10, r = 0.20f * sinf(a);
+            h[k] = v3(-0.205f * cosf(a), 0.345f + r * 0.50f, r * 0.86f);
+        }
+        tube(h, 11, 0.007f, 5, rgb(96, 100, 106));
     }
-    s_gull_wing = mb_end(0);
+    s_bucket = mb_end(0);
+    // a tail sticking up out of it: the wrist of the fish and a forked fin, light so the species can tint it
+    mb_begin(0);
+    mtx_trs_local(m, v3(0, 0.05f, 0), v3(0, 0, 0), v3(0.022f, 0.13f, 0.038f));
+    mb_sphere(m, 8, 6, rgb(250, 250, 250));
+    for (int side = -1; side <= 1; side += 2) {
+        V3 n = v3(side, 0, 0);
+        u16 q0 = mb_vert(v3(side * 0.002f, 0.13f, 0), n, rgb(236, 236, 236)), q1 = mb_vert(v3(side * 0.002f, 0.29f, 0.10f), n, WHITE),
+            q2 = mb_vert(v3(side * 0.002f, 0.215f, 0), n, WHITE), q3 = mb_vert(v3(side * 0.002f, 0.29f, -0.10f), n, WHITE);
+        if (side > 0) mb_tri(q0, q2, q1), mb_tri(q0, q3, q2);
+        else mb_tri(q0, q1, q2), mb_tri(q0, q2, q3);
+    }
+    s_tail = mb_end(0);
+    build_gull();
     // a small working boat for the horizon
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0.25f, 0), v3(0, 0, 0), v3(1.3f, 0.55f, 4.2f));
@@ -544,12 +635,10 @@ void art_init(void) {
     s_arng.s = 0x9e11;
     memset(s_gull, 0, sizeof s_gull);
     // two gulls on posts, one on the old jetty, one aloft
-    static const float perch[MAX_GULLS][3] = {{69.12f, 2.47f, 45.88f}, {82.88f, 2.47f, 45.88f}, {87.6f, 1.2f, 49.4f}, {80.0f, 6.0f, 60.0f}};
     for (int g = 0; g < MAX_GULLS; g++) {
-        s_gull[g].p = v3(perch[g][0], perch[g][1], perch[g][2]);
-        s_gull[g].perch = g;
-        s_gull[g].mode = g == 3 ? 1 : 0;
-        s_gull[g].yaw = g == 0 ? 0.6f : g == 1 ? -0.5f : 2.6f;
+        s_gull[g].p = GULL_POST[g];
+        s_gull[g].mode = g == 3 ? GULL_SOAR : GULL_PERCH;
+        s_gull[g].yaw = s_gull[g].face = g == 0 ? 0.6f : g == 1 ? -0.5f : 2.6f;
         s_gull[g].t = g * 1.7f;
     }
     s_boat_t0 = 10.0f + (g_set.seed % 23);
@@ -580,11 +669,13 @@ void art_free(void) {
         pi_free(s_inst_hi[i]);
         s_inst_hi[i] = NULL;
     }
-    Mesh** ms[] = {&s_float, &s_reel, &s_box, &s_bucket, &s_tail, &s_gull_body, &s_gull_wing, &s_boat, &s_rod_grip};
+    Mesh** ms[] = {&s_float, &s_float_cap, &s_reel, &s_crank, &s_box, &s_bucket, &s_tail, &s_gull_body, &s_gull_stand, &s_gull_wing[0], &s_gull_wing[1], &s_boat, &s_rod_grip};
     for (int k = 0; k < ARRAY_LEN(ms); k++) {
         mesh_free(*ms[k]);
         *ms[k] = NULL;
     }
+    tex_free(&s_tx_rod);
+    tex_free(&s_tx_line);
 }
 
 // ---------------------------------------------------------------- fish drawing
@@ -954,28 +1045,41 @@ void art_draw_props(void) {
         int tails = g_ang[i].bucket < 3 ? g_ang[i].bucket : 3;
         for (int k = 0; k < tails; k++) {
             float a = k * 2.1f + i;
-            mtx_trs(m, v3(bp.x + cosf(a) * 0.05f, bp.y + 0.17f, bp.z + sinf(a) * 0.05f), a, v3(0.7f, 0.7f, 0.7f));
-            gfx_draw(s_tail, m, WHITE);
+            mtx_trs_local(m, v3(bp.x + cosf(a) * 0.06f, bp.y + 0.17f, bp.z + sinf(a) * 0.06f), v3(0.22f * cosf(a * 3), a, 0.2f), v3(0.8f, 0.8f, 0.8f));
+            gfx_draw(s_tail, m, hexa(SPECIES[g_ang[i].tail[k]].side));
         }
     }
 }
 
 
+static bool gull_stands(const Gull* G) { return G->mode == GULL_PERCH || (G->mode == GULL_SCRAPS && G->t > GULL_HOP && G->t < GULL_HOP + GULL_STAY); }
+
 void art_draw_gulls(void) {
     for (int g = 0; g < MAX_GULLS; g++) {
-        Gull* G = &s_gull[g];
+        const Gull* G = &s_gull[g];
+        bool stands = gull_stands(G);
+        // on the deck it dips for what it came for
+        float dip = stands && G->mode == GULL_SCRAPS ? 0.75f * maxf(0, sinf((G->t - GULL_HOP) * 6.5f)) : 0;
         Mtx m;
-        mtx_trs(m, G->p, G->yaw, v3(1.1f, 1.1f, 1.1f));
+        mtx_trs_local(m, G->p, v3(stands ? dip - 0.18f : 0.05f, G->yaw, G->roll), v3(1.05f, 1.05f, 1.05f));
         gfx_draw(s_gull_body, m, WHITE);
-        bool perched = G->mode == 0 || (G->mode == 2 && G->t > 1.2f && G->t < 3.4f);
-        float flap = sinf(G->flap) * 0.75f;
-        gfx_cull(GX_CULL_NONE);
-        for (int k = -1; k <= 1; k += 2) {
-            Mtx l, r;
-            if (perched) mtx_trs_local(l, v3(k * 0.075f, 0.05f, -0.02f), v3(0, k < 0 ? PI_F + 1.35f : -1.35f, 0.2f), v3(0.55f, 1, 0.8f));
-            else mtx_trs_local(l, v3(k * 0.07f, 0.06f, 0.02f), v3(0, k < 0 ? PI_F : 0, flap), v3(1, 1, 1));
-            mtx_mul(r, m, l);
-            gfx_draw(s_gull_wing, r, WHITE);
+        if (stands) {
+            gfx_draw(s_gull_stand, m, WHITE);
+            continue;
+        }
+        // the wrist trails the shoulder, so the wing rolls through the beat; gliding, it holds a shallow m
+        float up = 0.16f + 0.62f * G->beat * sinf(G->flap), wrist = -0.24f + 0.55f * G->beat * sinf(G->flap - 1.0f);
+        for (int k = 0; k < 2; k++) {
+            // the left wing is the right one mirrored: winding flips with it
+            float sx = k ? -1.0f : 1.0f;
+            Mtx in, out, w;
+            mtx_trs_local(in, v3(sx * 0.055f, 0.045f, 0.0f), v3(0, 0, sx * up), v3(sx, 1, 1));
+            mtx_mul(w, m, in);
+            gfx_cull(k ? GX_CULL_FRONT : GX_CULL_BACK);
+            gfx_draw(s_gull_wing[0], w, WHITE);
+            mtx_trs_local(out, v3(0.30f, 0, 0), v3(0, 0, wrist), v3(1, 1, 1));
+            mtx_mul(in, w, out);
+            gfx_draw(s_gull_wing[1], in, WHITE);
         }
         gfx_cull(GX_CULL_BACK);
     }
@@ -987,16 +1091,18 @@ void art_scrap(int i) {
     float bd = 99;
     for (int g = 0; g < MAX_GULLS; g++) {
         float d = v3_dist_xz(s_gull[g].p, g_ang[i].at);
-        if (s_gull[g].mode == 0 && d < bd) {
+        if (s_gull[g].mode == GULL_PERCH && d < bd) {
             bd = d;
             best = g;
         }
     }
     if (best < 0) return;
     Gull* G = &s_gull[best];
-    G->mode = 2;
+    G->mode = GULL_SCRAPS;
     G->t = 0;
-    G->to = v3(g_ang[i].at.x + 0.9f, DECK_Y + 0.22f, g_ang[i].at.z - 1.2f);
+    G->face = 0;
+    // an open patch of deck between two anglers and behind their gear
+    G->to = v3(g_ang[i].at.x + (g_ang[i].at.x < PIER_CX ? -1.38f : 1.38f), DECK_Y + 0.225f, g_ang[i].at.z - 1.05f);
     sfx_play(SFX_GULL, 0.5f, 1.0f + rng_f(&s_arng) * 0.2f, pan_of(G->p.x));
 }
 
@@ -1006,7 +1112,7 @@ void art_update(void) {
     for (int g = 0; g < MAX_GULLS; g++) {
         Gull* G = &s_gull[g];
         G->t += DT;
-        if (G->mode == 1) {
+        if (G->mode == GULL_SOAR) {
             // circling over the water; a gull knows where the big fish and the bait balls are
             if (fmodf(G->t, 4.0f) < DT) {
                 float best = 0;
@@ -1028,29 +1134,39 @@ void art_update(void) {
             V3 target = v3(c.x + cosf(G->t * 0.35f) * r, c.y, c.z + sinf(G->t * 0.35f) * r * 0.6f);
             V3 d = v3_sub(target, G->p);
             G->p = v3_add(G->p, v3_scale(d, 1.0f - expf(-1.2f * DT)));
+            float was = G->yaw;
             G->yaw = approach_angle(G->yaw, atan2f(d.x, d.z), 3.0f);
-            G->flap += DT * (fmodf(G->t, 5.0f) < 1.3f ? 11.0f : 1.5f);
+            // banks into its turns
+            G->roll = approach(G->roll, clampf(-wrap_pi(G->yaw - was) * 28.0f, -0.6f, 0.6f), 3.0f);
+            bool beats = fmodf(G->t, 5.0f) < 1.3f;
+            G->beat = approach(G->beat, beats ? 1.0f : 0.06f, 4.0f);
+            G->flap += DT * (beats ? 11.0f : 2.0f);
             if (fmodf(G->t, 9.3f) < DT && rng_f(&s_arng) < 0.5f) sfx_play(SFX_GULL, 0.25f, 1.0f + rng_f(&s_arng) * 0.2f, pan_of(G->p.x));
-        } else if (G->mode == 2) {
-            // flutter down to the deck for scraps, then back to the perch
-            float u = saturate(G->t / 1.2f);
-            G->flap += DT * 12;
-            V3 home = g == 0 ? v3(69.12f, 2.47f, 45.88f) : g == 1 ? v3(82.88f, 2.47f, 45.88f) : v3(87.6f, 1.2f, 49.4f);
-            if (G->t < 1.2f) G->p = v3_lerp(G->p, G->to, u * 0.2f);
-            else if (G->t < 3.4f) {
-                G->p = v3_lerp(G->p, G->to, 0.3f);
-                G->flap = -1.2f;
+        } else if (G->mode == GULL_SCRAPS) {
+            // up off its post, over everyone's gear and down for the scraps, then home the same way
+            float back = G->t - GULL_HOP - GULL_STAY, u = back > 0 ? 1.0f - back / GULL_HOP : G->t / GULL_HOP;
+            V3 home = GULL_POST[g], over = v3(lerpf(home.x, G->to.x, 0.45f), DECK_Y + 3.6f, 43.0f);
+            if (u <= 0) {
+                G->p = home;
+                G->mode = GULL_PERCH;
+                G->face = G->yaw;
+            } else if (u < 1) {
+                float e = smoothstep(0, 1, u);
+                V3 q = v3_lerp(v3_lerp(home, over, e), v3_lerp(over, G->to, e), e), d = v3_sub(q, G->p);
+                if (v3_dist_xz(q, G->p) > 0.002f) G->yaw = approach_angle(G->yaw, atan2f(d.x, d.z), 10.0f);
+                G->p = q;
+                G->beat = approach(G->beat, 1, 14);
+                G->flap += DT * 15;
             } else {
-                G->p = v3_lerp(G->p, home, 0.06f);
-                if (v3_dist(G->p, home) < 0.05f) {
-                    G->p = home;
-                    G->mode = 0;
-                }
+                G->p = G->to;
+                G->beat = 0;
+                if (fmodf(G->t, 0.8f) < DT) G->face = G->yaw + rng_range(&s_arng, -0.5f, 0.5f);
+                G->yaw = approach_angle(G->yaw, G->face, 6.0f);
             }
-            if (G->t > 1.2f && G->t < 3.4f && fmodf(G->t, 0.5f) < DT) G->yaw += rng_range(&s_arng, -0.6f, 0.6f);
         } else {
-            // perched: the odd head turn
-            if (fmodf(G->t, 3.7f) < DT) G->yaw += rng_range(&s_arng, -0.5f, 0.5f);
+            // perched: the odd shuffle round
+            if (fmodf(G->t, 3.7f) < DT) G->face = G->yaw + rng_range(&s_arng, -0.5f, 0.5f);
+            G->yaw = approach_angle(G->yaw, G->face, 6.0f);
         }
     }
     // the boat crosses the horizon once

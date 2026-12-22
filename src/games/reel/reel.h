@@ -140,7 +140,8 @@ typedef struct {
     // score
     int score, catches, best_pts, best_sp, best_len10;
     float kg;
-    int bucket;                    // fish in the bucket (drawn)
+    int bucket;                    // fish in the bucket
+    u8 tail[3];                    // whose tails stick out of it
     // the last catch, for the card
     int card_sp, card_pts;
     float card_len, card_g, card_t;
