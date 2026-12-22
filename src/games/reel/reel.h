@@ -158,7 +158,7 @@ typedef struct {
     int bucket;                    // fish in the bucket
     u8 tail[3];                    // whose tails stick out of it
     // the last catch, for the card
-    int card_sp, card_pts;
+    int card_sp, card_pts, card_step;   // step: how far this catch took the request, 0 if it did not count
     float card_len, card_g, card_t;
     bool card_pb, card_new;
     // stats

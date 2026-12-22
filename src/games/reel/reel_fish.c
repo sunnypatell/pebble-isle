@@ -75,6 +75,7 @@ static float s_respawn_t;
 static int s_school_next;
 static float s_hint_t;
 static Rng s_frng;
+static float s_wanted_t;                 // seconds the water has gone without the fish a request asks for
 static float s_lonely[MAX_ANGLERS];      // seconds a bait has sat with no fish showing interest
 static float s_lonely_at[MAX_ANGLERS];   // when the nearest fish comes for a look anyway
 
@@ -242,6 +243,7 @@ void fish_init(u32 seed) {
     s_respawn_t = 0;
     s_school_next = 0;
     s_hint_t = 0;
+    s_wanted_t = 0;
     memset(s_lonely, 0, sizeof s_lonely);
     for (int a = 0; a < MAX_ANGLERS; a++) s_lonely_at[a] = rng_range(&s_frng, 2.5f, 6.0f);
 }
@@ -752,6 +754,13 @@ void fish_update(void) {
     if (live < want && s_respawn_t <= 0) {
         spawn_species(pick_species(), true);
         s_respawn_t = g_frenzy ? 0.5f : rng_range(&s_frng, 1.0f, 2.4f);
+    }
+    // what a request asks for is never gone for long, so waiting for it is never just luck
+    int asked = g_ladder && g_phase == PH_PLAY ? REQUESTS[g_stage].sp : -1;
+    s_wanted_t = asked >= 0 && asked != SP_OLDONE && !count_of(asked) ? s_wanted_t + DT : 0;
+    if (s_wanted_t > 4.0f) {
+        s_wanted_t = 0;
+        spawn_species(asked, false);
     }
     if (g_phase == PH_PLAY) {
         maybe_old_one();

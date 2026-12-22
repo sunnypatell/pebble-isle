@@ -32,17 +32,17 @@
 
 const Request REQUESTS[N_REQUESTS] = {
     {"First Light", "Land any two fish.", 60, RQ_ANY, -1, 2, 0, 0, 0, -1},
-    {"Snapper Trio", "Three Pier Snapper from round the posts.", 75, RQ_SPECIES, SP_SNAPPER, 3, 0, 0, 0, HAB_PILINGS},
+    {"Snapper Trio", "Three Pier Snapper. They live under the pier.", 75, RQ_SPECIES, SP_SNAPPER, 3, 0, 0, 0, HAB_PILINGS},
     {"Over the Sandbar", "Two fish from over the sandbar.", 90, RQ_HABITAT, -1, 2, 0, 0, 0, HAB_SANDBAR},
-    {"Weed Line", "A Kelp Wrasse from the weed bed.", 60, RQ_SPECIES, SP_WRASSE, 1, 0, 0, 0, HAB_WEED},
-    {"Moving Bait", "Two Barred Mackerel: keep the bait moving.", 75, RQ_SPECIES, SP_MACKEREL, 2, 0, 0, 0, HAB_OPEN},
-    {"Nothing Under 40", "Three fish of 40 cm or more. A smaller one resets the count.", 100, RQ_MINLEN, -1, 3, 40, 0, 0, HAB_CHANNEL},
-    {"Crowded Pier", "Land three before the regulars do.", 90, RQ_RACE, -1, 3, 0, 2, ST_FIDGET, -1},
-    {"Four Kinds", "Four different species.", 90, RQ_KINDS, -1, 4, 0, 0, 0, -1},
-    {"Heavy Hitter", "One fish over 3 kg.", 90, RQ_WEIGHT, -1, 1, 3000, 0, 0, HAB_CHANNEL},
-    {"Clean Lines", "Four fish without losing one or hooking junk.", 90, RQ_CLEAN, -1, 4, 0, 0, 0, -1},
-    {"Ghost on the Flats", "A Ghost Bonefish. It never stays long.", 90, RQ_SPECIES, SP_BONEFISH, 1, 0, 0, 0, HAB_SANDBAR},
-    {"The Old One", "Something huge lives under the pier.", 120, RQ_OLDONE, SP_OLDONE, 1, 0, 0, 0, HAB_PILINGS},
+    {"Weed Line", "A Kelp Wrasse from the weed bed.", 75, RQ_SPECIES, SP_WRASSE, 1, 0, 0, 0, HAB_WEED},
+    {"Moving Bait", "Three Barred Mackerel. They chase a bait that moves.", 60, RQ_SPECIES, SP_MACKEREL, 3, 0, 0, 0, HAB_OPEN},
+    {"Nothing Under 40", "Three in a row of 40 cm or more.", 100, RQ_MINLEN, -1, 3, 40, 0, 0, HAB_CHANNEL},
+    {"Crowded Pier", "Land three before either of the regulars does.", 90, RQ_RACE, -1, 3, 0, 2, ST_BRUTE, -1},
+    {"Four Kinds", "Four different species.", 100, RQ_KINDS, -1, 4, 0, 0, 0, -1},
+    {"Heavy Hitter", "One fish of 4 kg or more.", 75, RQ_WEIGHT, -1, 1, 4000, 0, 0, HAB_CHANNEL},
+    {"Clean Lines", "Four in a row without losing one or hooking junk.", 85, RQ_CLEAN, -1, 4, 0, 0, 0, -1},
+    {"Ghost on the Flats", "A Ghost Bonefish from the sandbar. None stays long.", 75, RQ_SPECIES, SP_BONEFISH, 1, 0, 0, 0, HAB_SANDBAR},
+    {"The Old One", "It lives under the pier and only trusts a bait left still.", 120, RQ_OLDONE, SP_OLDONE, 1, 0, 0, 0, HAB_PILINGS},
 };
 
 // ---------------------------------------------------------------- state
@@ -251,7 +251,7 @@ static int leader(void) {
     return tie || bs <= 0 ? -1 : best;
 }
 
-static void request_progress(int i, const Fish* f, int pts) {
+static void request_progress(int i, const Fish* f) {
     if (!g_ladder || g_phase != PH_PLAY) return;
     const Request* R = &REQUESTS[g_stage];
     bool junk = sp_junk(f->sp);
@@ -263,7 +263,6 @@ static void request_progress(int i, const Fish* f, int pts) {
         }
         return;
     }
-    (void)pts;
     int hab = f->hook_hab;
     switch (R->kind) {
         case RQ_ANY: if (!junk) g_req_progress++; break;
@@ -306,6 +305,7 @@ void on_catch(int i, int fi) {
     A->card_pts = pts;
     A->card_t = 0;
     A->card_pb = A->card_new = false;
+    int before = g_req_progress;
     if (junk) {
         A->junk++;
         s_junk_total++;
@@ -345,7 +345,8 @@ void on_catch(int i, int fi) {
     log_count(junk ? "junk" : "catch", i);
     if (test_active())
         test_log("reel catch slot %d: %s %.1f cm %.0f g %d pts (fight %.1fs)", i, s->name, f->len, f->grams, pts, A->fight_t);
-    request_progress(i, f, pts);
+    request_progress(i, f);
+    A->card_step = i == 0 && g_req_progress > before ? g_req_progress : 0;
     int ld = leader();
     if (ld >= 0 && ld != s_leader) {
         if (s_leader >= 0) s_lead_changes++;
