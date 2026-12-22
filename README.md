@@ -47,22 +47,22 @@ the whole game ships as a single `boot.dol`.
 
 ## The games
 
-| Game | The pitch | Status |
-| :--- | :--- | :--- |
-| **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' color. Own the most floor when the clock runs out. | playable |
-| **Tiki Toss** | Everyone aims at the same golden-hour boardwalk booth. Lead the moving tikis, chain hits, steal the gold. | playable |
-| **Bumper Bay** | Charge-dash bumper tubes on a pontoon that sheds planks every few seconds. Last one dry wins the round. | playable |
-| **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. | playable |
-| **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. | playable |
-| **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. | playable |
-| **Pier Puck** | Pointer-driven mallets on a lacquered deck table. One on one, two on two, first to seven. | playable |
-| **Beach Bocce** | Turn-based precision on the sand: land closest to the jack, knock rivals away, read the slope. Fifteen trick-shot stages. | playable |
-| **Reel Deal** | Cast, read the bite, play the fish against the line. Biggest haul off the pier wins. Twenty-four species and twelve requests. | playable |
-| **River Run** | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. Twelve stretches of the gorge. | playable |
-| **Bonfire Beat** | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. Three songs and a twelve-stage ladder. | playable |
+| Game | The pitch |
+| :--- | :--- |
+| **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' color. Own the most floor when the clock runs out. |
+| **Tiki Toss** | Everyone aims at the same golden-hour boardwalk booth. Lead the moving tikis, chain hits, steal the gold. |
+| **Bumper Bay** | Charge-dash bumper tubes on a pontoon that sheds planks every few seconds. Last one dry wins the round. |
+| **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. |
+| **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. |
+| **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. |
+| **Pier Puck** | Pointer-driven mallets on a lacquered deck table. One on one, two on two, first to seven. |
+| **Beach Bocce** | Turn-based precision on the sand: land closest to the jack, knock rivals away, read the slope. Fifteen trick-shot stages. |
+| **Reel Deal** | Cast, read the bite, play the fish against the line. Biggest haul off the pier wins. Twenty-four species and twelve requests. |
+| **River Run** | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. Twelve stretches of the gorge. |
+| **Bonfire Beat** | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. Three songs and a twelve-stage ladder. |
 
-All eleven are playable, and games that have more than one way to play (teams or free-for-all, a song, a
-stretch of river) offer it on the intro card. Changes land in the [changelog](CHANGELOG.md).
+Games with more than one way to play (teams or free-for-all, a song, a stretch of river) offer it on the intro
+card. Every change is listed in the [changelog](CHANGELOG.md).
 
 Each game has CPU opponents with distinct play styles at three difficulty levels and a solo **challenge
 ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock new gear in Peb Studio.
