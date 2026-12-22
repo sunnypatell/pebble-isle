@@ -191,6 +191,9 @@ typedef struct {
     bool last_perfect;
     float perfect_t;
     // flow
+    float arm_t;                // > 0: the arm is still swinging, the ball not yet away
+    V3 rel, vel;                // the launch waiting for it
+    float launch_spin;
     bool skipped, ff;
     float slow, slow_acc;
     int freeze;

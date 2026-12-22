@@ -24,6 +24,7 @@
 #define SWING_FULL    2.6f      // excess g at the bottom of a full underarm swing
 #define WALK_TIME     0.65f
 #define LOOK_TIME     0.85f
+#define ARM_TIME      0.09f     // from letting go of the button to the ball leaving the hand
 #define SKIP_GUARD    0.3f
 #define MEASURE_TIME  2.3f
 #define FINISH_TIME   3.6f
@@ -495,7 +496,12 @@ static void release(Player* P, float m, float twist) {
     V3 vel = shot_velocity(P->shot, yaw, v);
     float spin = P->curl * CURL_SPIN + twist;
     phys_mark();
-    G.thrown = phys_spawn(G.jack_turn ? -1 : G.turn, rel, vel, spin);
+    // the arm needs a moment to come through: the ball leaves the hand at the bottom of the swing
+    G.arm_t = ARM_TIME;
+    G.rel = rel;
+    G.vel = vel;
+    G.launch_spin = spin;
+    G.thrown = -1;
     if (!G.jack_turn) P->left--;
     P->throws++;
     if (P->shot == SHOT_DRIVE) P->drives++;
@@ -791,6 +797,11 @@ static void roll_update(void) {
     if (G.freeze > 0) {
         G.freeze--;
         return;
+    }
+    if (G.arm_t > 0) {
+        G.arm_t -= DT;
+        if (G.arm_t > 0) return;
+        G.thrown = phys_spawn(G.jack_turn ? -1 : G.turn, G.rel, G.vel, G.launch_spin);
     }
     if (G.ff) {
         // a skip runs the rest of the throw in a few frames; the camera rushes after it
@@ -1299,7 +1310,7 @@ static void draw_world(void) {
     }
     scene_draw_people();
     // the ball in hand while walking up and setting
-    if (G.phase == PH_WALK || G.phase == PH_AIM) {
+    if (G.phase == PH_WALK || G.phase == PH_AIM || (G.phase == PH_ROLL && G.arm_t > 0)) {
         V3 h = hand_ball(G.turn);
         art_draw_ball_at(G.jack_turn ? -1 : G.turn, h, 0.4f, 1.0f);
         art_shadow_add(h, G.jack_turn ? JACK_R : BALL_R, 0.4f);

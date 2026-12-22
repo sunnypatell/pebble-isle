@@ -105,13 +105,17 @@ static void spec_mtx(const Spec* s, Mtx w) {
     mtx_trs(w, cw(v3(s->at.x, y + (s->sit ? 0.01f : 0), s->at.z)), s->yaw + court_yaw(), v3(sc, sc, sc));
 }
 
+// the ball sits in the fingers of the right hand, wherever the animation put it this frame
 V3 hand_ball(int i) {
     const Player* P = &G.pl[i];
-    float s = sinf(P->yaw), c = cosf(P->yaw);
-    float k = P->pose.lean;
-    float fwd = 0.1f + 0.22f * k, h = 0.5f - 0.3f * k;
-    float y = ground_y_local(P->at.x, P->at.z);
-    return v3(P->at.x + s * fwd - c * 0.17f, y + h * PEB_SCALE, P->at.z + c * fwd + s * 0.17f);
+    float s = sinf(P->yaw), c = cosf(P->yaw), y = ground_y_local(P->at.x, P->at.z);
+    float hip = peb_hip_height(&G.peb[i]);
+    V3 shoulder = v3(P->at.x + s * 0.06f - c * 0.16f, y + (hip + 0.19f) * PEB_SCALE, P->at.z + c * 0.06f + s * 0.16f), hand;
+    if (!peb_hand_world(&G.peb[i], cw(v3(P->at.x, y, P->at.z)), 0, &hand)) return v3_sub(shoulder, v3(0, 0.36f, 0));
+    V3 h = wc(hand);
+    // beyond the wrist along the arm, by the length of the palm and most of the ball
+    float reach = (G.jack_turn ? JACK_R : BALL_R) * 0.8f + 0.05f;
+    return v3_add(h, v3_scale(v3_norm(v3_sub(h, shoulder)), reach));
 }
 
 void scene_init(void) {
@@ -168,6 +172,8 @@ static void update_player(int i) {
     float lean = 0, speed = 0, squash = 0, charge = -1;
     bool thrower = i == G.turn;
     P->follow = approach(P->follow, 0, 1.8f);
+    // a roll is sent off from down by the sand, a lob from the hip
+    static const float STOOP[SHOT_COUNT] = {0.46f, 0.05f, 0.3f};
     if (thrower && G.phase == PH_WALK) {
         anim = PEB_WALK;
         speed = 1.05f;
@@ -177,14 +183,14 @@ static void update_player(int i) {
         P->set_t += DT;
         anim = PEB_BOWL;
         charge = c;
-        lean = 0.04f * smoothstep(0.0f, 0.4f, P->set_t);
+        lean = (0.3f + 0.7f * c) * STOOP[P->shot] * smoothstep(0.0f, 0.4f, P->set_t);
         squash = -0.03f * c;
         face = c > 0.15f ? FACE_DETERMINED : FACE_AUTO;
     } else if (thrower && G.phase == PH_ROLL && P->follow > 0.3f) {
         // the release: the arm swings through low after the ball and holds the follow-through
         anim = PEB_BOWL;
         charge = -saturate(P->follow * 1.3f);
-        lean = 0.05f * P->follow;
+        lean = STOOP[P->shot] * saturate(P->follow * 1.2f);
         face = FACE_DETERMINED;
     } else if (P->mood_t > 0) {
         anim = P->mood_anim;
