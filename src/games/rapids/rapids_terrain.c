@@ -68,6 +68,13 @@ static GXColor rock_light(GXColor b, V3 n, float vis) { return shoulder(light_rg
 
 static GXColor mixc(GXColor a, GXColor b, float t) { return color_lerp(a, b, t); }
 
+// foam scatters what light it gets: it stays white in the violet shade of a low sun
+static GXColor foam_light(float vis) {
+    GXColor c = shoulder(light_rgb(rgb(236, 242, 238), v3(0, 1, 0), vis), 2.6f);
+    u8 y = (u8)(0.3f * c.r + 0.59f * c.g + 0.11f * c.b);
+    return mixc(c, rgb(y, y, y), 0.65f);
+}
+
 // ---------------------------------------------------------------- sun and shape
 
 static float terrain_height(float s, float d) {
@@ -357,7 +364,7 @@ static void build_water(Chunk* ch) {
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light(si, p), c.cave));
                     col.a = (u8)(a * 255);
                 } else {
-                    col = shoulder(light_rgb(rgb(236, 242, 238), v3(0, 1, 0), 0.35f + 0.65f * vis), 2.6f);
+                    col = foam_light(0.35f + 0.65f * vis);
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light((int)(rows[r].s / CDS), p), c.cave));
                     col.a = (u8)(fm * 255);
                 }
@@ -883,7 +890,7 @@ void terrain_draw_water(void) {
     setup_foam(t);
     for (int i = 0; i < s_nch; i++)
         if (s_ch[i].foam && s_ch[i].foam->dl_size && water_vis(&s_ch[i])) draw_chunk_mesh(s_ch[i].foam);
-    // sun glitter: the foam mesh's colour carries the sunlight, so a half bias keeps it out of shade.
+    // sun glitter: the foam mesh's colour carries the sunlight, taking off what shade reaches keeps it in the sun.
     // red alone decides: skylight is blue and would light flecks in the shadows
     gfx_blend(BLEND_ADD);
     GX_SetTevSwapModeTable(GX_TEV_SWAP2, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_ALPHA);
@@ -897,9 +904,11 @@ void terrain_draw_water(void) {
     GX_SetNumTevStages(5);
     GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP2, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+    GX_SetTevKColor(GX_KCOLOR1, rgb(186, 186, 186));
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K1);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_KONST, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
     GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
-    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_SUBHALF, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_4, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
     GX_SetTevSwapMode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
