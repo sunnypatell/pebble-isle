@@ -32,7 +32,12 @@ static const Scene* lab(const Scene* s, const char* name) {
     return s;
 }
 
+// libogc keeps this one out of its headers
+extern void __exception_setreload(int seconds);
+
 int main(void) {
+    // its crash screen waits for a reset button the wii u does not have
+    __exception_setreload(15);
     gfx_init();
     test_init();
     input_init();
