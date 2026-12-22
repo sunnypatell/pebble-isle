@@ -147,28 +147,48 @@ const char* progress_medal_name(Medal m) {
     return names[m <= MEDAL_PLATINUM ? m : 0];
 }
 
+// a slice of a disc between two verticals, for light passing over it
+static void disc_band(float cx, float cy, float r, float x0, float x1, GXColor c) {
+    x0 = clampf(x0, -r, r); x1 = clampf(x1, -r, r);
+    if (x1 - x0 < 0.5f) return;
+    enum { N = 5 };
+    float xy[N * 4];
+    for (int i = 0; i < N; i++) {
+        float x = lerpf(x0, x1, (float)i / (N - 1)), h = sqrtf(maxf(0, r * r - x * x));
+        xy[i * 2] = cx + x; xy[i * 2 + 1] = cy - h;
+        xy[(2 * N - 1 - i) * 2] = cx + x; xy[(2 * N - 1 - i) * 2 + 1] = cy + h;
+    }
+    d2_poly(xy, 2 * N, c);
+}
+
 void progress_draw_medal(Medal m, float cx, float cy, float s, float shine_t) {
-    static const u32 face[5] = {0xd6dbe6, 0xd9894a, 0xcfd8e3, 0xffcb3a, 0xb8f0ff};
-    static const u32 rim[5] = {0xaab1c2, 0x9c5220, 0x8f9bab, 0xc98a00, 0x5fb7d6};
+    static const u32 face[5] = {0xd6dbe6, 0xd58a4e, 0xd3dae4, 0xffcf46, 0xbdeefb};
+    static const u32 rim[5] = {0xaab1c2, 0x9a5524, 0x8c98aa, 0xc48a08, 0x4fa6c8};
     float r = s * 0.5f;
     if (m == MEDAL_NONE) {
         d2_circle(cx, cy, r, rgba(255, 255, 255, 60));
         d2_ring(cx, cy, r * 0.86f, r * 0.12f, 0, TAU_F, rgba(255, 255, 255, 110));
         return;
     }
-    // ribbon tails, coin with rim, star emboss and a sweeping shine
-    GXColor rib = m == MEDAL_PLATINUM ? rgb(120, 90, 230) : rgb(230, 70, 80);
-    d2_line(cx - r * 0.22f, cy - r * 0.4f, cx - r * 0.62f, cy - r * 1.45f, r * 0.5f, color_scale(rib, 0.78f));
-    d2_line(cx + r * 0.22f, cy - r * 0.4f, cx + r * 0.62f, cy - r * 1.45f, r * 0.5f, rib);
-    d2_line(cx + r * 0.36f, cy - r * 0.75f, cx + r * 0.52f, cy - r * 1.18f, r * 0.12f, rgba(255, 255, 255, 70));
-    d2_circle(cx, cy + s * 0.05f, r, rgba(0, 0, 0, 60));
-    d2_circle(cx, cy, r, hexc(rim[m]));
-    d2_circle_grad(cx, cy - r * 0.08f, r * 0.82f, color_scale(hexc(face[m]), 1.15f), hexc(face[m]));
-    d2_star(cx, cy, r * 0.48f, 0, color_scale(hexc(rim[m]), 0.95f));
-    float sh = fmodf(shine_t * 0.5f, 1.6f) - 0.3f;
-    if (sh > 0 && sh < 1) {
-        float x = cx - r + sh * 2 * r;
-        float hh = sqrtf(maxf(0, r * r * 0.67f - (x - cx) * (x - cx)));
-        d2_line(x, cy - hh, x + r * 0.12f, cy + hh * 0.2f, r * 0.14f, rgba(255, 255, 255, 120));
+    // two ribbon bands crossing behind the disc, each with a paler stripe down its middle
+    GXColor rib = m == MEDAL_PLATINUM ? rgb(104, 84, 204) : rgb(206, 62, 72), f = hexc(face[m]), e = hexc(rim[m]);
+    for (int i = -1; i <= 1; i += 2) {
+        GXColor c = i < 0 ? color_scale(rib, 0.74f) : rib;
+        float band[8] = {cx + i * r * 0.78f, cy - r * 1.5f, cx + i * r * 0.28f, cy - r * 1.5f, cx - i * r * 0.22f, cy - r * 0.5f, cx + i * r * 0.28f, cy - r * 0.5f};
+        float mid[8] = {cx + i * r * 0.59f, cy - r * 1.5f, cx + i * r * 0.47f, cy - r * 1.5f, cx - i * r * 0.03f, cy - r * 0.5f, cx + i * r * 0.09f, cy - r * 0.5f};
+        d2_poly(band, 4, c);
+        if (s > 24) d2_poly(mid, 4, color_lerp(c, WHITE, 0.55f));
+    }
+    // struck metal: a bright rim lit from the upper left, a recessed face, the star standing out of it
+    d2_circle(cx, cy + s * 0.045f, r, rgba(0, 10, 30, 70));
+    d2_circle_grad_at(cx, cy, r, cx - r * 0.35f, cy - r * 0.45f, color_lerp(f, WHITE, 0.55f), e);
+    d2_circle_grad_at(cx, cy, r * 0.8f, cx + r * 0.2f, cy + r * 0.3f, f, color_lerp(f, e, 0.55f));
+    d2_star(cx + r * 0.02f, cy + r * 0.05f, r * 0.54f, 0, color_scale(e, 0.82f));
+    d2_star(cx, cy, r * 0.52f, 0, color_lerp(f, WHITE, 0.62f));
+    float sh = fmodf(shine_t * 0.5f, 1.8f);
+    if (sh < 1 && s > 24) {
+        float x = lerpf(-1.3f, 1.3f, ease_in_out(sh)) * r;
+        disc_band(cx, cy, r * 0.97f, x - r * 0.2f, x + r * 0.12f, rgba(255, 255, 255, 90));
+        disc_band(cx, cy, r * 0.97f, x + r * 0.2f, x + r * 0.28f, rgba(255, 255, 255, 60));
     }
 }
