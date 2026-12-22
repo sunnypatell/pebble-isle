@@ -245,16 +245,45 @@ static void draw_variant(float a) {
     ui_wrap_n(v->note, tx, y + h * 0.5f - (lines - 1) * lh * 0.5f, ts, room, lh, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 215), a * k), 2);
 }
 
+// a solo player sees what there is to beat where the others would stand
+static void draw_goals(float x, float y, float w, float rh, float t) {
+    static const char* const CPUS[] = {"Beat Easy CPUs", "Beat Normal CPUs", "Beat Hard CPUs"};
+    const GameDef* g = flow_game();
+    Medal md = progress_medal(g->id), next = md >= MEDAL_PLATINUM ? MEDAL_PLATINUM : (Medal)(md + 1);
+    int rec = save_record(g->id), target = progress_target(g->id, next);
+    char best[24] = "None yet", goal[24], cap[24];
+    if (rec >= 0) ui_fmt_record(best, sizeof best, g, rec);
+    if (md == next) snprintf(goal, sizeof goal, "All medals");
+    else if (target >= 0) ui_fmt_record(goal, sizeof goal, g, target);
+    else snprintf(goal, sizeof goal, "%s", CPUS[clampi(next - 1, 0, 2)]);
+    snprintf(cap, sizeof cap, md == next ? "Complete" : "Next: %s", progress_medal_name(next));
+    const char* text[] = {best, goal};
+    float size = ui_row_fit(text, 2, 17, w - 72 - 14);
+    for (int k = 0; k < 2; k++, y += rh) {
+        float a = saturate((t - 0.32f - k * 0.07f) / 0.25f), cy = y + rh * 0.5f;
+        Medal show = k ? next : md;
+        d2_rect(x + 14, y, w - 28, 1, ui_fade(UI_LINE, a));
+        if (show == MEDAL_NONE) {
+            d2_circle(x + 44, cy, 12, ui_fade(UI_LINE, a));
+            d2_star(x + 44, cy, 7, 0, ui_fade(WHITE, a));
+        } else if (a > 0.4f) progress_draw_medal(show, x + 44, cy + 4, 25, app_time() * 0.5f + k);
+        ui_caps(k ? cap : "Solo best", x + 72, cy - 10, 11, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a));
+        text_draw(text[k], x + 72, cy + 8, size, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
+    }
+}
+
 static void draw_lineup(float x, float y, float w, float h, float t) {
     const MatchSetup* s = &g_flow.setup;
-    ui_tag("Players", x, y + 12, saturate((t - 0.15f) / 0.25f));
+    bool solo = s->count == 1;
+    ui_tag(solo ? "Player" : "Players", x, y + 12, saturate((t - 0.15f) / 0.25f));
     const char* names[MAX_PLAYERS] = {NULL};
     for (int i = 0; i < s->count; i++) names[i] = s->peb[i].name;
-    float size = ui_row_fit(names, s->count, 17, w - 72 - 50), top = y + 46, rh = minf(52, (h - 46 - 8) / s->count);
+    float size = ui_row_fit(names, s->count, 17, w - 72 - 50), top = y + 46, rh = solo ? (h - 46 - 8) / 3 : minf(52, (h - 46 - 8) / s->count);
+    if (solo) draw_goals(x, top + rh, w, rh, t);
     for (int i = 0; i < s->count; i++) {
         float ra = saturate((t - 0.25f - i * 0.07f) / 0.25f), cy = top + (i + 0.5f) * rh, rx = x + 14, nx = rx + 58;
         d2_rect(rx, cy - rh * 0.5f + 5, 4, rh - 10, ui_fade(PLAYER_COLORS[i], ra));
-        ui_avatar(&s->peb[i], s_ready[i] ? FACE_HAPPY : FACE_AUTO, rx + 30, cy, minf(18, rh * 0.38f), PLAYER_COLORS[i], ra);
+        ui_avatar(&s->peb[i], s_ready[i] ? FACE_HAPPY : FACE_AUTO, rx + 30, cy, minf(solo ? 22 : 18, rh * 0.38f), PLAYER_COLORS[i], ra);
         text_draw(names[i], nx, cy - 8, size, ALIGN_LEFT, ui_fade(UI_INK, ra), NO_OUTLINE);
         char tag[16];
         snprintf(tag, sizeof tag, absent(i) ? "P%d \xb7 no remote" : s->human[i] ? "P%d" : "CPU", i + 1);
