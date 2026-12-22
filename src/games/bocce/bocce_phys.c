@@ -139,7 +139,14 @@ int court_surface(float x, float z) {
 }
 
 bool court_inside(float x, float z, float r) {
-    return fabsf(x) <= COURT_HW && z >= SHORT_Z && z + r <= LOG_Z - LOG_R + 0.02f;
+    return fabsf(x) <= COURT_HW && z >= SHORT_Z && z + r <= LOG_Z;
+}
+
+void log_shape(float hx, float r, float bow, float seed, float dx, float* off, float* girth) {
+    float t = dx / (2 * hx) + 0.5f;
+    *off = bow * sinf(t * PI_F * 1.3f + 0.4f + seed);
+    float ends = smoothstep(0.0f, 0.04f, t) * smoothstep(1.0f, 0.96f, t);
+    *girth = r * (0.82f + 0.22f * sinf(t * PI_F) + 0.06f * sinf(t * 23.0f + seed * 3)) * lerpf(0.55f, 1.0f, ends);
 }
 
 // ---------------------------------------------------------------- bodies
@@ -227,18 +234,22 @@ void phys_reset(void) {
     l->z = LOG_Z;
     l->r = LOG_R;
     l->hx = LOG_HX;
+    l->bow = LOG_BOW;
+    l->seed = LOG_SEED;
     l->y = court_h(0, LOG_Z) + LOG_R * 0.72f;
 }
 
-void phys_set_obstacle(bool on, float x, float z, float r, float hx) {
+void phys_set_obstacle(bool on, float x, float z) {
     Log* l = &g_ph.log[1];
     l->on = on;
     l->x = x;
     l->z = z;
-    l->r = r;
-    l->hx = hx;
+    l->r = OBST_R;
+    l->hx = OBST_HX;
+    l->bow = OBST_BOW;
+    l->seed = OBST_SEED;
     // half sunk in the sand
-    l->y = court_h(x, z) + r * 0.45f;
+    l->y = court_h(x, z) + OBST_R * 0.45f;
 }
 
 static int spawn_on(Phys* P, int owner, V3 p, V3 v, float spin) {
@@ -413,7 +424,12 @@ static void walls(Phys* P, Ball* b, int idx) {
     for (int k = 0; k < MAX_LOGS; k++) {
         const Log* L = &P->log[k];
         if (!L->on || fabsf(b->p.x - L->x) >= L->hx) continue;
-        float dy = b->p.y - L->y, dz = b->p.z - L->z, d = sqrtf(dy * dy + dz * dz), rr = b->r + L->r;
+        float dy = b->p.y - L->y, dz = b->p.z - L->z;
+        if (fabsf(dz) > b->r + L->r * 1.1f + L->bow) continue;
+        float off, girth;
+        log_shape(L->hx, L->r, L->bow, L->seed, b->p.x - L->x, &off, &girth);
+        dz -= off;
+        float d = sqrtf(dy * dy + dz * dz), rr = b->r + girth;
         if (d >= rr || d < 1e-5f) continue;
         float ny = dy / d, nz = dz / d;
         // resting on the sand the contact is horizontal; only flying balls glance off the top

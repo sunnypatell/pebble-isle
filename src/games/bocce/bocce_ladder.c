@@ -36,7 +36,7 @@ int ladder_ball(int k) { return k >= 0 && k < 6 ? s_lb[k] : -1; }
 void ladder_setup(int stage) {
     const Stage* S = &STAGES[stage];
     for (int k = 0; k < 6; k++) s_lb[k] = -1;
-    phys_set_obstacle(S->log, S->jx, S->log_z, 0.075f, 0.55f);
+    phys_set_obstacle(S->log, S->jx, S->log_z);
     if (S->goal == GOAL_END) return;
     phys_place(-1, S->jx, S->jz);
     s_jack0 = g_ph.ball[0].p;

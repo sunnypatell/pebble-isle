@@ -424,11 +424,8 @@ static void log_geo(float hx, float R, V3 c, float bow_amt, float seed) {
     const int NL = 26, SEG = 14;
     u16 base = mb_count();
     for (int i = 0; i < NL; i++) {
-        float t = (float)i / (NL - 1), x = c.x + lerpf(-hx, hx, t);
-        float bow = bow_amt * sinf(t * PI_F * 1.3f + 0.4f + seed);
-        float rr = R * (0.82f + 0.22f * sinf(t * PI_F) + 0.06f * sinf(t * 23.0f + seed * 3));
-        float endk = smoothstep(0.0f, 0.04f, t) * smoothstep(1.0f, 0.96f, t);
-        rr *= lerpf(0.55f, 1.0f, endk);
+        float t = (float)i / (NL - 1), x = c.x + lerpf(-hx, hx, t), bow, rr;
+        log_shape(hx, R, bow_amt, seed, x - c.x, &bow, &rr);
         float yc = c.y + R * 0.15f * sinf(t * 4.0f + seed);
         for (int k = 0; k <= SEG; k++) {
             float a = k * TAU_F / SEG, wob = 1 + 0.06f * sinf(a * 3 + t * 9 + seed) + 0.03f * sinf(a * 7 - t * 17);
@@ -444,8 +441,8 @@ static void log_geo(float hx, float R, V3 c, float bow_amt, float seed) {
             mb_quad(p, q, q + 1, p + 1);
         }
     for (int e = 0; e < 2; e++) {
-        float t = (float)e, x = c.x + (e ? hx : -hx), yc = c.y + R * 0.15f * sinf(t * 4.0f + seed);
-        float bow = bow_amt * sinf(t * PI_F * 1.3f + 0.4f + seed);
+        float t = (float)e, x = c.x + (e ? hx : -hx), yc = c.y + R * 0.15f * sinf(t * 4.0f + seed), bow, rr;
+        log_shape(hx, R, bow_amt, seed, x - c.x, &bow, &rr);
         Mtx m;
         trs(m, v3(x, yc, c.z + bow), v3(0, 0, e ? -PI_F * 0.5f : PI_F * 0.5f), v3(R * 0.55f, 1, R * 0.55f));
         mb_disc(m, 12, rgb(226, 214, 190));
@@ -480,7 +477,7 @@ static void build_props(void) {
 
     // driftwood: the backstop log, the throw plank, the stakes and the ball tray
     mb_begin(0);
-    log_geo(LOG_HX, LOG_R, v3(0, court_h(0, LOG_Z) + LOG_R * 0.72f, LOG_Z), 0.06f, 0);
+    log_geo(LOG_HX, LOG_R, v3(0, court_h(0, LOG_Z) + LOG_R * 0.72f, LOG_Z), LOG_BOW, LOG_SEED);
     // the throw plank, sunk flush with the sand
     {
         float w = COURT_HW + 0.2f, y = court_h(0, FOUL_Z) + 0.012f;
@@ -737,7 +734,7 @@ void art_init(void) {
     build_tape();
     // a loose length of driftwood the ladder lays across the court, built around its own centre
     mb_begin(0);
-    log_geo(0.55f, 0.075f, v3(0, 0, 0), 0.03f, 1.7f);
+    log_geo(OBST_HX, OBST_R, v3(0, 0, 0), OBST_BOW, OBST_SEED);
     s_m_obst = mb_end(0);
     test_log("bocce art: tris bed=%u margin=%u foot=%u props=%u wood=%u scatter=%u camp=%u canopy=%u groove=%u ball=%u/%u/%u", (unsigned)s_m_bed->ntris,
              (unsigned)s_m_margin->ntris, (unsigned)s_m_foot->ntris, (unsigned)s_m_props->ntris, (unsigned)s_m_wood->ntris, (unsigned)s_m_scatter->ntris,

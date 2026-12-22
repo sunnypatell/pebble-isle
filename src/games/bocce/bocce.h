@@ -15,6 +15,12 @@
 #define LOG_Z       14.75f      // axis of the driftwood backstop
 #define LOG_R       0.13f
 #define LOG_HX      2.35f       // half length of the log
+#define LOG_BOW     0.06f       // how far the trunk bends off its axis, and which trunk it is
+#define LOG_SEED    0.0f
+#define OBST_R      0.075f      // the ladder's loose length of driftwood
+#define OBST_HX     0.55f
+#define OBST_BOW    0.03f
+#define OBST_SEED   1.7f
 #define FIELD_X0    (-3.1f)     // simulated (and drawn) sand, ropes plus a margin
 #define FIELD_X1    3.1f
 #define FIELD_Z0    (-3.2f)
@@ -75,7 +81,7 @@ typedef struct { u8 kind; s8 a, b; V3 at; float speed; } Event;
 
 typedef struct { V3 p; float yaw, len, depth, age; u8 owner; } Groove;
 typedef struct { V3 p; float r, age; } Mark;
-typedef struct { bool on; float x, z, y, r, hx; } Log;   // a driftwood cylinder across the court
+typedef struct { bool on; float x, z, y, r, hx, bow, seed; } Log;   // driftwood across the court
 
 typedef struct {
     Ball ball[MAX_BALLS];
@@ -107,7 +113,10 @@ int   court_surface(float x, float z);
 bool  court_inside(float x, float z, float r);   // between the ropes, past the short line, short of the log
 
 void phys_reset(void);
-void phys_set_obstacle(bool on, float x, float z, float r, float hx);
+void phys_set_obstacle(bool on, float x, float z);
+// the trunk at dx along it: how far it bends off its axis and how thick it is there. the drawn wood
+// and the wood the balls hit are the same
+void log_shape(float hx, float r, float bow, float seed, float dx, float* off, float* girth);
 int  phys_spawn(int owner, V3 p, V3 v, float spin);
 int  phys_place(int owner, float x, float z);    // a ball set down at rest (ladder layouts)
 void phys_step(void);                            // one 1/60 s frame
