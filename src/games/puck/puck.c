@@ -104,8 +104,8 @@ static int s_stage, s_stage0, s_beaten, s_base;
 static int s_pause_at, s_pause_step, s_pause_n;
 static float s_clock_at_pause;
 static u32 s_upd_frame;
-static int s_hold_side;
-static float s_hold_t;
+static int s_hold_side[MAX_PUCKS];
+static float s_hold_t[MAX_PUCKS];
 static int s_freeze;
 static float s_shake, s_flash;
 static V3 s_bump, s_bump_v;
@@ -219,34 +219,33 @@ static V2 clear_spot(V2 at) {
     return at;
 }
 
-static void serve(int side) {
-    for (int i = 0; i < MAX_PUCKS; i++) {
-        g_ph.puck[i].live = false;
-        g_ph.puck[i].sinking = false;
-    }
-    // the side that conceded serves from the dot in front of its own goal
-    V2 at = clear_spot(v2_scale(g_ph.t.goal[s_def_goal[side]].c, 0.5f));
-    puck_place(0, at, v2(0, 0));
-    for (int k = 0; k < TRAIL; k++) s_trail[0][k] = at;
-    if (stage() && stage()->two) {
-        V2 at2 = clear_spot(v2_scale(g_ph.t.goal[s_def_goal[(side + 1) % s_nside]].c, 0.5f));
-        puck_place(1, at2, v2(0, 0));
-        for (int k = 0; k < TRAIL; k++) s_trail[1][k] = at2;
-    }
-    s_hold_side = -1;
-    s_hold_t = 0;
+static void drop_puck(int i, V2 at, V2 v) {
+    at = clear_spot(at);
+    puck_place(i, at, v);
+    for (int k = 0; k < TRAIL; k++) s_trail[i][k] = at;
+    s_hold_side[i] = -1;
+    s_hold_t[i] = 0;
     fx_burst(FX_PUFF, tbl_w(v3(at.x, 0.02f, at.z)), 6, 0.4f, rgba(240, 236, 226, 150), 0.12f);
-    sfx_play(SFX_POP, 0.5f, 0.8f, pan_x(at.x));
+}
+
+// the dot in front of a side's own goal
+static V2 dot_of(int side) { return v2_scale(g_ph.t.goal[s_def_goal[side]].c, 0.5f); }
+
+// the side that conceded serves
+static void serve(int side) {
+    for (int i = 0; i < MAX_PUCKS; i++) g_ph.puck[i].live = g_ph.puck[i].sinking = false;
+    drop_puck(0, dot_of(side), v2(0, 0));
+    if (stage() && stage()->two) drop_puck(1, dot_of((side + 1) % s_nside), v2(0, 0));
+    s_rec_count = 0;   // a replay never reaches back past a restart
+    sfx_play(SFX_POP, 0.5f, 0.8f, pan_x(dot_of(side).x));
 }
 
 static void drop_frenzy(void) {
     // two more pucks drop near the centre, each sent toward a different goal
     for (int k = 1; k <= 2; k++) {
-        V2 at = clear_spot(v2(k == 1 ? -0.18f : 0.18f, k == 1 ? -0.34f : 0.34f));
+        V2 at = v2(k == 1 ? -0.18f : 0.18f, k == 1 ? -0.34f : 0.34f);
         V2 to = g_ph.t.goal[(k + s_play_frames) % g_ph.t.ngoal].c;
-        puck_place(k, at, v2_scale(v2_norm(v2_sub(to, at)), 0.7f));
-        for (int j = 0; j < TRAIL; j++) s_trail[k][j] = at;
-        fx_burst(FX_PUFF, tbl_w(v3(at.x, 0.02f, at.z)), 8, 0.6f, rgba(255, 240, 210, 170), 0.14f);
+        drop_puck(k, at, v2_scale(v2_norm(v2_sub(to, at)), 0.4f));
     }
     sfx_play(SFX_BELL, 0.9f, 1.0f, 0);
     announce("FRENZY! Three pucks in play");
@@ -765,25 +764,22 @@ static int region_of(V2 p) {
 // shot clock: a puck kept on one side's ground too long goes over to the next side
 static void shot_clock(void) {
     if (s_frenzy) return;
-    Puck* P = &g_ph.puck[0];
-    if (!P->live) return;
-    int side = region_of(P->p);
-    if (side != s_hold_side) {
-        s_hold_side = side;
-        s_hold_t = 0;
-        return;
-    }
-    if (side < 0) return;
-    float before = s_hold_t;
-    s_hold_t += DT;
-    if (s_hold_t > SHOT_CLOCK - 3 && floorf(before) != floorf(s_hold_t)) sfx_play(SFX_TICK, 0.5f, 1.2f, pan_x(P->p.x));
-    if (s_hold_t > SHOT_CLOCK) {
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        Puck* P = &g_ph.puck[i];
+        int side = P->live ? region_of(P->p) : -1;
+        if (side != s_hold_side[i]) s_hold_side[i] = side, s_hold_t[i] = 0;
+        if (side < 0) continue;
+        float before = s_hold_t[i];
+        s_hold_t[i] += DT;
+        if (s_hold_t[i] > SHOT_CLOCK - 3 && floorf(before) != floorf(s_hold_t[i])) sfx_play(SFX_TICK, 0.5f, 1.2f, pan_x(P->p.x));
+        if (s_hold_t[i] <= SHOT_CLOCK) continue;
         int to = (side + 1) % s_nside;
         char msg[48];
         snprintf(msg, sizeof msg, "Shot clock: puck to %s", s_side_name[to]);
         announce(msg);
         sfx_play(SFX_WHISTLE, 0.6f, 1.2f, 0);
-        serve(to);
+        drop_puck(i, dot_of(to), v2(0, 0));
+        s_rec_count = 0;
         test_log("puck shot clock: side %d held too long", side);
     }
 }
@@ -1328,14 +1324,17 @@ static void draw_tags(void) {
 }
 
 // the shot clock's last seconds as a closing ring round the puck
-static void draw_shot_ring(void) {
-    if (s_phase != PH_PLAY || s_hold_side < 0 || s_hold_t < SHOT_CLOCK - 3 || !g_ph.puck[0].live) return;
-    float x, y;
-    V2 p = g_ph.puck[0].p;
-    if (!view_project(&s_vdraw, v3(p.x, PUCK_H, p.z), &x, &y)) return;
-    float left = saturate((SHOT_CLOCK - s_hold_t) / 3.0f);
-    d2_ring(x, y, 22, 3, 0, TAU_F, rgba(16, 20, 32, 110));
-    d2_ring(x, y, 22, 3, 0, TAU_F * left, rgb(255, 184, 64));
+static void draw_shot_rings(void) {
+    if (s_phase != PH_PLAY) return;
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        float x, y;
+        V2 p = g_ph.puck[i].p;
+        if (!g_ph.puck[i].live || s_hold_side[i] < 0 || s_hold_t[i] < SHOT_CLOCK - 3) continue;
+        if (!view_project(&s_vdraw, v3(p.x, PUCK_H, p.z), &x, &y)) continue;
+        float left = saturate((SHOT_CLOCK - s_hold_t[i]) / 3.0f);
+        d2_ring(x, y, 22, 3, 0, TAU_F, rgba(16, 20, 32, 110));
+        d2_ring(x, y, 22, 3, 0, TAU_F * left, rgb(255, 184, 64));
+    }
 }
 
 static void draw_tally(void) {
@@ -1437,8 +1436,7 @@ static void draw_hud(void) {
         return;
     }
     draw_tags();
-    draw_shot_ring();
-    draw_scorebug();
+    draw_shot_rings();
     float limit = s_ladder ? LADDER_TIME : PLAY_TIME;
     if (s_phase != PH_TALLY) hud_timer(s_overtime ? 0 : (s_phase == PH_INTRO ? limit : limit - s_clock));
     draw_announce();
