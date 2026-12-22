@@ -115,8 +115,8 @@ static void schedule_hazards(void) {
     bb.ball_every = 15.0f;
     bb.wave_every = 19.0f;
     bool ball_first = s_round == 1 || rng_f(&bb.rng) < 0.5f;
-    bb.next_ball = ball_first ? rng_range(&bb.rng, 8.0f, 12.0f) : rng_range(&bb.rng, 20.0f, 26.0f);
-    bb.next_wave = ball_first ? rng_range(&bb.rng, 20.0f, 26.0f) : rng_range(&bb.rng, 8.0f, 12.0f);
+    bb.next_ball = ball_first ? rng_range(&bb.rng, 7.0f, 11.0f) : rng_range(&bb.rng, 15.0f, 19.0f);
+    bb.next_wave = ball_first ? rng_range(&bb.rng, 15.0f, 19.0f) : rng_range(&bb.rng, 7.0f, 11.0f);
 }
 
 static void start_round(void) {

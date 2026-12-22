@@ -26,7 +26,7 @@ typedef struct {
 static const Skill SK[3] = {
     {0.46f, 0.30f, 0.30f, 0.70f, 0.15f, 0.30f, 1.6f, 4.5f, 0.15f, 0.10f, 0.0f},
     {0.27f, 0.13f, 0.15f, 1.15f, 0.24f, 0.20f, 0.55f, 8.0f, 0.70f, 0.03f, 0.5f},
-    {0.15f, 0.05f, 0.06f, 1.50f, 0.85f, 0.06f, 0.32f, 13.0f, 1.0f, 0.0f, 1.0f},
+    {0.15f, 0.05f, 0.06f, 1.50f, 0.29f, 0.13f, 0.32f, 13.0f, 1.0f, 0.0f, 1.0f},
 };
 
 typedef struct {
@@ -42,12 +42,12 @@ typedef struct {
 } Behave;
 
 static const Behave BH[PERS_COUNT + 1] = {
-    // bully: walks up and hits you, hard and often, rarely defends
-    {1.00f, 0.25f, 0.70f, 0.40f, 0.05f, 1.2f, 7.0f, 0.15f, 1.3f, 0.5f, 0.6f, 0.7f, 0.7f},
+    // bully: walks up and hits you, hard and often, defends last
+    {0.90f, 0.20f, 0.70f, 0.80f, 0.05f, 1.2f, 7.0f, 0.15f, 1.3f, 0.5f, 0.6f, 0.7f, 0.7f},
     // turtle: owns the middle, braces into dashes, counters and spins through guards
-    {0.35f, -0.15f, 0.30f, 1.25f, 0.00f, 0.4f, 3.0f, 0.55f, 1.4f, 0.4f, 0.9f, 0.4f, 0.5f},
-    // shark: circles at range, sidesteps charges near the edge, punishes whiffs and stuns
-    {0.55f, 0.05f, 0.50f, 0.60f, 0.65f, 3.0f, 5.8f, 0.30f, 0.4f, 1.5f, 1.4f, 0.8f, 0.2f},
+    {0.65f, 0.05f, 0.40f, 1.80f, 0.00f, 0.4f, 4.2f, 0.55f, 1.4f, 0.4f, 0.9f, 0.4f, 0.5f},
+    // shark: circles at range, flicks out of the way of dashes, punishes whiffs and stuns
+    {0.80f, 0.20f, 0.65f, 0.90f, 0.65f, 2.4f, 5.8f, 0.30f, 0.4f, 1.5f, 1.4f, 0.8f, 0.2f},
     // all-round: the test bot's stand-in for a sensible human, holds the middle and mixes it up
     {0.80f, 0.10f, 0.60f, 1.00f, 0.25f, 0.8f, 5.5f, 0.30f, 1.0f, 1.2f, 1.2f, 0.6f, 0.3f},
 };
@@ -304,7 +304,7 @@ static void charge(int i, const Skill* k, BbInput* out) {
     }
 }
 
-// incoming dashes: brace with parry timing, or (sharks) step out of the line
+// incoming dashes: brace with parry timing, or (sharks) flick out of the line
 static void threat_watch(int i, const Skill* k, float dt) {
     Brain* b = &s_br[i];
     BbPlayer* p = &bb.pl[i];
@@ -338,20 +338,20 @@ static void threat_watch(int i, const Skill* k, float dt) {
     if (from != b->threat_from) { b->threat_from = from; b->threat_handled = false; }
     if (b->threat_handled) return;
     BbPlayer* o = &bb.pl[from];
-    // sharks sidestep a charge-up when they have room, ideally drawing the dash off the edge
-    if (o->dash_t <= 0 && w->dodge_p > 0 && rng_f(&bb.rng) < w->dodge_p * k->brace_p * dt * 8) {
-        V3 n = v3_norm(flat(v3_sub(p->pos, o->pos)));
-        V3 perp = v3(-n.z, 0, n.x);
-        if (v3_dot(perp, p->edge_away) < 0) perp = v3_scale(perp, -1);
-        b->mode = AI_DODGE;
-        b->mode_t = 0;
-        b->goal = v3_add(p->pos, v3_scale(perp, 2.4f));
-        b->threat_handled = true;
-        return;
-    }
     if (o->dash_t > 0) {
-        // brace so it lands just before contact (the counter window), error scaled by skill
         if (b->brace_at < 0) {
+            // sharks flick out of the line of a dash with a tap of their own, ideally letting it fly off the edge
+            if (p->cooldown <= 0 && !p->charging && best_ttc > 0.12f && rng_f(&bb.rng) < w->dodge_p * (0.3f + 0.7f * k->brace_p)) {
+                V3 n = v3_norm(flat(v3_sub(p->pos, o->pos)));
+                V3 perp = v3(-n.z, 0, n.x);
+                if (v3_dot(perp, p->edge_away) < 0) perp = v3_scale(perp, -1);
+                b->mode = AI_DODGE;
+                b->mode_t = 0;
+                b->goal = v3_add(p->pos, v3_scale(perp, 2.4f));
+                b->threat_handled = true;
+                return;
+            }
+            // brace so it lands just before contact (the counter window), error scaled by skill
             if (rng_f(&bb.rng) > minf(1, k->brace_p * w->brace_mul)) { b->threat_handled = true; return; }
             b->brace_at = maxf(0, best_ttc - 0.07f + gauss() * k->time_err);
         }
@@ -414,7 +414,8 @@ void bb_ai_think(int i, float dt, BbInput* out) {
             if (p->edge_d > k->margin + 0.6f && p->lip_t <= 0) b->mode = AI_ROAM;
             break;
         case AI_DODGE:
-            b->aim_want = b->goal;
+            b->aim = b->aim_want = b->goal;
+            out->a = !p->charging && b->mode_t < 0.1f;
             if (b->mode_t > 0.5f) b->mode = AI_ROAM;
             break;
         case AI_LINEUP:
