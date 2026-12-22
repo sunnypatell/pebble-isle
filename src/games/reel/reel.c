@@ -346,7 +346,7 @@ void on_catch(int i, int fi) {
     if (test_active())
         test_log("reel catch slot %d: %s %.1f cm %.0f g %d pts (fight %.1fs)", i, s->name, f->len, f->grams, pts, A->fight_t);
     request_progress(i, f);
-    A->card_step = i == 0 && g_req_progress > before ? g_req_progress : 0;
+    A->card_step = g_req_progress > before ? g_req_progress : i > 0 && !junk && g_ladder ? A->catches : 0;
     int ld = leader();
     if (ld >= 0 && ld != s_leader) {
         if (s_leader >= 0) s_lead_changes++;

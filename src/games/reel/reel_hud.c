@@ -372,6 +372,25 @@ static void draw_prompt(int i, float cx, float cy) {
     hud_glyph_text(s, x + w * 0.5f + 2, y + h * 0.5f, size * k, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
 }
 
+// in the race, how many each regular has landed, on the deck under them
+static void draw_rival_counts(void) {
+    const Request* R = &REQUESTS[g_stage];
+    if (!g_ladder || R->kind != RQ_RACE) return;
+    for (int i = 1; i < g_nang; i++) {
+        const Angler* A = &g_ang[i];
+        float x, y, w = R->count * 15 + 19, h = 22;
+        if ((A->card_sp >= 0 && A->card_t < card_life(A)) || !head_xy(i, &x, &y)) continue;
+        x = safe_x(x - w * 0.5f, w);
+        y = PROMPT_Y;
+        d2_skew_rect(x, y - h * 0.5f, w, h, 5, rgba(18, 24, 40, 205));
+        for (int k = 0; k < R->count; k++) {
+            float cx = x + 19.5f + k * 15;
+            d2_circle(cx, y, 5.5f, k < A->catches ? PLAYER_COLORS[i] : rgba(255, 255, 255, 60));
+            if (k < A->catches) d2_circle(cx, y, 2.2f, WHITE);
+        }
+    }
+}
+
 static void draw_angler_widgets(void) {
     for (int i = 0; i < g_nang; i++) {
         Angler* A = &g_ang[i];
@@ -643,6 +662,7 @@ void hud_draw_play(void) {
         draw_aims();
         draw_pointers();
         draw_angler_widgets();
+        draw_rival_counts();
         draw_cards();
     }
     if (g_phase != PH_TALLY && !reel_front_view()) {
