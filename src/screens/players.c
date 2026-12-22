@@ -166,9 +166,10 @@ static void layout(void) {
     ui_btn(&s_btn[C_CARD], "players.card0", s_cx, s_cy, s_cw, s_ch, 0.05f);
     for (int i = 0; i < MAX_PLAYERS; i++) {
         float x = s_cx + i * (s_cw + gap);
-        float py = s_cy + 40 + PORTRAIT_H * 0.5f;
-        ui_btn(&s_arrow[i][0], ARROW_ID[i][0], x + 6, py - 24, 30, 48, 0.1f + i * 0.05f);
-        ui_btn(&s_arrow[i][1], ARROW_ID[i][1], x + s_cw - 36, py - 24, 30, 48, 0.1f + i * 0.05f);
+        // in the picture's lower corners: over the shoulders, never over a face
+        float ay = s_cy + 40 + PORTRAIT_H - 42;
+        ui_btn(&s_arrow[i][0], ARROW_ID[i][0], x + 6, ay, 32, 42, 0.1f + i * 0.05f);
+        ui_btn(&s_arrow[i][1], ARROW_ID[i][1], x + s_cw - 38, ay, 32, 42, 0.1f + i * 0.05f);
     }
     // settings bar: a segment is as wide as its word. one size for all, smaller when 4:3 runs short
     s_panel_x = s_cx; s_panel_w = 4 * s_cw + 3 * gap; s_panel_y = s_cy + s_ch + 12; s_panel_h = 56;
