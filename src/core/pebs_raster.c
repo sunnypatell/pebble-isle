@@ -110,6 +110,17 @@ static float sd_dshape(const void* p, float x, float y) {
     return fmaxf(d, (y - yt) / fsq(1 + g * g));
 }
 
+// closed lips: a two-peaked bow above and a fuller curve below, drawn in to the corners
+typedef struct { float cx, cy, hw, up, lo; } Lips;
+static float sd_lips(const void* p, float x, float y) {
+    const Lips* s = p;
+    float t = fabsf(x - s->cx) / s->hw, py = y - s->cy;
+    if (t > 1) return fsq((t - 1) * (t - 1) * s->hw * s->hw + py * py);
+    float k = fsq(1 - t * t), dip = t / 0.24f;
+    float h = py > 0 ? s->up * k * fsq(k) * (1 - 0.34f / (1 + dip * dip)) : s->lo * k;
+    return (fabsf(py) - h) * (0.55f + 0.45f * k);
+}
+
 typedef struct { float cx, cy, r, rf, rot, rc, rs; } Star;
 static float sd_star(const void* p, float x, float y) {
     const Star* s = p;
@@ -745,7 +756,7 @@ static void brows(const FaceSpec* f) {
 
 // ------------------------------------------------------------------ mouth
 
-static void mouth_line(float cx, float cy, float hw, float depth, float w, float tilt, const Paint* p) {
+static void lip_line(float cx, float cy, float hw, float depth, float w, float tilt, const Paint* p) {
     static Poly l;
     l.n = 0;
     for (int i = 0; i <= 10; i++) {
@@ -753,12 +764,44 @@ static void mouth_line(float cx, float cy, float hw, float depth, float w, float
         poly_add(&l, cx + t * hw, cy - depth * (1 - t * t) + tilt * t, w * (1 - 0.35f * t * t));
     }
     draw_auto(poly_sdf(&l), p);
+}
+
+// the hint of shade under the lower lip
+static void lip_shade(float cx, float cy, float hw, const Paint* p) {
     static Ell under;
-    under = (Ell){cx, cy - depth - 0.036f, hw * 0.52f, 0.010f, 0};
+    under = (Ell){cx, cy, hw * 0.52f, 0.010f, 0};
     Paint soft = *p;
     soft.c.a = 0.17f;
     soft.soft = 0.014f;
-    if (cy > MOUTH_Y - 0.03f) draw_auto(ell_sdf(&under), &soft);
+    draw_auto(ell_sdf(&under), &soft);
+}
+
+static void mouth_line(float cx, float cy, float hw, float depth, float w, float tilt, const Paint* p) {
+    lip_line(cx, cy, hw, depth, w, tilt, p);
+    if (cy > MOUTH_Y - 0.03f) lip_shade(cx, cy - depth - 0.036f, hw, p);
+}
+
+// sheer colour, so it suits every skin, inside a thin darker outline that keeps the edge clean
+static void mouth_lips(float cx, float cy, float hw, float up, float lo, float w, const Paint* ink) {
+    static Lips l;
+    static Ring rg;
+    static Ell sheen;
+    lip_shade(cx, cy - lo - 0.018f, hw, ink);
+    l = (Lips){cx, cy, hw, up, lo};
+    reg_box(&l, cx - hw, cy - lo, cx + hw, cy + up);
+    Sdf s = {sd_lips, &l};
+    Paint p = P(col(184, 104, 98, 0.54f));
+    p.c2 = col(158, 82, 80, 0.54f); p.grad = true; p.gy0 = cy + up * 0.6f; p.gy1 = cy - lo * 0.5f;
+    draw_auto(s, &p);
+    sheen = (Ell){cx + hw * 0.13f, cy - lo * 0.56f, hw * 0.38f, lo * 0.17f, 0};
+    Paint ph = P(col(255, 236, 230, 0.20f)); ph.soft = 0.008f; ph.clip = s;
+    draw_auto(ell_sdf(&sheen), &ph);
+    rg.in = s; rg.w0 = rg.w1 = s_min_w * 0.9f; rg.y0 = 0; rg.y1 = 1;
+    reg_box(&rg, cx - hw - 0.01f, cy - lo - 0.01f, cx + hw + 0.01f, cy + up + 0.01f);
+    Sdf sr = {sd_ring, &rg};
+    Paint po = P(col(118, 56, 56, 0.48f));
+    draw_auto(sr, &po);
+    lip_line(cx, cy + 0.001f, hw * 1.02f, up * 0.12f, w, 0, ink);
 }
 
 static void mouth_open(float cx, float cy, float rx, float ry, float top_curv, bool tongue, bool teeth) {
@@ -870,37 +913,12 @@ static void mouth(const FaceSpec* f) {
         case 3: mouth_line(cx, cy, 0.084f, 0.005f, 0.0100f, 0, &ink); break;                    // neutral
         case 4: mouth_open(cx, cy + 0.014f, 0.114f, 0.064f, 0.022f, true, true); break;         // big grin
         case 5: mouth_teeth(cx, cy + 0.006f, 0.104f, true); break;                             // dazzle (unlock)
-        case 6: {   // full lips, relaxed
-            static Ell up[2], lo, sheen;
-            // closed: a full lower lip, a two-lobed upper lip and a soft parting line
-            lo = (Ell){cx, cy - 0.024f, 0.122f, 0.032f, 0};
-            // lip colour stays close to the skin so from afar the closed line reads, not an open mouth
-            Paint pl = P(col(184, 110, 102, 0.46f)); pl.soft = 0.012f;
-            draw_auto(ell_sdf(&lo), &pl);
-            pl.c = col(168, 94, 90, 0.38f);
-            for (int s = 0; s < 2; s++) {
-                float sd = s ? 1.0f : -1.0f;
-                up[s] = (Ell){cx + sd * 0.05f, cy + 0.013f, 0.076f, 0.018f, sd * 0.08f};
-                draw_auto(ell_sdf(&up[s]), &pl);
-            }
-            sheen = (Ell){cx + 0.016f, cy - 0.03f, 0.046f, 0.009f, 0};
-            Paint ph = P(col(255, 236, 230, 0.16f)); ph.soft = 0.008f;
-            draw_auto(ell_sdf(&sheen), &ph);
-            mouth_line(cx, cy + 0.001f, 0.124f, 0.004f, 0.0085f, 0, &ink);
-            break;
-        }
+        case 6: mouth_lips(cx, cy, 0.122f, 0.032f, 0.056f, 0.0085f, &ink); break;              // full lips, relaxed
         case 7: mouth_line(cx, cy + 0.006f, 0.070f, 0.022f, 0.0098f, 0, &ink); break;          // small smile
         case 8: mouth_line(cx, cy + 0.012f, 0.122f, 0.038f, 0.0105f, 0, &ink); break;            // wide smile
         case 9: mouth_line(cx - 0.01f, cy + 0.006f, 0.092f, 0.016f, 0.0100f, -0.019f, &ink); break;   // smirk, other side
         case 10: mouth_line(cx, cy, 0.090f, -0.003f, 0.0085f, 0, &ink); break;                // thin line
-        case 11: {  // pout
-            static Ell o;
-            o = (Ell){cx, cy, 0.047f, 0.029f, 0};
-            Paint pl = P(col(160, 90, 88, 0.6f)); pl.soft = 0.006f;
-            draw_auto(ell_sdf(&o), &pl);
-            mouth_line(cx, cy + 0.002f, 0.037f, 0.005f, 0.0078f, 0, &ink);
-            break;
-        }
+        case 11: mouth_lips(cx, cy, 0.056f, 0.022f, 0.034f, 0.0078f, &ink); break;            // pout
     }
 }
 
