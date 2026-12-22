@@ -478,6 +478,36 @@ void text_draw(const char* s, float x, float y, float size, int align, GXColor f
     setup_2d_tev(-1);
 }
 
+void text_in_world(const char* s, Mtx model, float size, int align, GXColor c) {
+    if (!s || !*s || gfx_in_shadow_pass()) return;
+    Mtx view, mv, page, m;
+    gfx_view_mtx(view);
+    guMtxConcat(view, model, mv);
+    // text runs down its page at z -0.5
+    guMtxScale(page, 1, -1, 1);
+    page[2][3] = 0.5f;
+    guMtxConcat(mv, page, m);
+    GX_LoadPosMtxImm(m, GX_PNMTX1);
+    GX_SetCurrentMtx(GX_PNMTX1);
+    GX_ClearVtxDesc();
+    GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_cull(GX_CULL_NONE);
+    font_ready(s_cur);
+    GX_LoadTexObj(&s_cur->obj, GX_TEXMAP0);
+    s_bound = NULL;
+    setup_2d_tev(1);
+    text_pass(s, 0, 0, size, align, c);
+    setup_2d_tev(-1);
+    gfx_count(2 * (u32)strlen(s), 1);
+    gfx_cull(GX_CULL_BACK);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+
 // parallelogram: the top edge is shifted right by skew (broadcast-style banners and bars)
 void d2_skew_rect_grad(float x, float y, float w, float h, float skew, GXColor top, GXColor bottom) {
     float xy[8] = {x + skew, y, x + w + skew, y, x + w, y + h, x, y + h};

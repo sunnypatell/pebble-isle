@@ -52,6 +52,9 @@ void  text_drawf(float x, float y, float size, int align, GXColor fill, GXColor 
       __attribute__((format(printf, 7, 8)));
 // soft dark shadow under outlined text for titles
 void  text_draw_shadowed(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline);
+// text lying in the 3d scene, depth tested: model takes x right, y up, z out of the page, size is in
+// model units. draw it after what it lies on and before the first d2_begin
+void  text_in_world(const char* s, Mtx model, float size, int align, GXColor c);
 float text_width(const char* s, float size);
 float text_cap_height(float size);
 
