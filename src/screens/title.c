@@ -82,7 +82,8 @@ static void update(void) {
             life_cheer();
         }
     }
-    if (s_press_t >= 0 && s_press_t < 1e8f && app_time() - s_press_t > 0.35f && !app_transitioning()) {
+    // everyone on the beach gets to cheer before the menu covers them
+    if (s_press_t >= 0 && s_press_t < 1e8f && app_time() - s_press_t > 0.85f && !app_transitioning()) {
         s_press_t = 1e9f;
         if (g_save.plays == 0 && !s_nudge_seen) open_nudge();
         else app_goto(&scene_menu);
@@ -146,6 +147,7 @@ static void draw(void) {
         float s = 20, tw = hud_glyph_text_width(msg, s);
         float w = tw + 64, h = 44, x = UI_W * 0.5f - w * 0.5f, y = UI_H - 92;
         float e = ease_out_cubic(pa);
+        if (pressed) pa *= 1 - saturate((app_time() - s_press_t - 0.25f) / 0.25f);
         d2_skew_rect(x - (1 - e) * 40, y, w, h, 10, rgba(14, 22, 36, (u8)(200 * pa)));
         if (pressed) {
             float f = 1 - saturate((app_time() - s_press_t) / 0.35f);
