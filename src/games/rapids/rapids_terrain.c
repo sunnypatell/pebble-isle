@@ -1088,8 +1088,7 @@ void terrain_draw_water(void) {
     setup_foam(t);
     for (int i = 0; i < s_nch; i++)
         if (water_vis(&s_ch[i])) draw_mesh(s_ch[i].foam[chunk_far(&s_ch[i])], COST_WATER);
-    // sun glitter: the foam mesh's colour carries the sunlight, taking off what shade reaches keeps it in the sun.
-    // red alone decides: skylight is blue and would light flecks in the shadows
+    // sun glitter, only where red says sunlight: skylight is blue and would light flecks in the shade
     gfx_blend(BLEND_ADD);
     GX_SetTevSwapModeTable(GX_TEV_SWAP2, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_ALPHA);
     depth_coord(GX_TEXCOORD2, GX_TEXMTX2, 13.0f, 32.0f);

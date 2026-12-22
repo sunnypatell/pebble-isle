@@ -1475,8 +1475,7 @@ static void draw_shafts(void) {
     gfx_blend(BLEND_OFF);
 }
 
-// the stroke ring on the water around a raft: it fills after every stroke, and its last stretch is
-// gold because that is when the next one bites. dots at the near side count the rhythm built so far
+// fills after every stroke, gold where the next one bites. the dots count the rhythm built so far
 static void ring_arc(const Raft* r, float y, float a0, float a1, float r0, float r1, GXColor c) {
     int n = maxf(1, ceilf((a1 - a0) * 6.0f));
     float from = atan2f(g_fr.eye.z - r->p.z, g_fr.eye.x - r->p.x);

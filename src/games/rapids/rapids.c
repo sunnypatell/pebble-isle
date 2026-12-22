@@ -254,9 +254,7 @@ static V3 river_at(float s, float d, float y) {
     return v3(p.x + g_crs.smp[0].tx * before, y, p.z + g_crs.smp[0].tz * before);
 }
 
-// the eye hangs over the river upstream and looks down along it, so a bend puts no wall in between.
-// steep swings it up over the crews where one would. the last crew sits just above the chips, or above
-// the hint while there is one, and the others have the whole length of the screen ahead of it
+// the eye hangs over the river upstream, so a bend puts no wall in between. steep swings it up over the crews
 static void cam_place(Camera* c, float tail, float lead, float d, float zoom, float steep, float cave) {
     float back = hint_alpha() > 0 ? 2.0f * zoom - 1.2f : 3.9f * zoom - 0.1f;
     float at = minf((tail + lead) * 0.5f, tail + lerpf(back, -0.1f, cave));
