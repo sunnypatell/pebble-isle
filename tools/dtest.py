@@ -253,11 +253,12 @@ def check_miis(log_text: str, db: Path):
     return errs
 
 
-def write_profile(user: Path, sd: Path, a, hires=0):
-    """throwaway dolphin user dir + sd card folder holding the autotest script."""
+def write_profile(user: Path, sd: Path, a, hires=0, last=0):
+    """throwaway dolphin user dir + sd card folder holding the autotest script; last > 0 ends the run there."""
     (user / "Config").mkdir(parents=True)
     (sd / "pebble").mkdir(parents=True)
-    (sd / "pebble" / "autotest.txt").write_text("\n".join(a.script) + "\n")
+    script = [s for s in a.script if not (last and s.startswith("max_frames="))] + ([f"max_frames={last}"] if last else [])
+    (sd / "pebble" / "autotest.txt").write_text("\n".join(script) + "\n")
     if a.mii_card:
         shutil.copyfile(a.mii_card, sd / "pebble" / "RFL_DB.dat")
     if a.mii_db:
@@ -391,10 +392,12 @@ class HiresCollector(threading.Thread):
         return out
 
 
-def hires_pass(a, out: Path, dol, shots, overrides, widescreen):
+def hires_pass(a, out: Path, dol, shots, overrides, widescreen, log_text):
     """second run of the same scenario at a.hires x internal resolution; fills <out>/hires/."""
     user, sd = out / "hires-user", out / "hires-sd"
-    write_profile(user, sd, a, hires=a.hires)
+    # every frame costs a png here, so the replay ends just after its last shot
+    taken = [int(n) for n in re.findall(r"^\[ *(\d+)\] shot ", log_text, re.M)]
+    write_profile(user, sd, a, hires=a.hires, last=max(taken) + 30 if taken and not a.hires_every else 0)
     frames = user / "Dump" / "Frames"
     frames.mkdir(parents=True)
     col = HiresCollector(frames, shots, a.hires_every)
@@ -506,7 +509,7 @@ def main():
 
     if a.hires and pngs:
         with DolphinSlot():
-            hires_pass(a, out, dol, pngs, overrides, widescreen)
+            hires_pass(a, out, dol, pngs, overrides, widescreen, log_text)
 
     if a.audio_dump or a.video > 0:
         # dolphin starts a new dump file when the dsp sample rate changes; the largest holds the session
