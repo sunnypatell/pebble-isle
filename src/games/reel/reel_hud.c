@@ -487,13 +487,13 @@ static void draw_tags(void) {
     labels_draw();
 }
 
-// where a request is best tried, called out over the water until the first bite
+// where a request is best tried, called out over the water once its card is gone, until the first catch
 static void draw_landmark(void) {
     static const char* const NAME[HAB_COUNT] = {"Under the pier", "Weed bed", "Sandbar", "Deep channel", NULL};
     if (!g_ladder || reel_front_view()) return;
     int hab = REQUESTS[g_stage].hab;
-    if (hab < 0 || !NAME[hab] || (g_phase != PH_INTRO && g_phase != PH_PLAY) || g_req_progress > 0) return;
-    float a = g_phase == PH_INTRO ? saturate(g_pt - 0.4f) : 1.0f - smoothstep(9.0f, 10.0f, g_clock);
+    if (hab < 0 || !NAME[hab] || g_phase != PH_PLAY || g_req_progress > 0) return;
+    float a = saturate(g_clock * 4) * (1.0f - smoothstep(9.0f, 10.0f, g_clock));
     V3 c = habitat_center(hab);
     float x, y;
     if (hab == HAB_PILINGS) c.z += 1.4f;       // the near water, just past the edge of the deck
