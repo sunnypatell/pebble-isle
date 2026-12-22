@@ -668,6 +668,7 @@ static void locs(HB* b) {
             float u = (i + 0.5f * layer) / (count[0] - 1), yaw = lerpf(1.02f, TAU_F - 1.02f, u) + 0.03f * sinf(i * 3.1f + layer);
             // under a hat or a band they come out below its edge
             bool held = b->fit != FIT_LOOSE, close = b->lod <= PL_FULL;
+            float deep = !close ? 0.90f : b->fit == FIT_HAT ? 0.885f : 0.94f;
             float edge = b->fit == FIT_BAND ? band_line(yaw) : rim_line(yaw), root = layer ? 0.98f : 0.62f, turn = 0.10f;
             if (held) {
                 root = !close ? edge - 0.05f : b->fit == FIT_BAND ? edge + 0.05f : rim_top(yaw);
@@ -679,7 +680,7 @@ static void locs(HB* b) {
             for (int k = 0; k < nn; k++) {
                 float t = (float)k / (nn - 1), over = 0.5f;   // over the curve of the head, then straight down
                 float pitch = lerpf(root, turn, minf(t / over, 1)), out = smoothstep(0, over, t);
-                V3 q = skull(yaw + 0.04f * sinf(i * 1.9f) * t, pitch, lerpf(close ? 0.94f : 0.90f, (held ? 1.02f : 1.06f) + 0.035f * layer, held ? out * out : sqrtf(out)) + 0.025f * t);
+                V3 q = skull(yaw + 0.04f * sinf(i * 1.9f) * t, pitch, lerpf(deep, (held ? 1.02f : 1.06f) + 0.035f * layer, held ? out * out : sqrtf(out)) + 0.025f * t);
                 float fall = maxf(t - over, 0) / (1 - over);
                 float zb = smoothstep(-0.12f, -0.20f, q.y - len * fall) * (1 - back);
                 p[k] = v3(q.x * (1 - 0.18f * zb), q.y - len * fall, q.z - 0.050f * zb - 0.010f * fall);
