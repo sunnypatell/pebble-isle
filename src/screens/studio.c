@@ -202,39 +202,51 @@ static void light(void) {
     gfx_fog_off();
 }
 
-static void full_body(const Peb* p, float x, float y, float w, float h, float t) {
+// thumbnails hold still. one past the last anim is the rest pose, arms clear of the clothes;
+// one past the last face is the peb's own, which never blinks
+#define POSE_STILL PEB_ANIM_COUNT
+#define FACE_STILL FACE_COUNT
+
+// shoes to hair fill the height, whoever is wearing it
+static void full_body(const Peb* p, float x, float y, float w, float h, float yaw) {
     gfx_inset_begin(x, y, w, h);
-    float span = 0.6f / minf(1.0f, w / maxf(h, 1) * 1.35f);
-    Camera c = {{0, 0.66f, span / tanf(13 * PI_F / 180.0f)}, {0, 0.53f, 0}, {0, 1, 0}, 26, 0.1f, 30};
+    Build b;
+    peb_build(p, &b);
+    float top = b.head_y + ui_crown(p) * b.head_s, half = maxf(top * 0.5f + 0.055f, 0.27f * h / maxf(w, 1)), mid = top * 0.5f;
+    Camera c = {{0, mid + 0.14f, half / tanf(13 * PI_F / 180.0f)}, {0, mid, 0}, {0, 1, 0}, 26, 0.1f, 30};
     gfx_camera(&c);
     light();
     gfx_shadow_blob(v3(0, 0, 0), 0.26f, 0.45f);
     PebPose pose;
     pose_reset(&pose);
-    pose.t = t;
+    pose.anim = POSE_STILL;
+    pose.face = FACE_STILL;
+    pose.look_x = 0.01f;
     Mtx m;
-    mtx_trs(m, v3(0, 0, 0), 0.35f, v3(1, 1, 1));
+    mtx_trs(m, v3(0, 0, 0), yaw, v3(1, 1, 1));
     peb_draw_ex(p, &pose, m, PL_FULL, PL_FULL, DRAW_STATELESS);
     gfx_inset_end();
 }
 
-// a head from a little to one side: aim is measured from its middle, span is half the height shown
-static void head_shot(const Peb* p, float x, float y, float w, float h, V3 aim, float span, float yaw, int flags) {
+// a head from a little to one side: aim is measured from its middle, span and side are half of the
+// height and width that have to fit. a taller tile shows more below, never more air above
+static void head_shot(const Peb* p, float x, float y, float w, float h, V3 aim, float span, float side, float yaw, int flags) {
     gfx_inset_begin(x, y, w, h);
     Build b;
     peb_build(p, &b);
-    // sitting is the one pose everybody shares. it drops the hips to the floor: lift them back up
-    float drop = b.hip_y - 0.075f, hy = b.head_y - drop + aim.y, dist = span / minf(1.0f, w / maxf(h, 1) * 1.2f) / tanf(12 * PI_F / 180.0f);
+    float half = maxf(span, side * h / maxf(w, 1)), hy = b.head_y + aim.y - (half - span), dist = half / tanf(12 * PI_F / 180.0f);
     Camera c = {{aim.x + dist * 0.15f, hy + 0.04f, aim.z + dist}, {aim.x, hy, aim.z}, {0, 1, 0}, 24, 0.05f, 20};
     gfx_camera(&c);
     light();
     PebPose pose;
     pose_reset(&pose);
-    pose.anim = PEB_SIT;
+    pose.anim = POSE_STILL;
+    pose.face = FACE_STILL;
     pose.look_x = 0.01f;
     Mtx m;
     mtx_trs(m, v3(0, 0, 0), yaw, v3(1, 1, 1));
-    peb_draw_ex(p, &pose, m, PL_FULL, PL_FULL, DRAW_STATELESS | DRAW_BUST | flags);
+    // a bust ends at the waist: a shot wide enough to show that gets the whole peb
+    peb_draw_ex(p, &pose, m, PL_FULL, PL_FULL, DRAW_STATELESS | (half < 0.4f ? DRAW_BUST : 0) | flags);
     gfx_inset_end();
 }
 
@@ -331,7 +343,7 @@ static void art_body(int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     p.body = i;
     float foot = wide() ? 26 : 38;
-    full_body(&p, x + 2, y + 4, w - 4, h - foot - 4, s_t + i);
+    full_body(&p, x + 2, y + 2, w - 4, h - foot - 2, 0.3f + 0.16f * sinf(s_t * 0.8f + i * 1.9f));
     d2_rrect(x, y + h - foot, w, foot, 5, rgba(255, 255, 255, 215));
     text_draw(wide() ? one[i] : two[i], x + w * 0.5f, y + h - foot * 0.5f - (wide() ? 0 : 7), 13, ALIGN_CENTER, UI_INK, NO_OUTLINE);
 }
@@ -340,13 +352,13 @@ static void art_hair(int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     p.hair = i;
     p.hat = 0;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.02f, 0), 0.215f, 0.2f, lk ? DRAW_SILHOUETTE : 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.03f, 0), 0.22f, 0.18f, 0.04f, lk ? DRAW_SILHOUETTE : 0);
 }
 
 static void art_hat(int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     p.hat = i;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.05f, 0), 0.235f, 0.2f, lk ? DRAW_SILHOUETTE : 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.065f, 0), 0.285f, i == 3 ? 0.265f : 0.196f, 0.04f, lk ? DRAW_SILHOUETTE : 0);
 }
 
 static void art_glasses(int i, float x, float y, float w, float h, bool lk) {
@@ -354,7 +366,7 @@ static void art_glasses(int i, float x, float y, float w, float h, bool lk) {
     p.glasses = i;
     p.extra &= ~PEB_EXTRA_GLASSES;
     p.hat = 0;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.005f, 0), 0.165f, 0.2f, 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.01f, 0), 0.18f, 0.158f, 0.04f, 0);
 }
 
 static void art_beard(int i, float x, float y, float w, float h, bool lk) {
@@ -362,7 +374,7 @@ static void art_beard(int i, float x, float y, float w, float h, bool lk) {
     p.facial_hair = i;
     p.extra &= ~(PEB_EXTRA_MUSTACHE | PEB_EXTRA_BEARD | PEB_EXTRA_STUBBLE);
     p.hat = 0;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0.01f, -0.055f, 0), 0.125f, 0.2f, 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, -0.04f, 0), 0.14f, 0.125f, 0.04f, 0);
 }
 
 // the bare middle of the face, turned so the bridge and tip read against the cheek
@@ -372,7 +384,7 @@ static void art_nose(int i, float x, float y, float w, float h, bool lk) {
     p.nose_y = 0;
     p.hair = p.hat = p.glasses = p.facial_hair = 0;
     p.extra &= PEB_EXTRA_FRECKLES | PEB_EXTRA_BLUSH;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0.066f, -0.022f, 0.09f), 0.066f, 0.62f, 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0.066f, -0.022f, 0.09f), 0.066f, 0.055f, 0.46f, 0);
 }
 
 // eyes, brows and mouths on the peb's own skin, edge to edge and without the player's placement
@@ -387,8 +399,8 @@ static void art_part(int kind, int i, float x, float y, float w, float h, bool l
     GXColor tint = lk ? LOCK_TINT : WHITE, skin = peb_skin(&p);
     GXColor ground = rgb((u8)(skin.r * tint.r / 255), (u8)(skin.g * tint.g / 255), (u8)(skin.b * tint.b / 255));
     d2_rrect(x, y, w, h, 5, ground);
-    // the art is twice as wide as tall: fit its features to the width and crop above and below
-    float iw = kind == 2 ? maxf(w * 1.1f, h * 1.7f) : maxf(w, h * 1.3f), ih = iw * 0.5f;
+    // the art is twice as wide as tall: fit its features to the width, full lips included
+    float iw = kind == 2 ? minf(maxf(w * 1.1f, h * 1.7f), (w - 8) * 1.7f) : maxf(w, h * 1.3f), ih = iw * 0.5f;
     float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
     GX_SetScissor((u32)((x + 4) * sx), (u32)((y + 1) * sy), (u32)((w - 8) * sx), (u32)((h - 2) * sy));
     face_icon_draw(kind, &p, x + (w - iw) * 0.5f, y + (h - ih) * 0.5f, iw, ih, tint);
@@ -592,7 +604,7 @@ static void tab_content(float x, float y, float w, float h) {
             pk = chips(&f, G_SHAPE, shapes, PEB_FACES, PEB_FACES, 1u << peb_face_shape(&s_edit));
             if (pk >= 0) { s_edit.face = choose(pk, false, 1.0f + 0.02f * pk); react(PEB_IDLE, FACE_HAPPY, 0.6f); }
             caption(&f, "Nose");
-            pk = tiles(&f, G_NOSE, 0, PEB_NOSES, ws ? 8 : 4, ws ? h - 184 : (h - 184) * 0.5f, peb_nose_style(&s_edit), art_nose, -1, STUDIO_TOP, STUDIO_BOTTOM);
+            pk = tiles(&f, G_NOSE, 0, PEB_NOSES, 4, (h - (ws ? 190 : 184)) * 0.5f, peb_nose_style(&s_edit), art_nose, -1, STUDIO_TOP, STUDIO_BOTTOM);
             if (pk >= 0) { s_edit.nose = pk; react(PEB_IDLE, FACE_AUTO, 0.5f); }
             Step v[2] = {{"Height", &s_edit.nose_y}, {"Size", &s_edit.nose_size}};
             steppers(&f, ID_ADJ + 24, v, 2, 2);
@@ -637,7 +649,7 @@ static void tab_content(float x, float y, float w, float h) {
             if (plate(ID_HAIR_NEXT, f.x + f.w - 30, f.y, 30, 24, UI_NEXT, false, true)) { s_hair_page = (s_hair_page + 1) % pages; sfx_play(SFX_UI_CAROUSEL, 0.5f, 1.04f, 0); }
             f.y += 32;
             pk = tiles(&f, G_HAIR, first, n, ws ? 6 : 4, ws ? (h - 85) * 0.5f : (h - 83) / 3, s_edit.hair, art_hair, UNLOCK_HAIR, STUDIO_TOP, STUDIO_BOTTOM);
-            if (pk >= 0) { s_edit.hair = pk; react(PEB_WAVE, FACE_HAPPY, 1.2f); }
+            if (pk >= 0) { s_edit.hair = pk; react(PEB_IDLE, FACE_HAPPY, 1.2f); }
             pk = swatches(&f, G_HAIRC, PEB_HAIR_RGB, PEB_HAIR_COLORS, PEB_HAIR_COLORS, ws ? 32 : 24, s_edit.hair_color, -1);
             if (pk >= 0) { s_edit.hair_color = pk; react(PEB_IDLE, FACE_HAPPY, 0.8f); }
             break;
@@ -672,7 +684,7 @@ static void tab_content(float x, float y, float w, float h) {
         case T_HAT:
             pk = ws ? tiles(&f, G_HAT, 0, PEB_HATS, 5, (h - 6) / 2, s_edit.hat, art_hat, UNLOCK_HAT, STUDIO_TOP, STUDIO_BOTTOM)
                     : tiles(&f, G_HAT, 0, PEB_HATS, 4, (h - 12) / 3, s_edit.hat, art_hat, UNLOCK_HAT, STUDIO_TOP, STUDIO_BOTTOM);
-            if (pk >= 0) { s_edit.hat = pk; react(PEB_WAVE, FACE_HAPPY, 1.2f); }
+            if (pk >= 0) { s_edit.hat = pk; react(PEB_IDLE, FACE_HAPPY, 1.2f); }
             break;
         case T_NAME: form_name(&f, y + h); break;
     }
