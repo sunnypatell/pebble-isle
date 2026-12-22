@@ -395,7 +395,8 @@ static void award_versus(void) {
     log_round();
     for (int i = 0; i < bb.n; i++)
         if (bb.pl[i].wins >= s_target) s_match_winner = i;
-    if (s_match_winner < 0 && s_rounds_done >= (s_target - 1) * bb.n + 1) {
+    // someone always gets there once enough rounds have a winner; only a run of no contests ends it on time afloat
+    if (s_match_winner < 0 && s_rounds_done >= BB_MAX_ROUNDS) {
         int best = 0;
         for (int i = 1; i < bb.n; i++)
             if (bb.pl[i].wins > bb.pl[best].wins || (bb.pl[i].wins == bb.pl[best].wins && bb.pl[i].survive > bb.pl[best].survive)) best = i;
@@ -729,7 +730,8 @@ static bool update(void) {
             break;
         case PH_WIPE:
             if (s_pt >= PT(0.5f)) {
-                s_round++;
+                // a round nobody won is played again
+                if (bb.mode == MODE_LADDER || s_round_winner >= 0) s_round++;
                 if (bb.mode == MODE_LADDER && s_round_winner == 0) bb.stage_idx++;
                 start_round();
                 s_phase = bb.mode == MODE_LADDER ? PH_CARD : PH_COUNT;
@@ -902,7 +904,8 @@ static void draw(void) {
             snprintf(buf, sizeof buf, "Takes round %d", s_round);
             bb_hud_result_card(name, buf, PLAYER_COLORS[s_round_winner], bt);
         } else {
-            bb_hud_result_card("NO CONTEST", "Nobody stayed dry", rgb(140, 150, 170), bt);
+            snprintf(buf, sizeof buf, "Nobody stayed dry. Round %d again", s_round);
+            bb_hud_result_card("NO CONTEST", buf, rgb(140, 150, 170), bt);
         }
     }
     if (s_phase == PH_FINISH && s_match_winner >= 0) {
@@ -936,7 +939,8 @@ static void results(MatchResult* r) {
         snprintf(r->stat_name, sizeof r->stat_name, "Rounds");
         for (int i = 0; i < bb.n; i++) {
             BbPlayer* p = &bb.pl[i];
-            r->score[i] = p->wins * 1000 + clampi((int)p->survive, 0, 999);
+            // equal wins share a place: that is all the players were shown. the champion stands alone
+            r->score[i] = p->wins * 10 + (i == s_match_winner);
             snprintf(r->label[i], sizeof r->label[i], "%d win%s", p->wins, p->wins == 1 ? "" : "s");
         }
         // a human champion's score: cpu level beaten, win margin and knockouts. platinum stays a ladder feat
