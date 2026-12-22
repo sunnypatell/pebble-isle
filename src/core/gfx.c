@@ -244,8 +244,18 @@ void tex_free(Texture* t) {
 
 void tex_bind(const Texture* t, u8 map) { GX_LoadTexObj((GXTexObj*)&t->obj, map); }
 
-static void build_ramp(GXColor shadow, GXColor lit, float soft) {
+// one texture per ramp: rewriting one in place would recolour draws still queued for the gpu
+#define RAMPS 4
+static struct { Texture tex; GXColor shadow, lit; float soft; } s_ramp[RAMPS];
+static int s_ramp_next;
+
+void gfx_toon_ramp(GXColor shadow, GXColor lit, float soft) {
     static u8 px[32 * 4 * 4];
+    for (int i = 0; i < RAMPS; i++)
+        if (!memcmp(&s_ramp[i].shadow, &shadow, sizeof shadow) && !memcmp(&s_ramp[i].lit, &lit, sizeof lit) && s_ramp[i].soft == soft) {
+            g_tex_ramp = s_ramp[i].tex;
+            return;
+        }
     for (int x = 0; x < 32; x++) {
         float i = x / 31.0f;
         float k = smoothstep(0.42f - soft, 0.42f + soft, i);
@@ -260,11 +270,12 @@ static void build_ramp(GXColor shadow, GXColor lit, float soft) {
             p[3] = 255;
         }
     }
-    if (!g_tex_ramp.data) tex_create(&g_tex_ramp, 32, 4, px, GX_TF_RGBA8, false, true);
-    else tex_update(&g_tex_ramp, px);
+    int k = s_ramp_next;
+    s_ramp_next = (k + 1) % RAMPS;
+    s_ramp[k].shadow = shadow; s_ramp[k].lit = lit; s_ramp[k].soft = soft;
+    tex_update(&s_ramp[k].tex, px);
+    g_tex_ramp = s_ramp[k].tex;
 }
-
-void gfx_toon_ramp(GXColor shadow, GXColor lit, float softness) { build_ramp(shadow, lit, softness); }
 
 static void build_builtin_textures(void) {
     static u8 white[8 * 8 * 4];
@@ -283,7 +294,8 @@ static void build_builtin_textures(void) {
         }
     tex_create(&g_tex_dot, 64, 64, dot, GX_TF_IA8, false, true);
     // soft, natural default: a gentle terminator and only a slightly cool shadow
-    build_ramp(rgb(168, 176, 204), rgb(255, 252, 246), 0.32f);
+    for (int i = 0; i < RAMPS; i++) tex_create(&s_ramp[i].tex, 32, 4, NULL, GX_TF_RGBA8, false, true);
+    gfx_toon_ramp(rgb(168, 176, 204), rgb(255, 252, 246), 0.32f);
     // highlight lobe for glossy materials: a tight core inside a soft halo, black at the rim
     static u8 lobe[64 * 64 * 4];
     for (int y = 0; y < 64; y++)
