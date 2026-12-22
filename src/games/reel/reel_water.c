@@ -49,11 +49,13 @@ static const Wave WAVES[4] = {
 };
 
 // ---- the sea floor
-#define CX0 55.0f
-#define CX1 101.0f
-#define CZ0 46.2f
-#define CZ1 85.0f
-#define CSTEP 1.0f
+// the caustics lie on the island terrain's own grid, so they never cut into the sand they light
+#define BED_ORG  (-84.0f)
+#define BED_CELL 1.75f
+#define CX0 80               // cells from the terrain's corner: x 56 .. 82, z 47 .. 82
+#define CX1 95
+#define CZ0 75
+#define CZ1 95
 static Mesh* s_caus;
 static Mesh* s_weed;
 static Mesh* s_grass;
@@ -314,24 +316,22 @@ static void build_surface(void) {
 static float bed_y(float x, float z) { return world_island_height(x, z); }
 
 static void build_caustics(void) {
-    int nx = (int)((CX1 - CX0) / CSTEP) + 1, nz = (int)((CZ1 - CZ0) / CSTEP) + 1;
+    const int nx = CX1 - CX0 + 1, nz = CZ1 - CZ0 + 1;
     mb_begin(0);
     for (int j = 0; j < nz; j++)
         for (int i = 0; i < nx; i++) {
-            float x = CX0 + i * CSTEP, z = CZ0 + j * CSTEP;
-            float d = water_depth(x, z);
-            float sh = world_shade(x, z);
+            float x = BED_ORG + (CX0 + i) * BED_CELL, z = BED_ORG + (CZ0 + j) * BED_CELL, d = water_depth(x, z);
             // brightest in the sunny shallows, gone by the channel floor
-            float k = sh * fexp(-d * 0.45f) * smoothstep(0.05f, 0.5f, d) * 0.42f;
+            float k = world_shade(x, z) * fexp(-d * 0.45f) * smoothstep(0.05f, 0.5f, d) * 0.42f;
             u8 c = (u8)clampf(k * 255, 0, 255);
-            mb_vert(v3(x, bed_y(x, z) + 0.05f, z), v3(0, 1, 0), rgba(c, (u8)(c * 0.97f), (u8)(c * 0.86f), 255));
+            mb_vert(v3(x, bed_y(x, z) + 0.03f, z), v3(0, 1, 0), rgba(c, (u8)(c * 0.97f), (u8)(c * 0.86f), 255));
         }
     for (int j = 0; j < nz - 1; j++)
         for (int i = 0; i < nx - 1; i++) {
-            int a = j * nx + i;
-            float x = CX0 + i * CSTEP, z = CZ0 + j * CSTEP;
-            if (water_depth(x + 0.5f, z + 0.5f) < 0.05f) continue;
-            mb_quad(a + nx, a + nx + 1, a + 1, a);
+            u16 a = (u16)(j * nx + i), r = a + 1, f = a + nx, q = a + nx + 1;
+            // the terrain splits its cells along alternating diagonals
+            if (((CX0 + i + CZ0 + j) & 1) == 0) mb_tri(a, q, r), mb_tri(a, f, q);
+            else mb_tri(a, f, r), mb_tri(r, f, q);
         }
     s_caus = mb_end(0);
 }
