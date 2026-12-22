@@ -18,7 +18,6 @@ static Texture s_tex, s_pgrain;
 static const Obstacle* s_obs;
 static int s_nobs;
 
-// paint is a touch deeper than the ui slot colors so it holds up on pale stone
 // rich enamel tones per slot: deeper than the ui colors so they read as paint on stone
 static const u8 PAINT_RGB[MAX_PLAYERS][3] = {{228, 60, 52}, {28, 104, 214}, {242, 164, 12}, {18, 156, 92}};
 
@@ -263,28 +262,36 @@ static inline u8 code_at(int cx, int cz) {
     return IS_SOLID(c) ? 0 : c;
 }
 
-static inline void put_texel(u8* data, int tx, int tz, u8 a, u8 r, u8 g, u8 b) {
-    u8* blk = data + (((tz >> 2) * (TEXN >> 2) + (tx >> 2)) << 6);
-    int k = (((tz & 3) << 2) | (tx & 3)) << 1;
-    blk[k] = a; blk[k + 1] = r;
-    blk[32 + k] = g; blk[32 + k + 1] = b;
-}
-
-// one texel: each owner's coverage from a radius-2 tent over the 4x4 cells around it (0..255)
+// the radius-2 tent splits into a pass along the rows and one across them; two owners share a word
 static void rebuild_tile(int tix, int tiz) {
-    u8* data = (u8*)s_tex.data;
-    for (int tz = tiz * TILE * 2; tz < (tiz + 1) * TILE * 2; tz++) {
-        int cz = (tz >> 1) + W1O[tz & 1];
-        const u8* wz = W1[tz & 1];
-        for (int tx = tix * TILE * 2; tx < (tix + 1) * TILE * 2; tx++) {
-            int cx = (tx >> 1) + W1O[tx & 1];
-            const u8* wx = W1[tx & 1];
-            int acc[MAX_PLAYERS + 1] = {0};
-            for (int j = 0; j < 4; j++)
-                for (int i = 0; i < 4; i++) acc[code_at(cx + i, cz + j)] += wz[j] * wx[i];
-            put_texel(data, tx, tz, (u8)minf(acc[4], 255), (u8)minf(acc[1], 255), (u8)minf(acc[2], 255), (u8)minf(acc[3], 255));
+    static const u32 LA[MAX_PLAYERS + 1] = {0, 1, 0, 1 << 16, 0}, LB[MAX_PLAYERS + 1] = {0, 0, 1, 0, 1 << 16};
+    u32 row[TILE + 4][TILE * 2][2];
+    for (int j = 0; j < TILE + 4; j++) {
+        u8 code[TILE + 4];
+        for (int i = 0; i < TILE + 4; i++) code[i] = code_at(tix * TILE - 2 + i, tiz * TILE - 2 + j);
+        for (int t = 0; t < TILE * 2; t++) {
+            const u8 *w = W1[t & 1], *c = code + (t >> 1) + W1O[t & 1] + 2;
+            row[j][t][0] = w[0] * LA[c[0]] + w[1] * LA[c[1]] + w[2] * LA[c[2]] + w[3] * LA[c[3]];
+            row[j][t][1] = w[0] * LB[c[0]] + w[1] * LB[c[1]] + w[2] * LB[c[2]] + w[3] * LB[c[3]];
         }
     }
+    // gx stores 4x4 blocks: alpha and red pairs, then green and blue
+    u8* data = (u8*)s_tex.data;
+    for (int bz = 0; bz < TILE / 2; bz++)
+        for (int bx = 0; bx < TILE / 2; bx++) {
+            u8* o = data + (((tiz * TILE / 2 + bz) * (TEXN >> 2) + tix * TILE / 2 + bx) << 6);
+            for (int k = 0; k < 16; k++) {
+                int tx = bx * 4 + (k & 3), tz = bz * 4 + (k >> 2), j = (tz >> 1) + W1O[tz & 1] + 2;
+                const u8* w = W1[tz & 1];
+                u32 a = w[0] * row[j][tx][0] + w[1] * row[j + 1][tx][0] + w[2] * row[j + 2][tx][0] + w[3] * row[j + 3][tx][0];
+                u32 b = w[0] * row[j][tx][1] + w[1] * row[j + 1][tx][1] + w[2] * row[j + 2][tx][1] + w[3] * row[j + 3][tx][1];
+                // full coverage is 256: fold it to 255
+                a -= (a >> 8) & 0x00010001;
+                b -= (b >> 8) & 0x00010001;
+                o[k * 2] = (u8)(b >> 16); o[k * 2 + 1] = (u8)a;
+                o[32 + k * 2] = (u8)b; o[32 + k * 2 + 1] = (u8)(a >> 16);
+            }
+        }
     // the tile's 4x4 gx blocks sit in 4 block rows, 256 contiguous bytes each
     for (int br = tiz * 4; br < tiz * 4 + 4; br++) DCFlushRange(data + (br * (TEXN >> 2) + tix * 4) * 64, 256);
     s_texels_last += TILE * TILE * 4;
