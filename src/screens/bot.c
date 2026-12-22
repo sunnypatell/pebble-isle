@@ -10,7 +10,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef enum { B_WAIT_SCENE, B_WAIT, B_SHOT, B_CLICK, B_MOVE, B_PRESS, B_WAIT_COND, B_FP_PICK, B_DRAG, B_CALL, B_LOOP, B_FINISH } BKind;
+typedef enum { B_WAIT_SCENE, B_WAIT, B_SHOT, B_CLICK, B_MOVE, B_PRESS, B_WAIT_COND, B_FP_PICK, B_DRAG, B_CALL, B_LOOP, B_FINISH,
+               B_PAD, B_LINK, B_AIM, B_MASH, B_SET } BKind;
 typedef bool (*BFn)(void);
 typedef struct {
     BKind kind;
@@ -115,9 +116,164 @@ static bool check_party_done(void) {
     return true;
 }
 
+// ---------------------------------------------------------------- scripted runs
+
+// do1=, do2=... replace the built-in walk with space-separated steps, for states it never reaches:
+//   scene:menu wait:0.5 shot:name click:id hover:id press:B pad:1 on:1 off:1 aim:320,200 mash:4 (or mash:4,A)
+//   go:menu roster:12 stars:30 lineup:4,2 play:paint result:paint=63,63,20,4 standings:2,3=8,4,4,0 ceremony:8,8,4,0
+// wide=1 gives everyone the widest name, labels=a|b|c|d and record=n fill in the next result
+static const struct { const char* n; u32 b; } BTNS[] = {
+    {"A", BTN_A}, {"B", BTN_B}, {"1", BTN_1}, {"2", BTN_2}, {"+", BTN_PLUS}, {"-", BTN_MINUS}, {"HOME", BTN_HOME},
+    {"UP", BTN_UP}, {"DOWN", BTN_DOWN}, {"LEFT", BTN_LEFT}, {"RIGHT", BTN_RIGHT}};
+
+static u32 btn_named(const char* s) {
+    for (int i = 0; i < ARRAY_LEN(BTNS); i++) if (!strcmp(BTNS[i].n, s)) return BTNS[i].b;
+    return 0;
+}
+
+static void build_script(void) {
+    for (int i = 1; i < 48; i++) {
+        char key[8];
+        snprintf(key, sizeof key, "do%d", i);
+        for (const char* p = test_get(key, ""); *p;) {
+            char tok[40];
+            int n = 0;
+            while (*p == ' ') p++;
+            for (; *p && *p != ' '; p++) if (n < (int)sizeof tok - 1) tok[n++] = *p;
+            tok[n] = 0;
+            char* arg = strchr(tok, ':');
+            if (!arg) continue;
+            *arg++ = 0;
+            float f = (float)atof(arg);
+            const char* comma = strchr(arg, ',');
+            const char* s = name("%s", arg);
+            if (!strcmp(tok, "scene")) wait_scene(s, 600);
+            else if (!strcmp(tok, "wait")) wait_s(f);
+            else if (!strcmp(tok, "shot")) shot(s);
+            else if (!strcmp(tok, "click")) click(s);
+            else if (!strcmp(tok, "hover")) hover(s);
+            else if (!strcmp(tok, "press")) press(btn_named(arg));
+            else if (!strcmp(tok, "pad")) add(B_PAD, NULL, f, 0, NULL, 5);
+            else if (!strcmp(tok, "on")) add(B_LINK, NULL, f, 1, NULL, 5);
+            else if (!strcmp(tok, "off")) add(B_LINK, NULL, f, 0, NULL, 5);
+            else if (!strcmp(tok, "aim")) add(B_AIM, s, f, 0, NULL, 5);
+            else if (!strcmp(tok, "mash")) add(B_MASH, NULL, f, comma ? btn_named(comma + 1) : 0, NULL, f + 5);
+            else { *(arg - 1) = ':'; add(B_SET, name("%s", tok), 0, 0, NULL, 5); }
+        }
+    }
+    add(B_FINISH, NULL, 0, 0, NULL, 5);
+    test_log("bot: %d scripted steps", s_ns);
+}
+
+static int ints(const char* s, int* out, int n) {
+    int k = 0;
+    for (; k < n && *s; k++) {
+        out[k] = atoi(s);
+        s += strcspn(s, ",");
+        if (*s) s++;
+    }
+    return k;
+}
+
+static void wide_name(Peb* p) { if (test_get_int("wide", 0)) snprintf(p->name, sizeof p->name, "WWWWWWWWWW"); }
+
+static void lineup(int count, int humans) {
+    MatchSetup* s = &g_flow.setup;
+    memset(s, 0, sizeof *s);
+    s->count = clampi(count, 1, MAX_PLAYERS);
+    s->cpu_skill = 1;
+    for (int i = 0; i < s->count; i++) {
+        s->human[i] = i < humans;
+        s->pad[i] = i;
+        bool mine = i < humans && i < g_save.roster_count;
+        s->peb[i] = mine ? g_save.roster[i] : *peb_sample(i * 5 + 2);
+        g_flow.src[i] = mine ? i : -1;
+        wide_name(&s->peb[i]);
+    }
+}
+
+// puts the front end into a named state: everything a player could reach, without playing for it
+static void run_set(const char* tok) {
+    const char *arg = strchr(tok, ':') + 1, *eq = strchr(arg, '=');
+    int v[4] = {0}, p[4] = {0};
+    ints(arg, v, 4);
+    if (eq) ints(eq + 1, p, 4);
+    if (!strncmp(tok, "go:", 3)) {
+        static const Scene* const all[] = {&scene_title, &scene_menu, &scene_players, &scene_freeplay, &scene_records, &scene_options};
+        for (int i = 0; i < ARRAY_LEN(all); i++) if (!strcmp(all[i]->name, arg)) app_goto(all[i]);
+    } else if (!strncmp(tok, "roster", 6)) {
+        g_save.roster_count = (u8)clampi(v[0], 0, ROSTER_MAX);
+        for (int i = 0; i < g_save.roster_count; i++) {
+            if (i) peb_random(&g_save.roster[i], 300 + i * 7);
+            wide_name(&g_save.roster[i]);
+            g_save.trophies[i] = (u8)(v[1] * (i % 3));
+        }
+    } else if (!strncmp(tok, "stars", 5)) {
+        for (int i = 0; i < g_game_count; i++) {
+            snprintf(g_save.medal_id[i], sizeof g_save.medal_id[0], "%s", g_games[i]->id);
+            g_save.medal[i] = (u8)clampi(v[0] - i * 4, 0, 4);
+            if (v[1]) save_submit_record(g_games[i]->id, v[1]);
+        }
+    } else if (!strncmp(tok, "lineup", 6)) {
+        lineup(v[0], v[1]);
+    } else if (!strncmp(tok, "play", 4) || !strncmp(tok, "result", 6)) {
+        char id[16];
+        snprintf(id, sizeof id, "%.*s", (int)strcspn(arg, "="), arg);
+        for (int i = 0; i < g_game_count; i++) if (!strcmp(g_games[i]->id, id)) g_flow.game = i;
+        if (tok[0] == 'p') { flow_play(g_flow.game); return; }
+        MatchResult r;
+        memset(&r, 0, sizeof r);
+        r.record_score = test_get_int("record", -1);
+        snprintf(r.stat_name, sizeof r.stat_name, "%s", test_get("stat", "Points"));
+        const char* l = test_get("labels", "");
+        for (int i = 0; i < 4; i++) {
+            int n = strcspn(l, "|");
+            r.score[i] = p[i];
+            if (n) snprintf(r.label[i], sizeof r.label[0], "%.*s", n, l);
+            else snprintf(r.label[i], sizeof r.label[0], "%d pts", p[i]);
+            l += n;
+            if (*l) l++;
+        }
+        flow_finish_match(&r);
+        app_goto(&scene_results);
+    } else {
+        // standings:<round>,<length>=<points before> and ceremony:<points>
+        bool end = !strncmp(tok, "ceremony", 8);
+        const int* pts = end ? v : p;
+        g_flow.party = true;
+        g_flow.length = end ? 3 : v[1];
+        g_flow.round = end ? 2 : v[0] - 1;
+        for (int i = 0; i < g_flow.length && i < PARTY_MAX_GAMES; i++) g_flow.order[i] = i % g_game_count;
+        for (int i = 0; i < MAX_PLAYERS; i++) {
+            static const int gain[4] = {0, 1, 4, 2};
+            g_flow.prev_points[i] = pts[i];
+            g_flow.gained[i] = end ? 0 : gain[i];
+            g_flow.points[i] = pts[i] + g_flow.gained[i];
+            g_flow.wins[i] = pts[i] / 4;
+        }
+        app_goto(end ? &scene_ceremony : &scene_standings);
+    }
+}
+
+// random presses and pointer jumps on every connected remote: nothing may stick, skip or double up
+static void mash(u32 only) {
+    static Rng r;
+    static u32 held[MAX_PLAYERS];
+    if (!r.s) r.s = g_rng.s ^ 77;
+    // mostly forward: A and the d-pad four times as often as each of the others
+    static const u8 pick[] = {0, 0, 0, 0, 1, 2, 3, 4, 5, 7, 8, 9, 10};
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        if (!g_pad[c].connected) continue;
+        if (rng_int(&r, 4) == 0) held[c] = held[c] ? 0 : only ? only : BTNS[pick[rng_int(&r, ARRAY_LEN(pick))]].b;
+        sim_hold(c, held[c]);
+        if (rng_int(&r, 20) == 0) sim_point(c, rng_range(&r, 0, UI_W), rng_range(&r, 0, UI_H));
+    }
+}
+
 // ---------------------------------------------------------------- script
 
 static void build(void) {
+    if (*test_get("do1", "")) { build_script(); return; }
     bool party = test_get_int("party", 0) != 0;
     wait_scene("title", 5);
     wait_s(1.0f); shot("title_intro");
@@ -266,7 +422,7 @@ static void build(void) {
 // ---------------------------------------------------------------- runtime
 
 static void begin_move(float tx, float ty) {
-    s_fx = g_pad[0].px; s_fy = g_pad[0].py;
+    s_fx = g_pad[s_who].px; s_fy = g_pad[s_who].py;
     s_tx = tx; s_ty = ty;
     float d = sqrtf((tx - s_fx) * (tx - s_fx) + (ty - s_fy) * (ty - s_fy));
     s_dur = clampf(0.22f + d / 1500.0f, 0.22f, 0.7f);
@@ -279,7 +435,7 @@ static bool move_done(void) {
     float dx = s_tx - s_fx, dy = s_ty - s_fy;
     float arc = sinf(u * PI_F) * 0.08f;
     float x = s_fx + dx * e - dy * arc, y = s_fy + dy * e + dx * arc;
-    sim_point(0, x, y);
+    sim_point(s_who, x, y);
     if (u >= 1) { s_moving = false; return true; }
     return false;
 }
@@ -370,6 +526,19 @@ static bool run_step(BStep* st) {
             test_log("bot: script complete");
             test_finish(true, NULL);
             return false;
+        case B_PAD: s_who = clampi((int)st->f, 0, MAX_PLAYERS - 1); return true;
+        case B_LINK: sim_connect(clampi((int)st->f, 0, MAX_PLAYERS - 1), st->btn != 0); return true;
+        case B_AIM: {
+            int v[2] = {0};
+            ints(st->s, v, 2);
+            sim_point(s_who, (float)v[0], (float)v[1]);
+            return true;
+        }
+        case B_MASH:
+            if (s_step_t < st->f) { mash(st->btn); return false; }
+            for (int c = 0; c < MAX_PLAYERS; c++) sim_hold(c, 0);
+            return true;
+        case B_SET: run_set(st->s); return true;
     }
     return true;
 }
@@ -424,11 +593,11 @@ void bot_tick(void) {
     }
     // buttons: a few frames down, then one release so the game bots get the pad back
     if (s_hold_frames > 0) {
-        sim_hold(0, s_hold);
+        sim_hold(s_who, s_hold);
         s_hold_frames--;
         s_release_pending = true;
     } else if (s_release_pending) {
-        sim_hold(0, 0);
+        sim_hold(s_who, 0);
         s_release_pending = false;
     }
 }
