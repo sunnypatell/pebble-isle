@@ -187,7 +187,7 @@ typedef struct { float out, up; float sh; u8 lod, cut; } CRow;
 
 // rows go from the lower outside edge over the fold and back into the neck
 static void collar(const CRow* r, int n, int seg, int lod, float gap, float dip, float point, int ink) {
-    int prev = -1;
+    int prev = -1, row[8], nr = 0;
     for (int j = 0; j < n; j++) {
         if (r[j].lod < lod) continue;
         int b = pb_count();
@@ -201,7 +201,12 @@ static void collar(const CRow* r, int n, int seg, int lod, float gap, float dip,
         }
         if (prev >= 0 && !r[j].cut)
             for (int i = 0; i < seg; i++) pb_quad(prev + i, prev + i + 1, b + i + 1, b + i);
-        prev = b;
+        prev = row[nr++] = b;
+    }
+    // an open front shows the thickness of the cloth
+    for (int k = 1; gap > 0 && k < nr - 1; k++) {
+        pb_tri(row[0], row[k], row[k + 1]);
+        pb_tri(row[0] + seg, row[k + 1] + seg, row[k] + seg);
     }
 }
 
@@ -381,7 +386,7 @@ static void open_jacket(int seg, int lod, float dip) {
             int hb = hem_bone(sd * a, y);
             bb_v(torso_at(sd * (a + 0.045f), y, 0.0070f, dip), hb, INK_ALT, 0.95f);
             bb_v(torso_at(sd * a, y, 0.0070f, dip), hb, INK_ALT, 0.8f);
-            bb_v(torso_at(sd * (a - 0.01f), y, -0.002f, dip), hb, INK_CLOTH, 0.4f);
+            bb_v(torso_at(sd * (a - 0.01f), y, -0.010f, dip), hb, INK_CLOTH, 0.4f);
             if (prev >= 0)
                 for (int k = 0; k < 2; k++) {
                     if (sd > 0) pb_quad(prev + k + 1, prev + k, b + k, b + k + 1);
