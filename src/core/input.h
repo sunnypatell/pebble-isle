@@ -34,7 +34,6 @@ typedef struct {
     float stick_x, stick_y;        // nunchuk stick -1..1, y up
     bool  shake;                   // shake gesture started this frame
     float shake_power;             // smoothed motion energy, ~0 at rest
-    int   idle_frames;             // frames since any input changed
 } Pad;
 
 extern Pad g_pad[MAX_PLAYERS];
@@ -43,8 +42,9 @@ void input_init(void);
 void input_update(void);
 void input_rumble(int chan, int frames);
 void input_rumble_enable(bool on);   // the options toggle; off also stops any rumble in progress
+void input_rumble_stop(void);        // engine: before anything that stalls the frame loop
 void input_clear_edges(void);        // engine: between two simulation steps of one frame
-int  input_idle_frames(void);        // frames since any connected remote did anything
+int  input_idle_frames(void);        // frames since anyone did anything; keeps counting while remotes sleep
 // first channel that pressed any of mask this frame, or -1
 int  input_any_down(u32 mask);
 

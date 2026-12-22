@@ -11,6 +11,7 @@ static int s_rumble[MAX_PLAYERS];
 static int s_shake_cd[MAX_PLAYERS];
 static bool s_next_shake[MAX_PLAYERS];
 static bool s_rumble_on = true;
+static int s_idle;                 // frames since anyone touched or connected a remote
 
 void input_init(void) {
     WPAD_Init();
@@ -30,16 +31,24 @@ void sim_point(int c, float x, float y) { s_next[c].px = x; s_next[c].py = y; s_
 void sim_hold(int c, u32 b) { s_next[c].held = b; }
 void sim_shake(int c) { s_next_shake[c] = true; }
 
+// uncalibrated remotes divide by zero in the library; fast-math folds isfinite, so test the bits
+static float sane(float v, float fallback) {
+    u32 bits;
+    memcpy(&bits, &v, sizeof bits);
+    return (bits & 0x7f800000u) == 0x7f800000u ? fallback : v;
+}
+
 static void finish_pad(int c, Pad* p, u32 prev_held, float prev_x, float prev_y, bool prev_valid) {
     p->down = p->held & ~prev_held;
     p->up = prev_held & ~p->held;
     p->pvx = (p->ptr_valid && prev_valid) ? p->px - prev_x : 0;
     p->pvy = (p->ptr_valid && prev_valid) ? p->py - prev_y : 0;
     bool changed = p->down || p->up || fabsf(p->pvx) + fabsf(p->pvy) > 0.5f || p->shake;
-    p->idle_frames = changed ? 0 : p->idle_frames + 1;
+    if (changed) s_idle = 0;
 }
 
 void input_update(void) {
+    s_idle++;
     if (s_synth) {
         for (int c = 0; c < MAX_PLAYERS; c++) {
             Pad* p = &g_pad[c];
@@ -64,14 +73,17 @@ void input_update(void) {
         u32 type;
         u32 ph = p->held;
         float ox = p->px, oy = p->py;
-        bool ov = p->ptr_valid;
+        bool ov = p->ptr_valid, was = p->connected;
         p->connected = WPAD_Probe(c, &type) == WPAD_ERR_NONE;
         if (!p->connected) {
             p->held = 0; p->ptr_valid = false; p->shake = false;
-            s_rumble[c] = 0;   // a remote that comes back must not resume an old rumble
+            p->nunchuk = false; p->stick_x = p->stick_y = 0;
+            s_rumble[c] = 0;
+            if (was) WPAD_Rumble(c, 0);   // the library would resend the motor bit on reconnect
             finish_pad(c, p, ph, ox, oy, ov);
             continue;
         }
+        if (!was) s_idle = 0;
         WPADData* d = WPAD_Data(c);
         p->held = d->btns_h;
         p->nunchuk = d->exp.type == WPAD_EXP_NUNCHUK;
@@ -80,11 +92,11 @@ void input_update(void) {
             p->px = d->ir.x * UI_W / g_rmode->fbWidth;
             p->py = d->ir.y * UI_H / g_rmode->xfbHeight;
         }
-        p->gx = d->gforce.x; p->gy = d->gforce.y; p->gz = d->gforce.z;
+        p->gx = sane(d->gforce.x, 0); p->gy = sane(d->gforce.y, 0); p->gz = sane(d->gforce.z, 1);
         p->roll = d->orient.roll * PI_F / 180.0f;
         p->pitch = d->orient.pitch * PI_F / 180.0f;
         if (p->nunchuk) {
-            float a = d->exp.nunchuk.js.ang * PI_F / 180.0f, m = clampf(d->exp.nunchuk.js.mag, 0, 1);
+            float a = sane(d->exp.nunchuk.js.ang, 0) * PI_F / 180.0f, m = clampf(sane(d->exp.nunchuk.js.mag, 0), 0, 1);
             p->stick_x = m * sinf(a);
             p->stick_y = m * cosf(a);
         } else {
@@ -104,11 +116,15 @@ void input_update(void) {
     }
 }
 
-void input_rumble_enable(bool on) {
-    s_rumble_on = on;
-    if (on || s_synth) return;
+void input_rumble_stop(void) {
+    if (s_synth) return;
     for (int c = 0; c < MAX_PLAYERS; c++)
         if (s_rumble[c] > 0) { s_rumble[c] = 0; WPAD_Rumble(c, 0); }
+}
+
+void input_rumble_enable(bool on) {
+    s_rumble_on = on;
+    if (!on) input_rumble_stop();
 }
 
 // a second simulation step inside one displayed frame must not see the same button press again
@@ -119,13 +135,7 @@ void input_clear_edges(void) {
     }
 }
 
-int input_idle_frames(void) {
-    int idle = 0x7fffffff;
-    bool any = false;
-    for (int c = 0; c < MAX_PLAYERS; c++)
-        if (g_pad[c].connected) { any = true; if (g_pad[c].idle_frames < idle) idle = g_pad[c].idle_frames; }
-    return any ? idle : 0;
-}
+int input_idle_frames(void) { return s_idle; }
 
 void input_rumble(int c, int frames) {
     if (c < 0 || c >= MAX_PLAYERS || s_synth || !s_rumble_on) return;
