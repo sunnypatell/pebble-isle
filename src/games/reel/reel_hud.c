@@ -219,49 +219,51 @@ static void draw_power(int i, float cx, float cy, float a) {
 static void draw_tension(int i, float cx, float cy, float a) {
     Angler* A = &g_ang[i];
     Fish* f = A->fish >= 0 ? &g_fish[A->fish] : NULL;
-    // the players' own gauges are full size; a cpu's is smaller and quieter
-    float sc = A->human && !A->autop ? 1.0f : 0.78f;
+    // the players' own gauges are full size; a cpu's only shows how its fight goes, out of the way
+    float sc = A->human && !A->autop ? 1.0f : 0.6f;
     float r = 26 * sc, th = 8 * sc;
-    if (sc < 1) a *= 0.85f;
-    d2_circle(cx, cy - 2, r + 9, rgba(14, 20, 34, (u8)(165 * a)));
-    d2_ring(cx, cy - 2, r + 9, 2, -PI_F * 0.5f, PI_F * 0.5f, with_alpha(PLAYER_COLORS[i], a));
-    // zones: slack, the working band, danger
+    if (sc < 1) a *= 0.8f, cy += 14;
+    d2_circle(cx, cy - 2, r + 9 * sc, rgba(14, 20, 34, (u8)(165 * a)));
+    d2_ring(cx, cy - 2, r + 9 * sc, 2, -PI_F * 0.5f, PI_F * 0.5f, with_alpha(PLAYER_COLORS[i], a));
+    // zones: slack, the working band, strain, and red where the line goes
+    float flash = A->tension > 0.85f ? 0.6f + 0.4f * sinf(g_time * 30) : 1;
     gauge_arc(cx, cy, r, th, 0, 0.09f, rgba(120, 150, 190, (u8)(170 * a)));
     gauge_arc(cx, cy, r, th, 0.09f, 0.55f, rgba(96, 196, 120, (u8)(200 * a)));
-    gauge_arc(cx, cy, r, th, 0.55f, 0.72f, rgba(236, 196, 74, (u8)(210 * a)));
-    float flash = A->tension > 0.85f ? 0.6f + 0.4f * sinf(g_time * 30) : 1;
-    gauge_arc(cx, cy, r, th, 0.72f, 0.84f, rgba(232, 84, 64, (u8)(230 * a * flash)));
+    gauge_arc(cx, cy, r, th, 0.55f, 0.75f, rgba(236, 196, 74, (u8)(210 * a)));
+    gauge_arc(cx, cy, r, th, 0.75f, 1.0f, rgba(232, 84, 64, (u8)(235 * a * flash)));
     float t = clampf(A->tension / 1.19f, 0, 1);
     float ang = -PI_F * 0.5f + t * PI_F;
     float sx = sinf(ang), sy = -cosf(ang);
-    d2_line(cx, cy, cx + sx * (r + 3), cy + sy * (r + 3), 3, with_alpha(WHITE, a));
-    d2_circle(cx, cy, 4, with_alpha(WHITE, a));
-    // the fish's fight left in it
-    if (f) {
-        float w = 44, x = cx - w * 0.5f, y = cy + 9;
-        d2_rrect(x, y, w, 4, 2, rgba(255, 255, 255, (u8)(50 * a)));
-        d2_rrect(x, y, w * f->stamina, 4, 2, rgba(255, 220, 140, (u8)(220 * a)));
-        // which way to pull the rod: against the run
-        V3 foot = v3(A->at.x, 0, RAIL_Z + 0.4f);
-        V3 rel = v3_sub(f->p, foot);
-        float dl = sqrtf(rel.x * rel.x + rel.z * rel.z) + 1e-4f;
-        V3 away = v3(rel.x / dl, 0, rel.z / dl), right = v3(-away.z, 0, away.x);
-        V3 run = v3(sinf(f->run_dir), 0, cosf(f->run_dir));
-        bool running = f->phase == FP_RUN || f->phase == FP_LAST;
-        float lat = running ? v3_dot(run, right) : 0;
-        if (fabsf(lat) > 0.3f) {
-            // world +right is screen right here; pull the other way
-            float dir = lat > 0 ? -1.0f : 1.0f;
-            float ax = cx + dir * (r + 22), ay = cy - 8;
-            float p = 0.7f + 0.3f * sinf(g_time * 12);
-            d2_tri(ax + dir * 9, ay, ax - dir * 3, ay - 8, ax - dir * 3, ay + 8, rgba(255, 255, 255, (u8)(230 * a * p)));
-        }
-        if (A->human) {
-            const char* cue = f->jump_t > 0 ? "Hold steady" : running ? "Let it run" : f->phase == FP_DIVE ? "Turn it" : "Reel!";
-            GXColor cc = running || f->phase == FP_DIVE ? rgb(255, 196, 120) : rgb(190, 255, 200);
-            text_draw(cue, cx, cy + 24, 13, ALIGN_CENTER, with_alpha(cc, a), NO_OUTLINE);
-        }
+    d2_line(cx, cy, cx + sx * (r + 3 * sc), cy + sy * (r + 3 * sc), 3 * sc, with_alpha(WHITE, a));
+    d2_circle(cx, cy, 4 * sc, with_alpha(WHITE, a));
+    if (!f) return;
+    // the fight left in the fish
+    float w = 44 * sc, bx = cx - w * 0.5f, by = cy + 9 * sc;
+    float bh = 4 * sc;
+    d2_rrect(bx, by, w, bh, bh * 0.5f, rgba(255, 255, 255, (u8)(50 * a)));
+    if (f->stamina > 0.02f) d2_rrect(bx, by, maxf(bh, w * f->stamina), bh, bh * 0.5f, rgba(255, 220, 140, (u8)(220 * a)));
+    if (sc < 1) return;
+    // which way to pull the rod: against the run
+    V3 foot = v3(A->at.x, 0, RAIL_Z + 0.4f);
+    V3 rel = v3_sub(f->p, foot);
+    float dl = sqrtf(rel.x * rel.x + rel.z * rel.z) + 1e-4f;
+    V3 away = v3(rel.x / dl, 0, rel.z / dl), right = v3(-away.z, 0, away.x);
+    V3 run = v3(sinf(f->run_dir), 0, cosf(f->run_dir));
+    bool running = f->phase == FP_RUN || f->phase == FP_LAST, dive = f->phase == FP_DIVE;
+    float lat = running ? v3_dot(run, right) : 0;
+    if (fabsf(lat) > 0.3f) {
+        // world +right is screen right here; pull the other way
+        float dir = lat > 0 ? -1.0f : 1.0f;
+        float ax = cx + dir * (r + 22), ay = cy - 8;
+        float p = 0.7f + 0.3f * sinf(g_time * 12);
+        d2_tri(ax + dir * 9, ay, ax - dir * 3, ay - 8, ax - dir * 3, ay + 8, rgba(255, 255, 255, (u8)(230 * a * p)));
     }
+    const char* cue = f->jump_t > 0 ? "Hold steady" : running ? "Let it run" : dive ? "Turn it" : "[A] Reel";
+    GXColor cc = running || dive || f->jump_t > 0 ? rgb(255, 200, 128) : rgb(196, 255, 206);
+    // on its own dark plate, so it reads over bright water
+    float cw = hud_glyph_text_width(cue, 13) + 16;
+    d2_rrect(cx - cw * 0.5f, cy + 15, cw, 19, 5, rgba(14, 20, 34, (u8)(190 * a)));
+    hud_glyph_text(cue, cx, cy + 24.5f, 13, ALIGN_CENTER, with_alpha(cc, a), NO_OUTLINE);
 }
 
 typedef struct { float x, y, w, h; int i; } Card;
@@ -442,7 +444,8 @@ static void draw_pointers(void) {
         const Pad* p = &g_pad[A->pad];
         if (!p->connected || !p->ptr_valid) continue;
         if (A->st == A_READY || A->st == A_CHARGE) continue;
-        d2_pointer(p->px, p->py, i, (p->held & BTN_A) ? 1.0f : 0.0f, 0.75f);
+        // in a fight it only leans the rod: faint, so it never hides the gauge
+        d2_pointer(p->px, p->py, i, (p->held & BTN_A) ? 1.0f : 0.0f, A->st == A_FIGHT ? 0.35f : 0.75f);
     }
 }
 
