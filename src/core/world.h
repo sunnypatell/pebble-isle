@@ -98,8 +98,9 @@ float world_shade(float x, float z);
 bool  world_init_step(void);
 
 // world_set_time applies the palette at once and rebakes light and shadows over the next frames
-// of world_update (a few ms each). these finish the job in one call, for loading screens and
-// captures, or report when the light has settled
+// of world_update (a few ms each). settle finishes the job in one go, which a scene switch does
+// anyway while the picture is black; a scene that reads world_shade as it loads needs it now
+void  world_time_settle(void);
 void  world_set_time_now(TimeOfDay t);
 bool  world_time_settled(void);
 // put the world's fog back after drawing something with its own fog settings

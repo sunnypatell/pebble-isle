@@ -215,34 +215,25 @@ static void rebake_restart(void) {
 
 void world_set_time(TimeOfDay t) {
     if (t < 0 || t >= TIME_COUNT) t = TIME_DAY;
-    // already there and settled: nothing to redo
-    if (s_ready && t == s_time && !s_rebake) return;
-    apply_palette(t);
-    if (!s_ready) return;
+    bool there = t == s_time && !s_rebake;
+    apply_palette(t);          // always: a game may have moved the fog, the ramp or the glow
+    if (!s_ready || there) return;
     // a change still in progress starts over for the new time
     rebake_restart();
 }
 
 bool world_time_settled(void) { return !s_rebake; }
 
-void world_set_time_now(TimeOfDay t) {
-    if (t < 0 || t >= TIME_COUNT) t = TIME_DAY;
-    apply_palette(t);
-    if (!s_ready) return;
-    // an unfinished earlier change completes first (its stages hold state), then this one bakes whole
-    while (s_rebake) rebake_step(1e9f);
+void world_time_settle(void) {
+    if (!s_rebake) return;
     u64 t0 = gettime();
-    wsm_bake();
-    wt_bake();
-    u64 t1 = gettime();
-    ws_bake();
-    u64 t2 = gettime();
-    wk_bake();
-    u64 t3 = gettime();
-    wp_bake();
-    u64 t4 = gettime();
-    test_log("world_set_time(%d): terrain %.2fms sea %.2fms sky %.2fms props %.2fms", (int)t, ticks_to_microsecs(t1 - t0) / 1000.0f,
-             ticks_to_microsecs(t2 - t1) / 1000.0f, ticks_to_microsecs(t3 - t2) / 1000.0f, ticks_to_microsecs(t4 - t3) / 1000.0f);
+    while (s_rebake) rebake_step(1e9f);
+    test_log("world: relit for time %d in %.0fms", (int)s_time, wr_ms_since(t0));
+}
+
+void world_set_time_now(TimeOfDay t) {
+    world_set_time(t);
+    world_time_settle();
 }
 
 TimeOfDay world_time(void) { return s_time; }

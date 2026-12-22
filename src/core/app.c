@@ -38,6 +38,7 @@ static void enter(const Scene* s) {
     test_exempt_frame();
     if (test_active()) test_log("scene -> %s", s->name);
     if (s->enter) s->enter();
+    world_time_settle();   // once for the scene left and the one entered, while the picture is black
     s_refresh = gfx_refreshes();
 }
 
