@@ -146,6 +146,8 @@ bool audio_init_step(void) {
     }
     if (!s_work_done) usleep(STEP_US);
     if (!s_work_done) return false;
+    // the kernel saves a dead thread's float registers at the next float: before join frees it
+    __asm__ volatile("fmr 0,0");
     LWP_JoinThread(s_worker, NULL);
     pi_free(s_worker_stack);
     s_worker_stack = NULL;
