@@ -120,26 +120,26 @@ void lean_end(void) {
     s_mat = -1;
 }
 
-// gold and pearl cloth: the colour itself runs along the light, so folds and curves show its tones.
-// same size as the light ramp, because both share one texture coordinate
+// gold and prism cloth: the colour is looked up by the view space normal, like the highlight on
+// skin, so its tones run over chest and sleeves and slide along as the body turns
 static Texture s_satin[2];
 void build_satin_textures(void) {
-    static const u8 STOPS[2][5][3] = {{{122, 70, 20}, {164, 104, 32}, {204, 144, 48}, {234, 180, 70}, {250, 208, 108}},
-                                      {{124, 118, 190}, {166, 140, 206}, {214, 170, 212}, {196, 206, 232}, {222, 216, 242}}};
-    static u8 px[32 * 4 * 4];
+    static const u8 STOPS[2][8][3] = {{{236, 178, 66}, {255, 222, 128}, {244, 194, 84}, {206, 146, 46}, {234, 176, 66}, {252, 214, 112}, {226, 166, 58}, {190, 130, 40}},
+                                      {{204, 176, 240}, {236, 168, 220}, {252, 178, 186}, {252, 212, 164}, {206, 232, 176}, {156, 224, 214}, {152, 200, 246}, {176, 180, 248}}};
+    static u8 px[32 * 32 * 4];
     for (int k = 0; k < 2; k++) {
-        for (int i = 0; i < 32 * 4; i++) {
-            float t = (i % 32) / 31.0f * 3.999f;
+        for (int i = 0; i < 32 * 32; i++) {
+            float t = ((i % 32) * 1.25f + (i / 32) * 0.55f) / 31.0f * 8;
             int a = (int)t;
-            for (int c = 0; c < 3; c++) px[i * 4 + c] = (u8)lerpf(STOPS[k][a][c], STOPS[k][a + 1][c], smoothstep(0, 1, t - a));
+            for (int c = 0; c < 3; c++) px[i * 4 + c] = (u8)lerpf(STOPS[k][a & 7][c], STOPS[k][(a + 1) & 7][c], smoothstep(0, 1, t - a));
             px[i * 4 + 3] = 255;
         }
-        tex_create(&s_satin[k], 32, 4, px, GX_TF_RGBA8, false, true);
+        tex_create(&s_satin[k], 32, 32, px, GX_TF_RGBA8, false, true);
     }
 }
 
 // skinned bodies: red and blue of the vertex colour pick one of four inks, green is the shade.
-// the swap tables copy green over rgb and put the mask in alpha. finish: 0 cotton, 1 gold, 2 pearl
+// the swap tables copy green over rgb and put the mask in alpha. finish: 0 cotton, 1 gold, 2 prism
 void lean_inks(const GXColor c[4], int finish) {
     if (gfx_in_shadow_pass()) return;
     GX_SetTevColor(GX_TEVREG0, c[0]);
@@ -151,10 +151,10 @@ void lean_inks(const GXColor c[4], int finish) {
     if (s_mat == mat) return;
     if (s_mat >= 3) GX_SetTexCoordGen(TC_RAMP, GX_TG_SRTG, GX_TG_COLOR1, GX_IDENTITY);
     s_mat = mat;
-    s_gloss_on = false;
+    s_gloss_on = finish;
     GX_SetTevSwapModeTable(GX_TEV_SWAP2, GX_CH_GREEN, GX_CH_GREEN, GX_CH_GREEN, GX_CH_RED);
     GX_SetTevSwapModeTable(GX_TEV_SWAP3, GX_CH_GREEN, GX_CH_GREEN, GX_CH_GREEN, GX_CH_BLUE);
-    stage(GX_TEVSTAGE0, finish ? TC_RAMP : GX_TEXCOORDNULL, finish ? GX_TEXMAP1 : GX_TEXMAP_NULL, GX_COLOR0A0, GX_TEV_SWAP2);
+    stage(GX_TEVSTAGE0, finish ? TC_GLOSS : GX_TEXCOORDNULL, finish ? GX_TEXMAP1 : GX_TEXMAP_NULL, GX_COLOR0A0, GX_TEV_SWAP2);
     GX_SetTevColorIn(GX_TEVSTAGE0, finish ? GX_CC_TEXC : GX_CC_C0, GX_CC_C1, GX_CC_RASA, GX_CC_ZERO);
     GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
     stage(GX_TEVSTAGE1, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0, GX_TEV_SWAP3);
