@@ -282,7 +282,7 @@ static void free_textures(void) {
 
 #define ROCK_U 12
 static float s_rim[4][ROCK_U + 1];   // each boulder's outline at the waterline
-static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_shaft, *s_blade, *s_pole, *s_banner, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_beam;
+static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_lid, *s_shaft, *s_blade, *s_pole, *s_banner, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_beam;
 
 static void mtx_basis(Mtx m, V3 x, V3 y, V3 z, V3 p) {
     m[0][0] = x.x; m[0][1] = y.x; m[0][2] = z.x; m[0][3] = p.x;
@@ -368,10 +368,10 @@ static void build_raft(void) {
     s_tube_lo = build_tube(12, 5, false);
     // floor, rope line and the hardware: not tinted
     mb_begin(0);
-    u16 c0 = mb_vert(v3(0, 0.07f, 0), v3(0, 1, 0), rgb(50, 54, 58));
+    u16 c0 = mb_vert(v3(0, 0.1f, 0), v3(0, 1, 0), rgb(50, 54, 58));
     for (int i = 0; i <= NA; i++) {
         float a = TAU_F * i / NA;
-        mb_vert(v3(tube_x(a) * 0.9f, 0.07f, tube_z(a) * 0.92f), v3(0, 1, 0), rgb(58, 62, 66));
+        mb_vert(v3(tube_x(a) * 0.9f, 0.1f, tube_z(a) * 0.92f), v3(0, 1, 0), rgb(58, 62, 66));
     }
     for (int i = 0; i < NA; i++) mb_tri(c0, (u16)(c0 + 2 + i), (u16)(c0 + 1 + i));
     for (int i = 0; i <= NA; i++) {
@@ -396,6 +396,12 @@ static void build_raft(void) {
             mb_quad(a, b, c, d);
         }
     s_floor = mb_end(0);
+    // a lid over the well, drawn into the depth buffer only: the river never shows inside a raft
+    mb_begin(0);
+    c0 = mb_vert(v3(0, 0.3f, 0), v3(0, 1, 0), WHITE);
+    for (int i = 0; i <= NA; i++) mb_vert(v3(tube_x(TAU_F * i / NA), 0.3f + 0.1f * powf(fabsf(tube_z(TAU_F * i / NA)) / 1.14f, 3.0f), tube_z(TAU_F * i / NA)), v3(0, 1, 0), WHITE);
+    for (int i = 0; i < NA; i++) mb_tri(c0, (u16)(c0 + 2 + i), (u16)(c0 + 1 + i));
+    s_lid = mb_end(0);
     // paddle: black shaft with a t-grip, the blade separate so it can carry the crew colour
     mb_begin(0);
     Mtx m;
@@ -678,7 +684,7 @@ void art_free(void) {
             if (s_rock[v][m]) mesh_free(s_rock[v][m]);
             s_rock[v][m] = NULL;
         }
-    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_shaft, &s_blade, &s_pole, &s_banner, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_beam};
+    Mesh** ms[] = {&s_tube, &s_tube_lo, &s_floor, &s_lid, &s_shaft, &s_blade, &s_pole, &s_banner, &s_buoy, &s_log, &s_trunk, &s_leaves, &s_beam};
     for (int i = 0; i < ARRAY_LEN(ms); i++) {
         if (*ms[i]) mesh_free(*ms[i]);
         *ms[i] = NULL;
@@ -747,11 +753,12 @@ void art_raft_pose(int i, int crew, PebPose* p) {
 
 // ---------------------------------------------------------------- raft drawing
 
-static void raft_mtx(const Raft* r, Mtx m, V3 off) {
+#define DRAFT 0.12f                  // how deep a loaded raft sits
+static void raft_mtx(const Raft* r, Mtx m) {
     float flex = r->bump_t < 0.35f ? 0.07f * sinf(r->bump_t * 40.0f) * (1 - r->bump_t / 0.35f) : 0;
     if (r->splash_t < 0.4f) flex += 0.08f * sinf(r->splash_t * 30.0f) * (1 - r->splash_t / 0.4f);
     Mtx a, b;
-    mtx_trs_euler(a, v3_add(r->p, off), v3(r->pitch, r->yaw, r->roll), v3(1, 1, 1));
+    mtx_trs_euler(a, v3(r->p.x, r->p.y - DRAFT, r->p.z), v3(r->pitch, r->yaw, r->roll), v3(1, 1, 1));
     mtx_trs_local(b, v3(0, 0, 0), v3(0, 0, 0), v3(1 + flex, 1 - flex * 0.6f, 1 - flex));
     mtx_mul(m, a, b);
 }
@@ -806,7 +813,7 @@ static void draw_paddle(Mtx raft, const Raft* r, int crew, GXColor col, const Pe
 static void draw_raft_body(int i, bool silhouette) {
     const Raft* r = &g_raft[i];
     Mtx m;
-    raft_mtx(r, m, v3(0, 0, 0));
+    raft_mtx(r, m);
     GXColor col = color_scale(PLAYER_COLORS[i], 0.9f);
     if (silhouette) {
         g_cost[COST_RAFT] += s_tube_lo->ntris;
@@ -847,6 +854,10 @@ static void draw_raft_body(int i, bool silhouette) {
         g_cost[COST_PEB] += lod == 0 ? 1692 : lod == 1 ? 616 : 402;
         if (!silhouette) draw_paddle(m, r, c, col, &pose);
     }
+    if (silhouette) return;
+    GX_SetColorUpdate(GX_FALSE);
+    gfx_draw_unlit(s_lid, m, WHITE);
+    GX_SetColorUpdate(GX_TRUE);
 }
 
 void art_shadow_pass(void) {
@@ -862,13 +873,11 @@ void art_shadow_pass(void) {
     }
 }
 
-static void lit_for(V3 p) {
+static void lit_for(V3 p, float sunlit) {
     float k = art_cave_light(p);
-    if (k > 0.995f) return;
     V3 d;
-    GXColor sc, ac;
-    gfx_sun_get(&d, &sc, &ac);
-    gfx_sun(d, color_scale(g_sun_col, k), color_scale(g_amb_col, 0.35f + 0.65f * k));
+    gfx_sun_get(&d, NULL, NULL);
+    gfx_sun(d, color_scale(g_sun_col, k * (0.65f + 0.35f * sunlit)), color_scale(g_amb_col, 0.35f + 0.65f * k));
 }
 static void lit_restore(void) {
     V3 d;
@@ -880,13 +889,13 @@ static void draw_rafts(void) {
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
         if (r->scoop_t > 0.15f || !fr_visible(r->p, 3.0f)) continue;
-        lit_for(r->p);
+        lit_for(r->p, s_sunlit[i]);
         draw_raft_body(i, false);
         lit_restore();
     }
     if (s_ghost_on) {
         Mtx m;
-        mtx_trs_euler(m, s_ghost_p, v3(0, s_ghost_yaw, 0), v3(1, 1, 1));
+        mtx_trs_euler(m, v3(s_ghost_p.x, s_ghost_p.y - DRAFT, s_ghost_p.z), v3(0, s_ghost_yaw, 0), v3(1, 1, 1));
         gfx_blend(BLEND_ALPHA);
         gfx_depth(true, false);
         gfx_draw_unlit(s_tube, m, rgba(220, 240, 255, 90));
