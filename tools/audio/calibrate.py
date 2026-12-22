@@ -36,10 +36,10 @@ SFX_REL = {
     "cannon": -4, "skip": -11, "splinter": -7, "hull_scrape": -10, "amb_halyard": -12,
     "stone_clank": -8, "mine_blast": -5, "arm_beep": -12, "motor_loop": -12, "sting": -6,
     "clack": -10, "rail_ting": -10, "goal_horn": -3, "thunk": -14, "plant": -15, "lunge": -14, "gasp": -9, "applause": -8,
-    "drum_centre": -3, "drum_rim": -3, "clap": -8, "amb_crackle": -14,
-    "paddle": -12, "raft_rock": -8, "gate_chime": -9,
-    "cast_whoosh": -11, "line_zip": -14, "reel_click": -15, "strike_splash": -7, "fish_flop": -10, "plop": -13,
-    "rod_creak": -14, "line_snap": -8, "sand_thud": -10, "sand_roll": -16, "tape": -13,
+    "drum_centre": -3, "drum_rim": -3.5, "clap": -8, "amb_crackle": -12,
+    "paddle": -10, "raft_rock": -4, "gate_chime": -4,
+    "cast_whoosh": -9, "line_zip": -9.5, "reel_click": -12, "strike_splash": -5, "fish_flop": -11, "plop": -10,
+    "rod_creak": -6, "line_snap": -5, "sand_thud": -11.5, "sand_roll": -5, "tape": -10,
 }
 AMB_LUFS = -28.0   # mean ambience level: ~12 lu under the music, it frames the mix and never competes
 MIX = ROOT / "src" / "core" / "audio_mix.c"

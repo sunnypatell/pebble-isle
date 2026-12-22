@@ -177,7 +177,8 @@ def run_dolphin(cmd, timeout, visible=False):
     si.lpDesktop = HIDDEN_DESKTOP
     pi = PROCESS_INFORMATION()
     cmdline = ctypes.create_unicode_buffer(subprocess.list2cmdline(cmd))
-    if not k32.CreateProcessW(None, cmdline, None, None, False, 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
+    # below normal priority: a test run never makes the desktop stutter
+    if not k32.CreateProcessW(None, cmdline, None, None, False, 0x4000, None, None, ctypes.byref(si), ctypes.byref(pi)):
         err = ctypes.get_last_error()
         u32.CloseDesktop(hdesk)
         raise OSError(err, "CreateProcessW failed")

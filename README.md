@@ -50,7 +50,7 @@ the whole game ships as a single `boot.dol`.
 
 | Game | The pitch | Status |
 | :--- | :--- | :--- |
-| **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' colour. Own the most floor when the clock runs out. | playable |
+| **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' color. Own the most floor when the clock runs out. | playable |
 | **Tiki Toss** | Everyone aims at the same golden-hour boardwalk booth. Lead the moving tikis, chain hits, steal the gold. | playable |
 | **Bumper Bay** | Charge-dash bumper tubes on a pontoon that sheds planks every few seconds. Last one dry wins the round. | playable |
 | **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. | playable |
@@ -91,7 +91,7 @@ Captured from the game running in Dolphin, with the owner's own Peb as player on
 
 ## Highlights
 
-- **Peb Studio.** A full character creator (body, face, hair, hats, colours, proportions) with a live 3D
+- **Peb Studio.** A full character creator (body, face, hair, hats, colors, proportions) with a live 3D
   preview, plus a built-in cast of hand-designed sample Pebs for CPU opponents and crowds.
 - **Import your Miis.** Peb Studio reads the console owner's own Mii data, from the console or from a
   database exported to an SD card or USB drive, and rebuilds each Mii as a Peb in the game's art style.
@@ -103,7 +103,7 @@ Captured from the game running in Dolphin, with the owner's own Peb as player on
 - **Made for the couch.** Pointer and A/B controls that also work with Dolphin's default mouse mapping,
   16:9 and 4:3, 480p, and labels that never overlap when characters bunch up.
 - **Lit like a real place.** Characters and props throw their true outline onto the ground along the sun
-  ray, glossy materials catch a sun-coloured highlight, and bright sky, water and firelight glow, all
+  ray, glossy materials catch a sun-colored highlight, and bright sky, water and firelight glow, all
   within the console's fixed-function pipeline.
 - **Never silent.** A synthesized soundtrack, ambience beds for every part of the island by day and night,
   surface-correct footsteps and a cue on every interaction.

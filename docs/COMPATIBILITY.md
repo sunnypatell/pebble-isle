@@ -7,11 +7,11 @@ Dolphin, and what still needs a check on real hardware.
 ## Consoles
 
 Every model shares the same processor, graphics chip and 88 MB of memory (24 MB + 64 MB), so
-the game itself runs identically. The colours of the original model are cosmetic.
+the game itself runs identically. The colors of the original model are cosmetic.
 
 | Console | What is different | How the game handles it |
 | :--- | :--- | :--- |
-| **Wii** (RVL-001, any colour) | the reference model: SD slot, component and composite video, GameCube ports | nothing special |
+| **Wii** (RVL-001, any color) | the reference model: SD slot, component and composite video, GameCube ports | nothing special |
 | **Wii Family Edition** (RVL-101) | no GameCube ports | the game never uses them |
 | **Wii Mini** (RVL-201) | no SD slot, no Wi-Fi, composite video only (480i / 576i) | saves and an exported Mii database are read from a USB drive; interlaced video is a tested mode |
 | **Wii U** in Wii mode | no GameCube ports, HDMI output | nothing special |

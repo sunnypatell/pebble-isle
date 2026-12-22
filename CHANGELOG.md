@@ -51,11 +51,11 @@ all notable changes to this project are documented here. the format follows
 - pal consoles now run at 60 hz when eurgb60 is allowed
 - name tags and score pop-ups stay inside the title-safe area, and matches now fail any run that puts text outside it
 - overlong taglines no longer shrink to unreadable text on the intro card
-- harbor havoc's harbour water reads as deep teal water at sunset instead of a grey haze
+- harbor havoc's harbor water reads as deep teal water at sunset instead of a grey haze
 - records page six games at a time instead of running off the screen
 - banners shrink long names to fit a 4:3 set, and button icons fade with the hint around them
 - island life takes only the triangles a scene leaves under the frame budget
-- peb studio's colour swatches sit centred in their ring instead of crowding its top edge
+- peb studio's color swatches sit centerd in their ring instead of crowding its top edge
 - fish splashes rise and fall back as jets of water instead of popping in as a white crown
 - frames no longer get heavier as a session goes on: sine and cosine of session time fell onto newlib's slow
   reduction after a few minutes; a fast reduction cut average frame cpu by a third

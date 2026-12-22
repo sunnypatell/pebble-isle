@@ -913,7 +913,7 @@ static const SecDef k_bocce[] = {
 };
 
 static const SongDef s_bocce = {
-    "bocce", 84.0f, 0, 0.12f, 0.27f, 0.75f, 1.1f, 9, {
+    "bocce", 84.0f, 0, 0.12f, 0.321f, 0.75f, 1.1f, 9, {
         [BC_VIB] = PL(P_VIBES, 0.70f, 0.12f, 0.24f, 0.14f),
         [BC_FL]  = PM(P_FLUTE, 0.50f, -0.14f, 0.26f, 0.14f, 0.03f),
         [BC_NY]  = PR(P_NYLON, 0.60f, -0.30f, 0.12f, 0.0f, 52, 72),
@@ -1064,7 +1064,7 @@ static const SecDef k_reel[] = {
 };
 
 static const SongDef s_reel = {
-    "reel", 86.0f, 0, 0.12f, 0.300f, 0.75f, 1.1f, 10, {
+    "reel", 86.0f, 0, 0.12f, 0.280f, 0.75f, 1.1f, 10, {
         [FS_FL]  = PM(P_FLUTE, 0.55f, -0.12f, 0.26f, 0.14f, 0.03f),
         [FS_VIB] = PL(P_VIBES, 0.70f, 0.14f, 0.24f, 0.12f),
         [FS_NY]  = PR(P_NYLON, 0.62f, -0.28f, 0.14f, 0.0f, 50, 72),

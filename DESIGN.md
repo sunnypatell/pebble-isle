@@ -167,7 +167,7 @@ review, and run at most two dolphin instances at once.
 | `toss` | Tiki Toss | `SPOT_PIER_END` (golden hour) | everyone aims at the same carnival booth; lob coconuts at moving tikis |
 | `glide` | Sky Hoops | whole island | glider race through rings around the island, split screen for humans |
 | `spot` | Spot On! | all over the island | crowd-spotting rounds with varied rules; race rivals to point out the right peb |
-| `skiff` | Harbor Havoc | the harbour, sunset | steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls; 20 solo missions |
+| `skiff` | Harbor Havoc | the harbor, sunset | steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls; 20 solo missions |
 | `bocce` | Beach Bocce | `SPOT_BEACH` | turn-based precision: throw closest to the jack, knock rivals away, read the sand |
 | `puck` | Pier Puck | the pier deck | pointer-driven mallets on a slick deck table; 1v1 and 2v2, first to seven |
 | `reel` | Reel Deal | off the pier, morning | cast, read the bite, play the fish against the line; biggest haul wins |
