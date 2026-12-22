@@ -36,17 +36,18 @@ typedef struct {
     int cool;
     float swing_t;
     char intent[48];
+    float gap;                  // the closest rival's distance to the jack as the turn began
 } Brain;
 
 static Brain s_b[MAX_PLAYERS];
 
 // personality leanings per kind of shot: a lagger trusts touch, a bomber loves the drive, a
-// blocker guards a held point, a gambler goes after the jack itself
+// blocker stops short and fills the lane, a gambler lobs and goes after the jack itself
 static const float BIAS[STYLE_COUNT][K_COUNT] = {
-    {0.25f, 0.0f, -0.6f, 0.05f, -0.6f, 0},
-    {0.0f, -0.2f, 0.5f, -0.3f, 0.1f, 0},
-    {0.1f, 0.0f, -0.2f, 0.5f, -0.3f, 0},
-    {0.0f, 0.2f, 0.1f, -0.2f, 0.45f, 0},
+    {0.2f, -0.2f, -0.5f, 0, -0.6f, 0},
+    {0.0f, -0.3f, 0.12f, 0, 0.1f, 0},
+    {0.1f, -0.2f, -0.1f, 0.15f, -0.3f, 0},
+    {0.0f, 0.05f, 0.1f, 0, 0.3f, 0},
 };
 
 static float gauss(Rng* r) { return (rng_f(r) + rng_f(r) + rng_f(r) + rng_f(r) - 2.0f) * 1.7f; }
@@ -109,6 +110,15 @@ static float eval_state(const Phys* P, int me, int thrown) {
     return v;
 }
 
+// a picture is not a throw: the chance a hand gives itself, by skill. a drive meets its ball or
+// runs past it, anything softer has to finish inside the rival's gap
+static float odds(const Brain* B, int kind, int skill) {
+    static const float HIT[3] = {0.5f, 0.7f, 0.87f}, SPREAD[3] = {1.0f, 0.6f, 0.3f}, LOB[3] = {1.4f, 0.9f, 0.3f};
+    int k = clampi(skill, 0, 2);
+    if (kind == K_DRIVE || kind == K_JACKHIT) return HIT[k];
+    return saturate(0.2f + B->gap / (kind == K_LOB ? LOB[k] : SPREAD[k]));
+}
+
 static void add(Brain* B, int kind, int shot, int curl, V3 want, int target) {
     if (B->nc >= MAX_CAND) return;
     const Stage* S = G.ladder ? &STAGES[G.stage] : NULL;
@@ -146,37 +156,34 @@ static void plan_match(int slot, Brain* B) {
         return;
     }
     const Ball* j = &g_ph.ball[0];
-    V3 jp = v3(j->p.x, 0, j->p.z);
-    int h = holder_of(&g_ph, NULL, NULL);
-    add(B, K_LAG, SHOT_ROLL, 0, v3(jp.x, 0, jp.z - 0.03f), -1);
-    add(B, K_LOB, SHOT_LOB, 0, v3(jp.x, 0, jp.z - 0.1f), -1);
+    V3 jp = v3(j->p.x, 0, j->p.z), lag = v3(jp.x, 0, jp.z - 0.03f);
+    int h = holder_of(&g_ph, NULL, NULL), rival = -1;
+    bool backstop = false;
+    B->gap = 99;
+    for (int i = 1; i < g_ph.nball; i++) {
+        const Ball* b = &g_ph.ball[i];
+        if (!b->live || b->out || b->owner < 0) continue;
+        if (b->owner != slot && ball_dist(&g_ph, i) < B->gap) B->gap = ball_dist(&g_ph, i), rival = i;
+        // one of mine lies behind the jack: the jack can be knocked back onto it
+        if (b->owner == slot && b->p.z > jp.z + 0.1f && v3_dist_xz(b->p, jp) < 1.2f) backstop = true;
+    }
+    bool behind = h >= 0 && h != slot, drive = behind && B->gap < 1.0f;
+    V3 target = rival > 0 ? v3(g_ph.ball[rival].p.x, 0, g_ph.ball[rival].p.z) : jp;
+    // the shot each of them is known for comes first: an easy cpu only pictures two
+    if (P->style == STYLE_BOMBER && drive) add(B, K_DRIVE, SHOT_DRIVE, 0, target, rival);
+    if (P->style == STYLE_GAMBLER && behind && backstop) add(B, K_JACKHIT, SHOT_DRIVE, 0, jp, 0);
+    if (P->style == STYLE_GAMBLER) add(B, K_LOB, SHOT_LOB, 0, v3(jp.x, 0, jp.z - 0.1f), -1);
+    if (P->style == STYLE_BLOCKER && B->gap > 0.3f) add(B, K_GUARD, SHOT_ROLL, 0, v3(jp.x * 0.98f, 0, jp.z - 0.24f), -1);
+    add(B, K_LAG, SHOT_ROLL, 0, lag, -1);
+    if (P->style != STYLE_GAMBLER) add(B, K_LOB, SHOT_LOB, 0, v3(jp.x, 0, jp.z - 0.1f), -1);
+    if (P->style != STYLE_BOMBER && drive) add(B, K_DRIVE, SHOT_DRIVE, 0, target, rival);
+    // a full or a thin hit leaves a different table: the bomber pictures both sides of the ball
+    for (int s = -1; s <= 1 && P->style == STYLE_BOMBER && drive; s += 2) add(B, K_DRIVE, SHOT_DRIVE, 0, v3(target.x + s * 0.045f, 0, target.z), rival);
     if (P->skill > 0 && line_blocked(thrower_spot(jp.x), jp)) {
-        add(B, K_LAG, SHOT_ROLL, 1, v3(jp.x, 0, jp.z - 0.03f), -1);
-        add(B, K_LAG, SHOT_ROLL, -1, v3(jp.x, 0, jp.z - 0.03f), -1);
+        add(B, K_LAG, SHOT_ROLL, 1, lag, -1);
+        add(B, K_LAG, SHOT_ROLL, -1, lag, -1);
     }
-    if (h >= 0 && h != slot) {
-        // the rival's point ball
-        int tb = -1;
-        float td = 99;
-        for (int i = 1; i < g_ph.nball; i++) {
-            const Ball* b = &g_ph.ball[i];
-            if (!b->live || b->out || b->owner != h) continue;
-            float d = ball_dist(&g_ph, i);
-            if (d < td) td = d, tb = i;
-        }
-        if (tb > 0 && td < 1.0f) add(B, K_DRIVE, SHOT_DRIVE, 0, v3(g_ph.ball[tb].p.x, 0, g_ph.ball[tb].p.z), tb);
-        // one of mine lies behind the jack: knock the jack back onto it
-        for (int i = 1; i < g_ph.nball; i++) {
-            const Ball* b = &g_ph.ball[i];
-            if (!b->live || b->out || b->owner != slot) continue;
-            if (b->p.z > jp.z + 0.1f && v3_dist_xz(b->p, jp) < 1.2f) {
-                add(B, K_JACKHIT, SHOT_DRIVE, 0, jp, 0);
-                break;
-            }
-        }
-    }
-    if (h == slot) add(B, K_GUARD, SHOT_ROLL, 0, v3(jp.x * 0.93f, 0, jp.z - 0.75f), -1);
-    // an easy cpu only pictures a couple of options
+    if (P->style != STYLE_GAMBLER && behind && backstop) add(B, K_JACKHIT, SHOT_DRIVE, 0, jp, 0);
     int cap = P->skill == 0 ? 2 : P->skill == 1 ? 4 : MAX_CAND;
     if (B->nc > cap) B->nc = cap;
 }
@@ -300,7 +307,7 @@ static void rehearse(int slot, Brain* B) {
     }
     if (G.jack_turn) c->value = -v3_dist_xz(got, c->want) - ((got.z < JACK_MIN_Z || got.z > JACK_MAX_Z || fabsf(got.x) > COURT_HW - 0.2f) ? 5.0f : 0);
     else if (G.ladder && STAGES[G.stage].goal != GOAL_END) c->value = ladder_value(S, pb);
-    else c->value = eval_state(S, slot, pb);
+    else c->value = lerpf(eval_state(&g_ph, slot, -1), eval_state(S, slot, pb), odds(B, c->kind, P->skill));
     B->ci++;
 }
 
@@ -318,15 +325,13 @@ static const char* kind_text(int kind) {
 static void choose(int slot, Brain* B) {
     Player* P = &G.pl[slot];
     static const float NOISE[3] = {0.6f, 0.25f, 0.08f};
-    float noise = NOISE[clampi(P->skill, 0, 2)] * (P->style == STYLE_GAMBLER ? 1.5f : 1.0f);
+    float noise = NOISE[clampi(P->skill, 0, 2)] * (P->style == STYLE_GAMBLER ? 1.2f : 1.0f);
     bool ladder = G.ladder && STAGES[G.stage].goal != GOAL_END;
     float best = -1e9f;
     B->pick = 0;
     for (int k = 0; k < B->nc; k++) {
         const Cand* c = &B->c[k];
         float s = c->value + (ladder ? 0 : BIAS[P->style][c->kind]) + gauss(&B->rng) * noise * (ladder ? 0.2f : 1.0f);
-        // a lob is the riskier way to the same spot: only a gambler takes it at face value
-        if (c->shot == SHOT_LOB && P->style != STYLE_GAMBLER) s -= 0.2f;
         if (s > best) best = s, B->pick = k;
     }
     const Cand* c = &B->c[B->pick];
@@ -336,9 +341,12 @@ static void choose(int slot, Brain* B) {
     float ang = rng_f(&B->rng) * TAU_F, rad = sqrtf(rng_f(&B->rng)) * RING[clampi(P->skill, 0, 2)] * far;
     if (c->kind == K_DRIVE || c->kind == K_JACKHIT) rad *= 0.3f;
     B->ring = clamp_ring(v3(c->ring.x + cosf(ang) * rad, 0, c->ring.z + sinf(ang) * rad));
-    float style = P->style == STYLE_LAGGER ? 0.8f : P->style == STYLE_GAMBLER ? 1.2f : 1.0f;
-    if (P->style == STYLE_BOMBER && c->shot == SHOT_DRIVE) style = 0.75f;
-    B->rel_err = gauss(&B->rng) * REL[clampi(P->skill, 0, 2)] * style;
+    // how steady each hand is at easy, normal and hard. four hundred matches a cell keep the four of
+    // them level: what sets them apart is the shot they reach for
+    static const float HAND[STYLE_COUNT][3] = {{0.95f, 0.95f, 0.95f}, {1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.1f, 1.1f, 1.1f}};
+    float hand = HAND[P->style][clampi(P->skill, 0, 2)];
+    if (P->style == STYLE_BOMBER && c->shot == SHOT_DRIVE) hand *= 0.6f;
+    B->rel_err = gauss(&B->rng) * REL[clampi(P->skill, 0, 2)] * hand;
     B->twist = ai_swing_mode(slot) ? c->curl * 0.5f : 0;
     // never a snap decision at the line: time to read the intent and settle on the ring
     static const float THINK[STYLE_COUNT] = {0.45f, 0.35f, 0.5f, 0.34f};
