@@ -594,48 +594,64 @@ static V3 river_at(float t, V3* side) {
     return v3(lerpf(g_river[i].x, g_river[i + 1].x, f), river_y(t), lerpf(g_river[i].z, g_river[i + 1].z, f));
 }
 
+// a row of the stream: its middle, and how far to either side the bank rises through the surface
+static V3 river_row(float t, V3* sd, float d[2]) {
+    V3 p = river_at(t, sd);
+    float half = wt_river_half(minf(t, 1));
+    for (int q = 0; q < 2; q++) {
+        float s = q ? 1.0f : -1.0f;
+        for (d[q] = 0.8f; d[q] < half + 0.7f; d[q] += 0.08f)
+            if (wt_height(p.x + sd->x * d[q] * s, p.z + sd->z * d[q] * s) > p.y + 0.02f) break;
+        d[q] += 0.1f;
+    }
+    return p;
+}
+
 // what the water does along the river (v) and from bank to bank (u): i = how much it froths, a = cover
+enum { RM_W = 32, RM_H = 128 };
+static u8* s_rmap_px;
+static int s_rmap_y;
+static bool s_rmap_done;
+static void river_map_row(int y) {
+    const int W = RM_W, H = RM_H;
+    if (!s_rmap_px) s_rmap_px = malloc(W * H * 4);
+    float t = (y + 0.5f) / H * RV_MAX, d[2];
+    V3 sd, mid = river_row(t, &sd, d);
+    for (int x = 0; x < W; x++) {
+        float u = (x + 0.5f) / W, o = lerpf(-d[0], d[1], u), bank = minf(u, 1 - u), f;
+        float i = river_step(t, &f);
+        // a drop runs unevenly from bank to bank, and its froth trails off into the pool below
+        float ragged = 0.2f * tnoise(u * 3, i + 2, 64), g = f + ragged;
+        float w = 0.5f * (1 - smoothstep(0.02f, 0.12f + 0.05f * tnoise(u * 4, 1, 64), t));
+        if (t < RV_END) w = maxf(w, 0.2f * smoothstep(0.6f, 0.92f, g) * smoothstep(1.02f, 0.94f, g));
+        if (i > 0) { float q = saturate((t < RV_END ? g : (t - RV_END) * 4) / 0.42f); w = maxf(w, 0.27f * (1 - q) * (1 - q)); }
+        w *= 1 + 0.5f * tnoise(u * 5, t * 34, 64);
+        w += 0.07f * saturate(tnoise(u * 3, t * 15, 64) + 0.5f * tnoise(u * 7, t * 41, 128) - 0.35f);
+        // it covers its bed from bank to bank, and dissolves where the bay already lies over the sand
+        float bay = smoothstep(0.03f, -0.2f, wt_height(mid.x + sd.x * o, mid.z + sd.z * o));
+        float a = 0.86f * (1 - bay * smoothstep(0.86f, RV_MAX - 0.02f, t)) * (1 - smoothstep(RV_MAX - 0.1f, RV_MAX - 0.02f, t));
+        a *= smoothstep(0.0f, lerpf(0.09f, 0.36f, bay * smoothstep(0.74f, 0.98f, t)), bank);
+        u8* q = s_rmap_px + (y * W + x) * 4;
+        q[0] = q[1] = q[2] = (u8)(saturate(w) * 255);
+        q[3] = (u8)(saturate(a) * 255);
+    }
+}
+
 static void build_river_map(void) {
-    enum { W = 32, H = 128 };
-    u8* px = malloc(W * H * 4);
-    for (int y = 0; y < H; y++)
-        for (int x = 0; x < W; x++) {
-            float u = (x + 0.5f) / W, t = (y + 0.5f) / H * RV_MAX, bank = minf(u, 1 - u), f;
-            float i = river_step(t, &f);
-            // a drop runs unevenly from bank to bank, and its froth trails off into the pool below
-            float ragged = 0.2f * tnoise(u * 3, i + 2, 64), g = f + ragged;
-            float w = 0.5f * (1 - smoothstep(0.02f, 0.12f + 0.05f * tnoise(u * 4, 1, 64), t));
-            if (t < RV_END) w = maxf(w, 0.2f * smoothstep(0.6f, 0.92f, g) * smoothstep(1.02f, 0.94f, g));
-            if (i > 0) { float q = saturate((t < RV_END ? g : (t - RV_END) * 4) / 0.42f); w = maxf(w, 0.27f * (1 - q) * (1 - q)); }
-            w *= 1 + 0.5f * tnoise(u * 5, t * 34, 64);
-            w += 0.07f * saturate(tnoise(u * 3, t * 15, 64) + 0.5f * tnoise(u * 7, t * 41, 128) - 0.35f);
-            // it thins out over its banks, and into the bay it runs down to
-            float a = 0.86f * (1 - smoothstep(0.86f, RV_MAX - 0.02f, t)) * smoothstep(0.0f, lerpf(0.09f, 0.36f, smoothstep(0.74f, 0.98f, t)), bank);
-            u8* q = px + (y * W + x) * 4;
-            q[0] = q[1] = q[2] = (u8)(saturate(w) * 255);
-            q[3] = (u8)(saturate(a) * 255);
-        }
-    tex_create(&s_river_map, W, H, px, GX_TF_IA8, false, true);
-    free(px);
+    tex_create(&s_river_map, RM_W, RM_H, s_rmap_px, GX_TF_IA8, false, true);
+    free(s_rmap_px);
+    s_rmap_px = NULL;
 }
 
 static void build_river(void) {
-    build_river_map();
     static const float ROW[6] = {0.0f, 0.32f, 0.6f, 0.72f, 0.83f, 0.92f};
     static const float ACROSS[5] = {0, 0.2f, 0.5f, 0.8f, 1};
     enum { ROWS = RV_STEPS * 6 + 5 };
     mb_begin(0);
     for (int k = 0; k < ROWS; k++) {
         float t = k < RV_STEPS * 6 ? (k / 6 + ROW[k % 6]) / RV_STEPS * RV_END : lerpf(RV_END, RV_MAX, (k - RV_STEPS * 6) / 4.0f);
-        V3 sd, p = river_at(t, &sd);
-        float half = wt_river_half(minf(t, 1)), d[2];
-        // out to where the bank rises through the surface
-        for (int q = 0; q < 2; q++) {
-            float s = q ? 1.0f : -1.0f;
-            for (d[q] = 0.8f; d[q] < half + 0.7f; d[q] += 0.08f)
-                if (wt_height(p.x + sd.x * d[q] * s, p.z + sd.z * d[q] * s) > p.y + 0.02f) break;
-            d[q] += 0.1f;
-        }
+        float d[2];
+        V3 sd, p = river_row(t, &sd, d);
         u8 c = (u8)(255 * saturate(t / RV_END));
         for (int a = 0; a < 5; a++) {
             float o = lerpf(-d[0], d[1], ACROSS[a]);
@@ -763,13 +779,14 @@ static void build_surf(void) {
 static int s_bstep, s_bchunk;
 static bool s_foam_drawn;
 bool ws_build_step(void) {
-    static void (*const STEPS[])(void) = {build_depth_tex, build_surf, build_streak, build_foam_tex, build_ripple, build_river, build_near_log,
+    static void (*const STEPS[])(void) = {build_depth_tex, build_surf, build_streak, build_foam_tex, build_ripple, build_river_map, build_river, build_near_log,
                                           build_far, build_foam};
-    // the foam and ripple tiles are computed a few rows per call before their finishing steps
+    // the foam, ripple and stream maps are computed a few rows per call before their finishing steps
     if (s_bstep == 3 && !s_foam_drawn && !(s_foam_drawn = wr_rows(&s_foam_y, FMH, foam_row))) return false;
     if (s_bstep == 4 && !s_rip_done && !(s_rip_done = wr_rows(&s_rip_row, RIP, ripple_row))) return false;
+    if (s_bstep == 5 && !s_rmap_done && !(s_rmap_done = wr_rows(&s_rmap_y, RM_H, river_map_row))) return false;
     // the near grid chunks go one at a time
-    if (s_bstep == 6 && s_bchunk < SCH * SCH) { build_near_chunk(s_bchunk++); return false; }
+    if (s_bstep == 7 && s_bchunk < SCH * SCH) { build_near_chunk(s_bchunk++); return false; }
     s_foam_again = false;
     if (s_bstep < (int)ARRAY_LEN(STEPS)) STEPS[s_bstep]();
     if (!s_foam_again) s_bstep++;
