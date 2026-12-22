@@ -72,7 +72,7 @@ static const Mission MISSIONS[] = {
     {"Mortar Barge", "Keep moving: watch for the red rings.", LQ, false, false, 0, 3,
      {{M, 11, -6.5f, 3.14f, 0, 0}, {G, 4.5f, 2.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
     {"Mine Layer", "Two scouts seeding the harbor.", LQ, false, false, 0, 2, {{S, 11, -6.5f, -1.57f, 0, 0}, {S, 11.5f, 1.5f, -1.57f, 0, 0}}},
-    {"Boom Gate", "The booms swing shut at 0:25.", LQ, true, false, 0, 3,
+    {"Boom Gate", "The booms swing shut at 1:35.", LQ, true, false, 0, 3,
      {{H, 11, -6.5f, -2.2f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}, {D, 0, -3.5f, 1.57f, 6, -5.5f}}},
     {"Ironclad", "Plated hull: two hits to sink.", LQ, false, false, 0, 2, {{I, 11.5f, 1.5f, -1.57f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}}},
     {"Fog Bank", "They only show up close.", LQ, false, true, 0, 4,
@@ -922,13 +922,18 @@ static void draw_solo_hud(void) {
     text_draw(buf, x + 44, y + 9, 13, ALIGN_CENTER, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
     text_draw(MISSIONS[s_mission].name, x + 96, y + 10, 13, ALIGN_LEFT, rgb(40, 46, 62), NO_OUTLINE);
-    int foes = 0;
-    for (int i = 1; i < g_nboats; i++) foes += g_boat[i].alive;
-    snprintf(buf, sizeof buf, "%d of %d afloat", foes, g_nboats - 1);
+    snprintf(buf, sizeof buf, "%d of %d afloat", craft_afloat(), g_nboats - 1);
     text_draw(buf, x + 10, y + 28, 12, ALIGN_LEFT, rgb(90, 96, 114), NO_OUTLINE);
-    // lives as small hulls along the right of the panel
-    for (int k = 0; k < s_lives && k < 6; k++) {
-        float cx = x + w - 16 - k * 20, cy = y + 28;
+    // lives as small hulls along the right of the panel; past five, one hull and a number
+    bool many = s_lives > 5;
+    float rx = x + w - 16;
+    if (many) {
+        snprintf(buf, sizeof buf, "x%d", s_lives);
+        text_draw(buf, x + w - 9, y + 28, 13, ALIGN_RIGHT, rgb(40, 46, 62), NO_OUTLINE);
+        rx -= text_width(buf, 13);
+    }
+    for (int k = 0; k < (many ? 1 : s_lives); k++) {
+        float cx = rx - k * 20, cy = y + 28;
         float hull[] = {cx - 7, cy - 3, cx + 8, cy - 3, cx + 5, cy + 3, cx - 5, cy + 3};
         d2_poly(hull, 4, PLAYER_COLORS[0]);
     }
@@ -1003,9 +1008,8 @@ static void draw_chips(void) {
         int col = s_n == 2 ? i + 1 : i;
         float x = col < 2 ? UI_SAFE_X + col * (w + gap) : UI_W - UI_SAFE_X - (4 - col) * (w + gap) + gap;
         bool out = !g_boat[i].alive && (s_phase == PH_PLAY || s_phase == PH_ROUND_END);
-        float a = out ? 0.55f : 1.0f;
         d2_shadow(x, y + 3, w, h, 3, 8, rgba(0, 10, 30, 70));
-        d2_rect_grad(x, y, w, h, rgba(250, 250, 248, (u8)(240 * a)), rgba(232, 236, 240, (u8)(240 * a)));
+        d2_rect_grad(x, y, w, h, out ? rgba(196, 201, 208, 246) : rgba(250, 250, 248, 246), out ? rgba(180, 186, 195, 246) : rgba(232, 236, 240, 246));
         GXColor c = out ? rgb(120, 124, 132) : PLAYER_COLORS[i];
         d2_skew_rect(x - 3, y, 34, h, 8, c);
         text_font(FONT_DISPLAY);
@@ -1016,16 +1020,41 @@ static void draw_chips(void) {
         float tx = x + 38, room = w - 44;
         const char* nm = s_set.peb[i].name;
         float ns = text_width(nm, 13) > room ? 13 * room / text_width(nm, 13) : 13;
-        text_draw(nm, tx, y + 12, ns, ALIGN_LEFT, with_alpha(rgb(40, 46, 62), a), NO_OUTLINE);
+        text_draw(nm, tx, y + 12, ns, ALIGN_LEFT, out ? rgb(92, 98, 112) : rgb(40, 46, 62), NO_OUTLINE);
         for (int k = 0; k < s_need; k++) {
             float px = tx + 6 + k * 15, py = y + 27;
             if (k < s_pl[i].wins) d2_circle(px, py, 5.5f, PLAYER_COLORS_DARK[i]);
-            else d2_ring(px, py, 5.5f, 1.6f, 0, TAU_F, rgba(150, 156, 168, 255));
+            else d2_ring(px, py, 5.5f, 1.6f, 0, TAU_F, out ? rgb(134, 140, 152) : rgb(150, 156, 168));
         }
         if (out) {
-            text_draw("SUNK", x + w - 8, y + 27, 11, ALIGN_RIGHT, rgb(150, 70, 60), NO_OUTLINE);
+            text_draw("SUNK", x + w - 8, y + 27, 12, ALIGN_RIGHT, rgb(138, 44, 38), NO_OUTLINE);
         }
     }
+}
+
+// what wins, while everyone waits for the count; then the controls, on the near wall where no one sails
+static void draw_coaching(void) {
+    char buf[48];
+    if (s_phase == PH_INTRO && s_round == 0 && !s_solo) {
+        float a = saturate((s_pt - 0.2f) / 0.25f) * (1 - smoothstep(INTRO_TIME - 0.3f, INTRO_TIME, s_pt)), w = 370, h = 62, x = UI_W * 0.5f - w * 0.5f, y = 296;
+        d2_shadow(x, y + 4, w, h, 6, 12, rgba(0, 12, 30, (u8)(80 * a)));
+        d2_rrect(x, y, w, h, 6, rgba(250, 250, 248, (u8)(246 * a)));
+        text_draw("Last skiff afloat takes the round", UI_W * 0.5f, y + 22, 20, ALIGN_CENTER, with_alpha(rgb(28, 32, 44), a), NO_OUTLINE);
+        snprintf(buf, sizeof buf, "First to %d rounds wins", s_need);
+        text_draw(buf, UI_W * 0.5f, y + 44, 15, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
+    }
+    bool human = false;
+    for (int i = 0; i < s_n; i++) human |= s_pl[i].human;
+    if (!human || s_phase != PH_PLAY || s_round > 0 || s_mission > 0) return;
+    static const char* HINT[2] = {"[DPAD] Steer   [PTR] Aim   [A] Fire", "[B] Drop a mine behind you"};
+    int k = (int)(s_clock / 4.5f);
+    if (k > 1) return;
+    float u = s_clock - k * 4.5f, a = smoothstep(0.2f, 0.45f, u) * (1 - smoothstep(4.1f, 4.4f, u));
+    float w = hud_glyph_text_width(HINT[k], 17) + 40, h = 32, x = UI_W * 0.5f - w * 0.5f, y = UI_H - UI_SAFE_Y - h;
+    d2_skew_shadow(x - 8, y + 3, w + 8, h, 7, 0, 10, rgba(0, 16, 40, (u8)(70 * a)));
+    d2_skew_rect(x, y, w, h, 7, rgba(255, 255, 255, (u8)(242 * a)));
+    d2_skew_rect(x - 8, y, 5, h, 7, rgba(41, 182, 236, (u8)(255 * a)));
+    hud_glyph_text(HINT[k], x + 20, y + h * 0.5f, 17, ALIGN_LEFT, rgba(26, 32, 44, (u8)(255 * a)), NO_OUTLINE);
 }
 
 static void draw_hud(void) {
@@ -1036,10 +1065,11 @@ static void draw_hud(void) {
     float lim = s_solo ? MISSION_TIME : ROUND_TIME;
     if (s_phase == PH_PLAY || s_phase == PH_INTRO) hud_timer(s_phase == PH_INTRO ? lim : maxf(0, lim - s_clock));
     draw_mission_card();
+    draw_coaching();
     draw_chips();
     if (s_phase == PH_INTRO) {
         if (s_round == 0) hud_countdown(s_pt);
-        else {
+        else if (!s_solo) {   // a mission's own card says which one it is
             char r[24];
             snprintf(r, sizeof r, "ROUND %d", s_round + 1);
             hud_banner(r, s_pt, rgb(41, 182, 236));
