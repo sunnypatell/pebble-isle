@@ -717,7 +717,7 @@ void peb_portrait(const Peb* p, PebFace face, float x, float y, float w, float h
     Mtx m;
     mtx_trs(m, v3(0, 0, 0), 0.22f + 0.06f * sinf(t * 0.7f), v3(1, 1, 1));
     // small avatars and cards don't need full detail or the gloss pass
-    int l = h > 200 ? PL_HERO : h > 90 ? PL_FULL : PL_MED;
+    int l = h > 200 ? PL_HERO : h >= 72 ? PL_FULL : PL_MED;
     draw_peb(p, &pose, m, l, h > 260 ? PL_HERO : l, DRAW_STATELESS | DRAW_BUST);
     gfx_inset_end();
 }
