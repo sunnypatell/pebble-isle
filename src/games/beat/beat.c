@@ -958,14 +958,24 @@ static void pose_update(int i) {
             S->pose.hand_w[k] = 1;
         }
     }
+    // the last note has rung out: hands off the skin and up in the air, or down if the stage is lost
+    bool over = (B.phase == PH_OUTRO || B.phase == PH_STAGE_END) && B.out_t > 0.9f + 0.13f * i;
+    PebAnim anim = !over ? PEB_PUSH : B.phase == PH_STAGE_END && !B.stage_won && P->scoring ? PEB_SAD : PEB_CHEER;
+    if (S->pose.anim != anim) {
+        S->pose.anim = anim;
+        S->pose.t = 0;
+    }
+    for (int k = 0; k < 2 && over; k++) S->pose.hand_w[k] = 0;
+    if (over) S->pose.lean = 0;
     S->pose.squash = -0.035f * strike + 0.012f * antic - 0.015f * bob * g_art.party;
-    S->pose.look_y = -0.55f + 0.25f * S->spot;
+    S->pose.look_y = over ? 0.2f : -0.55f + 0.25f * S->spot;
     S->pose.look_x = 0;
     PebFace f = FACE_AUTO;
     if (S->spot > 0.6f) f = FACE_DETERMINED;
     if (P->scoring && P->combo >= 16 && P->grade_t < 0.6f) f = FACE_HAPPY;
-    if (S->joy > 0.4f || (B.phase == PH_OUTRO && B.fireworks)) f = FACE_GRIN;
+    if (S->joy > 0.4f) f = FACE_GRIN;
     if (S->miss_t < 0.45f) f = FACE_SURPRISED;
+    if (over) f = anim == PEB_SAD ? FACE_SAD : FACE_GRIN;
     S->pose.face = f;
 }
 
