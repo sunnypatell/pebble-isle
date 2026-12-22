@@ -233,6 +233,14 @@ static float multi_dist(const P2* pts, int n, float x, float z) {
 
 float wt_path_dist(float x, float z) { return minf(multi_dist(TRAIL_PTS, ARRAY_LEN(TRAIL_PTS), x, z), wt_road_dist(x, z)); }
 float wt_trail_dist(float x, float z) { return multi_dist(TRAIL_PTS, ARRAY_LEN(TRAIL_PTS), x, z); }
+V3 wt_trail_dir(float x, float z) {
+    float best = 1e9f, at = 0;
+    for (int k = 0; k < 48; k++) {
+        float a = PI_F * k / 48, dx = sinf(a) * 3, dz = cosf(a) * 3, d = wt_trail_dist(x + dx, z + dz) + wt_trail_dist(x - dx, z - dz);
+        if (d < best) { best = d; at = a; }
+    }
+    return v3(sinf(at), 0, cosf(at));
+}
 float wt_road_dist(float x, float z) { return multi_dist(ROAD_PTS, ARRAY_LEN(ROAD_PTS), x, z); }
 const float* wt_road_pts(int* n) { *n = ARRAY_LEN(ROAD_PTS); return &ROAD_PTS[0].x; }
 
@@ -308,6 +316,9 @@ static Mat vert_material(float x, float y, float z, V3 n) {
     if (y < -1.0f) rk *= smoothstep(-3.0f, -1.0f, y);
     GXColor rock = color_lerp(ROCK_A, ROCK_B, saturate(0.5f + 0.5f * wt_noise(x * 0.15f, z * 0.15f)));
     rock = color_lerp(rock, ROCK_W, smoothstep(-0.5f, 2.0f, y) * smoothstep(5.0f, 1.0f, y) * 0.6f);
+    // weathering runs down the faces in broad warm and dark streaks
+    float streak = wt_noise(x * 0.27f + 2, z * 0.27f + y * 0.05f), warm = wt_noise(x * 0.09f - 4, y * 0.16f + z * 0.05f);
+    rock = color_scale(color_lerp(rock, rgb(176, 148, 116), 0.35f * saturate(0.4f + warm)), 1.0f + 0.16f * streak);
     // sand on beaches and the seabed, pebbles on the river bed
     float sd = 1 - smoothstep(sand_line - 0.15f, sand_line + 0.5f, y);
     if (rd < 30) sd = maxf(sd, (1 - smoothstep(wt_river_half(t), wt_river_half(t) + 1.2f, rd)) * 0.8f);
@@ -317,6 +328,9 @@ static Mat vert_material(float x, float y, float z, V3 n) {
     // the high-water mark: a soft band of damp darker sand with broken edges
     float tide = smoothstep(0.22f, 0.36f, y) * smoothstep(0.62f, 0.46f, y) * (0.6f + 0.4f * wt_noise(x * 0.35f, z * 0.35f));
     sand = color_scale(sand, 1.0f - 0.1f * saturate(tide));
+    // damp hollows and sun-bleached rises a few metres across
+    float damp = wt_noise(x * 0.12f + 5, z * 0.12f - 17) * 0.65f + wt_noise(x * 0.33f - 9, z * 0.33f + 2) * 0.35f;
+    if (y > 0) sand = color_lerp(sand, damp > 0 ? rgb(240, 226, 196) : rgb(178, 152, 114), fabsf(damp) * (damp > 0 ? 0.55f : 0.6f));
     m.col = color_lerp(grass, sand, sd);
     m.sand = sd;
     // trails are packed earth, roads sit under their own paved ribbon
@@ -340,6 +354,14 @@ static Mat vert_material(float x, float y, float z, V3 n) {
     return m;
 }
 
+// where people walk the wind ripples are gone: the beach itself, and along the trails
+static float trodden(float x, float y, float z) {
+    if (y < 0.05f) return 0;
+    float b = smoothstep(19, 8, v3_dist_xz(v3(x, 0, z), g_spot[SPOT_BEACH]));
+    float k = maxf(b * 0.8f, smoothstep(3.2f, 1.2f, wt_path_dist(x, z)));
+    return saturate(k + 0.75f * wt_noise(x * 0.17f + 31, z * 0.17f - 12) * (0.35f + k)) * smoothstep(0.05f, 0.3f, y);
+}
+
 static u32 pack(GXColor c, float ao) { return ((u32)c.r << 24) | ((u32)c.g << 16) | ((u32)c.b << 8) | (u8)(clampf(ao, 0, 1) * 255); }
 
 // ---------------------------------------------------------------- terrain chunks (custom display lists)
@@ -348,7 +370,7 @@ static u32 pack(GXColor c, float ao) { return ((u32)c.r << 24) | ((u32)c.g << 16
 #define CHUNK_CELLS (WT_N / CHUNKS)
 #define CV (CHUNK_CELLS + 1)
 #define NV (CV * CV)
-#define NSK (4 * CHUNK_CELLS / 4)      // skirt vertices: the border at 4-cell spacing
+#define NSK (4 * CHUNK_CELLS)          // skirt vertices, one below each border vertex
 #define NVA (NV + NSK)
 
 typedef struct {
@@ -359,25 +381,56 @@ typedef struct {
     u32* base;                // color + ao
     void* dl[4];
     u32 dl_size[4], nt[4];
-    float err3;               // worst height error of lod 3 against the full grid
-    V3 center;
-    float radius;
+    WBox box;
 } TChunk;
 
-static TChunk s_tc[CHUNKS * CHUNKS];
-static Texture s_tex_grass, s_tex_sand, s_tex_rock;
-// per-pixel ramp over world height: wet band at the waterline, shallow hue and depth absorption.
-// done in tev so the waterline stays crisp on coarse lods and steep cliffs
-static Texture s_tex_water;
 #define WR_Y0 (-10.0f)
 #define WR_Y1 2.0f
 #define WR_N 64
+static TChunk s_tc[CHUNKS * CHUNKS];
+// below this the floor is one flat sheet reaching past the grid: a low look through clear shallows
+// runs a long way under the surface and must never come out at the sky
+#define BED_Y (-4.6f)
+#define BED_EXT 240.0f
+static GXColor s_floor[WR_N];          // flat sand seen through the water ramp, by height
+static Texture s_tex_grass, s_tex_sand, s_tex_trod, s_tex_rock, s_tex_boulder;
+// per-pixel ramp over world height: wet band at the waterline, shallow hue and depth absorption.
+// done in tev so the waterline stays crisp on coarse lods and steep cliffs
+static Texture s_tex_water;
 
 typedef struct { Mesh* m; u32* base; } WBake;
 static WBake s_pave_plaza, s_pave_lh, s_pave_plaza_far, s_pave_lh_far;
 
 static V3 grid_normal(int i, int j) {
     return v3_norm(v3(gh(i - 1, j) - gh(i + 1, j), 2 * WT_CELL, gh(i, j - 1) - gh(i, j + 1)));
+}
+
+// sampled on a grid, a steep mountain breaks into teeth one cell wide along every crest. the high crags
+// are eased into ridges; trails and the level spots stay as they are
+static float crag(float x, float y, float z) {
+    float k = smoothstep(6, 11, y) * smoothstep(2.5f, 5, wt_path_dist(x, z));
+    for (int s = 0; s < SPOT_COUNT; s++) k *= smoothstep(g_spot_r[s] + 2, g_spot_r[s] + 6, v3_dist_xz(v3(x, 0, z), g_spot[s]));
+    return k;
+}
+
+static void ease_crags(void) {
+    float *src = malloc(sizeof s_h), *k = malloc(sizeof s_h);
+    for (int i = 0; i < GV * GV; i++) k[i] = -1;
+    for (int pass = 0; pass < 4; pass++) {
+        memcpy(src, s_h, sizeof s_h);
+        for (int j = 1; j < WT_N; j++)
+            for (int i = 1; i < WT_N; i++) {
+                const float* p = &src[j * GV + i];
+                if (*p < 6) continue;
+                float drop = maxf(maxf(fabsf(p[-1] - *p), fabsf(p[1] - *p)), maxf(fabsf(p[-GV] - *p), fabsf(p[GV] - *p))) / WT_CELL;
+                if (drop < 0.8f) continue;
+                float side = p[-1] + p[1] + p[-GV] + p[GV], diag = p[-GV - 1] + p[-GV + 1] + p[GV - 1] + p[GV + 1], *q = &k[j * GV + i];
+                if (*q < 0) *q = crag(WT_X0 + i * WT_CELL, *p, WT_X0 + j * WT_CELL);
+                s_h[j * GV + i] = lerpf(*p, side / 6 + diag / 12, smoothstep(0.8f, 1.7f, drop) * *q * 0.7f);
+            }
+    }
+    free(src);
+    free(k);
 }
 
 static void* alloc32z(u32 n) {
@@ -428,29 +481,14 @@ static float horizon_ao(float x, float y, float z) {
     return 1.0f - 0.55f * occ / 8;
 }
 
-// the chunk border at 4-cell spacing, counter-clockwise from above (matches the lod fans)
+// the chunk border, counter-clockwise from above
 static u16 s_sk_src[NSK];
 static void skirt_ring(void) {
-    int n = 0, k = 4, E = CHUNK_CELLS;
+    int n = 0, k = 1, E = CHUNK_CELLS;
     for (int q = 0; q < E; q += k) s_sk_src[n++] = (u16)(q * CV);
     for (int q = 0; q < E; q += k) s_sk_src[n++] = (u16)(E * CV + q);
     for (int q = E; q > 0; q -= k) s_sk_src[n++] = (u16)(q * CV + E);
     for (int q = E; q > 0; q -= k) s_sk_src[n++] = (u16)q;
-}
-
-// height of the lod 3 fan (centre vertex per 8-cell block) at block coords u, v in [0, 1]
-static float fan_height(float u, float v, float h00, float h10, float h01, float h11, float hc) {
-    float pa[2], pb[2], ha, hb;
-    if (u <= v && u <= 1 - v) { pa[0] = 0; pa[1] = 0; ha = h00; pb[0] = 0; pb[1] = 1; hb = h01; }
-    else if (v >= u && v >= 1 - u) { pa[0] = 0; pa[1] = 1; ha = h01; pb[0] = 1; pb[1] = 1; hb = h11; }
-    else if (u >= v && u >= 1 - v) { pa[0] = 1; pa[1] = 1; ha = h11; pb[0] = 1; pb[1] = 0; hb = h10; }
-    else { pa[0] = 1; pa[1] = 0; ha = h10; pb[0] = 0; pb[1] = 0; hb = h00; }
-    // barycentric in the triangle (centre, a, b)
-    float x0 = pa[0] - 0.5f, y0 = pa[1] - 0.5f, x1 = pb[0] - 0.5f, y1 = pb[1] - 0.5f, px = u - 0.5f, py = v - 0.5f;
-    float det = x0 * y1 - x1 * y0;
-    if (fabsf(det) < 1e-6f) return hc;
-    float wa = (px * y1 - x1 * py) / det, wb = (x0 * py - px * y0) / det;
-    return hc + (ha - hc) * wa + (hb - hc) * wb;
 }
 
 static void build_chunk(int ci, int cj) {
@@ -473,117 +511,162 @@ static void build_chunk(int ci, int cj) {
             c->pos[v * 3] = x; c->pos[v * 3 + 1] = y; c->pos[v * 3 + 2] = z;
             c->nrm[v * 3] = n.x; c->nrm[v * 3 + 1] = n.y; c->nrm[v * 3 + 2] = n.z;
             c->clr[v * 4 + 3] = (u8)(saturate(mt.rock) * 255);
-            // rgb: how steep, for the side-projected grass on slopes; alpha: sand weight
-            u8 steep = (u8)(255 * smoothstep(0.28f, 0.62f, 1 - n.y));
-            c->mat[v * 4] = c->mat[v * 4 + 1] = c->mat[v * 4 + 2] = steep;
+            // r: how steep, for textures laid from the side; g: which side (1 = the slope faces along x);
+            // b: trodden rather than wind-rippled sand; a: sand weight
+            float side = n.x * n.x / maxf(n.x * n.x + n.z * n.z, 1e-6f);
+            c->mat[v * 4] = (u8)(255 * smoothstep(0.28f, 0.62f, 1 - n.y));
+            c->mat[v * 4 + 1] = (u8)(255 * smoothstep(0.2f, 0.8f, side));
+            c->mat[v * 4 + 2] = (u8)(255 * trodden(x, y, z));
             c->mat[v * 4 + 3] = (u8)(saturate(mt.sand) * 255);
             lo = v3(minf(lo.x, x), minf(lo.y, y), minf(lo.z, z));
             hi = v3(maxf(hi.x, x), maxf(hi.y, y), maxf(hi.z, z));
         }
-    c->center = v3_scale(v3_add(lo, hi), 0.5f);
-    c->radius = v3_dist(lo, hi) * 0.5f + 0.5f;
-    // skirts hang below the coarse border far enough to cover the gap to a finer neighbour
-    float dev = 0;
-    for (int step = 1; step <= 2; step++)
-        for (int s = 0; s < NSK; s += step) {
-            int a = s_sk_src[s], b = s_sk_src[(s + step) % NSK], n = 4 * step;
-            int ai = a % CV, aj = a / CV, bi = b % CV, bj = b / CV;
-            for (int t = 1; t < n; t++) {
-                int vi = ai + (bi - ai) * t / n, vj = aj + (bj - aj) * t / n;
-                float lin = lerpf(c->pos[a * 3 + 1], c->pos[b * 3 + 1], (float)t / n);
-                dev = maxf(dev, lin - c->pos[(vj * CV + vi) * 3 + 1]);
-            }
-        }
+    c->box = (WBox){lo, hi};
+    // skirts hang below the border of a coarse chunk, over the gap to a finer neighbour
     for (int s = 0; s < NSK; s++) {
         int v = s_sk_src[s], o = NV + s;
         c->pos[o * 3] = c->pos[v * 3];
-        c->pos[o * 3 + 1] = c->pos[v * 3 + 1] - dev - 0.4f;
+        c->pos[o * 3 + 1] = c->pos[v * 3 + 1] - 2.5f;
         c->pos[o * 3 + 2] = c->pos[v * 3 + 2];
         memcpy(&c->mat[o * 4], &c->mat[v * 4], 4);
         c->clr[o * 4 + 3] = c->clr[v * 4 + 3];
     }
     DCFlushRange(c->pos, NVA * 12);
     DCFlushRange(c->mat, NVA * 4);
-    static u16 idx[CHUNK_CELLS * CHUNK_CELLS * 2 * 3];
-    int nt = 0;
-    for (int j = 0; j < CHUNK_CELLS; j++)
-        for (int i = 0; i < CHUNK_CELLS; i++) {
-            int gi = ci * CHUNK_CELLS + i, gj = cj * CHUNK_CELLS + j;
-            float m = maxf(maxf(gh(gi, gj), gh(gi + 1, gj)), maxf(gh(gi, gj + 1), gh(gi + 1, gj + 1)));
-            if (m < -4.8f) continue;
-            u16 a = j * CV + i, a1 = a + 1, b0 = a + CV, b1 = b0 + 1;
-            u16 t6[6];
-            if (((gi + gj) & 1) == 0) { t6[0] = a; t6[1] = b0; t6[2] = b1; t6[3] = a; t6[4] = b1; t6[5] = a1; }
-            else { t6[0] = a; t6[1] = b0; t6[2] = a1; t6[3] = a1; t6[4] = b0; t6[5] = b1; }
-            memcpy(&idx[nt * 3], t6, sizeof t6);
-            nt += 2;
+}
+
+// ---------------------------------------------------------------- lods
+
+// all lods are cut from one hierarchy of right triangles: a triangle splits at the middle of its long side while
+// height, colour or slope would be visibly off there. both chunks at a border see the same errors, so equal lods
+// meet without a crack; every lod but the finest also hangs a skirt
+typedef struct { u8 ax, ay, bx, by, cx, cy; } RTri;     // long side a-b, right angle at c
+#define RT_ALL (2 * CHUNK_CELLS * CHUNK_CELLS - 2)
+#define RT_PARENTS (RT_ALL - CHUNK_CELLS * CHUNK_CELLS)
+typedef struct { float h, col, nrm; } LodTol;           // what may be off: metres, colour and slope (0..1)
+static const LodTol TOL[4] = {{0.004f, 0.012f, 0.05f}, {0.15f, 0.07f, 0.22f}, {0.5f, 0.16f, 0.5f}, {1.3f, 0.3f, 0.9f}};
+static RTri* s_rt;
+static float* s_err;
+static u16* s_idx;
+static int s_nidx;
+
+static void rt_begin(void) {
+    s_rt = malloc(sizeof(RTri) * RT_ALL);
+    s_err = calloc(GV * GV, sizeof(float));
+    s_idx = malloc((CHUNK_CELLS * CHUNK_CELLS * 2 + NSK * 2) * 3 * sizeof(u16));
+    for (int i = 0; i < RT_ALL; i++) {
+        int id = i + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0;
+        if (id & 1) bx = by = cx = CHUNK_CELLS;
+        else ax = ay = cy = CHUNK_CELLS;
+        while ((id >>= 1) > 1) {
+            int mx = (ax + bx) >> 1, my = (ay + by) >> 1;
+            if (id & 1) { bx = ax; by = ay; ax = cx; ay = cy; }
+            else { ax = bx; ay = by; bx = cx; by = cy; }
+            cx = mx; cy = my;
         }
-    c->nt[0] = nt;
-    if (nt) c->dl[0] = make_dl(idx, nt, &c->dl_size[0]);
-    // lod 3 flattens ridges and peaks; it is only allowed where its error stays small for the distance
-    c->err3 = 0;
-    for (int bj = 0; bj < CHUNK_CELLS / 8; bj++)
-        for (int bi = 0; bi < CHUNK_CELLS / 8; bi++) {
-#define HY(i, j) maxf(c->pos[((bj * 8 + (j)) * CV + bi * 8 + (i)) * 3 + 1], -1.0f)
-            float h00 = HY(0, 0), h10 = HY(8, 0), h01 = HY(0, 8), h11 = HY(8, 8), hc = HY(4, 4);
-            for (int v = 0; v <= 8; v++)
-                for (int u = 0; u <= 8; u++)
-                    c->err3 = maxf(c->err3, fabsf(fan_height(u / 8.0f, v / 8.0f, h00, h10, h01, h11, hc) - HY(u, v)));
-#undef HY
-        }
-    // lod 1: 2x2-cell blocks; blocks on the chunk border keep every full-res border vertex so
-    // neighbours meet without cracks. lods 2 and 3 (4- and 8-cell blocks) use a coarse border
-    // and hang a skirt below it instead: they are always the far side of a seam
-    for (int lv = 1; lv <= 3; lv++) {
-        int k = lv == 1 ? 2 : lv == 2 ? 4 : 8, NB = CHUNK_CELLS / k;
-        nt = 0;
-        for (int bj = 0; bj < NB; bj++)
-            for (int bi = 0; bi < NB; bi++) {
-                int i0 = bi * k, j0 = bj * k, gi = ci * CHUNK_CELLS + i0, gj = cj * CHUNK_CELLS + j0;
-                float m = -100;
-                for (int q = 0; q <= k; q++)
-                    for (int r = 0; r <= k; r++) m = maxf(m, gh(gi + r, gj + q));
-                if (m < -4.8f) continue;
-#define LV(i, j) ((u16)((j0 + (j)) * CV + i0 + (i)))
-#define TRI(p_, q_, r_) do { idx[nt * 3] = (p_); idx[nt * 3 + 1] = (q_); idx[nt * 3 + 2] = (r_); nt++; } while (0)
-                bool border = lv == 1 && (bi == 0 || bj == 0 || bi == NB - 1 || bj == NB - 1);
-                if (lv == 3) {
-                    // a centre vertex keeps ridges and peaks from collapsing
-                    u16 cc = LV(k / 2, k / 2);
-                    TRI(cc, LV(0, 0), LV(0, k));
-                    TRI(cc, LV(0, k), LV(k, k));
-                    TRI(cc, LV(k, k), LV(k, 0));
-                    TRI(cc, LV(k, 0), LV(0, 0));
-                    continue;
-                }
-                if (!border) {
-                    TRI(LV(0, 0), LV(0, k), LV(k, k));
-                    TRI(LV(0, 0), LV(k, k), LV(k, 0));
-                    continue;
-                }
-                u16 per[20];
-                int np = 0;
-                for (int q = 0; q < k; q++) if (q == 0 || bi == 0) per[np++] = LV(0, q);
-                for (int q = 0; q < k; q++) if (q == 0 || bj == NB - 1) per[np++] = LV(q, k);
-                for (int q = k; q > 0; q--) if (q == k || bi == NB - 1) per[np++] = LV(k, q);
-                for (int q = k; q > 0; q--) if (q == k || bj == 0) per[np++] = LV(q, 0);
-                for (int e = 0; e < np; e++) TRI(LV(k / 2, k / 2), per[e], per[(e + 1) % np]);
-            }
-        if (lv >= 2) {
-            int step = lv == 2 ? 1 : 2;
-            for (int s = 0; s < NSK; s += step) {
-                int s1 = (s + step) % NSK;
-                u16 A = s_sk_src[s], B = s_sk_src[s1], A2 = (u16)(NV + s), B2 = (u16)(NV + s1);
-                if (c->pos[A * 3 + 1] < -3.5f && c->pos[B * 3 + 1] < -3.5f) continue;   // deep water hides it
-                TRI(A2, B2, B);
-                TRI(A2, B, A);
-            }
-        }
-#undef TRI
-#undef LV
-        c->nt[lv] = nt;
-        if (nt) c->dl[lv] = make_dl(idx, nt, &c->dl_size[lv]);
+        s_rt[i] = (RTri){(u8)ax, (u8)ay, (u8)bx, (u8)by, (u8)cx, (u8)cy};
     }
+}
+
+// how far the straight line a-b strays from the ground at its middle, in units of the tolerance
+static float rt_off(const TChunk* c, int a, int b, int m, const LodTol* t) {
+    const f32 *p = c->pos, *n = c->nrm;
+    float y = p[m * 3 + 1], see = lerpf(0.2f, 1, smoothstep(-2.5f, 0.2f, y)), dn = 0, dc = 0;
+    float dh = fabsf((p[a * 3 + 1] + p[b * 3 + 1]) * 0.5f - y) * n[m * 3 + 1];
+    for (int k = 0; k < 3; k++) { float d = (n[a * 3 + k] + n[b * 3 + k]) * 0.5f - n[m * 3 + k]; dn += d * d; }
+    u32 ca = c->base[a], cb = c->base[b], cm = c->base[m];
+    for (int s = 0; s < 32; s += 8) dc = maxf(dc, fabsf((((ca >> s) & 255) + ((cb >> s) & 255)) * 0.5f - ((cm >> s) & 255)));
+    // the texture weights count for half: they only trade one ground for another of about the same tone
+    dc = maxf(dc, fabsf((c->clr[a * 4 + 3] + c->clr[b * 4 + 3]) * 0.25f - c->clr[m * 4 + 3] * 0.5f));
+    for (int k = 0; k < 4; k++)
+        if (k != 1) dc = maxf(dc, fabsf((c->mat[a * 4 + k] + c->mat[b * 4 + k]) * 0.25f - c->mat[m * 4 + k] * 0.5f));
+    return maxf(maxf(dh / t->h, dc / (255 * t->col)), sqrtf(dn) / t->nrm) * see;
+}
+
+// one triangle of the hierarchy in every chunk, smallest first, so a border's error is whole before a parent reads it
+static void rt_error(int i, int lod) {
+    const RTri* t = &s_rt[i];
+    int mx = (t->ax + t->bx) >> 1, my = (t->ay + t->by) >> 1;
+    for (int k = 0; k < CHUNKS * CHUNKS; k++) {
+        const TChunk* c = &s_tc[k];
+        float *e = &s_err[(k / CHUNKS) * CHUNK_CELLS * GV + (k % CHUNKS) * CHUNK_CELLS], *m = &e[my * GV + mx];
+        *m = maxf(*m, rt_off(c, t->ay * CV + t->ax, t->by * CV + t->bx, my * CV + mx, &TOL[lod]));
+        if (i < RT_PARENTS) *m = maxf(*m, maxf(e[((t->ay + t->cy) >> 1) * GV + ((t->ax + t->cx) >> 1)], e[((t->by + t->cy) >> 1) * GV + ((t->bx + t->cx) >> 1)]));
+    }
+}
+
+static void rt_tri(int a, int b, int c) {
+    s_idx[s_nidx++] = (u16)a;
+    s_idx[s_nidx++] = (u16)b;
+    s_idx[s_nidx++] = (u16)c;
+}
+
+static int imin(int a, int b) { return a < b ? a : b; }
+static int imax(int a, int b) { return a > b ? a : b; }
+
+// a border edge in ring order, and the curtain below it
+static void rt_skirt(const TChunk* c, int x0, int y0, int x1, int y1) {
+    const int E = CHUNK_CELLS;
+    int s0, s1;
+    if (x0 == 0 && x1 == 0) { s0 = imin(y0, y1); s1 = imax(y0, y1); }
+    else if (y0 == E && y1 == E) { s0 = E + imin(x0, x1); s1 = E + imax(x0, x1); }
+    else if (x0 == E && x1 == E) { s0 = 3 * E - imax(y0, y1); s1 = 3 * E - imin(y0, y1); }
+    else if (y0 == 0 && y1 == 0) { s0 = 4 * E - imax(x0, x1); s1 = 4 * E - imin(x0, x1); }
+    else return;
+    int a = s_sk_src[s0], b = s_sk_src[s1 % NSK];
+    float ya = c->pos[a * 3 + 1], yb = c->pos[b * 3 + 1], gap = 0;
+    for (int s = s0 + 1; s < s1; s++) gap = maxf(gap, lerpf(ya, yb, (float)(s - s0) / (s1 - s0)) - c->pos[s_sk_src[s] * 3 + 1]);
+    if (gap < 0.02f || (ya < -3.5f && yb < -3.5f)) return;   // nothing to cover, or under deep water
+    s1 %= NSK;
+    rt_tri(NV + s0, NV + s1, b);
+    rt_tri(NV + s0, b, a);
+}
+
+static void rt_cut(const TChunk* c, const float* e, bool skirt, int ax, int ay, int bx, int by, int cx, int cy) {
+    int mx = (ax + bx) >> 1, my = (ay + by) >> 1;
+    if (abs(ax - cx) + abs(ay - cy) > 1 && e[my * GV + mx] > 1) {
+        rt_cut(c, e, skirt, cx, cy, ax, ay, mx, my);
+        rt_cut(c, e, skirt, bx, by, cx, cy, mx, my);
+        return;
+    }
+    int a = ay * CV + ax, b = by * CV + bx, d = cy * CV + cx;
+    if (maxf(maxf(c->pos[a * 3 + 1], c->pos[b * 3 + 1]), c->pos[d * 3 + 1]) < BED_Y) return;
+    if ((bx - ax) * (cy - ay) < (by - ay) * (cx - ax)) rt_tri(a, b, d);
+    else rt_tri(a, d, b);
+    if (!skirt) return;
+    rt_skirt(c, ax, ay, bx, by);
+    rt_skirt(c, bx, by, cx, cy);
+    rt_skirt(c, cx, cy, ax, ay);
+}
+
+static void rt_chunk(int k, int lod) {
+    TChunk* c = &s_tc[k];
+    const float* e = &s_err[(k / CHUNKS) * CHUNK_CELLS * GV + (k % CHUNKS) * CHUNK_CELLS];
+    const int E = CHUNK_CELLS;
+    s_nidx = 0;
+    rt_cut(c, e, lod > 0, 0, 0, E, E, E, 0);
+    rt_cut(c, e, lod > 0, E, E, 0, 0, 0, E);
+    c->nt[lod] = s_nidx / 3;
+    if (s_nidx) c->dl[lod] = make_dl(s_idx, s_nidx / 3, &c->dl_size[lod]);
+}
+
+static int s_lod, s_lodi;
+static bool build_lods_step(u64 t0) {
+    if (!s_rt) { rt_begin(); s_lodi = RT_ALL - 1; }
+    while (s_lod < 4) {
+        while (s_lodi >= -CHUNKS * CHUNKS) {
+            if (s_lodi >= 0) rt_error(s_lodi, s_lod);
+            else rt_chunk(-1 - s_lodi, s_lod);
+            s_lodi--;
+            if (wr_ms_since(t0) > 2.5f) return false;
+        }
+        memset(s_err, 0, GV * GV * sizeof(float));
+        s_lodi = RT_ALL - 1;
+        s_lod++;
+    }
+    free(s_rt); free(s_err); free(s_idx);
+    s_rt = NULL; s_err = NULL; s_idx = NULL;
+    return true;
 }
 
 // ---------------------------------------------------------------- relight
@@ -693,75 +776,149 @@ static void build_paving(WBake* out, V3 c, float r_out, float curb_w, u32 seed, 
 
 // ---------------------------------------------------------------- procedural textures
 
-static float tnoise(float x, float y, int period) {
-    int ix = (int)floorf(x), iy = (int)floorf(y);
+// random lattice shared by every tile: periods are powers of two, so wrapping is a mask
+static u8* s_lat;
+static float tnoise(float x, float y, int period, int seed) {
+    int ix = (int)x, iy = (int)y, m = period - 1, ox = seed * 29, oy = seed * 47;
     float fx = x - ix, fy = y - iy;
     fx = fx * fx * (3 - 2 * fx);
     fy = fy * fy * (3 - 2 * fy);
-#define TH(a, b) hash01(((a) % period + period) % period, ((b) % period + period) % period + period * 977)
-    float v = lerpf(lerpf(TH(ix, iy), TH(ix + 1, iy), fx), lerpf(TH(ix, iy + 1), TH(ix + 1, iy + 1), fx), fy);
-#undef TH
-    return v * 2 - 1;
+#define TL(a, b) s_lat[((((b) & m) + oy) & 127) * 128 + ((((a) & m) + ox) & 127)]
+    float a = TL(ix, iy), b = TL(ix + 1, iy), c = TL(ix, iy + 1), d = TL(ix + 1, iy + 1);
+#undef TL
+    return (a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy) * (2.0f / 255) - 1;
 }
 
-static float fbm_tile(float x, float y, int S, int oct0, int octs, float gain) {
+// octaves of it over the unit tile, from oct0 cells across
+static float fbm(float u, float v, int oct0, int octs, float gain, int seed) {
     float n = 0, amp = 1, tot = 0;
     for (int o = 0; o < octs; o++) {
-        int period = oct0 << o;
-        float f = (float)period / S;
-        n += tnoise(x * f, y * f, period) * amp;
+        int p = oct0 << o;
+        n += tnoise((u + 1) * p, (v + 1) * p, p, seed + o) * amp;
         tot += amp;
         amp *= gain;
     }
     return n / tot;
 }
 
-#define TEX_S 128
-static u8* s_tx_px;
+// broken rock: angular facets, each catching the light its own way, with cracks between some of them.
+// cells are taller than wide, the way a cliff splits
+static float facets(float u, float v, int cx, int cy, int seed, float crack) {
+    float fx = (u + 1) * cx, fy = (v + 1) * cy, f1 = 9, f2 = 9;
+    int gx = (int)fx, gy = (int)fy;
+    u32 id = 0;
+    for (int j = gy - 1; j <= gy + 1; j++)
+        for (int i = gx - 1; i <= gx + 1; i++) {
+            u32 h = wt_hash(i % cx + seed * 97, j % cy + seed);
+            float ox = i + 0.02f + 0.96f * (h & 1023) / 1023.0f - fx, oy = j + 0.02f + 0.96f * ((h >> 10) & 1023) / 1023.0f - fy;
+            float d = fabsf(ox) * 0.75f + fabsf(oy) * 0.55f + 0.5f * sqrtf(ox * ox + oy * oy);
+            if (d < f1) { f2 = f1; f1 = d; id = h; } else if (d < f2) f2 = d;
+        }
+    float tone = ((id >> 20) & 255) / 127.5f - 1;
+    return tone * 0.75f - crack * smoothstep(0.09f, 0.0f, f2 - f1) * (0.35f + ((id >> 13) & 127) / 127.0f);
+}
+
+enum { TX_DETAIL, TX_GRASS, TX_SAND, TX_TROD, TX_ROCK, TX_BOULDER, TX_COUNT };
+#define TEX_S 256
+static float* s_tx;
 static int s_tx_kind, s_tx_row;
 
-// one row of the procedural ground textures: generic detail, grass, sand, rock
+// one row of a ground texture, around 0
 static void tex_row(int y) {
-    const int S = TEX_S;
-    for (int x = 0; x < S; x++) {
-        float v;
-        if (s_tx_kind == 0) {
-            float n = fbm_tile(x, y, S, 8, 4, 0.6f);
-            float speck = hash01(x * 3 + 1, y * 5 + 2) > 0.93f ? -0.25f : 0;
-            v = 128 + (n * 0.75f + speck) * 34;
-        } else if (s_tx_kind == 1) {
-            // clumps, darker roots between them and bright blade tips
-            float clump = fbm_tile(x, y, S, 16, 3, 0.55f), fine = fbm_tile(x + 31, y + 7, S, 64, 1, 0.5f);
-            float blade = hash01(x, y + 4000);
-            v = 128 + (clump * 0.55f + fine * 0.3f + (blade > 0.82f ? 0.35f : blade < 0.12f ? -0.3f : 0)) * 52;
-        } else if (s_tx_kind == 2) {
-            // fine wind ripples (about 15 cm on the ground), softly warped, with grain
-            float warp = fbm_tile(x, y, S, 4, 2, 0.5f) * 1.1f + fbm_tile(x + 17, y + 5, S, 16, 1, 0.5f) * 0.25f;
-            float rip = sinf(TAU_F * (y * 16.0f / S + x * 2.0f / S + warp));
-            float grain = hash01(x + 900, y) - 0.5f;
-            v = 128 + (rip * 0.2f + grain * 0.3f + fbm_tile(x + 50, y, S, 8, 2, 0.5f) * 0.32f) * 34;
-        } else {
-            // horizontal strata with cracks; t runs with height so cliffs show layers
-            float wob = fbm_tile(x, y, S, 4, 3, 0.55f) * 0.45f;
-            float band = sinf(TAU_F * (y * 3.0f / S + wob)) * 0.5f + sinf(TAU_F * (y * 7.0f / S + wob * 1.7f)) * 0.3f;
-            float crack = fabsf(fbm_tile(x + 11, y + 3, S, 8, 2, 0.5f));
-            v = 128 + (band * 0.3f + fbm_tile(x + 70, y + 20, S, 16, 3, 0.6f) * 0.6f - smoothstep(0.035f, 0.0f, crack) * 0.3f) * 48;
+    float* f = &s_tx[y * TEX_S];
+    float v = (y + 0.5f) / TEX_S;
+    for (int x = 0; x < TEX_S; x++) {
+        float u = (x + 0.5f) / TEX_S, g = hash01(x + s_tx_kind * 311, y) - 0.5f;
+        switch (s_tx_kind) {
+            case TX_DETAIL:
+                f[x] = fbm(u, v, 8, 5, 0.62f, 1) * 25 + (g > 0.44f ? -8 : 0);
+                break;
+            case TX_GRASS:
+                f[x] = fbm(u, v, 8, 4, 0.7f, 7) * 30 + g * 16;
+                break;
+            case TX_SAND: {
+                // wind ripples a hand apart: they bend, fork and die out, with grain over everything
+                float warp = fbm(u, v, 4, 3, 0.55f, 11) * 1.9f, r = sinf(TAU_F * (v * 34 + u * 3 + warp));
+                float amp = smoothstep(-0.45f, 0.35f, fbm(u, v, 4, 2, 0.5f, 19));
+                f[x] = (r - 0.35f * r * r) * (3 + 8 * amp) + fbm(u, v, 16, 3, 0.6f, 23) * 11 + g * 15;
+                break;
+            }
+            case TX_TROD:
+                f[x] = fbm(u, v, 8, 5, 0.66f, 29) * 21 + g * 14;
+                break;
+            case TX_ROCK:
+            case TX_BOULDER: {
+                float wu = u + 0.035f * fbm(u, v, 8, 3, 0.5f, 31), wv = v + 0.03f * fbm(u, v, 8, 3, 0.55f, 37);
+                if (s_tx_kind == TX_BOULDER) {
+                    f[x] = facets(wu, wv, 7, 6, 21, 0.7f) * 9 + facets(wu, wv, 19, 15, 26, 0.5f) * 8 + fbm(u, v, 16, 4, 0.75f, 43) * 24 + g * 20;
+                    break;
+                }
+                f[x] = facets(wu, wv, 5, 3, 5, 0.9f) * 17 + facets(wu, wv, 11, 8, 9, 0.8f) * 12 + facets(wu, wv, 26, 19, 14, 0.5f) * 7 + fbm(u, v, 16, 4, 0.7f, 41) * 15 + g * 8;
+                break;
+            }
         }
-        s_tx_px[y * S + x] = (u8)clampf(v, 0, 255);
     }
+}
+
+static void tex_end(Texture* t) {
+    const int S = TEX_S, M = S - 1;
+    float* f = s_tx;
+    if (s_tx_kind == TX_GRASS) {
+        // blades: short strokes pointing up the tile, bright tips over dark roots
+        for (int k = 0; k < 5200; k++) {
+            u32 h = wt_hash(k, 6007), h2 = wt_hash(k, 6011);
+            float x = h & 255, y = (h >> 8) & 255, lean = ((h >> 16 & 255) / 255.0f - 0.5f) * 1.1f, b = (h >> 24) / 255.0f * 34 - 12;
+            int len = 4 + (int)(h2 & 7);
+            for (int q = 0; q < len; q++) {
+                float* p = &f[(((int)y + q) & M) * S + (((int)(x + lean * q)) & M)];
+                *p = *p * 0.45f + b * (0.35f + (float)q / len);
+            }
+        }
+    } else if (s_tx_kind == TX_TROD) {
+        // the soft hollows feet leave: ragged, overlapping, most of them nearly filled in again
+        for (int k = 0; k < 130; k++) {
+            u32 h = wt_hash(k, 6101);
+            float cx = h & 255, cy = (h >> 8) & 255, r = 5 + (h >> 16 & 15) * 0.7f, e = 0.5f + (h >> 20 & 15) / 15.0f, q = (h >> 24 & 255) / 255.0f, dp = 2.5f + 9 * q * q * q;
+            for (int j = -24; j <= 24; j++)
+                for (int i = -24; i <= 24; i++) {
+                    float *p = &f[(((int)cy + j) & M) * S + (((int)cx + i) & M)], sk = i * 0.4f + j;
+                    float d = sqrtf((float)(i * i) * e + sk * sk / e) / r + 0.012f * *p;
+                    if (d < 1.7f) *p += d < 1 ? -dp * (1 - d * d) : dp * 0.5f * maxf(1 - fabsf(d - 1.3f) / 0.4f, 0);
+                }
+        }
+    }
+    u8* img = malloc(S * S);
+    for (int y = 0; y < S; y++)
+        for (int x = 0; x < S; x++) {
+            float v = f[y * S + x];
+            img[y * S + x] = (u8)clampf(128 + v, 0, 255);
+        }
+    // a mean of exactly mid grey: the texture only modulates. boulders are drawn without the x2
+    float mean = 0;
+    for (int i = 0; i < S * S; i++) mean += img[i];
+    mean = mean / (S * S) - (s_tx_kind == TX_BOULDER ? 208 : 127.5f);
+    for (int i = 0; i < S * S; i++) img[i] = (u8)clampf(img[i] - mean + 0.5f, 0, 255);
+    wr_tex_mip_i8(t, S, S, img, 9);
+    // seen at a grazing angle the ground keeps its detail instead of going to mush
+    GX_InitTexObjLOD(&t->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, 8, 0, GX_FALSE, GX_TRUE, GX_ANISO_2);
+    free(img);
 }
 
 // one texture per finished pass; true after the last
 static bool build_textures_step(void) {
-    static Texture* const OUT[4] = {&s_detail, &s_tex_grass, &s_tex_sand, &s_tex_rock};
-    if (!s_tx_px) s_tx_px = malloc(TEX_S * TEX_S);
+    static Texture* const OUT[TX_COUNT] = {&s_detail, &s_tex_grass, &s_tex_sand, &s_tex_trod, &s_tex_rock, &s_tex_boulder};
+    if (!s_tx) {
+        s_tx = malloc(TEX_S * TEX_S * sizeof(float));
+        s_lat = malloc(128 * 128);
+        for (int i = 0; i < 128 * 128; i++) s_lat[i] = (u8)(wt_hash(i, 2027) >> 8);
+    }
     if (!wr_rows(&s_tx_row, TEX_S, tex_row)) return false;
-    wr_tex_mip_i8(OUT[s_tx_kind], TEX_S, TEX_S, s_tx_px, 8);
-    // seen at a grazing angle the ground keeps its detail instead of going to mush
-    GX_InitTexObjLOD(&OUT[s_tx_kind]->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, 7, 0, GX_FALSE, GX_TRUE, GX_ANISO_2);
-    if (++s_tx_kind < 4) return false;
-    free(s_tx_px);
-    s_tx_px = NULL;
+    tex_end(OUT[s_tx_kind]);
+    if (++s_tx_kind < TX_COUNT) return false;
+    free(s_tx);
+    free(s_lat);
+    s_tx = NULL;
+    s_lat = NULL;
     return true;
 }
 
@@ -778,6 +935,7 @@ bool wt_build_step(void) {
                 for (int i = 0; i < GV; i++) s_h[j * GV + i] = wt_shape(WT_X0 + i * WT_CELL, WT_X0 + j * WT_CELL);
                 if (wr_ms_since(t0) > 2.5f) return false;
             }
+            ease_crags();
             vtxfmt();
             skirt_ring();
             s_bstage++;
@@ -788,13 +946,16 @@ bool wt_build_step(void) {
             if (++s_bidx == CHUNKS * CHUNKS) s_bstage++;
             return false;
         case 2:
+            if (build_lods_step(t0)) s_bstage++;
+            return false;
+        case 3:
             build_paving(&s_pave_plaza, g_spot[SPOT_PLAZA], PLAZA_PAVE_R, 0.7f, 77, false);
             build_paving(&s_pave_lh, g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 0.6f, 0.5f, 91, false);
             build_paving(&s_pave_plaza_far, g_spot[SPOT_PLAZA], PLAZA_PAVE_R, 0.7f, 77, true);
             build_paving(&s_pave_lh_far, g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 0.6f, 0.5f, 91, true);
             s_bstage++;
             return false;
-        case 3:
+        case 4:
             if (build_textures_step()) s_bstage++;
             return false;
         default: break;
@@ -810,7 +971,7 @@ void wt_build(void) {
     while (!wt_build_step()) {}
 }
 
-const Texture* wt_detail_tex(void) { return &s_detail; }
+const Texture* wt_boulder_tex(void) { return &s_tex_boulder; }
 
 int wt_grid_ref(float x, float z) {
     int gi = clampi((int)((x - WT_X0) / WT_CELL + 0.5f), 0, WT_N), gj = clampi((int)((z - WT_X0) / WT_CELL + 0.5f), 0, WT_N);
@@ -825,7 +986,9 @@ static void water_ramp(void) {
     float hue[3] = {sh.r / am, sh.g / am, sh.b / am};
     // the lit deep-sand colour the absorption is measured against
     float ref[3] = {SAND_DEEP.r * g_wp.terr_lit.r / 255.0f, SAND_DEEP.g * g_wp.terr_lit.g / 255.0f, SAND_DEEP.b * g_wp.terr_lit.b / 255.0f};
-    float deep[3] = {dp.r, dp.g, dp.b};
+    float deep[3] = {dp.r, dp.g, dp.b}, up = smoothstep(-0.3f, 0.6f, -g_wp.sun_dir.y), flat[3];
+    GXColor lit = color_lerp(g_wp.terr_shadow, g_wp.terr_lit, up);
+    flat[0] = SAND_DEEP.r * lit.r / 255.0f; flat[1] = SAND_DEEP.g * lit.g / 255.0f; flat[2] = SAND_DEEP.b * lit.b / 255.0f;
     for (int i = 0; i < WR_N; i++) {
         float y = WR_Y0 + (i + 0.5f) * (WR_Y1 - WR_Y0) / WR_N, m[3] = {1, 1, 1};
         float wet = lerpf(0.72f, 1.0f, smoothstep(0.06f, 0.7f, y));
@@ -840,10 +1003,13 @@ static void water_ramp(void) {
             for (int k = 0; k < 3; k++) q[k] = (u8)clampf(m[k] * wet * 127.5f, 0, 255);
             q[3] = 255;
         }
+        s_floor[i] = rgb((u8)minf(flat[0] * m[0] * wet, 255), (u8)minf(flat[1] * m[1] * wet, 255), (u8)minf(flat[2] * m[2] * wet, 255));
     }
     if (!s_tex_water.data) tex_create(&s_tex_water, WR_N, 4, px, GX_TF_RGBA8, false, true);
     else tex_update(&s_tex_water, px);
 }
+
+GXColor wt_floor_color(float y) { return s_floor[clampi((int)((y - WR_Y0) * WR_N / (WR_Y1 - WR_Y0)), 0, WR_N - 1)]; }
 
 static int s_wtb;
 
@@ -927,82 +1093,86 @@ static void draw_detail(const Mesh* m) {
     wr_stat(WS_TERRAIN, m);
 }
 
-static void tev_lerp_stage(u8 st, u8 tc, u8 map, u8 chan) {
+// one colour stage: a + (b - a) * c + d, scaled, into a register
+static void tev(u8 st, u8 tc, u8 map, u8 chan, u8 swap, u8 a, u8 b, u8 c, u8 d, u8 scale, u8 reg) {
     GX_SetTevOrder(st, tc, map, chan);
-    GX_SetTevSwapMode(st, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(st, GX_CC_CPREV, GX_CC_TEXC, GX_CC_RASA, GX_CC_ZERO);
+    GX_SetTevSwapMode(st, swap, GX_TEV_SWAP0);
+    GX_SetTevColorIn(st, a, b, c, d);
+    GX_SetTevColorOp(st, GX_TEV_ADD, GX_TB_ZERO, scale, GX_TRUE, reg);
     GX_SetTevKAlphaSel(st, GX_TEV_KASEL_1);
     GX_SetTevAlphaIn(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
-    GX_SetTevColorOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
     GX_SetTevAlphaOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
-// grass detail, lerped to sand by the second color's alpha and to rock strata by the first's,
-// then multiplied by the baked light (x2: textures are centered on mid grey)
-static void material_begin(void) {
+// the ground's textures, coordinates and vertex layout; ground_tev decides how they mix
+static void ground_begin(void) {
+    // grass and sand from above, rock and steep grass from both sides so neither smears down a face
     Mtx tg = {{1.0f / 5.0f, 0, 0, 0}, {0, 0, 1.0f / 5.0f, 0}, {0, 0, 0, 1}};
-    Mtx ts = {{0.8f / 2.6f, 0, 0.6f / 2.6f, 0.2f}, {-0.6f / 2.6f, 0, 0.8f / 2.6f, 0.7f}, {0, 0, 0, 1}};
-    Mtx tr = {{0.6f / 9.0f, 0.0f, 0.8f / 9.0f, 0}, {0.02f, 1.0f / 8.0f, 0.015f, 0}, {0, 0, 0, 1}};
+    Mtx ts = {{0.8f / 4.7f, 0, 0.6f / 4.7f, 0.2f}, {-0.6f / 4.7f, 0, 0.8f / 4.7f, 0.7f}, {0, 0, 0, 1}};
+    Mtx tt = {{0.42f / 3.6f, 0, -0.91f / 3.6f, 0.5f}, {0.91f / 3.6f, 0, 0.42f / 3.6f, 0.1f}, {0, 0, 0, 1}};
+    Mtx tx = {{0, 0, 1.0f / 6.2f, 0}, {0, 1.0f / 6.2f, 0.01f, 0}, {0, 0, 0, 1}};
+    Mtx tz = {{1.0f / 6.2f, 0, 0, 0.37f}, {0.01f, 1.0f / 6.2f, 0, 0}, {0, 0, 0, 1}};
+    Mtx tw = {{0, 1.0f / (WR_Y1 - WR_Y0), 0, -WR_Y0 / (WR_Y1 - WR_Y0)}, {0, 0, 0, 0.5f}, {0, 0, 0, 1}};
     GX_LoadTexMtxImm(tg, GX_TEXMTX0, GX_MTX2x4);
     GX_LoadTexMtxImm(ts, GX_TEXMTX1, GX_MTX2x4);
-    GX_LoadTexMtxImm(tr, GX_TEXMTX2, GX_MTX2x4);
-    Mtx tw = {{0, 1.0f / (WR_Y1 - WR_Y0), 0, -WR_Y0 / (WR_Y1 - WR_Y0)}, {0, 0, 0, 0.5f}, {0, 0, 0, 1}};
+    GX_LoadTexMtxImm(tx, GX_TEXMTX2, GX_MTX2x4);
     GX_LoadTexMtxImm(tw, GX_TEXMTX3, GX_MTX2x4);
-    Mtx tgs = {{0.8f / 4.0f, 0, -0.6f / 4.0f, 0.3f}, {0.02f, 1.0f / 4.0f, 0.015f, 0.1f}, {0, 0, 0, 1}};
-    GX_LoadTexMtxImm(tgs, GX_TEXMTX5, GX_MTX2x4);
+    GX_LoadTexMtxImm(tz, GX_TEXMTX5, GX_MTX2x4);
+    GX_LoadTexMtxImm(tt, GX_TEXMTX6, GX_MTX2x4);
     GX_SetNumChans(2);
-    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetChanCtrl(GX_COLOR1, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetChanCtrl(GX_ALPHA1, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetNumTexGens(6);
-    GX_SetTexCoordGen(GX_TEXCOORD5, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX5);
-    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX0);
-    GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX1);
-    GX_SetTexCoordGen(GX_TEXCOORD2, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX2);
-    GX_SetTexCoordGen(GX_TEXCOORD3, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX3);
+    for (int c = 0; c < 4; c++) {
+        static const u8 CH[4] = {GX_COLOR0, GX_ALPHA0, GX_COLOR1, GX_ALPHA1};
+        GX_SetChanCtrl(CH[c], GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+    }
+    static const u8 MT[7] = {GX_TEXMTX0, GX_TEXMTX1, GX_TEXMTX2, GX_TEXMTX3, GX_TEXMTX4, GX_TEXMTX5, GX_TEXMTX6};
+    for (int k = 0; k < 7; k++) GX_SetTexCoordGen(GX_TEXCOORD0 + k, GX_TG_MTX2x4, GX_TG_POS, MT[k]);
+    GX_SetNumTexGens(7);
     wsm_bind(GX_TEXMAP4, GX_TEXCOORD4, GX_TEXMTX4);
     tex_bind(&s_tex_grass, GX_TEXMAP0);
     tex_bind(&s_tex_sand, GX_TEXMAP1);
     tex_bind(&s_tex_rock, GX_TEXMAP2);
     tex_bind(&s_tex_water, GX_TEXMAP3);
-    GX_SetNumTevStages(8);
-    shadow_stages(GX_TEVSTAGE6, GX_TEXCOORD4, GX_TEXMAP4);
-    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
-    GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
-    GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_1);
-    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
-    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    // on steep ground the grass is sampled from the side too, so it never smears down the slope
-    GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD5, GX_TEXMAP0, GX_COLOR1A1);
-    GX_SetTevSwapMode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_CPREV, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
-    GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
-    GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    tev_lerp_stage(GX_TEVSTAGE2, GX_TEXCOORD1, GX_TEXMAP1, GX_COLOR1A1);
-    tev_lerp_stage(GX_TEVSTAGE3, GX_TEXCOORD2, GX_TEXMAP2, GX_COLOR0A0);
-    GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    GX_SetTevSwapMode(GX_TEVSTAGE4, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_CPREV, GX_CC_RASC, GX_CC_ZERO);
-    GX_SetTevKAlphaSel(GX_TEVSTAGE4, GX_TEV_KASEL_1);
-    GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
-    GX_SetTevColorOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    // x2 so the ramp (stored halved) can also brighten channels toward the deep-water colour
-    GX_SetTevOrder(GX_TEVSTAGE5, GX_TEXCOORD3, GX_TEXMAP3, GX_COLORNULL);
-    GX_SetTevSwapMode(GX_TEVSTAGE5, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GX_SetTevColorIn(GX_TEVSTAGE5, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
-    GX_SetTevAlphaIn(GX_TEVSTAGE5, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
-    GX_SetTevColorOp(GX_TEVSTAGE5, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaOp(GX_TEVSTAGE5, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    tex_bind(&s_tex_trod, GX_TEXMAP5);
     vtxfmt();
     GX_ClearVtxDesc();
     GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);
     GX_SetVtxDesc(GX_VA_CLR0, GX_INDEX16);
     GX_SetVtxDesc(GX_VA_CLR1, GX_INDEX16);
+}
+
+#define SW_R GX_TEV_SWAP1
+#define SW_G GX_TEV_SWAP2
+#define SW_B GX_TEV_SWAP3
+// near: everything. far: one sand and grass from above only, which is all that is left to see
+static void ground_tev(bool near) {
+    const u8 NT = GX_TEXCOORDNULL, NM = GX_TEXMAP_NULL, NC = GX_COLORNULL, S0 = GX_TEV_SWAP0, Z = GX_CC_ZERO, X1 = GX_CS_SCALE_1, P = GX_TEVPREV;
+    u8 st = GX_TEVSTAGE0;
+    // rock, from the side the face looks to
+    tev(st++, GX_TEXCOORD2, GX_TEXMAP2, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG0);
+    tev(st++, GX_TEXCOORD5, GX_TEXMAP2, GX_COLOR1A1, SW_G, GX_CC_TEXC, GX_CC_C0, GX_CC_RASC, Z, X1, GX_TEVREG0);
+    if (near) {
+        tev(st++, GX_TEXCOORD2, GX_TEXMAP0, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG1);
+        tev(st++, GX_TEXCOORD5, GX_TEXMAP0, GX_COLOR1A1, SW_G, GX_CC_TEXC, GX_CC_C1, GX_CC_RASC, Z, X1, GX_TEVREG1);
+        tev(st++, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR1A1, SW_R, GX_CC_TEXC, GX_CC_C1, GX_CC_RASC, Z, X1, P);
+        tev(st++, GX_TEXCOORD1, GX_TEXMAP1, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG1);
+        tev(st++, GX_TEXCOORD6, GX_TEXMAP5, GX_COLOR1A1, SW_B, GX_CC_C1, GX_CC_TEXC, GX_CC_RASC, Z, X1, GX_TEVREG1);
+        tev(st++, NT, NM, GX_COLOR1A1, S0, GX_CC_CPREV, GX_CC_C1, GX_CC_RASA, Z, X1, P);
+    } else {
+        tev(st++, GX_TEXCOORD0, GX_TEXMAP0, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, P);
+        tev(st++, GX_TEXCOORD1, GX_TEXMAP1, GX_COLOR1A1, S0, GX_CC_CPREV, GX_CC_TEXC, GX_CC_RASA, Z, X1, P);
+    }
+    tev(st++, NT, NM, GX_COLOR0A0, S0, GX_CC_CPREV, GX_CC_C0, GX_CC_RASA, Z, X1, P);
+    // times the baked light and the water ramp, both x2 (textures and ramp are stored halved)
+    tev(st++, NT, NM, GX_COLOR0A0, S0, Z, GX_CC_CPREV, GX_CC_RASC, Z, GX_CS_SCALE_2, P);
+    tev(st++, GX_TEXCOORD3, GX_TEXMAP3, NC, S0, Z, GX_CC_CPREV, GX_CC_TEXC, Z, GX_CS_SCALE_2, P);
+    shadow_stages(st, GX_TEXCOORD4, GX_TEXMAP4);
+    GX_SetNumTevStages(st - GX_TEVSTAGE0 + 2);
+}
+
+static void draw_bed(void) {
+    gfx_quads_begin(&g_tex_white, 1);
+    gfx_quad_ground(v3(0, BED_Y, 0), BED_EXT, BED_EXT, wt_floor_color(BED_Y));
+    gfx_quads_end();
 }
 
 void wt_draw(void) {
@@ -1012,24 +1182,34 @@ void wt_draw(void) {
     Mtx id;
     mtx_identity(id);
     wr_load_model(id);
-    material_begin();
-    for (int i = 0; i < CHUNKS * CHUNKS; i++) {
-        TChunk* c = &s_tc[i];
-        if (!c->nt[0] || !wr_visible(c->center, c->radius)) continue;
-        float d = wr_dist(c->center) - c->radius;
-        static const float L1[3] = {28, 16.8f, 4}, L2[3] = {60, 36, 18};
-        int dt = wr_detail();
-        int l = d > L2[dt] && c->nt[2] ? 2 : d > L1[dt] && c->nt[1] ? 1 : 0;
-        if (dt == 2 && d > 45 && c->nt[3] && c->err3 < d * 0.03f) l = 3;
-        GX_SetArray(GX_VA_POS, c->pos, 12);
-        GX_SetArray(GX_VA_CLR0, c->clr, 4);
-        GX_SetArray(GX_VA_CLR1, c->mat, 4);
-        GX_CallDispList(c->dl[l], c->dl_size[l]);
-        wr_count_tris(c->nt[l]);
-        Mesh fake = {0};
-        fake.ntris = c->nt[l];
-        wr_stat(WS_TERRAIN, &fake);
+    ground_begin();
+    // single channels of the second colour steer the mix
+    GX_SetTevSwapModeTable(SW_R, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_ALPHA);
+    GX_SetTevSwapModeTable(SW_G, GX_CH_GREEN, GX_CH_GREEN, GX_CH_GREEN, GX_CH_ALPHA);
+    GX_SetTevSwapModeTable(SW_B, GX_CH_BLUE, GX_CH_BLUE, GX_CH_BLUE, GX_CH_ALPHA);
+    for (int far = 0; far < 2; far++) {
+        ground_tev(!far);
+        for (int i = 0; i < CHUNKS * CHUNKS; i++) {
+            TChunk* c = &s_tc[i];
+            if (!c->nt[0]) continue;
+            float d = wr_box_dist(&c->box);
+            if ((d > 34 * wr_lod()) != far || !wr_box_visible(&c->box)) continue;
+            static const float FROM[3][4] = {{0, 22, 56, 130}, {0, 13, 33, 75}, {0, 5, 18, 42}};
+            int dt = wr_detail(), l = 3;
+            while (l > 0 && d < FROM[dt][l]) l--;
+            GX_SetArray(GX_VA_POS, c->pos, 12);
+            GX_SetArray(GX_VA_CLR0, c->clr, 4);
+            GX_SetArray(GX_VA_CLR1, c->mat, 4);
+            GX_CallDispList(c->dl[l], c->dl_size[l]);
+            wr_count_tris(c->nt[l]);
+            Mesh fake = {0};
+            fake.ntris = c->nt[l];
+            wr_stat(WS_TERRAIN, &fake);
+        }
     }
+    // text reads fill coverage through table 1
+    GX_SetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_RED);
+    draw_bed();
     detail_begin();
     float pk = wr_detail() >= 2 ? 0 : 45 * wr_lod();
     if (wr_visible(g_spot[SPOT_PLAZA], PLAZA_PAVE_R))
@@ -1038,14 +1218,19 @@ void wt_draw(void) {
         draw_detail(wr_dist(g_spot[SPOT_LIGHTHOUSE]) - LH_TERRACE_R > pk ? s_pave_lh_far.m : s_pave_lh.m);
 }
 
-// sand and rock weights of the ground at a point, by the same rules as the vertex colours
+// the ground at a point, by the same rules as the vertex colours
+static Mat ground_at(float x, float z) {
+    float e = 0.9f;
+    return vert_material(x, wt_height(x, z), z, v3_norm(v3(wt_height(x - e, z) - wt_height(x + e, z), 2 * e, wt_height(x, z - e) - wt_height(x, z + e))));
+}
+
 void wt_material(float x, float z, float* sand, float* rock) {
-    float y = wt_height(x, z), e = 0.9f;
-    V3 n = v3_norm(v3(wt_height(x - e, z) - wt_height(x + e, z), 2 * e, wt_height(x, z - e) - wt_height(x, z + e)));
-    Mat m = vert_material(x, y, z, n);
+    Mat m = ground_at(x, z);
     *sand = m.sand;
     *rock = m.rock;
 }
+
+GXColor wt_ground_color(float x, float z) { return ground_at(x, z).col; }
 
 float wt_shadow_ref(int ref) {
     int gi = ref % GV, gj = ref / GV;
