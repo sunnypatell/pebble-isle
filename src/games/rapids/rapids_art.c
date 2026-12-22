@@ -370,6 +370,7 @@ static Mesh* build_banner(float repeats, float v0, float drop, float sag) {
     return mb_end(0);
 }
 
+#define PADDLE_LEN 1.22f
 static void build_raft(void) {
     const int NA = 24;
     // tube: a swept circle round a rounded oval, kicked up at bow and stern
@@ -414,10 +415,10 @@ static void build_raft(void) {
     // paddle: black shaft with a t-grip, the blade separate so it can carry the crew colour
     mb_begin(0);
     Mtx m;
-    mtx_trs_local(m, v3(0, 0.34f, 0), v3(0, 0, 0), v3(0.024f, 1.04f, 0.024f));
-    mb_cylinder(m, 6, false, rgb(36, 38, 42));
-    mtx_trs_local(m, v3(0, 1.39f, 0), v3(0, 0, 0), v3(0.16f, 0.045f, 0.05f));
-    mb_box(m, rgb(36, 38, 42));
+    mtx_trs_local(m, v3(0, 0.34f, 0), v3(0, 0, 0), v3(0.021f, PADDLE_LEN - 0.36f, 0.021f));
+    mb_cylinder(m, 6, false, rgb(58, 62, 70));
+    mtx_trs_local(m, v3(0, PADDLE_LEN - 0.01f, 0), v3(0, 0, 0), v3(0.12f, 0.042f, 0.045f));
+    mb_box(m, rgb(58, 62, 70));
     s_shaft = mb_end(0);
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0.19f, 0), v3(0, 0, 0), v3(0.19f, 0.38f, 0.024f));
@@ -799,11 +800,7 @@ static void paddle_points(const Raft* r, int crew, const PebPose* pose, V3* grip
     float side = crew == 0 ? 1.0f : -1.0f;
     float seat_z = crew == 0 ? -0.66f : 0.42f, seat_x = crew == 0 ? 0.16f : -0.16f;
     V3 grip, blade;
-    if (pose->anim == PEB_CHEER || pose->anim == PEB_CELEBRATE) {
-        float bob = 0.04f * sinf(pose->t * 9.0f);
-        grip = v3(seat_x - 0.55f, 1.18f + bob, seat_z + 0.05f);
-        blade = v3(seat_x + 0.75f, 1.12f + bob, seat_z + 0.05f);
-    } else if (pose->anim == PEB_SIT || pose->anim == PEB_FALL || pose->anim == PEB_WAVE) {
+    if (pose->anim == PEB_SIT || pose->anim == PEB_FALL || pose->anim == PEB_WAVE) {
         grip = v3(seat_x - side * 0.3f, 0.5f, seat_z + 0.35f);
         blade = v3(seat_x + side * 0.9f, 0.25f, seat_z - 0.3f);
     } else {
@@ -816,19 +813,29 @@ static void paddle_points(const Raft* r, int crew, const PebPose* pose, V3* grip
             bz = -0.55f; by = -0.05f;
         } else { bz = 0.42f; by = 0.2f + 0.03f * sinf(g_anim * 2.0f); }
         float lean = pose->lean;
-        grip = v3(seat_x - side * 0.08f, 0.88f - lean * 0.18f, seat_z + 0.28f + lean * 0.3f);
+        // the top hand works at chest height: any higher and the shaft crosses the face
+        grip = v3(seat_x + side * 0.02f, 0.5f - lean * 0.1f, seat_z + 0.26f + lean * 0.26f);
         blade = v3(side * 0.95f, by, seat_z + bz);
     }
     *grip_out = grip;
     *blade_out = blade;
 }
 
-static void draw_paddle(Mtx raft, const Raft* r, int crew, GXColor col, const PebPose* pose) {
+static bool cheering(const PebPose* p) { return p->anim == PEB_CHEER || p->anim == PEB_CELEBRATE; }
+
+// hand: where the top hand was drawn, NULL when the paddle just lies there
+static void draw_paddle(Mtx raft, const Raft* r, int crew, GXColor col, const PebPose* pose, const V3* hand) {
     V3 grip, blade;
     paddle_points(r, crew, pose, &grip, &blade);
-    V3 gw = xform(raft, grip), bw = xform(raft, blade);
+    V3 gw = hand ? *hand : xform(raft, grip), bw = xform(raft, blade);
+    if (hand && cheering(pose)) {
+        // held up in one hand, blade in the air
+        V3 up = v3_norm(mtx_apply_dir(raft, v3((crew ? 1 : -1) * 0.2f, -1, 0.1f)));
+        gw = v3_add(gw, v3_scale(up, 0.4f));
+        bw = v3_sub(gw, up);
+    }
     V3 ax = v3_norm(v3_sub(gw, bw));
-    V3 tip = v3_sub(gw, v3_scale(ax, 1.45f));
+    V3 tip = v3_sub(gw, v3_scale(ax, PADDLE_LEN));
     V3 fwd = v3(sinf(r->yaw), 0, cosf(r->yaw));
     V3 x = v3_norm(v3_cross(ax, fwd));
     if (v3_len(x) < 0.1f) x = v3(cosf(r->yaw), 0, -sinf(r->yaw));
@@ -859,29 +866,35 @@ static void draw_raft_body(int i, bool silhouette) {
         PebPose pose;
         art_raft_pose(i, c, &pose);
         float seat_z = c == 0 ? -0.66f : 0.42f, seat_x = c == 0 ? 0.16f : -0.16f;
-        float sink = (pose.anim == PEB_PUSH) ? -0.16f : (pose.anim == PEB_SIT ? 0.12f : -0.1f);
+        float sink = (pose.anim == PEB_PUSH) ? -0.11f : (pose.anim == PEB_SIT ? 0.12f : -0.1f);
         Mtx l, pm;
         mtx_trs(l, v3(seat_x, sink, seat_z), c == 0 ? 0.12f : -0.12f, v3(1.12f, 1.12f, 1.12f));
         mtx_mul(pm, m, l);
         // hands on the paddle: the top hand caps the t-grip, the lower one holds the shaft on the
         // paddling side (crew 0 paddles on the left, crew 1 on the right)
-        if (pose.anim != PEB_SIT && pose.anim != PEB_FALL) {
+        int top = c == 0 ? 0 : 1;
+        bool holds = pose.anim == PEB_PUSH || cheering(&pose);
+        if (pose.anim == PEB_PUSH) {
             V3 grip, blade;
             paddle_points(r, c, &pose, &grip, &blade);
-            Mtx inv;
-            guMtxInverse(l, inv);
-            float hip = peb_hip_height(s_crew[i][c]);
-            V3 g = mtx_apply(inv, grip), sh = mtx_apply(inv, v3_lerp(grip, blade, 0.36f));
-            int top = c == 0 ? 0 : 1;
-            pose.hand_at[top] = v3(g.x, g.y - hip, g.z);
-            pose.hand_at[1 - top] = v3(sh.x, sh.y - hip, sh.z);
+            // hand targets live in the body's space: the push pose drops the hips and leans on top of our lean
+            Mtx b, body, inv;
+            mtx_trs_euler(b, v3(0, peb_hip_height(s_crew[i][c]) - 0.05f, -0.04f), v3(0.36f + pose.lean, 0, 0), v3(1, 1, 1));
+            mtx_mul(body, l, b);
+            guMtxInverse(body, inv);
+            pose.hand_at[top] = mtx_apply(inv, grip);
+            pose.hand_at[1 - top] = mtx_apply(inv, v3_lerp(grip, blade, 0.22f));
             pose.hand_w[0] = pose.hand_w[1] = 1;
+        } else if (holds) {
+            pose.hand_at[top] = v3(top ? 0.24f : -0.24f, 0.36f, 0.1f);
+            pose.hand_w[top] = 1;
         }
         V3 wp = xform(m, v3(seat_x, 0, seat_z));
         int lod = silhouette ? 2 : peb_lod_for(wp);
         peb_draw_lod(s_crew[i][c], &pose, pm, lod);
         g_cost[COST_PEB] += lod == 0 ? 1692 : lod == 1 ? 616 : 402;
-        if (!silhouette) draw_paddle(m, r, c, col, &pose);
+        V3 hand;
+        if (!silhouette) draw_paddle(m, r, c, col, &pose, holds && peb_hand_world(s_crew[i][c], wp, top, &hand) ? &hand : NULL);
     }
     if (silhouette) return;
     GX_SetColorUpdate(GX_FALSE);
