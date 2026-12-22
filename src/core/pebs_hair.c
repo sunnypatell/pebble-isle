@@ -257,7 +257,7 @@ static int cap(const HB* b, float open) {
             if (b->lod == PL_FAR && (b->style == 12 || b->style == 14)) h0 -= 0.24f * smoothstep(0.5f, 0.9f, cosf(yaw));
             float pitch = thin && j > 0 ? maxf(THIN[j], h0) : lerpf(h0, cap_top(b->fit, b->lod, yaw, h0), powf(t, 1.12f));
             float h = maxf(h_at(b, yaw, pitch), thin ? 0.09f : LOW[b->lod]);
-            if (j < 0) { pitch -= 0.035f; h = -0.025f; }
+            if (j < 0) { pitch -= 0.035f; h = b->lod == PL_FAR ? -0.15f : -0.025f; }
             // the edge lies in its own shade
             float sh = fabsf(yaw) > open ? 1.0f : j < 0 ? 0.70f : 0.84f + 0.16f * smoothstep(0, 0.35f, t);
             hv(b, skull(yaw, pitch, 1 + h), dir_of(yaw, pitch), yaw, sh);
@@ -422,7 +422,7 @@ static int hang_v(const HB* b, const Hang* k, float yaw, float t, bool in, float
 
 // long hair carries on from the cap's lower row, round the back from one side of the face to the other
 static void curtain(HB* b, int row, Hang k) {
-    int half = NCOL[b->lod], n = 2 * half - 1, k0 = 0, nv = b->lod == PL_HERO ? 12 : b->lod == PL_FULL ? 6 : b->lod == PL_MED ? 3 : 2;
+    int half = NCOL[b->lod], n = 2 * half - 1, k0 = 0, nv = b->lod == PL_HERO ? 12 : b->lod == PL_FULL ? 5 : b->lod == PL_MED ? 3 : 2;
     while (COLS[b->lod][k0] < OPEN[b->lod] - 0.01f) k0++;
     int col[64], nc = 0;
     for (int i = half - 1 + k0; i < n; i++) col[nc++] = i;
@@ -439,12 +439,13 @@ static void curtain(HB* b, int row, Hang k) {
         prev = first;
     }
     // the inside, then the thickness along the bottom and beside the face
-    int in = pb_count();
-    for (int j = 0; j < 2; j++)
-        for (int c = 0; c < nc; c++) hang_v(b, &k, YAW(c), (float)j, true, 0.48f);
-    pb_rows(in, in + nc, nc, false);
+    // it bends with the outside: a flat inside would leave the far side an outline round thin air
+    int in = pb_count(), last = in + nv * nc;
+    for (int j = 0; j <= nv; j++)
+        for (int c = 0; c < nc; c++) hang_v(b, &k, YAW(c), (float)j / nv, true, 0.48f);
+    for (int j = 0; j < nv; j++) pb_rows(in + j * nc, in + (j + 1) * nc, nc, false);
     if (b->lod == PL_FAR) return;
-    for (int c = 0; c + 1 < nc; c++) pb_quad(prev + c, in + nc + c, in + nc + c + 1, prev + c + 1);
+    for (int c = 0; c + 1 < nc; c++) pb_quad(prev + c, last + c, last + c + 1, prev + c + 1);
     for (int e = 0; e < 2; e++) {
         int s = pb_count();
         for (int j = 0; j <= nv; j++)
