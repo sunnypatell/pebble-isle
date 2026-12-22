@@ -80,40 +80,33 @@ static bool is_human(int i) { return G.setup.human[i]; }
 static void rumble(int i, int frames) { if (is_human(i)) input_rumble(G.setup.pad[i], frames); }
 static void face(Player* p, PebFace f, float t) { p->face = f; p->face_t = t; }
 
-enum { POP_GAIN, POP_EVENT };
-typedef struct { int owner, kind; float value; } PopMeta;
-static PopMeta s_popm[MAX_POPUPS];
-
-static void popup_event(int owner, float x, float z, const char* text) {
-    int best = 0;
-    for (int k = 0; k < MAX_POPUPS; k++) {
-        if (!G.pops[k].alive) { best = k; break; }
-        if (G.pops[k].age > G.pops[best].age) best = k;
+// only what a person did or suffered is called out: what two cpus do to each other shows on the floor
+static Callout* new_callout(int owner, float x, float z) {
+    Callout* c = G.calls[owner];
+    if (c[0].alive) {
+        c[1] = c[0];
+        c[1].age = maxf(c[1].age, 0.95f);
     }
-    Popup* p = &G.pops[best];
-    p->alive = true;
-    p->x = x; p->z = z; p->age = 0;
-    p->col = PLAYER_COLORS[owner];
-    snprintf(p->text, sizeof p->text, "%s", text);
-    s_popm[best] = (PopMeta){owner, POP_EVENT, 0};
+    c[0] = (Callout){.alive = true, .owner = owner, .x = x, .z = z};
+    return &c[0];
 }
 
-// rapid gains from one player merge into a single rising "+x.x%" per half second
-static void popup_gain(int owner, float x, float z, float pct) {
-    for (int k = 0; k < MAX_POPUPS; k++) {
-        Popup* p = &G.pops[k];
-        if (p->alive && s_popm[k].owner == owner && s_popm[k].kind == POP_GAIN && p->age < 0.5f) {
-            s_popm[k].value += pct;
-            snprintf(p->text, sizeof p->text, "+%.1f%%", s_popm[k].value);
-            return;
-        }
-    }
-    if (pct < 0.5f) return;
-    char buf[16];
-    snprintf(buf, sizeof buf, "+%.1f%%", pct);
-    popup_event(owner, x, z, buf);
-    for (int k = 0; k < MAX_POPUPS; k++)
-        if (G.pops[k].alive && G.pops[k].age == 0 && s_popm[k].owner == owner) { s_popm[k].kind = POP_GAIN; s_popm[k].value = pct; }
+// rapid gains merge into a single rising "+x.x%"
+static void call_gain(int owner, float x, float z, float pct) {
+    Callout* c = &G.calls[owner][0];
+    if (!is_human(owner)) return;
+    if (c->alive && c->age < 0.5f) c->gain += pct;
+    else if (pct >= 0.5f) new_callout(owner, x, z)->gain = pct;
+}
+
+// other: whoever it was done to, -1 for nobody
+static void call_event(int owner, int other, float x, float z, const char* text, float gain) {
+    if (!is_human(owner) && (other < 0 || !is_human(other))) return;
+    Callout* c = &G.calls[owner][0];
+    // the bomb that hit someone also painted: one line says both
+    if (!(c->alive && c->age < 0.12f && !c->text)) c = new_callout(owner, x, z);
+    c->text = text;
+    c->gain += gain;
 }
 
 static void clamp_in_arena(float* x, float* z, float margin) {
@@ -241,7 +234,7 @@ static void reset_players(void) {
     }
     memset(G.bombs, 0, sizeof G.bombs);
     memset(G.pk, 0, sizeof G.pk);
-    memset(G.pops, 0, sizeof G.pops);
+    memset(G.calls, 0, sizeof G.calls);
     memset(G.lead_time, 0, sizeof G.lead_time);
     G.lead_changes = 0;
     G.lead_now = -1;
@@ -306,7 +299,6 @@ static void init(const MatchSetup* s) {
     test_exempt_frame();
     memset(&G, 0, sizeof G);
     memset(s_prof_max, 0, sizeof s_prof_max);
-    memset(s_popm, 0, sizeof s_popm);
     s_fail_logs = 0;
     G.setup = *s;
     G.n = clampi(s->count, 1, MAX_PLAYERS);
@@ -452,7 +444,7 @@ static void credit(int i, const PaintResult* r, float x, float z, bool show) {
     }
     if (show) {
         float pct = 100.0f * r->gained / grid_paintable();
-        popup_gain(i, x, z, pct);
+        call_gain(i, x, z, pct);
         if (r->gained >= 90 && p->stun_t <= 0) face(p, FACE_HAPPY, 0.8f);
         if (r->gained >= 170 && p->voice_t <= 0) {
             sfx_play(SFX_VOICE_YAY, 0.45f, voice_pitch(i), pan_of(x, z));
@@ -486,7 +478,7 @@ static void stun(int v, int by, float t) {
     sfx_play(SFX_VOICE_OOF, 0.7f, voice_pitch(v), pan);
     fxb(FX_DROP, W(p->x, PEB_SCALE * 0.9f, p->z), 12, 3.5f, paint_color(by), 0.2f);
     fxb(FX_SPARK, W(p->x, PEB_SCALE * 1.1f, p->z), 6, 3.0f, rgb(255, 250, 230), 0.22f);
-    popup_event(by, p->x, p->z, "Direct hit");
+    call_event(by, v, p->x, p->z, "Direct hit", 0);
     rumble(v, 16);
     rumble(by, 6);
 }
@@ -594,7 +586,7 @@ static void bump(int i, int j) {
     }
     if (what) {
         p->thefts++;
-        popup_event(i, o->x, o->z, what);
+        call_event(i, j, o->x, o->z, what, 0);
         sfx_play(SFX_COIN, 0.7f, 1.2f, pan_of(o->x, o->z));
         face(p, FACE_GRIN, 0.8f);
     }
@@ -656,9 +648,7 @@ static void burst(int i) {
     p->pose.squash = -0.35f;
     p->squash_v = 0;
     face(p, FACE_SHOUT, 1.0f);
-    char buf[24];
-    snprintf(buf, sizeof buf, "Burst +%.1f%%", 100.0f * res.gained / grid_paintable());
-    popup_event(i, p->x, p->z, buf);
+    call_event(i, -1, p->x, p->z, "Burst", 100.0f * res.gained / grid_paintable());
     rumble(i, 20);
 }
 
@@ -684,9 +674,7 @@ static void process_loops(void) {
         p->pockets++;
         p->pocket_cells += got;
         if (got >= 40) {
-            char buf[24];
-            snprintf(buf, sizeof buf, "Encircled +%.1f%%", 100.0f * got / grid_paintable());
-            popup_event(i, cx, cz, buf);
+            call_event(i, -1, cx, cz, "Encircled", 100.0f * got / grid_paintable());
             world_life_react(LIFE_CHEER);
             fxs(FX_RING, W(cx, 0.05f, cz), v3(0, 0, 0), paint_color(i), sqrtf(got) * CELL * 0.9f + 0.8f, 0.5f);
             fxb(FX_DROP, W(cx, 0.1f, cz), 10, 3.0f, paint_color(i), 0.2f);
@@ -768,7 +756,7 @@ static void step_pickups(void) {
             fxb(FX_SPARK, W(pk->x, 0.7f, pk->z), 10, 4.0f, rgb(255, 246, 210), 0.3f);
             float pan = pan_of(pk->x, pk->z);
             sfx_play(SFX_COIN, 0.8f, 1.0f, pan);
-            popup_event(i, pk->x, pk->z, PK_NAME[pk->kind]);
+            call_event(i, -1, pk->x, pk->z, PK_NAME[pk->kind], 0);
             face(p, FACE_GRIN, 0.9f);
             p->pose.squash = 0.2f;
             rumble(i, 8);
@@ -1024,7 +1012,7 @@ static void gather_and_step(bool act) {
         if (dropped != G.dc[i]) {
             G.dc[i] = dropped;
             if (dropped && !G.bot[i]) ai_init(i, 1, ARCH_PAINTER, G.setup.seed + i * 17);
-            popup_event(i, p->x, p->z, dropped ? "CPU COVERING" : "BACK IN");
+            call_event(i, i, p->x, p->z, dropped ? "CPU is covering" : "Back in control", 0);
             if (test_active()) test_log("paint: slot %d remote %s at play frame %d", i, dropped ? "disconnected" : "reconnected", G.play_frames);
         }
         t0 = prof_now();
@@ -1396,8 +1384,9 @@ static bool update(void) {
             break;
     }
     if (G.fuzz && G.phase != PH_PLAY) check_invariants();
-    for (int k = 0; k < MAX_POPUPS; k++)
-        if (G.pops[k].alive && (G.pops[k].age += DT) > 1.3f) G.pops[k].alive = false;
+    for (int i = 0; i < G.n; i++)
+        for (int k = 0; k < 2; k++)
+            if (G.calls[i][k].alive && (G.calls[i][k].age += DT) > 1.3f) G.calls[i][k].alive = false;
     for (int i = 0; i < G.n; i++) update_pose(i);
     // the fountain runs in the leader's paint
     bool led = G.leader >= 0 && G.phase != PH_CARD && G.phase != PH_COUNT;
@@ -1726,6 +1715,12 @@ static float tag_clear_of_clock(float ax, float ay, const char* text) {
     return ax < cx ? cx - cw - hw : cx + cw + hw;
 }
 
+// a small arrowhead over a head, rimmed in white so it holds on any paint
+static void marker(float x, float y, GXColor c, float a) {
+    d2_tri(x - 8.5f, y - 12.5f, x + 8.5f, y - 12.5f, x, y + 1.5f, with_alpha(WHITE, a * 0.95f));
+    d2_tri(x - 5.6f, y - 10.8f, x + 5.6f, y - 10.8f, x, y - 1.6f, with_alpha(c, a));
+}
+
 static void draw_hud(void) {
     d2_begin();
     text_font(FONT_UI);
@@ -1734,26 +1729,31 @@ static void draw_hud(void) {
     if (show_play) {
         // every world-anchored tag and callout goes through labels so nothing overlaps
         labels_begin();
+        float intro = G.phase == PH_COUNT ? 1 : 1 - smoothstep(2.5f, 3.5f, G.play_frames * DT);
         for (int i = 0; i < G.n; i++) {
             Player* p = &G.pl[i];
             float ux, uy;
             if (!gfx_project(W(p->x, PEB_SCALE * 1.1f + 0.2f, p->z), &ux, &uy)) continue;
+            // people keep their tag. a cpu introduces itself, then wears just a marker in its color
             char tag[24];
             if (is_human(i)) snprintf(tag, sizeof tag, p->super >= 1 && G.phase == PH_PLAY ? "P%d  Burst ready" : "P%d", i + 1);
             else snprintf(tag, sizeof tag, "%s", G.setup.peb[i].name);
-            labels_add(i, tag_clear_of_clock(ux, uy, tag), uy, tag, PLAYER_COLORS_DARK[i], WHITE, is_human(i) ? 3 : 2, 0.95f);
+            float a = is_human(i) ? 1 : intro;
+            if (a < 1) marker(ux, uy - 3, PLAYER_COLORS[i], 1 - a);
+            labels_add(i, tag_clear_of_clock(ux, uy, tag), uy + 8, tag, PLAYER_COLORS_DARK[i], WHITE, is_human(i) ? 3 : 2, 0.95f * a);
         }
-        for (int k = 0; k < MAX_POPUPS; k++) {
-            const Popup* pp = &G.pops[k];
-            if (!pp->alive) continue;
-            float ux, uy, age = pp->age;
-            if (!gfx_project(W(pp->x, 1.6f + age * 1.1f, pp->z), &ux, &uy)) continue;
-            uy = maxf(uy, 96);
-            float a = saturate(age / 0.12f) * (1 - smoothstep(0.95f, 1.3f, age));
-            int o = s_popm[k].owner;
-            if (s_popm[k].kind == POP_GAIN) labels_add(10 + k, ux, uy, pp->text, PLAYER_COLORS_DARK[o], WHITE, 1, a);
-            else labels_add(10 + k, ux, uy, pp->text, NAVY, PLAYER_COLORS[o], 1, a);
-        }
+        for (int i = 0; i < G.n; i++)
+            for (int k = 0; k < 2; k++) {
+                const Callout* c = &G.calls[i][k];
+                float ux, uy, age = c->age;
+                if (!c->alive || !gfx_project(W(c->x, 1.8f + age * 1.1f, c->z), &ux, &uy)) continue;
+                char text[24];
+                if (c->text && c->gain >= 0.05f) snprintf(text, sizeof text, "%s +%.1f%%", c->text, c->gain);
+                else if (c->text) snprintf(text, sizeof text, "%s", c->text);
+                else snprintf(text, sizeof text, "+%.1f%%", c->gain);
+                float a = saturate(age / 0.12f) * (1 - smoothstep(0.95f, 1.3f, age));
+                labels_add(10 + i * 2 + k, ux, maxf(uy, 100), text, c->text ? NAVY : PLAYER_COLORS_DARK[i], c->text ? PLAYER_COLORS[i] : WHITE, 1, a);
+            }
         labels_draw();
         char lbl[MAX_PLAYERS][12];
         const char* labels[MAX_PLAYERS] = {0};

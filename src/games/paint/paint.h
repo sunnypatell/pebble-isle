@@ -100,8 +100,8 @@ typedef struct { bool alive; int owner; bool mega; float x0, z0, x1, z1, t, dur,
 typedef struct { bool alive; int kind; float x, z, t, life; } Pickup;
 #define MAX_PICKUPS 3
 
-typedef struct { bool alive; float x, z, age; char text[24]; GXColor col; } Popup;
-#define MAX_POPUPS 10
+// what just happened to a player, and the floor it won them: "Direct hit", "+2.1%", "Encircled +1.4%"
+typedef struct { bool alive; int owner; float x, z, age, gain; const char* text; } Callout;
 
 enum { PH_CARD, PH_COUNT, PH_PLAY, PH_TIMEUP, PH_TALLY, PH_RESULT, PH_LADDER_END };
 
@@ -133,7 +133,7 @@ typedef struct {
     Player pl[MAX_PLAYERS];
     Bomb bombs[MAX_BOMBS];
     Pickup pk[MAX_PICKUPS]; float pk_timer, pk_rate; bool final_drop;
-    Popup pops[MAX_POPUPS];
+    Callout calls[MAX_PLAYERS][2];   // the live one, and the last one fading out
     int skill[MAX_PLAYERS], arch[MAX_PLAYERS];
     bool bot[MAX_PLAYERS];
     float pct[MAX_PLAYERS];
