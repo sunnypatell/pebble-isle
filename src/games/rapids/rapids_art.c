@@ -10,7 +10,7 @@
 #include "../../core/test.h"
 #include "../../core/world.h"
 
-Texture g_tx_foam, g_tx_ripple, g_tx_rock, g_tx_grain, g_tx_bed, g_tx_puff, g_tx_fern, g_tx_beam, g_tx_fall, g_tx_banner, g_tx_glint;
+Texture g_tx_foam, g_tx_ripple, g_tx_rock, g_tx_grain, g_tx_bed, g_tx_puff, g_tx_fern, g_tx_beam, g_tx_fall, g_tx_banner, g_tx_glint, g_tx_ramp;
 float g_shake;
 u32 g_cost[8];
 static u32 s_cost_shown[8];
@@ -77,6 +77,12 @@ static float tfbm(float u, float v, int fx, int fy, int oct, u32 seed) {
     return s / n;
 }
 
+// a bright line wherever a noise field crosses zero
+static float crest(float n, float sharp) {
+    float c = saturate(1.0f - fabsf(n) * sharp);
+    return c * c;
+}
+
 // ---------------------------------------------------------------- textures
 
 static u8* s_tmp;
@@ -88,28 +94,77 @@ static void put(int w, int x, int y, float r, float g, float b, float a) {
     p[2] = (u8)clampf(b * 255, 0, 255);
     p[3] = (u8)clampf(a * 255, 0, 255);
 }
+// intensity maps: gx's i8 format is read from the alpha channel
+static void put_i(int w, int x, int y, float i) { put(w, x, y, i, i, i, i); }
+
+// chipped stone: the upper envelope of one leaning plane per cell, tileable over nx by ny cells
+typedef struct { float x, y, h, gx, gy; } Chip;
+static float chipped(const Chip* cell, int nx, int ny, float u, float v) {
+    u *= nx;
+    v *= ny;
+    int x0 = (int)floorf(u), y0 = (int)floorf(v);
+    float top = -9;
+    for (int j = y0 - 2; j <= y0 + 2; j++)
+        for (int i = x0 - 2; i <= x0 + 2; i++) {
+            const Chip* c = &cell[(j + 4 * ny) % ny * nx + (i + 4 * nx) % nx];
+            float dx = u - i - c->x, dy = v - j - c->y;
+            top = maxf(top, c->h - sqrtf(dx * dx + dy * dy) + dx * c->gx + dy * c->gy);
+        }
+    return top;
+}
+
+// layered rock: a relief of chipped beds lit from the sky, with shade under every ledge
+static void rock_texture(void) {
+    enum { N = 128 };
+    static const int GRID[2][2] = {{3, 7}, {7, 14}};
+    static Chip cell[2][7 * 14];
+    for (int k = 0; k < 2; k++)
+        for (int y = 0; y < GRID[k][1]; y++)
+            for (int x = 0; x < GRID[k][0]; x++) {
+                u32 q = 75 + 16 * k;
+                cell[k][y * GRID[k][0] + x] = (Chip){0.5f + 0.45f * hf(x, y, q), 0.5f + 0.45f * hf(x, y, q + 2), 0.35f * hf(x, y, q + 4),
+                                                     0.6f * hf(x, y, q + 6), 0.6f * hf(x, y, q + 8)};
+            }
+    float* h = pi_alloc(N * N * sizeof(float), 32, "rapids rock relief");
+    for (int y = 0; y < N; y++)
+        for (int x = 0; x < N; x++) {
+            float u = (float)x / N, v = (float)y / N;
+            float wu = u + 0.05f * tfbm(u, v, 3, 3, 3, 71), wv = v + 0.04f * tfbm(u, v, 3, 4, 3, 73);
+            h[y * N + x] = chipped(cell[0], 3, 7, wu, wv) + 0.35f * chipped(cell[1], 7, 14, wu, wv) + 0.14f * tfbm(u, v, 2, 20, 2, 93) +
+                           0.12f * tfbm(u, v, 8, 8, 3, 95);
+        }
+#define H(X, Y) h[((Y) & (N - 1)) * N + ((X) & (N - 1))]
+    for (int y = 0; y < N; y++)
+        for (int x = 0; x < N; x++) {
+            float gx = (H(x + 1, y) - H(x - 1, y)) * (N / 16.0f), gy = (H(x, y + 1) - H(x, y - 1)) * (N / 16.0f), mean = 0;
+            for (int j = -6; j <= 6; j += 3)
+                for (int i = -6; i <= 6; i += 3) mean += H(x + i, y + j);
+            float r = 0.74f - 0.28f * clampf(gy, -1.4f, 1.4f) - 0.15f * clampf(gx, -1.4f, 1.4f) + 0.6f * clampf(H(x, y) - mean / 25.0f, -0.4f, 0.2f);
+            put_i(N, x, y, maxf(r, 0.12f));
+        }
+#undef H
+    pi_free(h);
+}
 
 static void make_textures(void) {
     s_tmp = pi_alloc(128 * 128 * 4, 32, "rapids tex scratch");
-    // foam: lacy streaks stretched along the flow (v), with fizz between them
+    // foam: torn lace stretched along the flow (v), the water showing through its holes
     for (int y = 0; y < 128; y++)
         for (int x = 0; x < 128; x++) {
-            float u = x / 128.0f, v = y / 128.0f;
-            float st = tfbm(u, v, 12, 3, 4, 31);
-            float lace = tfbm(u, v, 24, 10, 3, 37);
-            float a = smoothstep(-0.05f, 0.45f, st) * (0.55f + 0.45f * smoothstep(-0.2f, 0.4f, lace));
-            float fizz = tnoise(u * 64, v * 40, 64, 40, 41);
-            a = saturate(a + 0.25f * smoothstep(0.55f, 0.9f, fizz));
-            float i = 0.86f + 0.14f * lace;
-            put(128, x, y, i, i, i, a);
+            float u = x / 128.0f, v = y / 128.0f, lace = tfbm(u, v, 24, 10, 3, 37);
+            float thick = crest(tfbm(u + 0.02f * lace, v + 0.03f * lace, 7, 3, 3, 31), 4.2f);
+            float thin = crest(tfbm(u - 0.02f * lace, v, 13, 6, 2, 35), 3.4f);
+            float a = saturate(1.15f * thick + 0.75f * thin * (0.35f + 0.65f * smoothstep(-0.25f, 0.2f, tfbm(u, v, 12, 3, 2, 39))));
+            a = a * (0.72f + 0.28f * smoothstep(-0.3f, 0.2f, lace)) + 0.2f * smoothstep(0.5f, 0.9f, tnoise(u * 64, v * 40, 64, 40, 41));
+            float i = 0.9f + 0.1f * lace;
+            put(128, x, y, i, i, i, saturate(a));
         }
     tex_create_mip(&g_tx_foam, 128, 128, s_tmp, GX_TF_IA8, true, 5);
-    // ripples: gentle wavelets around mid grey
+    // ripples: a net of light on calm water, mid grey on average
     for (int y = 0; y < 128; y++)
         for (int x = 0; x < 128; x++) {
-            float u = x / 128.0f, v = y / 128.0f;
-            float r = 0.5f + 0.34f * tfbm(u, v, 6, 3, 4, 53) + 0.1f * tnoise(u * 32, v * 16, 32, 16, 59);
-            put(128, x, y, r, r, r, 1);
+            float u = x / 128.0f, v = y / 128.0f, wu = u + 0.03f * tfbm(u, v, 4, 4, 2, 71), wv = v + 0.03f * tfbm(u, v, 4, 4, 2, 73);
+            put_i(128, x, y, 0.45f + 0.12f * crest(tfbm(wu, wv, 5, 5, 2, 53), 3.0f) + 0.06f * crest(tfbm(wu, wv, 11, 8, 2, 57), 2.6f));
         }
     tex_create_mip(&g_tx_ripple, 128, 128, s_tmp, GX_TF_I8, true, 5);
     // sun glitter: sparse flecks, a little wider across the flow than along it
@@ -121,31 +176,21 @@ static void make_textures(void) {
                 float g = dx == 0 ? 1.0f : 0.45f;
                 u8* p = &s_tmp[(y * 64 + ((x + dx + 64) & 63)) * 4];
                 u8 v = (u8)(g * 255);
-                if (v > p[0]) p[0] = p[1] = p[2] = v;
-                p[3] = 255;
+                if (v > p[3]) p[0] = p[1] = p[2] = p[3] = v;
             }
         }
     tex_create_mip(&g_tx_glint, 64, 64, s_tmp, GX_TF_I8, true, 3);
-    // rock: large patches and cracks, bright so it only darkens the vertex colour
-    for (int y = 0; y < 128; y++)
-        for (int x = 0; x < 128; x++) {
-            float u = x / 128.0f, v = y / 128.0f;
-            // bedding planes (fine dark lines that wander), the odd vertical joint, weathered speckle
-            float n = tfbm(u, v, 4, 4, 5, 71);
-            float wob = tfbm(u, v, 3, 2, 2, 73) * 0.05f;
-            float bed = fabsf(sinf((v + wob) * TAU_F * 7.0f + tnoise(u * 4, v * 7, 4, 7, 75) * 1.2f));
-            float line = 1.0f - smoothstep(0.0f, 0.16f, bed);
-            float joint = 1.0f - smoothstep(0.0f, 0.035f, fabsf(tfbm(u, v, 5, 1, 2, 77)));
-            float speck = tnoise(u * 64, v * 64, 64, 64, 79);
-            float r = 0.84f + 0.2f * n - 0.3f * line * (0.6f + 0.4f * n) - 0.28f * joint + 0.05f * speck;
-            put(128, x, y, r, r, r, 1);
-        }
+    // a plain ramp, sampled along the depth axis to fade things with distance
+    for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 32; x++) put_i(32, x, y, smoothstep(0.0f, 1.0f, x / 31.0f));
+    tex_create(&g_tx_ramp, 32, 8, s_tmp, GX_TF_I8, false, true);
+    rock_texture();
     tex_create_mip(&g_tx_rock, 128, 128, s_tmp, GX_TF_I8, true, 5);
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++) {
             float u = x / 64.0f, v = y / 64.0f;
-            float r = 0.5f + 0.2f * tfbm(u, v, 8, 8, 3, 79) + 0.09f * tnoise(u * 32, v * 32, 32, 32, 83);
-            put(64, x, y, r, r, r, 1);
+            float r = 0.72f + 0.17f * tfbm(u, v, 7, 7, 3, 79) + 0.07f * tnoise(u * 32, v * 32, 32, 32, 83);
+            put_i(64, x, y, r);
         }
     tex_create_mip(&g_tx_grain, 64, 64, s_tmp, GX_TF_I8, true, 4);
     // riverbed: rounded pebbles with dark gaps
@@ -164,7 +209,7 @@ static void make_textures(void) {
                 }
             float edge = smoothstep(0.0f, 3.5f, second - best);
             float r = (0.72f + 0.2f * shade) * (0.45f + 0.55f * edge);
-            put(128, x, y, r, r, r, 1);
+            put_i(128, x, y, r);
         }
     tex_create_mip(&g_tx_bed, 128, 128, s_tmp, GX_TF_I8, true, 5);
     // soft puff for spray, mist and foam patches
@@ -229,7 +274,7 @@ static void make_textures(void) {
 }
 
 static void free_textures(void) {
-    Texture* ts[] = {&g_tx_foam, &g_tx_ripple, &g_tx_rock, &g_tx_grain, &g_tx_bed, &g_tx_puff, &g_tx_fern, &g_tx_beam, &g_tx_fall, &g_tx_banner, &g_tx_glint};
+    Texture* ts[] = {&g_tx_foam, &g_tx_ripple, &g_tx_rock, &g_tx_grain, &g_tx_bed, &g_tx_puff, &g_tx_fern, &g_tx_beam, &g_tx_fall, &g_tx_banner, &g_tx_glint, &g_tx_ramp};
     for (int i = 0; i < ARRAY_LEN(ts); i++) tex_free(ts[i]);
 }
 

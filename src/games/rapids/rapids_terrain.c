@@ -57,6 +57,14 @@ GXColor light_rgb(GXColor b, V3 n, float vis) {
     return rgba((u8)clampf(r, 0, 255), (u8)clampf(g, 0, 255), (u8)clampf(bb, 0, 255), b.a);
 }
 
+// lifts the shade and rolls off the highlights, so a face in full sun keeps its colour
+static GXColor shoulder(GXColor c, float k) {
+    float m = maxf(maxf(c.r, c.g), maxf(c.b, 1)) / 255.0f;
+    return color_scale(c, (1.0f - expf(-k * m)) / m);
+}
+// rock is drawn under a relief and a grain map that take some light away: give it back at the vertices
+static GXColor rock_light(GXColor b, V3 n, float vis) { return shoulder(light_rgb(b, n, vis), 1.9f); }
+
 static GXColor mixc(GXColor a, GXColor b, float t) { return color_lerp(a, b, t); }
 
 // ---------------------------------------------------------------- sun and shape
@@ -317,9 +325,9 @@ static void build_water(Chunk* ch) {
                     float q = d / c.hw, depth = c.depth * (1.0f - 0.8f * q * q);
                     float clear = saturate((3.1f - c.speed) / 1.4f) * (1.0f - c.rough);
                     int si = clampi((int)(rows[r].s / CDS), 0, g_crs.n - 1);
-                    GXColor deep = rgb(10, 46, 52), shal = rgb(40, 96, 88), aer = rgb(84, 130, 124);
-                    if (s_thw[si][TH_ESTUARY] > 0.5f) { deep = rgb(18, 84, 102); shal = rgb(56, 146, 146); }
-                    if (s_thw[si][TH_FOREST] > 0.5f) { deep = rgb(14, 50, 44); shal = rgb(46, 98, 76); }
+                    float sea = s_thw[si][TH_ESTUARY], wood = s_thw[si][TH_FOREST];
+                    GXColor deep = mixc(mixc(rgb(34, 136, 168), rgb(44, 132, 124), wood), rgb(34, 164, 196), sea);
+                    GXColor shal = mixc(mixc(rgb(96, 204, 202), rgb(116, 192, 156), wood), rgb(120, 232, 224), sea), aer = rgb(182, 232, 234);
                     col = mixc(shal, deep, saturate(depth / 2.2f));
                     col = mixc(col, aer, saturate(c.rough * 0.35f + fm * 0.15f));
                     // the walls mirrored darkly in the water along the banks
@@ -330,12 +338,12 @@ static void build_water(Chunk* ch) {
                     col = mixc(col, sky, (0.06f + 0.1f * vis) * (1.0f - refl));
                     float a = lerpf(0.93f, 0.55f, clear);
                     if (fabsf(d) > c.hw - 1.0f) a *= 0.8f;
-                    col = light_rgb(col, v3(0, 1, 0), 0.3f + 0.7f * vis);
+                    col = shoulder(light_rgb(col, v3(0, 1, 0), 0.3f + 0.7f * vis), 2.1f);
                     // under the mountain the water goes dark, lit only where a shaft comes down
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light(si, p), c.cave));
                     col.a = (u8)(a * 255);
                 } else {
-                    col = light_rgb(rgb(236, 242, 238), v3(0, 1, 0), 0.35f + 0.65f * vis);
+                    col = shoulder(light_rgb(rgb(236, 242, 238), v3(0, 1, 0), 0.35f + 0.65f * vis), 2.6f);
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light((int)(rows[r].s / CDS), p), c.cave));
                     col.a = (u8)(fm * 255);
                 }
@@ -377,7 +385,7 @@ static void build_bed(Chunk* ch) {
             float vis = terrain_sun_vis(v3(p.x, c->y, p.z), &hint) * (1 - c->cave * 0.85f);
             GXColor col = color_scale(bed_color(i), 1.0f - 0.32f * saturate(depth / 2.4f));
             col = rgb((u8)(col.r * 0.78f), (u8)(col.g * 0.9f), (u8)(col.b * 0.88f));
-            col = light_rgb(col, v3(0, 1, 0), 0.3f + 0.7f * vis);
+            col = color_scale(light_rgb(col, v3(0, 1, 0), 0.3f + 0.7f * vis), 1.6f);   // the pebble map is dark
             mb_vert_uv(p, v3(0, 1, 0), col, d * 0.55f, i * CDS * 0.55f);
         }
     }
@@ -393,6 +401,7 @@ static void build_bed(Chunk* ch) {
 
 static void build_bank(Chunk* ch, int side) {
     static V3 P[CHUNK + 3][BCOLS];
+    static GXColor K[CHUNK + 1][BCOLS];
     int nr = ch->i1 - ch->i0 + 1;
     // one extra row each way for smooth normals across chunk seams
     for (int r = -1; r <= nr; r++) {
@@ -413,9 +422,9 @@ static void build_bank(Chunk* ch, int side) {
             V3 n = v3_norm(v3_cross(v3_sub(a, b), v3_sub(fw, bw)));
             if (v3_dot(n, v3_add(v3(0, 1.0f, 0), inward)) < 0) n = v3_scale(n, -1);
             float vis = terrain_sun_vis(v3_add(p, v3_scale(n, 0.3f)), &hint);
-            GXColor col = light_rgb(bank_color(i, side, k, p, n), n, vis);
+            K[r][k] = rock_light(bank_color(i, side, k, p, n), n, vis);
             // the texture runs along the river and up the face, so walls keep their grain
-            mb_vert_uv(p, n, col, i * CDS * 0.2f, p.y * 0.2f + E_COL[k] * 0.12f);
+            mb_vert_uv(p, n, K[r][k], i * CDS * 0.2f, p.y * 0.2f + E_COL[k] * 0.12f);
         }
     }
     for (int r = 0; r + 1 < nr; r++)
@@ -439,9 +448,7 @@ static void build_bank(Chunk* ch, int side) {
         int rr = rows[q], i = ch->i0 + rr;
         for (int k = 0; k < 7; k++) {
             V3 p = P[rr + 1][KC[k]];
-            V3 n = v3(0, 1, 0);
-            GXColor col = light_rgb(bank_color(i, side, KC[k], p, n), n, 0.8f);
-            mb_vert_uv(p, n, col, i * CDS * 0.2f, p.y * 0.2f + E_COL[KC[k]] * 0.12f);
+            mb_vert_uv(p, v3(0, 1, 0), K[rr][KC[k]], i * CDS * 0.2f, p.y * 0.2f + E_COL[KC[k]] * 0.12f);
         }
     }
     for (int q = 0; q + 1 < nlr; q++)
@@ -505,7 +512,7 @@ static void build_cave(Chunk* ch) {
                 float l = cave_light(a0 + r, p);
                 GXColor col = mixc(rgb(70, 66, 60), rgb(98, 92, 84), 0.5f + 0.5f * rn_noise2(p.x * 0.4f, p.y * 0.5f, 3));
                 if (p.y - c->y < 0.5f) col = color_scale(col, 0.7f);
-                col = color_scale(col, 0.25f + 0.95f * l);
+                col = color_scale(col, 1.6f * (0.25f + 0.95f * l));
                 mb_vert_uv(p, n, col, j * 0.5f, (a0 + r) * CDS * 0.35f);
             }
         }
@@ -529,7 +536,7 @@ static void build_cave(Chunk* ch) {
                 float top = maxf(c->wall[0], c->wall[1]) + 0.4f + 0.8f * rn_noise2((a0 + r) * 0.2f, j * 0.9f, 17);
                 V3 p = v3(c->x + c->tz * d, c->y + top, c->z - c->tx * d);
                 float vis = terrain_sun_vis(v3_add(p, v3(0, 0.3f, 0)), &hint);
-                GXColor col = light_rgb(mixc(rgb(84, 118, 64), rgb(110, 132, 80), 0.5f + 0.5f * rn_noise2(p.x * 0.3f, p.z * 0.3f, 9)), v3(0, 1, 0), vis);
+                GXColor col = rock_light(mixc(rgb(84, 118, 64), rgb(110, 132, 80), 0.5f + 0.5f * rn_noise2(p.x * 0.3f, p.z * 0.3f, 9)), v3(0, 1, 0), vis);
                 mb_vert_uv(p, v3(0, 1, 0), col, d * 0.3f, (a0 + r) * 0.3f);
             }
         }
@@ -566,8 +573,8 @@ static void build_cave(Chunk* ch) {
             V3 o = v3(c->x + c->tz * d, c->y + h, c->z - c->tx * d);
             float vis = terrain_sun_vis(v3_add(ring[j], v3_scale(face_n, 0.4f)), &hint);
             GXColor rc = theme_rock(TH_CAVE, o.y, rn_noise2(j * 0.7f, i * 0.3f, 4), 0);
-            mb_vert(ring[j], face_n, light_rgb(color_scale(rc, 0.8f), face_n, vis));
-            mb_vert(o, face_n, light_rgb(rc, face_n, vis));
+            mb_vert_uv(ring[j], face_n, rock_light(color_scale(rc, 0.8f), face_n, vis), cosf(a) * c->hw * 0.2f, (ring[j].y - c->y) * 0.2f);
+            mb_vert_uv(o, face_n, rock_light(rc, face_n, vis), d * 0.2f, h * 0.2f);
         }
         for (int j = 0; j + 1 < VCOLS; j++) {
             u16 a = (u16)(base + j * 2), b = (u16)(base + j * 2 + 1), cc = (u16)(base + j * 2 + 3), dd = (u16)(base + j * 2 + 2);
@@ -619,7 +626,7 @@ static void build_head(void) {
             col = mixc(col, mixc(rgb(66, 104, 50), rgb(98, 132, 64), rn_noise2(p.x, p.y, 7) * 0.5f + 0.5f), smoothstep(0.25f, 0.6f, n.y));
             col = color_scale(col, 1.0f - 0.45f * notch - 0.3f * (1.0f - smoothstep(0.0f, 2.0f, hy)));
             if (h >= NH - 2) col = mixc(col, rgb(72, 116, 58), 0.8f);
-            mb_vert_uv(p, n, light_rgb(col, n, vis), a * 0.55f, hy * 0.22f);
+            mb_vert_uv(p, n, rock_light(col, n, vis), a * 0.55f, hy * 0.22f);
         }
     for (int a = 0; a + 1 < NA; a++)
         for (int h = 0; h + 1 < NH; h++) {
@@ -732,7 +739,7 @@ void terrain_draw_opaque(void) {
             gfx_cull(GX_CULL_BACK);
         }
         if (ch->lid) gfx_draw_tex2(ch->lid, id, &g_tx_rock, &g_tx_grain, 4.0f, WHITE, false);
-        if (ch->portal) gfx_draw_unlit(ch->portal, id, WHITE);
+        if (ch->portal) gfx_draw_tex2(ch->portal, id, &g_tx_rock, &g_tx_grain, 4.0f, WHITE, false);
     }
     if (s_head && fr_visible(s_head_c, 30.0f)) { gfx_draw_tex2(s_head, id, &g_tx_rock, &g_tx_grain, 4.0f, WHITE, false); g_cost[COST_OTHER] += s_head->ntris; }
 

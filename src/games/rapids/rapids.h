@@ -196,7 +196,7 @@ enum { COST_BANK, COST_BED, COST_WATER, COST_ROCK, COST_VEG, COST_RAFT, COST_PEB
 extern float g_shake;
 
 // ---- art internals shared by rapids_art.c and rapids_terrain.c
-extern Texture g_tx_foam, g_tx_ripple, g_tx_rock, g_tx_grain, g_tx_bed, g_tx_puff, g_tx_fern, g_tx_beam, g_tx_fall, g_tx_banner, g_tx_glint;
+extern Texture g_tx_foam, g_tx_ripple, g_tx_rock, g_tx_grain, g_tx_bed, g_tx_puff, g_tx_fern, g_tx_beam, g_tx_fall, g_tx_banner, g_tx_glint, g_tx_ramp;
 float rn_noise2(float x, float y, u32 seed);
 float rn_fbm2(float x, float y, int oct, u32 seed);
 void  terrain_build(void);
