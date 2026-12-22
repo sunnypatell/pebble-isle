@@ -50,6 +50,7 @@ def main():
     shutil.copy(ROOT / "NOTICE", app / "NOTICE.txt")
     shutil.copy(ROOT / "THIRD_PARTY_NOTICES.md", app / "THIRD_PARTY_NOTICES.md")
     shutil.copy(ROOT / "assets/fonts/OFL.txt", app / "OFL-Barlow.txt")
+    shutil.copy(ROOT / "assets/licenses/newlib.txt", app / "COPYING-newlib.txt")
     z = ROOT / "build/dist/pebble-isle.zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as f:
         for p in app.rglob("*"):

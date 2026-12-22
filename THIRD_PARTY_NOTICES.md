@@ -10,7 +10,7 @@ This file ships with every binary release, as their licenses require.
 ### libogc
 
 Copyright (C) 2004 - 2025 Michael Wiedenbauer (shagkur), Dave Murphy (WinterMute).
-Portions derived from code written for the RTEMS project by On-Line Applications Research Corporation.
+Wii Remote interface also by Hector Martin (marcan); kernel (Tuxedo) copyright fincs, devkitPro.
 Source: https://github.com/devkitPro/libogc
 
 ```
@@ -26,6 +26,31 @@ applications, and to alter it and redistribute it freely, subject to the followi
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as
    being the original software.
 3. This notice may not be removed or altered from any source distribution.
+```
+
+The threading code derives from the RTEMS project (https://www.rtems.org):
+
+```
+COPYRIGHT (c) 1989-1999 On-Line Applications Research Corporation (OAR).
+Copyright (C) 1999  Eric Valette (eric.valette@free.fr)
+
+Redistribution and use in source and binary forms, with or without modification, are
+permitted provided that the following conditions are met:
+1. Redistributions of source code must retain the above copyright notice, this list of
+   conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of
+   conditions and the following disclaimer in the documentation and/or other materials
+   provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### libwiiuse (wiiuse, as distributed with libogc)
@@ -91,33 +116,88 @@ CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN I
 THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### libfat
+### libdvm (SD card and USB storage, distributed by devkitPro as libfat 2)
 
-Copyright (c) 2006 Michael "Chishm" Chisholm. Source: https://github.com/devkitPro/libfat
+Copyright fincs, devkitPro. Source: https://github.com/devkitPro/libdvm
 
 ```
-Redistribution and use in source and binary forms, with or without modification, are
-permitted provided that the following conditions are met:
-1. Redistributions of source code must retain the above copyright notice, this list of
-   conditions and the following disclaimer.
-2. Redistributions in binary form must reproduce the above copyright notice, this list of
-   conditions and the following disclaimer in the documentation and/or other materials
-   provided with the distribution.
-3. The name of the author may not be used to endorse or promote products derived from this
-   software without specific prior written permission.
+Zope Public License (ZPL) Version 2.1
 
-THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
-INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
-PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT,
-INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF
-THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+A copyright notice accompanies this license document that identifies
+the copyright holders.
+
+This license has been certified as open source. It has also been
+designated as GPL compatible by the Free Software Foundation (FSF).
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+ 1. Redistributions in source code must retain the accompanying
+    copyright notice, this list of conditions, and the following
+    disclaimer.
+
+ 2. Redistributions in binary form must reproduce the accompanying
+    copyright notice, this list of conditions, and the following
+    disclaimer in the documentation and/or other materials provided
+    with the distribution.
+
+ 3. Names of the copyright holders must not be used to endorse or
+    promote products derived from this software without prior written
+    permission from the copyright holders.
+
+ 4. The right to distribute this software or to use it for any purpose
+    does not give you the right to use Servicemarks (sm) or Trademarks
+    (tm) of the copyright holders. Use of them is covered by separate
+    agreement with the copyright holders.
+
+ 5. If any files are modified, you must cause the modified files to
+    carry prominent notices stating that you changed the files and the
+    date of any change.
+
+Disclaimer
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS ``AS IS'' AND ANY
+EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDERS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### FatFs (inside libdvm, with devkitPro's changes)
+
+Source: http://elm-chan.org/fsw/ff/ and https://github.com/devkitPro/fatfs-mod
+
+```
+FatFs - Generic FAT Filesystem module  R0.15a
+
+Copyright (C) 2024, ChaN, all right reserved.
+
+FatFs module is an open source software. Redistribution and use of FatFs in
+source and binary forms, with or without modification, are permitted provided
+that the following condition is met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this condition and the following disclaimer.
+
+This software is provided by the copyright holder and contributors "AS IS"
+and any warranties related to this software are DISCLAIMED.
+The copyright owner or contributors be NOT LIABLE for any damages caused
+by use of this software.
 ```
 
 ### newlib C library and gcc runtime (devkitPPC)
 
-The C standard library (newlib) is distributed under a collection of permissive licenses listed
-at https://sourceware.org/newlib/COPYING.NEWLIB. The gcc runtime support library (libgcc) is
-covered by the GCC Runtime Library Exception, which places no conditions on the compiled game.
+The C standard library (newlib) is a collection of permissively licensed parts. Its complete
+licence text is in [assets/licenses/newlib.txt](assets/licenses/newlib.txt) and ships with every
+binary release as `COPYING-newlib.txt`. The gcc runtime support library (libgcc) is covered by the
+GCC Runtime Library Exception, which places no conditions on the compiled game.
 
 ## fonts (assets/fonts, embedded into the game binary)
 
