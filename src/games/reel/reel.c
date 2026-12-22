@@ -853,6 +853,7 @@ static bool update(void) {
                 sfx_play(SFX_FANFARE, 0.8f, 1.0f, 0);
                 world_life_react(LIFE_APPLAUSE);
                 audio_loops_stop();
+                s_ann_t = 99;
                 log_store();
             }
             break;
