@@ -44,7 +44,7 @@ static const float PEB_MS[3] = {0.085f, 0.06f, 0.034f};
 // is wrong for a narrow lens and for whoever stands beside the camera
 #define PX_FULL 140.0f
 #define PX_REAL 40.0f
-#define PX_FIGA 15.0f
+#define PX_FIGA 17.0f
 #define PX_FIGB 5.0f
 #define PX_DOT 2.6f
 #define PX_KEEP 0.86f              // whoever has a level keeps it a little below its threshold
@@ -1073,7 +1073,7 @@ static void build_fisher(void) {
     for (int i = 0; i < 3; i++) {
         Mtx m;
         mtx_trs(m, v3(-0.6f + i * 0.6f, 0.62f, -2.0f), 0, v3(0.14f, 0.14f, 0.14f));
-        mb_sphere(m, 6, 4, orange);
+        mb_sphere(m, 5, 3, orange);
     }
     wb_box(v3(0.55f, 0.72f, -1.2f), v3(0.5f, 0.5f, 0.6f), 0, rgb(70, 96, 120));
     s_fisher = mb_end(0);
@@ -1271,14 +1271,11 @@ static void tpl_tube(Tpl* t, u8 part, int n, float r0, float r1, float y0, float
         tt_out(t, i0, i1, i1 + 1, out);
         tt_out(t, i0, i1 + 1, i0 + 1, out);
     }
-    if (caps & 1) {
-        int c = tv(t, 0, y1 + (y1 - y0) * 0.02f, 0, 0, 1, 0, part, role1);
-        for (int k = 0; k < n; k++) tt_out(t, b0 + k * 2 + 1, b0 + ((k + 1) % n) * 2 + 1, c, v3(0, 1, 0));
-    }
-    if (caps & 2) {
-        int c = tv(t, 0, y0, 0, 0, -1, 0, part, role0);
-        for (int k = 0; k < n; k++) tt_out(t, b0 + k * 2, b0 + ((k + 1) % n) * 2, c, v3(0, -1, 0));
-    }
+    for (int e = 0; e < 2; e++)
+        for (int k = 1; k + 1 < n && (caps & (e ? 2 : 1)); k++) {
+            int r = b0 + 1 - e;
+            tt_out(t, r, r + k * 2, r + k * 2 + 2, v3(0, e ? -1 : 1, 0));
+        }
 }
 
 // unit sphere, roles from a callback on the vertex direction
@@ -1719,64 +1716,84 @@ static void tpl_torso(Tpl* t, u8 part, int n, bool near) {
             tt_out(t, lo + k, lo + n + k1, lo + n + k, out);
         }
     }
-    int top = tv(t, 0, near ? 1.07f : 1.1f, 0, 0, 1, 0, part, R_SHIRT), rim = b0 + (rows - 1) * n;
-    for (int k = 0; k < n; k++) tt_out(t, rim + k, rim + (k + 1) % n, top, v3(0, 1, 0));
+    int rim = b0 + (rows - 1) * n;
+    for (int k = 1; k + 1 < n; k++) tt_out(t, rim, rim + k, rim + k + 1, v3(0, 1, 0));
 }
 
-// a cap of hair just outside the skull: high over the brow, down past the ears behind
-static void tpl_hair(Tpl* t, u8 part, int n, int rings) {
-    int top = tv(t, 0, 1.08f, -0.05f, 0, 1, 0, part, R_HAIR), b0 = t->nv;
-    for (int r = 1; r <= rings; r++)
+// a skull open at the top and the shell of hair that closes it (skin coloured on the bald): both have
+// their corners at the same angles, so neither shows through the other, and the face is one flat side
+static void tpl_head(Tpl* t, u8 skull, u8 hair, int n, bool near) {
+    static const float YN[3] = {0.62f, 0, -0.62f}, YF[2] = {0.5f, -0.5f};
+    const float* Y = near ? YN : YF;
+    int b0 = t->nv, rows = near ? 3 : 2;
+    float s[8], c[8], back = near ? -0.42f : -0.5f;
+    for (int k = 0; k < n; k++) { s[k] = sinf(TAU_F * k / n + PI_F / n); c[k] = cosf(TAU_F * k / n + PI_F / n); }
+    for (int r = 0; r < rows; r++)
         for (int k = 0; k < n; k++) {
-            float a = TAU_F * k / n + PI_F / n, front = smoothstep(-0.2f, 0.75f, cosf(a));
-            float low = lerpf(-0.42f, 0.5f, front), y = r == rings ? low : lerpf(1.0f, low, 0.42f);
-            float q = sqrtf(maxf(1 - y * y, 0)), g = 1.07f + 0.03f * (1 - front);
-            tv(t, sinf(a) * q * g, y * g, cosf(a) * q * g - 0.02f, sinf(a) * q, y + 0.15f, cosf(a) * q, part, R_HAIR);
+            float q = sqrtf(1 - Y[r] * Y[r]), g = near && r == 1 && c[k] < -0.2f ? 0.9f : 1.04f;
+            tv(t, s[k] * q * g, Y[r], c[k] * q * g, s[k] * q, Y[r], c[k] * q, skull, R_SKIN);
         }
-    for (int k = 0; k < n; k++) tt_out(t, top, b0 + k, b0 + (k + 1) % n, v3(0, 1, 0));
-    for (int r = 0; r + 1 < rings; r++)
+    int chin = tv(t, 0, -1, 0, 0, -1, 0, skull, R_SKIN), top;
+    for (int k = 0; k < n; k++) {
+        int k1 = (k + 1) % n;
+        V3 out = v3(s[k] + s[k1], 0, c[k] + c[k1]);
+        for (int r = 0; r + 1 < rows; r++) {
+            if (!r && c[k] < -0.2f && c[k1] < -0.2f) continue;     // under the hair
+            int a = b0 + r * n + k, b = b0 + r * n + k1;
+            tt_out(t, a, a + n, b + n, out);
+            tt_out(t, a, b + n, b, out);
+        }
+        tt_out(t, chin, b0 + (rows - 1) * n + k, b0 + (rows - 1) * n + k1, v3(out.x, -1, out.z));
+    }
+    top = tv(t, 0, 1.1f, -0.03f, 0, 1, 0, hair, R_HAIR);
+    b0 = t->nv;
+    for (int r = 0; r < 2; r++)
         for (int k = 0; k < n; k++) {
-            int a = b0 + r * n + k, b = b0 + r * n + (k + 1) % n;
-            V3 out = v3(t->p[a][0] + t->p[b][0], 0.4f, t->p[a][2] + t->p[b][2]);
-            tt_out(t, a, b, b + n, out);
-            tt_out(t, a, b + n, a + n, out);
+            float y = r ? lerpf(back, 0.5f, smoothstep(-0.2f, 0.75f, c[k])) : 0.66f, q = sqrtf(1 - y * y) * 1.11f;
+            tv(t, s[k] * q, y * 1.06f, c[k] * q - 0.02f, s[k] * q, y + 0.2f, c[k] * q, hair, R_HAIR);
         }
+    for (int k = 0; k < n; k++) {
+        int a = b0 + k, b = b0 + (k + 1) % n;
+        V3 out = v3(t->p[a][0] + t->p[b][0], 0.4f, t->p[a][2] + t->p[b][2]);
+        tt_out(t, top, a, b, v3(0, 1, 0));
+        tt_out(t, a, b, b + n, out);
+        tt_out(t, a, b + n, a + n, out);
+    }
 }
 
 static void build_figure_templates(void) {
     // near: knees, elbows, hands and shoes, a neck, and hair as its own shape
-    s_tA = tpl_new(260, 300);
+    s_tA = tpl_new(190, 226);
     Tpl* t = s_tA;
     for (int i = 0; i < 2; i++) {
-        tpl_tube(t, (u8)(PA_THIGH0 + i), 5, 1.0f, 0.84f, 0, 1.02f, R_PANTS, R_PANTS, 0, 0);
-        tpl_tube(t, (u8)(PA_SHIN0 + i), 5, 1.0f, 0.78f, -0.02f, 1, R_SHIN, R_SHIN, 0, 0);
-        tpl_tube(t, (u8)(PA_UARM0 + i), 5, 1.05f, 1.0f, -0.12f, 1.02f, R_SHIRT, R_SHIRT, 3, 0);
-        tpl_tube(t, (u8)(PA_FARM0 + i), 5, 0.92f, 0.76f, -0.02f, 1, R_ARM, R_ARM, 0, 0);
-        tpl_sphere(t, (u8)(PA_HAND0 + i), 4, 3, skin_role);
-        tpl_tube(t, (u8)(PA_FOOT0 + i), 5, 0.85f, 1.0f, 0, 1, R_SHOES, R_SHOES, 3, 0);
+        tpl_tube(t, (u8)(PA_THIGH0 + i), 4, 1.05f, 0.88f, 0, 1.02f, R_PANTS, R_PANTS, 0, 0);
+        tpl_tube(t, (u8)(PA_SHIN0 + i), 4, 1.05f, 0.82f, -0.02f, 1, R_SHIN, R_SHIN, 0, 0);
+        tpl_tube(t, (u8)(PA_UARM0 + i), 4, 1.1f, 1.05f, -0.12f, 1.02f, R_SHIRT, R_SHIRT, 2, 0);
+        tpl_tube(t, (u8)(PA_FARM0 + i), 4, 0.96f, 0.8f, -0.02f, 1, R_ARM, R_ARM, 0, 0);
+        tpl_sphere(t, (u8)(PA_HAND0 + i), 4, 2, skin_role);
+        tpl_tube(t, (u8)(PA_FOOT0 + i), 4, 1.0f, 1.2f, 0, 1, R_SHOES, R_SHOES, 3, PI_F * 0.25f);
     }
     tpl_torso(t, PA_TORSO, 6, true);
-    tpl_tube(t, PA_NECK, 4, 1, 0.9f, 0, 1, R_SKIN, R_SKIN, 0, 0);
-    tpl_sphere(t, PA_HEAD, 8, 5, skin_role);
+    tpl_tube(t, PA_NECK, 3, 1.1f, 1.0f, 0, 1, R_SKIN, R_SKIN, 0, 0);
+    tpl_head(t, PA_HEAD, PA_HAIR, 8, true);
     for (int s = -1; s <= 1; s += 2) {
-        float ex = s * 0.33f, ey = 0.02f, ez = 0.955f, w = 0.075f, h = 0.12f;
-        int a = tv(t, ex - w, ey, ez, 0, 0, 1, PA_HEAD, R_EYE), b = tv(t, ex, ey - h, ez, 0, 0, 1, PA_HEAD, R_EYE);
-        int c = tv(t, ex + w, ey, ez, 0, 0, 1, PA_HEAD, R_EYE), d = tv(t, ex, ey + h, ez - 0.01f, 0, 0, 1, PA_HEAD, R_EYE);
+        float ex = s * 0.32f, ez = 0.975f, w = 0.075f, h = 0.12f;
+        int a = tv(t, ex - w, 0, ez, 0, 0, 1, PA_HEAD, R_EYE), b = tv(t, ex, -h, ez - 0.04f, 0, 0, 1, PA_HEAD, R_EYE);
+        int c = tv(t, ex + w, 0, ez, 0, 0, 1, PA_HEAD, R_EYE), d = tv(t, ex, h, ez - 0.04f, 0, 0, 1, PA_HEAD, R_EYE);
         tt_out(t, a, b, c, v3(0, 0, 1));
         tt_out(t, a, c, d, v3(0, 0, 1));
     }
-    tpl_hair(t, PA_HAIR, 8, 2);
     // long hair hangs behind as a curved sheet (y 0..1 down from the nape)
-    for (int k = 0; k <= 3; k++) {
-        float a = PI_F + (k / 3.0f - 0.5f) * 2.6f;
-        for (int r = 0; r < 2; r++) tv(t, sinf(a) * (r ? 0.86f : 1.04f), (float)r, cosf(a) * (r ? 0.8f : 1.02f), sinf(a), 0, cosf(a), PA_LOCKS, R_HAIR);
+    for (int k = 0; k <= 2; k++) {
+        float a = PI_F + (k - 1) * 1.3f;
+        for (int r = 0; r < 2; r++) tv(t, sinf(a) * (r ? 0.9f : 1.05f), (float)r, cosf(a) * (r ? 0.95f : 1.12f), sinf(a), 0, cosf(a), PA_LOCKS, R_HAIR);
     }
-    for (int k = 0; k < 3; k++) {
-        int q = t->nv - 8 + k * 2;
+    for (int k = 0; k < 2; k++) {
+        int q = t->nv - 6 + k * 2;
         tt_both(t, q, q + 2, q + 3, q + 1);
     }
     // far: straight limbs, the same hard colour edges
-    s_tB = tpl_new(100, 110);
+    s_tB = tpl_new(86, 88);
     t = s_tB;
     for (int i = 0; i < 2; i++) {
         tpl_tube(t, (u8)(PB_THIGH0 + i), 3, 1.0f, 0.9f, 0, 1, R_PANTS, R_PANTS, 0, 0);
@@ -1784,8 +1801,7 @@ static void build_figure_templates(void) {
         tpl_tube(t, (u8)(PB_ARM0 + i), 3, 1.0f, 0.85f, 0, 1, R_ARM, R_ARM, 0, 0);
     }
     tpl_torso(t, PB_TORSO, 4, false);
-    tpl_sphere(t, PB_HEAD, 6, 3, skin_role);
-    tpl_hair(t, PB_HAIR, 5, 1);
+    tpl_head(t, PB_HEAD, PB_HAIR, 6, false);
 }
 
 static void part_none(PartT* q, V3 at) { part_frame(q, at, v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), 0, 0, 0); }
@@ -1798,7 +1814,7 @@ static void fig_parts_A(const Agent* a, const Skel* s, PartT* q) {
         part_seg(&q[PA_UARM0 + i], s->sh[i], s->el[i], 0.037f * lw, 0.037f * lw, s->right);
         part_seg(&q[PA_FARM0 + i], s->el[i], s->hand[i], 0.034f * lw, 0.034f * lw, s->right);
         V3 fa = v3_norm(v3_sub(s->hand[i], s->el[i]));
-        part_seg(&q[PA_HAND0 + i], v3_add(s->hand[i], v3_scale(fa, 0.012f)), v3_add(s->hand[i], v3_scale(fa, 0.062f)), 0.034f, 0.03f, s->right);
+        part_seg(&q[PA_HAND0 + i], v3_add(s->hand[i], v3_scale(fa, 0.012f)), v3_add(s->hand[i], v3_scale(fa, 0.066f)), 0.038f, 0.036f, s->right);
         V3 heel = v3_sub(s->ank[i], v3_scale(v3_sub(s->toe[i], s->ank[i]), 0.35f));
         heel.y = s->toe[i].y;
         part_seg(&q[PA_FOOT0 + i], heel, s->toe[i], 0.047f, 0.038f, s->right);
@@ -1806,8 +1822,8 @@ static void fig_parts_A(const Agent* a, const Skel* s, PartT* q) {
     part_seg(&q[PA_TORSO], s->pelvis, v3_add(s->chest, v3_scale(s->up, 0.02f)), 0.118f * s->wx, 0.086f * s->wz, s->right);
     part_seg(&q[PA_NECK], s->chest, v3_sub(s->head, v3_scale(s->up, hy * 0.55f)), 0.042f, 0.042f, s->right);
     part_frame(&q[PA_HEAD], s->head, s->right, s->up, s->fwd, hx, hy, hz);
-    if (a->hair) part_frame(&q[PA_HAIR], s->head, s->right, s->up, s->fwd, hx, hy, hz);
-    else part_none(&q[PA_HAIR], s->head);
+    float hk = a->hair ? 1.0f : 0.95f;
+    part_frame(&q[PA_HAIR], s->head, s->right, s->up, s->fwd, hx * hk, hy * hk, hz * hk);
     if (a->hair == 2) part_frame(&q[PA_LOCKS], v3_add(s->head, v3_scale(s->up, hy * 0.1f)), s->right, v3_scale(s->up, -1), s->fwd, hx, hy * 2.1f, hz);
     else part_none(&q[PA_LOCKS], s->head);
 }
@@ -1821,9 +1837,9 @@ static void fig_parts_B(const Agent* a, const Skel* s, PartT* q) {
         part_seg(&q[PB_ARM0 + i], s->sh[i], s->hand[i], 0.036f * lw, 0.036f * lw, s->right);
     }
     part_seg(&q[PB_TORSO], s->pelvis, v3_add(s->chest, v3_scale(s->up, 0.02f)), 0.118f * s->wx, 0.086f * s->wz, s->right);
+    float hk = a->hair ? s->hs : s->hs * 0.95f;
     part_frame(&q[PB_HEAD], s->head, s->right, s->up, s->fwd, HX * s->hs * s->hsx, HY * s->hs, HZ * s->hs);
-    if (a->hair) part_frame(&q[PB_HAIR], s->head, s->right, s->up, s->fwd, HX * s->hs * s->hsx, HY * s->hs, HZ * s->hs);
-    else part_none(&q[PB_HAIR], s->head);
+    part_frame(&q[PB_HAIR], s->head, s->right, s->up, s->fwd, HX * hk * s->hsx, HY * hk, HZ * hk);
 }
 
 static void build_cuts(Tpl* t, Cut* cut, int n, int step) {
