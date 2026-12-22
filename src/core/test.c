@@ -7,7 +7,7 @@
 #include "gfx.h"
 #include "mem.h"
 
-#include <fat.h>
+#include <dvm.h>
 #include <malloc.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -17,12 +17,13 @@
 #include <ogc/lwp_watchdog.h>
 #include <ogc/machine/processor.h>
 #include <ogc/stm.h>
+#include <ogc/usbstorage.h>
+#include <sdcard/wiisd_io.h>
 
 #define MAX_KV 48
 #define MAX_PENDING 8
 
-static bool s_sd, s_active;
-static char s_root[16] = "sd:/pebble";   // where saves live: the sd card, or usb on consoles without one
+static bool s_active;
 static FILE* s_log;
 static char s_key[MAX_KV][160], s_val[MAX_KV][160];
 static int s_nkv;
@@ -60,15 +61,10 @@ static void trim(char* s) {
     if (b != s) memmove(s, b, strlen(b) + 1);
 }
 
+static bool storage_open(void);
+
 void test_init(void) {
-    s_sd = fatInitDefault();
-    if (!s_sd) return;
-    // the wii mini has no sd slot, and some players keep homebrew on a usb drive
-    {
-        struct stat st;
-        if (stat("sd:/", &st) != 0 && stat("usb:/", &st) == 0) snprintf(s_root, sizeof s_root, "usb:/pebble");
-    }
-    mkdir(s_root, 0777);
+    if (!storage_open()) return;
     FILE* f = fopen("sd:/pebble/autotest.txt", "r");
     if (!f) return;
     char line[160];
@@ -361,7 +357,7 @@ void test_finish_now(bool pass, const char* reason) {
     log_sync();
     fclose(s_log);
     s_log = NULL;
-    fatUnmount("sd:");
+    storage_close();
     // ask the power controller directly and halt. SYS_ResetSystem tears subsystems down first,
     // and their callbacks firing late in that window crashed or hung runs after a clean finish
     STM_ShutdownToStandby();
@@ -371,12 +367,61 @@ void test_finish_now(bool pass, const char* reason) {
     for (;;) {}
 }
 
-bool storage_available(void) { return s_sd; }
+// ---------------------------------------------------------------- storage
+
+static const char* s_root = "sd:/pebble";
+static bool s_mounted;
+static volatile bool s_saving_ok;        // the last write is really on the card
+static volatile bool s_write_err;
+static DISC_INTERFACE s_slot;
+static FN_MEDIUM_WRITESECTORS s_usb_raw;
+
+// the fat library reports success even when its cache never reached the card, so writes are watched
+static bool sd_write(sec_t at, sec_t n, const void* buf) {
+    bool ok = __io_wiisd.writeSectors(at, n, buf);
+    if (!ok) s_write_err = true;
+    return ok;
+}
+
+static bool usb_write(sec_t at, sec_t n, const void* buf) {
+    bool ok = s_usb_raw(at, n, buf);
+    if (!ok) s_write_err = true;
+    return ok;
+}
+
+static bool mount_sd(void) {
+    s_slot = __io_wiisd;
+    s_slot.writeSectors = sd_write;
+    return dvmProbeMountDiscIface("sd", &s_slot, 4, 64) && FindDevice("sd:") >= 0;
+}
+
+static bool mount_usb(void) {
+    // hooked in place: the library recognises a drive's sector size by this interface's address
+    if (!s_usb_raw) { s_usb_raw = __io_usbstorage.writeSectors; __io_usbstorage.writeSectors = usb_write; }
+    return dvmProbeMountDiscIface("usb", &__io_usbstorage, 4, 64) && FindDevice("usb:") >= 0;
+}
+
+static bool on_usb(void) { return s_root[0] == 'u'; }
+
+static void unmount(void) {
+    dvmUnmountVolume(on_usb() ? "usb:" : "sd:");
+    if (on_usb()) __io_usbstorage.shutdown();
+    else __io_wiisd.shutdown();
+}
+
+static bool storage_open(void) {
+    s_mounted = mount_sd();
+    // the wii mini has no sd slot, and some players keep homebrew on a usb drive
+    if (!s_mounted && mount_usb()) { s_mounted = true; s_root = "usb:/pebble"; }
+    if (!s_mounted) return false;
+    mkdir(s_root, 0777);
+    s_saving_ok = !s_write_err;
+    return true;
+}
 
 static void storage_path(char* out, int size, const char* name) { snprintf(out, size, "%s/%.60s", s_root, name); }
 
-int storage_read(const char* name, void* buf, int max) {
-    if (!s_sd) return 0;
+static int read_file(const char* name, void* buf, int max) {
     char path[96];
     storage_path(path, sizeof path, name);
     FILE* f = fopen(path, "rb");
@@ -391,35 +436,144 @@ static bool write_file(const char* path, const void* buf, int len) {
     if (!f) return false;
     bool ok = fwrite(buf, 1, len, f) == (size_t)len;
     ok = fflush(f) == 0 && ok;
-    fsync(fileno(f));
+    ok = fsync(fileno(f)) == 0 && ok;
     // a full card can report its error only when the file is closed
-    return fclose(f) == 0 && ok;
+    return fclose(f) == 0 && ok && !s_write_err;
 }
 
-bool storage_write(const char* name, const void* buf, int len) {
-    if (!s_sd) return false;
-    char path[96];
-    storage_path(path, sizeof path, name);
-    return write_file(path, buf, len);
+typedef struct {
+    char name[32], backup[32];
+    int  len;
+    u32  known;                          // hash of what the card holds under this name
+    bool pending;
+    u8   data[STORAGE_MAX];
+} Job;
+
+static Job s_job[4], s_out;
+static volatile u32 s_put, s_done;       // jobs handed over / finished; each has one writer
+static mutex_t s_job_lock = LWP_MUTEX_NULL;
+static sem_t s_job_wake = LWP_SEM_NULL;
+static u8 s_writer_stack[16 * 1024] ATTRIBUTE_ALIGN(32);
+
+static u32 hash_of(const void* data, int n) {
+    const u8* p = data;
+    u32 h = 2166136261u;
+    for (int i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+    return h;
 }
+
+// whenever power is lost, either the file or its backup is whole
+static bool replace_file(const Job* j) {
+    char path[96], bak[96], tmp[104];
+    struct stat st;
+    storage_path(path, sizeof path, j->name);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    s_write_err = false;
+    if (!write_file(tmp, j->data, j->len)) { remove(tmp); return false; }
+    // without a current file the backup is the only good copy
+    if (stat(path, &st) == 0) {
+        if (j->backup[0]) {
+            storage_path(bak, sizeof bak, j->backup);
+            remove(bak);
+            rename(path, bak);
+        } else {
+            remove(path);
+        }
+    }
+    return rename(tmp, path) == 0 && !s_write_err;
+}
+
+static bool deliver(const Job* j) {
+    if (s_saving_ok && replace_file(j)) return true;
+    if (s_log) return false;             // the test log is open on this volume
+    // a card that was pulled and put back stays silent until it is started again
+    unmount();
+    if (!(on_usb() ? mount_usb() : mount_sd())) return false;
+    mkdir(s_root, 0777);
+    // a different card has someone else's progress on it: leave that alone
+    static u8 there[STORAGE_MAX];
+    int n = read_file(j->name, there, j->len);
+    u32 h = hash_of(there, n);
+    if (n > 0 && h != j->known && h != hash_of(j->data, j->len)) return false;
+    return replace_file(j);
+}
+
+static void* writer_thread(void* arg) {
+    for (;;) {
+        LWP_SemWait(s_job_wake);
+        for (int i = 0; i < ARRAY_LEN(s_job); i++) {
+            LWP_MutexLock(s_job_lock);
+            bool go = s_job[i].pending;
+            if (go) { s_out = s_job[i]; s_job[i].pending = false; }
+            LWP_MutexUnlock(s_job_lock);
+            if (!go) continue;
+            bool ok = deliver(&s_out);
+            if (ok) s_job[i].known = hash_of(s_out.data, s_out.len);
+            s_saving_ok = ok;
+            s_done++;
+        }
+    }
+    return NULL;
+}
+
+static bool writer_start(void) {
+    static bool up;
+    static lwp_t thread;
+    if (up) return true;
+    // below the game loop, so it only runs while a frame waits. bit 7: see audio.c
+    up = LWP_MutexInit(&s_job_lock, false) == 0 && LWP_SemInit(&s_job_wake, 0, 1024) == 0 &&
+         LWP_CreateThread(&thread, writer_thread, NULL, s_writer_stack, sizeof s_writer_stack, 0x80 | 32) == 0;
+    return up;
+}
+
+static Job* job_for(const char* name) {
+    for (int i = 0; i < ARRAY_LEN(s_job); i++)
+        if (!strcmp(s_job[i].name, name)) return &s_job[i];
+    for (int i = 0; i < ARRAY_LEN(s_job); i++)
+        if (!s_job[i].name[0]) { snprintf(s_job[i].name, sizeof s_job[i].name, "%s", name); return &s_job[i]; }
+    return NULL;
+}
+
+bool storage_available(void) { return s_mounted && s_saving_ok; }
+
+bool storage_flush(void) {
+    // bounded: a dying card can hold one command for seconds
+    for (int i = 0; s_put != s_done && i < 6000; i++) usleep(1000);
+    return s_put == s_done;
+}
+
+int storage_read(const char* name, void* buf, int max) {
+    if (!s_mounted || !storage_flush()) return 0;
+    int n = read_file(name, buf, max);
+    Job* j = max <= STORAGE_MAX ? job_for(name) : NULL;
+    if (j) j->known = hash_of(buf, n);
+    return n;
+}
+
+bool storage_write_safe(const char* name, const char* backup, const void* buf, int len) {
+    Job* j = s_mounted && len <= STORAGE_MAX && writer_start() ? job_for(name) : NULL;
+    if (!j) return false;
+    LWP_MutexLock(s_job_lock);
+    snprintf(j->backup, sizeof j->backup, "%s", backup ? backup : "");
+    memcpy(j->data, buf, len);
+    j->len = len;
+    if (!j->pending) { j->pending = true; s_put++; }
+    LWP_MutexUnlock(s_job_lock);
+    LWP_SemPost(s_job_wake);
+    return true;
+}
+
+bool storage_write(const char* name, const void* buf, int len) { return storage_write_safe(name, NULL, buf, len); }
 
 void storage_remove(const char* name) {
-    if (!s_sd) return;
+    if (!s_mounted || !storage_flush()) return;
     char path[96];
     storage_path(path, sizeof path, name);
     remove(path);
 }
 
-// the new data is written beside the old file and only swapped in once it is complete, and the
-// old file is kept as the backup. whenever power is lost, either the file or the backup is whole
-bool storage_write_safe(const char* name, const char* backup, const void* buf, int len) {
-    if (!s_sd) return false;
-    char path[96], bak[96], tmp[104];
-    storage_path(path, sizeof path, name);
-    storage_path(bak, sizeof bak, backup);
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    if (!write_file(tmp, buf, len)) { remove(tmp); return false; }
-    remove(bak);
-    rename(path, bak);   // fails harmlessly when there is no previous file
-    return rename(tmp, path) == 0;
+void storage_close(void) {
+    if (!s_mounted || !storage_flush()) return;
+    s_mounted = false;
+    unmount();
 }

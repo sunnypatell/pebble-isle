@@ -42,12 +42,16 @@ void test_frame_begin(void);
 void test_capture_efb(void);          // called by gfx_frame_end before the display copy
 void test_frame_end(void);
 
-// persistent storage on sd (saves, settings), under sd:/pebble/. returns bytes read / success
-bool storage_available(void);
-int  storage_read(const char* name, void* buf, int max);
-bool storage_write(const char* name, const void* buf, int len);
+// persistent storage (saves, settings) under sd:/pebble/, or usb:/pebble/ without an sd card.
+// writes are copied and reach the card in the background, so they never cost a frame
+#define STORAGE_MAX 4096              // largest file that can be written
+bool storage_available(void);         // false without a card, and once a write did not reach it
+int  storage_read(const char* name, void* buf, int max);   // bytes read; waits for pending writes
+bool storage_write(const char* name, const void* buf, int len);   // false: nothing to write to
 void storage_remove(const char* name);
 // replaces `name` only once the new data is fully on the card; the previous file becomes `backup`
 bool storage_write_safe(const char* name, const char* backup, const void* buf, int len);
+bool storage_flush(void);             // waits for pending writes; false if the card stopped answering
+void storage_close(void);             // flush, then let go of the card: before leaving the program
 
 #endif

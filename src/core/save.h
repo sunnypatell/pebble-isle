@@ -42,10 +42,11 @@ extern SaveData g_save;
 // good save (save.bak), then to defaults, and every value is forced into range, so nothing
 // read from the card can crash the game
 void save_load(void);
-// writes it back: the old file becomes the backup only after the new one is fully on the card
+// writes it back in the background: the old file becomes the backup only after the new one is
+// fully on the card. false when there is nothing to write to
 bool save_commit(void);
 void save_reset(void);               // factory defaults, committed (options "erase save")
-bool save_available(void);           // false when there is no sd card: progress will not persist
+bool save_available(void);           // false without a card, or when it takes no more writes
 bool save_restored_from_backup(void);   // the last load had to use the backup (worth telling the player once)
 int  save_record(const char* game_id);              // best score or -1
 bool save_submit_record(const char* game_id, int score);  // true = new record (committed)

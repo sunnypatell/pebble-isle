@@ -95,11 +95,14 @@ void save_load(void) {
     if (try_load(SAVE_BACKUP, &tmp)) {
         g_save = tmp;
         s_from_backup = true;
+        storage_remove(SAVE_FILE);   // the next write must not make it the backup
         test_log("save: main file unusable, restored from backup");
         return;
     }
     defaults();
 }
+
+_Static_assert(sizeof(SaveData) <= STORAGE_MAX, "the save file must fit a storage job");
 
 bool save_commit(void) {
     g_save.magic = SAVE_MAGIC;
@@ -167,7 +170,7 @@ void save_selftest(void) {
     test_expect(save_submit_record("toss", 1234), "record accepted");
     u8* blob = save_game_blob("reel");
     blob[0] = 7; blob[GAME_BLOB_SIZE - 1] = 9;
-    test_expect(save_commit(), "commit writes");
+    test_expect(save_commit() && storage_flush() && save_available(), "commit reaches the card");
     good = g_save;
     memset(&g_save, 0xa5, sizeof g_save);
     save_load();
