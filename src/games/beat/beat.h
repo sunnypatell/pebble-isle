@@ -215,6 +215,10 @@ typedef struct {
     float cal_result;
     int cal_state;
     int cal_runs;
+    // back from a pause: the song waits for three clicks
+    bool count_in;
+    float count_t;
+    int count_n;
     float shake;
 } Beat;
 

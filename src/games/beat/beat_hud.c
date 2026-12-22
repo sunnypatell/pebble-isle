@@ -361,12 +361,15 @@ static void draw_together(void) {
 }
 
 static void draw_count_in(void) {
-    // the song's own count-in bar: big numbers on its four clicks
-    float c0 = (B.ch.lead_in - 1) * 4.0f, b = B.beat;
-    if (!B.live || b < c0 || b >= c0 + 4 || B.phase != PH_PLAY) return;
-    int k = (int)floorf(b - c0);
-    float f = b - c0 - k;
-    char s[2] = {(char)('4' - clampi(k, 0, 3)), 0};
+    // big numbers on the four clicks of the song's own count-in bar, or on the three that lead
+    // back in after a pause
+    float c0 = (B.ch.lead_in - 1) * 4.0f, b = B.beat - c0;
+    int from = 4;
+    if (B.count_in) b = B.count_t / beat_spb(), from = 3;
+    if (!B.live || b < 0 || b >= from || B.phase != PH_PLAY) return;
+    int k = (int)floorf(b);
+    float f = b - k;
+    char s[2] = {(char)('0' + from - k), 0};
     float sc = 1 + 0.25f * (1 - ease_out_cubic(saturate(f / 0.25f)));
     text_font(FONT_DISPLAY);
     text_draw_shadowed(s, UI_W * 0.5f, UI_H * 0.36f, 64 * sc, ALIGN_CENTER, with_alpha(rgb(255, 240, 220), 1 - smoothstep(0.6f, 1.0f, f)), rgba(110, 44, 16, 255));

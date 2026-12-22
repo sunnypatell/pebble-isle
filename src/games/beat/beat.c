@@ -85,7 +85,8 @@ static float s_bot_bias;
 static int s_bot_skill;
 static int s_fw_bar = -1;
 static bool s_cal_shot;
-static u32 s_clock_frame;
+static u32 s_clock_frame, s_step_frame;
+static int s_resync;               // steps left that take the song's place straight from the speaker
 static double s_prof[10];
 static int s_prof_n;
 static double prof_ms(u64 a, u64 b) { return ticks_to_microsecs(b - a) / 1000.0; }
@@ -156,6 +157,12 @@ static void clock_update(void) {
         B.rate = 1;
         return;
     }
+    if (s_resync > 0 && src > 0) {
+        s_resync--;
+        B.beat = maxf(B.beat, src);
+        B.rate = 1;
+        return;
+    }
     float pred = B.beat + dt * bps * B.rate;
     if (src <= 0 || B.free_run) {
         // the song has rung out: keep counting on our own
@@ -166,7 +173,7 @@ static void clock_update(void) {
     float err = (src - pred) / bps;
     if (s_sync && s_drift_n < 200 && (s_drift_n % 10) == 0) test_log("beat clk src=%.4f clock=%.4f err=%.2fms rate=%.5f", src, pred, err * 1000, B.rate);
     if (err > 0.25f) {
-        // a pause or a hitch: the song went on without us
+        // a hitch: the song went on without us
         skip_until(src);
         B.beat = src;
         s_jumps++;
@@ -284,7 +291,7 @@ static void judge(int i, int k, int grade, float err) {
     award(i, (int)pts * TIER_MULT[B.tier]);
 }
 
-// notes inside a jump of the clock (pause, hitch) are let go without a penalty
+// notes inside a jump of the clock are let go without a penalty
 static void skip_until(float to) {
     float w = W_MISS / beat_spb();
     for (int i = 0; i < SEATS; i++) {
@@ -1108,6 +1115,8 @@ static void init(const MatchSetup* setup) {
     memset(s_fuzz_mode, 0, sizeof s_fuzz_mode);
     memset(s_fuzz_t, 0, sizeof s_fuzz_t);
     memset(s_fuzz_off, 0, sizeof s_fuzz_off);
+    s_resync = 0;
+    s_clock_frame = s_step_frame = gfx_frame_count();
     s_disc_at = test_get_int("disconnect_at", 0);
     s_disc_len = test_get_int("disconnect_for", 300);
     s_calib_test = test_get_int("calib", 0);
@@ -1216,10 +1225,43 @@ static bool update(void) {
     return r;
 }
 
+// a pause holds the song. coming back, clicks count the beat in and the song picks up on the next one
+static bool count_back_in(void) {
+    u32 fr = gfx_frame_count();
+    bool was_paused = fr - s_step_frame > 2;
+    s_step_frame = fr;
+    if (was_paused && B.phase == PH_PLAY && B.live && !B.free_run) {
+        B.count_in = true;
+        B.count_t = 0;
+        B.count_n = -1;
+        music_pause(true);
+    } else if (was_paused) {
+        s_resync = 12;
+    }
+    if (!B.count_in) return false;
+    B.beat = maxf(B.beat, music_beats());
+    float spb = beat_spb(), part = B.beat - floorf(B.beat);
+    int n = (int)(B.count_t / spb);
+    if (n != B.count_n && n < 3) sfx_play(SFX_DRUM_RIM, 0.55f, 1.25f, 0);
+    B.count_n = n;
+    B.count_t += DT;
+    if (B.count_t < (2 + part) * spb) return true;
+    B.count_in = false;
+    music_pause(false);
+    s_resync = 12;
+    return false;
+}
+
 static bool update_inner(void) {
     B.time += DT;
-    B.pt += DT;
     s_notice_t += DT;
+    if (count_back_in()) {
+        for (int i = 0; i < SEATS; i++) pose_update(i);
+        art_update();
+        checks();
+        return false;
+    }
+    B.pt += DT;
     B.shake = approach(B.shake, 0, 6.0f);
     for (int i = 0; i < B.n; i++) watch_remote(i);
     if (B.phase == PH_WAIT || B.phase == PH_PLAY || B.phase == PH_OUTRO || B.phase == PH_CALIB) {
@@ -1357,6 +1399,8 @@ static void camera_for_frame(void) {
 
 static void draw(void) {
     u64 t0 = gettime();
+    // the pause menu lets the song go as it closes: hold on to it until the count-in is over
+    if (gfx_frame_count() != s_step_frame && B.phase == PH_PLAY && B.live) music_pause(true);
     gfx_bloom(0.9f);
     art_draw_shadow_casters();
     u64 t1 = gettime();
