@@ -8,6 +8,9 @@
 
 static const int SEG[PL_COUNT] = {36, 20, 10, 7};
 static const int SMALL[PL_COUNT] = {12, 7, 4, 3};
+// a coarse head's facets cut under its true surface, so rims reach deeper there: how far a rim turns
+// in, as a fraction of the head's radius, and how far a hat on top sinks into the hair
+static const float LIP[PL_COUNT] = {0.985f, 0.970f, 0.930f, 0.880f}, SINK[PL_COUNT] = {0.003f, 0.005f, 0.010f, 0.016f};
 
 // ------------------------------------------------------------------ rims and shells
 
@@ -42,7 +45,7 @@ static void dome(const Dome* d, bool haired, int lod, int nv, float tu, float tv
     for (int j = -1; j <= nv; j++)
         for (int i = 0; i <= nu; i++) {
             float yaw = ((float)i / nu * 2 - 1) * PI_F, r = rim_at(d->rim, yaw), t = maxf(j, 0) / (float)nv;
-            float pitch = lerpf(r, 0.5f * PI_F, powf(t, 0.95f)), f = j < 0 ? 0.985f : dome_f(d, yaw, pitch, low);
+            float pitch = lerpf(r, 0.5f * PI_F, powf(t, 0.95f)), f = j < 0 ? LIP[lod] : dome_f(d, yaw, pitch, low);
             if (j < 0) pitch -= 0.02f;
             float seam = panels ? powf(fabsf(cosf(yaw * panels * 0.5f)), 24) : 0;
             float sh = j < 0 ? 0.5f : (0.88f + 0.12f * smoothstep(0, 0.25f, t)) * (1 - 0.10f * seam);
@@ -169,7 +172,7 @@ static void sun_hat(PartMesh* pm, bool haired, int lod) {
         for (int j = 0; j <= nb; j++)
             for (int i = 0; i <= nu; i++) {
                 float yaw = ((float)i / nu * 2 - 1) * PI_F, t = (float)j / nb;
-                V3 p = skull(yaw, rim_at(R, yaw), low + (side ? -0.04f : 0.01f)), d = v3_norm(v3(p.x, 0, p.z));
+                V3 p = skull(yaw, rim_at(R, yaw), side && !j ? LIP[lod] : low + 0.01f), d = v3_norm(v3(p.x, 0, p.z));
                 float w = 0.082f * t;
                 p = v3(p.x + d.x * w, p.y - t * t * (0.016f + 0.006f * sinf(yaw * 2 + 0.6f)) - (side ? 0.0045f : 0), p.z + d.z * w);
                 pb_uv(p, color_scale(straw, side ? 0.66f : 1.0f), yaw / TAU_F * 10, 1 + t * 1.6f);
@@ -354,7 +357,7 @@ static void party_hat(PartMesh* pm, int lod) {
         pb_begin(NULL);
         for (int k = 0; k < (part ? 3 : 1); k++) {
             int base = pb_count();
-            float t0 = part ? 0.02f + 0.30f * k : 0, t1 = part ? t0 + 0.055f : 0.985f;
+            float t0 = part ? 0.02f + 0.30f * k : -SINK[lod] / LEN, t1 = part ? t0 + 0.055f : 0.985f;
             for (int j = 0; j < 2; j++)
                 for (int i = 0; i < seg; i++) {
                     float t = j ? t1 : t0, r = W * (1 - t) + (part ? 0.0014f : 0), a = TAU_F * i / seg;
@@ -384,7 +387,7 @@ static void crown(PartMesh* pm, int lod) {
     for (int j = 0; j < 6; j++)
         for (int i = 0; i < seg; i++) {
             float a = TAU_F * i / seg, pt = fabsf(fmodf(i * 5.0f / seg + 0.5f, 1.0f) - 0.5f) * 2;
-            float h = j == 2 ? 0.010f : ROW[j][0] > 0.5f ? 0.024f + 0.030f * powf(1 - pt, 1.3f) : 0, r = CROWN_R + ROW[j][1] + 0.10f * h;
+            float h = j == 2 ? 0.010f : ROW[j][0] > 0.5f ? 0.024f + 0.030f * powf(1 - pt, 1.3f) : -SINK[lod], r = CROWN_R + ROW[j][1] + 0.10f * h;
             pb_v(v3(sinf(a) * r, h, cosf(a) * r), color_scale(GOLD, j > 3 ? 0.62f : j < 2 ? 0.84f : 1));
         }
     for (int j = 0; j < 5; j++) pb_rows(base + j * seg, base + (j + 1) * seg, seg, true);
@@ -403,7 +406,7 @@ static void crown(PartMesh* pm, int lod) {
 // ------------------------------------------------------------------ fit
 // how the hats that rest on loose hair are placed over each style, worked out once
 
-typedef struct { float bow, flowers, side, over, party, crown; } Fit;
+typedef struct { float bow, flowers, flowers_z, side, over, party, crown; } Fit;
 static Fit s_fit[PEB_HAIRS];
 
 // height at which a ring of radius w slips down onto the hair, over the head's centre
@@ -427,10 +430,13 @@ static void fit_hats(void) {
         f->bow = hair_surface(h, BOW_YAW, BOW_PITCH);
         f->flowers = 0;
         for (int i = 0; i < 16; i++) f->flowers += hair_surface(h, TAU_F * i / 16, rim_at(FLOWER_LINE, TAU_F * i / 16)) / 16;
+        // big hair is deeper behind than in front: slide the wreath back so it touches all round
+        f->flowers_z = 0.45f * HZ * (hair_surface(h, 0, rim_at(FLOWER_LINE, 0)) - hair_surface(h, PI_F, rim_at(FLOWER_LINE, PI_F)));
         float side = 1;
         for (float p = -0.3f; p < 1.2f; p += 0.1f) side = maxf(side, hair_surface(h, 0.5f * PI_F, p) * cosf(p));
         f->side = maxf(1, side * 0.985f);
         f->over = hair_surface(h, 0, 0.5f * PI_F) + 0.012f;
+        if (h == 20) { f->flowers += 0.085f; f->side += 0.10f; f->over += 0.020f; }   // over the ropes, not among them
         f->party = rest_height(h, 0.040f);
         f->crown = rest_height(h, CROWN_R - 0.004f);
     }
@@ -440,7 +446,7 @@ void hat_fit(Mtx out, int hat, int hair) {
     const Fit* f = &s_fit[clampi(hair, 0, PEB_HAIRS - 1)];
     switch (hat) {
         case 5: mtx_trs(out, v3(0, 0, 0), 0, v3(f->bow, f->bow, f->bow)); break;
-        case 6: mtx_trs(out, v3(0, 0, 0), 0, v3(f->flowers, f->flowers, f->flowers)); break;
+        case 6: mtx_trs(out, v3(0, 0, f->flowers_z), 0, v3(f->flowers, f->flowers, f->flowers)); break;
         case 7: mtx_trs(out, v3(0, 0, 0), 0, v3(f->side, f->over, 1)); break;
         case 8: mtx_trs(out, v3(0, f->party, 0), 0, v3(1, 1, 1)); break;
         case 9: mtx_trs_euler(out, v3(0, f->crown - 0.004f, -0.008f), v3(-0.07f, 0, 0.05f), v3(1, 1, 1)); break;
