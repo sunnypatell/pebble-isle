@@ -20,7 +20,6 @@
 #include <stdlib.h>
 
 #define WIN_SCORE   7
-#define WIN_FFA     5
 #define PLAY_TIME   120.0f
 #define FRENZY_AT   25.0f          // seconds left when the extra pucks drop
 #define INTRO_TIME  3.0f
@@ -196,7 +195,7 @@ static void rumble(int slot, int frames) {
 }
 
 static const Peb* peb_of(int i) { return i < s_n ? &s_set.peb[i] : &s_cpu_peb[i]; }
-static int win_target(void) { return s_ladder ? 3 : g_mode == MODE_FFA ? WIN_FFA : WIN_SCORE; }
+static int win_target(void) { return s_ladder ? 3 : WIN_SCORE; }
 static const Stage* stage(void) { return s_ladder ? &STAGES[s_stage] : NULL; }
 
 // ---------------------------------------------------------------- setup
@@ -1541,7 +1540,7 @@ const GameDef game_puck = {
     "puck",
     "Pier Puck",
     "A lacquered table at the end of the pier. Bank it, bury it.",
-    {"[PTR] Move your mallet", "[A] Hold to plant for a heavy strike", "[B] Lunge", "First to seven, or most goals at 2:00"},
+    {"[PTR] Move your mallet", "[A] Hold to plant for a heavy strike", "[B] Lunge", "First to seven, or to three going solo"},
     {176, 112, 64, 255},
     MUS_PUCK,
     1,
