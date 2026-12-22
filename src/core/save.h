@@ -47,9 +47,11 @@ void save_load(void);
 bool save_commit(void);
 void save_reset(void);               // factory defaults, committed (options "erase save")
 bool save_available(void);           // false without a card, or when it takes no more writes
+bool save_card(void);                // there is a card, whatever became of the last save
+bool save_busy(void);                // a save is still on its way: save_available tells how it went after that
 bool save_restored_from_backup(void);   // the last load had to use the backup (worth telling the player once)
 int  save_record(const char* game_id);              // best score or -1
-bool save_submit_record(const char* game_id, int score);  // true = new record (committed)
+bool save_submit_record(const char* game_id, int score);  // true = new record; the caller commits
 
 // GAME_BLOB_SIZE bytes of private storage per game (a fish log, a calibration offset). zero until
 // written, never NULL. it is raw bytes from the card: validate what you read. save_commit to keep it

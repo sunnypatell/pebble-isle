@@ -43,18 +43,26 @@ void flow_party_range(int* lo, int* hi) {
 
 // autotest: card=none, restored or full stands in for what the card in the console would do
 static bool card_is(const char* what) { return !strcmp(test_get("card", ""), what); }
-static bool s_save_failed;
+static bool s_save_open;            // a save whose outcome nobody has asked for yet
 
-bool flow_card(void) { return save_available() && !card_is("none"); }
+bool flow_card(void) { return save_card() && !card_is("none"); }
 bool flow_restored(void) { return save_restored_from_backup() || card_is("restored"); }
 
-bool flow_save(void) {
-    bool ok = flow_card() && !card_is("full") && save_commit();
-    if (flow_card()) s_save_failed = !ok;
-    return ok;
+static bool save_landed(void) { return save_available() && !card_is("full"); }
+
+bool flow_save(void) { return s_save_open = flow_card() && save_commit(); }
+bool flow_saving(void) { return s_save_open && save_busy(); }
+
+bool flow_save_failed(void) {
+    if (!s_save_open || save_busy()) return false;
+    s_save_open = false;
+    return !save_landed();
 }
 
-bool flow_save_failed(void) { bool was = s_save_failed; s_save_failed = false; return was; }
+const char* flow_quit_note(void) {
+    if (!flow_card()) return "There is no SD card, so this session's progress will be lost.";
+    return save_landed() ? "Your Pebs, medals and records are saved." : "The SD card did not take the last save, so new progress will be lost.";
+}
 
 int flow_humans(void) {
     int n = 0;

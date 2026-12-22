@@ -117,6 +117,8 @@ void save_reset(void) {
 }
 
 bool save_available(void) { return storage_available(); }
+bool save_card(void) { return storage_mounted(); }
+bool save_busy(void) { return storage_busy(); }
 bool save_restored_from_backup(void) { return s_from_backup; }
 
 int save_record(const char* id) {
@@ -136,7 +138,6 @@ bool save_submit_record(const char* id, int score) {
     if (g_save.record_id[slot][0] && g_save.record[slot] >= score) return false;
     snprintf(g_save.record_id[slot], sizeof g_save.record_id[0], "%s", id);
     g_save.record[slot] = score;
-    save_commit();
     return true;
 }
 

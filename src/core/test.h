@@ -46,6 +46,8 @@ void test_frame_end(void);
 // writes are copied and reach the card in the background, so they never cost a frame
 #define STORAGE_MAX 4096              // largest file that can be written
 bool storage_available(void);         // false without a card, and once a write did not reach it
+bool storage_mounted(void);           // there is a card, whatever became of the last write
+bool storage_busy(void);              // a write is still on its way
 int  storage_read(const char* name, void* buf, int max);   // bytes read; waits for pending writes
 bool storage_write(const char* name, const void* buf, int len);   // false: nothing to write to
 void storage_remove(const char* name);

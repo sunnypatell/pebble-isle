@@ -112,14 +112,19 @@ static void ask(int dlg, const char* title, const char* body, const char* yes, c
 
 static bool roster_full(void) { return g_save.roster_count >= ROSTER_MAX; }
 
-// what the card did with it: never claim a save that only lives until the console is switched off
+static char s_saved[64];            // said once the card has it
 static void saved_toast(const char* what) {
-    char b[64];
-    bool ok = flow_save();
-    if (ok) snprintf(b, sizeof b, "%s", what);
-    else snprintf(b, sizeof b, flow_card() ? "Couldn't write to the SD card" : "Kept until you quit: no SD card");
-    toast(b);
-    if (!ok) sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
+    if (flow_save()) { snprintf(s_saved, sizeof s_saved, "%s", what); return; }
+    toast("Kept until you quit: no SD card");
+    sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
+}
+
+static void settle_save(void) {
+    if (!s_saved[0] || flow_saving()) return;
+    bool failed = flow_save_failed();
+    toast(failed ? "Couldn't write to the SD card" : s_saved);
+    if (failed) sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
+    s_saved[0] = 0;
 }
 
 // swaps unlockable parts that have not been earned for free ones; true if anything changed
@@ -1218,6 +1223,7 @@ static void bot(void) {
 // ------------------------------------------------------------------ scene
 
 static void enter(void) {
+    s_saved[0] = 0;
     ui_whoosh();
     ui_music(MUS_MENU);
     ui_ambience(AMB_MENU);
@@ -1269,6 +1275,7 @@ static void update(void) {
     s_t += DT;
     s_pose.t += DT;
     s_toast_t += DT;
+    settle_save();
     if (s_react_t > 0) {
         s_react_t -= DT;
         if (s_react_t <= 0) s_pose.t = 0;

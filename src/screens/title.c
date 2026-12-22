@@ -70,7 +70,7 @@ static void update(void) {
         return;
     }
     if (input_any_down(BTN_HOME) >= 0) {
-        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", flow_card() ? "Your Pebs, medals and records are saved." : "There is no SD card, so this session's progress will be lost.", "Quit", "Cancel", true);
+        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", flow_quit_note(), "Quit", "Cancel", true);
         return;
     }
     if (s_press_t < 0 && t > 0.8f) {

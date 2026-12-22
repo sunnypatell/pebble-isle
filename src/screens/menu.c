@@ -51,8 +51,6 @@ static void enter(void) {
             ui_confirm_open(&s_notice, "No SD card found", "You can play as usual, but Pebs, medals and records won't be saved this session.", "OK", NULL, false);
         else if (flow_restored())
             ui_confirm_open(&s_notice, "Save restored from backup", "Your last save couldn't be read, so the previous copy was loaded.", "OK", NULL, false);
-    } else if (flow_save_failed()) {
-        ui_confirm_open(&s_notice, "Couldn't save", "The SD card is full, locked or was taken out. New Pebs, medals and records are kept only until you quit.", "OK", NULL, true);
     }
 }
 
@@ -60,6 +58,8 @@ static void update(void) {
     if (bot_on()) bot_tick();
     layout();
     if (app_transitioning()) return;
+    if (!s_notice.open && !s_quit.open && flow_save_failed())
+        ui_confirm_open(&s_notice, "Couldn't save", "The SD card is full, locked or was taken out. New Pebs, medals and records are kept only until you quit.", "OK", NULL, true);
     if (s_notice.open) {
         ui_confirm_update(&s_notice);
         return;
@@ -69,7 +69,7 @@ static void update(void) {
         return;
     }
     if (input_any_down(BTN_HOME) >= 0) {
-        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", flow_card() ? "Your Pebs, medals and records are saved." : "There is no SD card, so this session's progress will be lost.", "Quit", "Cancel", true);
+        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", flow_quit_note(), "Quit", "Cancel", true);
         return;
     }
     if (ui_back_pressed(-1)) {

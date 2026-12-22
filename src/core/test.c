@@ -535,6 +535,8 @@ static Job* job_for(const char* name) {
 }
 
 bool storage_available(void) { return s_mounted && s_saving_ok; }
+bool storage_mounted(void) { return s_mounted; }
+bool storage_busy(void) { return s_put != s_done; }
 
 bool storage_flush(void) {
     // bounded: a dying card can hold one command for seconds
