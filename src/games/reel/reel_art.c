@@ -9,10 +9,6 @@
 #include "../../core/test.h"
 #include "../../core/world.h"
 
-// small fish are drawn up in the water so they read from the pier; in the hand, closer to life
-static inline float swim_len(float cm) { return 0.26f + cm * 0.012f; }
-static inline float held_len(float cm) { return 0.06f + cm * 0.0095f; }
-
 typedef struct {
     float hmax, wmax, tp, pr, nose;
     int tail;                      // 0 forked, 1 rounded, 2 lunate, 3 pointed, 4 none
@@ -33,7 +29,7 @@ static const Shape SHAPES[SH_COUNT] = {
     [SH_GROUPER] = {0.170f, 0.088f, 0.38f, 0.38f, 0.95f, 1, 0.14f, 0.07f, 0.25f, 0.75f, 1, 0.06f, 0.095f, 0.030f, 0.6f},
     [SH_PUFFER] = {0.240f, 0.215f, 0.46f, 0.30f, 1.0f, 1, 0.10f, 0.04f, 0.62f, 0.72f, 0, 0.035f, 0.06f, 0.052f, 0.2f},
     [SH_PARROT] = {0.170f, 0.070f, 0.38f, 0.32f, 0.98f, 2, 0.15f, 0.06f, 0.22f, 0.78f, 0, 0.05f, 0.07f, 0.035f, 0.2f},
-    [SH_NEEDLE] = {0.068f, 0.050f, 0.46f, 0.25f, 0.32f, 0, 0.12f, 0.055f, 0.40f, 0.50f, 0, 0.04f, 0.05f, 0.030f, 0.6f},
+    [SH_NEEDLE] = {0.068f, 0.050f, 0.46f, 0.25f, 0.32f, 0, 0.12f, 0.055f, 0.40f, 0.50f, 0, 0.04f, 0.05f, 0.017f, 0.6f},
 };
 
 static Mesh* s_lo[N_SPECIES];
@@ -62,6 +58,7 @@ static float af(int x, int y, int s) {
 }
 
 static GXColor hexa(u32 h) { return hexc(h); }
+static bool is_flat(int sp) { return SPECIES[sp].shape == SH_RAY || SPECIES[sp].shape == SH_FLAT; }
 
 // ---------------------------------------------------------------- fish bodies
 
@@ -151,13 +148,15 @@ static void fin_strip(V3* root, V3* tip, int n, GXColor c0, GXColor c1, float tz
 static void build_body(int spi, bool hi) {
     const Species* sp = &SPECIES[spi];
     const Shape* sh = &SHAPES[sp->shape];
-    int rings = hi ? 26 : 9, segs = hi ? 16 : 8;
+    int rings = hi ? 26 : 10, segs = hi ? 16 : 8;
+    // seen from the pier a fish is its tail and fins: drawn larger there, and paler than the body
+    float fk = hi ? 1.0f : 1.35f;
     GXColor finc = color_lerp(hexa(sp->side), hexa(sp->accent), 0.55f);
     GXColor fint = color_lerp(finc, hexa(sp->back), 0.3f);
     if (sp->pattern == PAT_BARS || sp->pattern == PAT_MOTTLE) finc = color_lerp(hexa(sp->side), hexa(sp->back), 0.5f), fint = hexa(sp->back);
     if (!hi) {
-        finc = color_scale(finc, 0.65f);
-        fint = color_scale(fint, 0.65f);
+        finc = color_lerp(finc, hexa(sp->belly), 0.25f);
+        fint = color_lerp(fint, hexa(sp->belly), 0.45f);
     }
     u16 ring_idx[32][17];
     float hh[32], zz[32];
@@ -176,8 +175,8 @@ static void build_body(int spi, bool hi) {
             V3 p = v3(w * nxs, yc + h * ny, zz[r]);
             V3 n = v3_norm(v3(nxs / w, ny / h, (r == 0 ? 0.8f : 0.05f) * (1.0f / maxf(w, h)) * 0.2f));
             GXColor c = body_color(sp, t, ny, a, r, s2, hi);
-            // seen down through the water, fish read as darker shapes than they are in the hand
-            if (!hi) c = color_scale(c, 0.62f + 0.18f * saturate(-ny));
+            // a dark back over bright flanks: the contrast that makes it a fish and not a stone
+            if (!hi) c = color_scale(c, ny > 0.55f ? 0.72f : 1.0f);
             ring_idx[r][s2] = vt(p, n, c, t);
         }
     }
@@ -205,7 +204,7 @@ static void build_body(int spi, bool hi) {
             }
             if (sp->shape == SH_EEL) ext *= 0.6f;
             root[k] = v3(0, u * hp * 0.9f, zp + 0.01f);
-            tip[k] = v3(0, u * sh->tail_h * (sh->tail == 2 ? 1.1f : 1.0f), zp - ext);
+            tip[k] = v3(0, u * sh->tail_h * fk * (sh->tail == 2 ? 1.1f : 1.0f), zp - ext * fk);
             if (sh->tail == 3) tip[k].y = u * sh->tail_h * 0.5f;
         }
         fin_strip(root, tip, n, finc, fint, 0.85f, 1.0f);
@@ -220,7 +219,7 @@ static void build_body(int spi, bool hi) {
             float t = lerpf(sh->dor0, sh->dor1, u);
             float s = profile(sh, t);
             float h = sh->hmax * s - sh->hmax * s * 0.06f * smoothstep(0.1f, 0.5f, t);
-            float fh = sh->dor_h * sinf(PI_F * minf(1.0f, u * 1.4f + 0.05f)) * (sh->spiny && (k & 1) && hi ? 0.82f : 1.0f);
+            float fh = sh->dor_h * fk * sinf(PI_F * minf(1.0f, u * 1.4f + 0.05f)) * (sh->spiny && (k & 1) && hi ? 0.82f : 1.0f);
             if (sp->shape == SH_EEL) fh = sh->dor_h;
             root[k] = v3(0, h * 0.94f, 0.5f - t);
             tip[k] = v3(0, h + fh, 0.5f - t - fh * 0.35f);
@@ -256,7 +255,7 @@ static void build_body(int spi, bool hi) {
     }
     // eyes: a gold iris and a dark pupil standing just proud of the head
     {
-        float t = sp->shape == SH_FLAT ? 0.14f : 0.105f;
+        float t = sp->shape == SH_FLAT || sp->shape == SH_NEEDLE ? 0.14f : 0.105f;
         float s = profile(sh, t);
         float w = sh->wmax * s, h = sh->hmax * s;
         float er = sh->eye * (sp->shape == SH_GROUPER || sp->shape == SH_PUFFER ? 1.0f : 1.0f);
@@ -599,6 +598,9 @@ static inline float qsin(float x) {
     return y * (1.0f + y2 * (-0.16666f + y2 * (0.0083333f + y2 * (-0.000198f + y2 * 0.0000027f))));
 }
 
+// newcomers come up out of the blue instead of appearing
+static float fish_shown(const Fish* f) { return smoothstep(0, 1.2f, f->age); }
+
 // bends the body into a swimming s-curve: the tail swings, the head barely moves
 static void deform(const Mesh* base, const Bend* b, f32* out, int sp, float sway, float amp) {
     int n = base->nverts;
@@ -673,14 +675,14 @@ void art_draw_fish_all(void) {
         haze_of[i] = haze;
         fres_of[i] = fres;
         Mesh* base = s_lo[f->sp];
-        deform(base, &s_lo_b[f->sp], s_inst[i], f->sp, f->sway, f->sway_amp);
+        // a wider beat than life, or the tail never moves a pixel out there
+        deform(base, &s_lo_b[f->sp], s_inst[i], f->sp, f->sway, 0.35f + f->sway_amp * 1.7f);
         DCFlushRange(s_inst[i], base->nverts * 12);
         any = true;
     }
     if (!any) return;
     GX_InvVtxCache();
     gfx_blend(BLEND_ALPHA);
-    gfx_gloss(0.35f);
     for (int i = 0; i < MAX_FISH; i++) {
         Fish* f = &g_fish[i];
         if (haze_of[i] > 1.5f) continue;
@@ -693,15 +695,16 @@ void art_draw_fish_all(void) {
         s_tmp.pos = s_inst[i];
         float len = swim_len(f->len);
         if (SPECIES[f->sp].shape == SH_RAY) len *= 0.8f;
-        float pitch = 0, roll = 0;
+        // it rocks as it swims, so the flanks catch the sun and flash
+        float pitch = 0, roll = is_flat(f->sp) || sp_junk(f->sp) ? 0 : 0.30f * sinf(f->sway * 0.5f + i);
+        gfx_gloss(sp_junk(f->sp) ? 0.1f : 0.85f * (1.0f - haze));
         if (f->state == F_HOOKED) {
             roll = 0.25f * sinf(f->age * 9.0f) * (f->phase == FP_THRASH ? 2.0f : 1.0f);
             if (f->jump_t > 0) pitch = -0.5f * cosf(PI_F * (0.62f - f->jump_t) / 0.62f);
         }
-        if (SPECIES[f->sp].shape == SH_FLAT) roll += 0.0f;
         Mtx m;
         fish_mtx(m, f->p, f->yaw, pitch, roll, len);
-        float a = f->p.y > 0.0f ? 1.0f : (1.0f - 0.75f * fres);
+        float a = f->p.y > 0.0f ? 1.0f : (1.0f - 0.75f * fres) * fish_shown(f);
         gfx_draw(&s_tmp, m, rgba(255, 255, 255, (u8)(a * 255)));
     }
     gfx_gloss(0);
@@ -710,7 +713,7 @@ void art_draw_fish_all(void) {
     (void)s_fish_shadow_slot;
 }
 
-// soft shadows of the fish on the sand, cast along the low sun
+// soft shadows of the fish on the sand, cast along the low sun: lighter than any fish above them
 void art_draw_fish_shadows(void) {
     if (!g_under_view) return;
     V3 L;
@@ -730,9 +733,9 @@ void art_draw_fish_shadows(void) {
         float bed = -water_depth(f->p.x, f->p.z);
         float gap = maxf(0, f->p.y - bed);
         float len = swim_len(f->len);
-        float wid = len * (SPECIES[f->sp].shape == SH_RAY || SPECIES[f->sp].shape == SH_FLAT ? 0.6f : 0.3f) + gap * 0.08f;
+        float wid = len * (is_flat(f->sp) ? 0.6f : 0.26f) + gap * 0.08f;
         float hl = len * 0.62f + gap * 0.08f;
-        float a = clampf(0.62f - gap * 0.08f, 0.2f, 0.62f);
+        float a = clampf(0.42f - gap * 0.08f, 0.14f, 0.42f) * fish_shown(f);
         V3 c = v3(f->p.x + ox * gap * 0.45f, bed + 0.06f, f->p.z + oz * gap * 0.45f);
         V3 ax = v3(sinf(f->yaw) * hl, 0, cosf(f->yaw) * hl), az = v3(cosf(f->yaw) * wid, 0, -sinf(f->yaw) * wid);
         GXColor col = rgba(8, 30, 40, (u8)(a * 255));

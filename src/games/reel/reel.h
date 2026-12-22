@@ -67,6 +67,9 @@ enum {
     SP_BOOT, SP_CAN, SP_BOTTLE, SP_KELP
 };
 static inline bool sp_junk(int sp) { return sp >= N_REAL; }
+// drawn lengths: small fish are drawn up in the water so they read from the pier; in the hand, closer to life
+static inline float swim_len(float cm) { return 0.42f + cm * 0.0105f; }
+static inline float held_len(float cm) { return 0.12f + cm * 0.0105f; }
 
 // ---- fish
 enum { F_CRUISE, F_NOTICE, F_INSPECT, F_NIBBLE, F_TAKE, F_HOOKED, F_FLEE, F_LEAVE, F_LANDED };

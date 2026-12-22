@@ -124,7 +124,8 @@ static void make_textures(void) {
             float u = x / (float)N, v = y / (float)N;
             float n = 0.6f * vnoise(u * 4, v * 4, 4, 1) + 0.3f * vnoise(u * 8, v * 8, 8, 2) + 0.1f * vnoise(u * 16, v * 16, 16, 3);
             float ridge = 1.0f - fabsf(n * 2 - 1);
-            float g = 128 + (ridge - 0.62f) * 120 + (n - 0.5f) * 40;
+            // gentle: the fish and the bed have to read through it
+            float g = 128 + (ridge - 0.62f) * 84 + (n - 0.5f) * 28;
             u8 c = (u8)clampf(g, 0, 255);
             u8* q = &px[(y * N + x) * 4];
             q[0] = q[1] = q[2] = q[3] = c;
