@@ -97,6 +97,7 @@ static void anim_idle(const Peb* p, const Build* b, float t, u32 seed, Rig* r) {
     float sy = b->shoulder_y - b->hip_y, sx = b->shoulder_x;
     float br = sinf(t * 1.55f);
     int style = (seed >> 3) % 10;
+    if (style >= 8 && b->upper_arm + b->forearm < 1.88f * sx) style -= 2;   // arms too short to fold over that chest
     float side = (seed & 1) ? 1.0f : -1.0f;      // which leg carries the weight
     // weight on one leg: hips shift over it, the other knee relaxes forward
     r->root.x = side * 0.014f + 0.006f * wander(seed + 7, t * 0.2f);
@@ -114,23 +115,31 @@ static void anim_idle(const Peb* p, const Build* b, float t, u32 seed, Rig* r) {
     r->head_pitch = -0.03f + 0.04f * wander(seed + 5, t * 0.31f);
     r->head_roll = r->roll * 0.5f;
     if (style >= 6 && style <= 7) {
-        // hands on hips
+        // hands on hips, the fingers lying round the front of the waist
         for (int i = 0; i < 2; i++) {
             float s = i ? 1.0f : -1.0f;
-            r->hand[i] = v3(s * (b->hip_x + 0.085f), 0.05f + 0.004f * br, -0.005f);
-            r->thumb[i] = v3(0, 0.2f, -1);
-            r->elbow_pole[i] = v3(s, 0.1f, -0.25f);
+            V3 tip = v3(s * 0.106f * b->torso_wx, 0.030f + 0.004f * br, 0.052f * b->torso_wz), plane, el;
+            r->thumb[i] = v3(0, 1, -0.4f);
+            r->elbow_pole[i] = v3(s, 0.1f, -0.5f);
+            r->hand[i] = v3_add(tip, v3(s * 0.04f, 0.02f, -0.03f));
+            el = limb_ik(v3(s * sx, sy, 0), &r->hand[i], b->upper_arm, b->forearm, r->elbow_pole[i], &plane);
+            r->hand[i] = v3_sub(tip, v3_scale(v3_norm(v3_sub(r->hand[i], el)), 0.055f));
         }
         r->pitch = -0.045f;
     } else if (style >= 8) {
-        // arms folded: one forearm resting on the other, both against the chest
-        r->hand[0] = v3(sx * 0.30f, sy - 0.142f + 0.004f * br, 0.126f * b->torso_wz);
-        r->hand[1] = v3(-sx * 0.34f, sy - 0.094f + 0.004f * br, 0.134f * b->torso_wz);
+        // arms folded, the left on top: its elbow comes first, then each hand lies on the other arm
+        float thick = (p->body % PEB_BODIES < 2 ? 0.026f : 0.034f) * b->limb_w + 0.015f;
+        V3 plane, el;
         for (int i = 0; i < 2; i++) {
             float s = i ? 1.0f : -1.0f;
-            r->thumb[i] = v3(0, 1, 0.45f);
-            r->elbow_pole[i] = v3(s, i ? -0.85f : -1.1f, 0.15f);
+            r->thumb[i] = v3(0, 1, 0.3f);
+            r->elbow_pole[i] = v3(s * 0.6f, -1, 0.5f);
         }
+        r->hand[1] = v3(-sx * 0.34f, sy - 0.080f + 0.004f * br, 0.140f * b->torso_wz);
+        el = limb_ik(v3(sx, sy, 0), &r->hand[1], b->upper_arm, b->forearm, r->elbow_pole[1], &plane);
+        r->hand[0] = v3_add(el, v3(-0.035f, -0.012f, thick));
+        el = limb_ik(v3(-sx, sy, 0), &r->hand[0], b->upper_arm, b->forearm, r->elbow_pole[0], &plane);
+        r->hand[1] = v3_add(el, v3(0.035f, 0.030f, thick));
     } else {
         for (int i = 0; i < 2; i++) {
             r->hand[i].y += 0.005f * br;
