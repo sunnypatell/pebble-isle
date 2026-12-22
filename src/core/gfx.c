@@ -22,7 +22,7 @@ const GXColor PLAYER_COLORS_DARK[MAX_PLAYERS] = {
 Texture g_tex_white, g_tex_dot, g_tex_ramp;
 
 static void* s_xfb[2];
-static int s_fb;
+static int s_fb = 1;               // the tv starts on the other one, which is black
 static bool s_wide;
 static GXColor s_clear = {120, 200, 255, 255};
 static u32 s_frames, s_tris, s_tris_last, s_draws, s_draws_last;
@@ -394,6 +394,7 @@ void gfx_init(void) {
     GX_SetFieldMode(g_rmode->field_rendering, (g_rmode->viHeight == 2 * g_rmode->xfbHeight) ? GX_ENABLE : GX_DISABLE);
     GX_SetPixelFmt(g_rmode->aa ? GX_PF_RGB565_Z16 : GX_PF_RGB8_Z24, GX_ZC_LINEAR);
     GX_SetDispCopyGamma(GX_GM_1_0);
+    // clears the frame buffer, which still holds the last program's picture
     GX_CopyDisp(s_xfb[s_fb], GX_TRUE);
 
     // vtxfmt0: indexed meshes, vtxfmt1: direct 2d / billboards
