@@ -50,7 +50,7 @@ enum { VIEW_LINE, VIEW_HEAD };
 
 #define MAX_BALLS   18          // jack is always ball 0
 #define MAX_EV      64
-#define MAX_GROOVE  360         // groove segments (a few per ball per end)
+#define MAX_GROOVE  640         // groove segments: every ball's trail lasts the end
 #define MAX_MARKS   24          // landing craters
 #define MAX_LOGS    2           // the backstop and a ladder obstacle
 

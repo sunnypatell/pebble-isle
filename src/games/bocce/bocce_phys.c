@@ -405,7 +405,8 @@ static void integrate(Phys* P, Ball* b, int idx, float dt) {
     b->roll_d += step;
     if (ns > 1e-4f) rot_apply(b->ax, v3(vz / ns, 0, -vx / ns), step / b->r);
     b->groove_acc += step;
-    if (b->groove_acc >= 0.075f) {
+    // short strokes where the ball crawls or turns, longer ones on the run
+    if (b->groove_acc >= (ns > 1.2f ? 0.15f : 0.075f)) {
         add_groove(P, b, atan2f(vx, vz), b->groove_acc, saturate(0.45f + 0.5f * (1 - smoothstep(0.2f, 3.0f, ns))));
         b->groove_acc = 0;
     }
