@@ -87,7 +87,7 @@ Camera g_cam;
 static float s_frame_s0[MAX_RAFTS];
 static float s_zoom;
 static V3 s_cam_eye, s_cam_tgt;
-static float s_cam_yaw, s_cam_s;
+static float s_steep, s_tail, s_cam_s;
 static bool s_cam_init;
 
 // ---------------------------------------------------------------- solo records and ghosts
@@ -203,31 +203,22 @@ bool cam_pick(float ux, float uy, float plane_y, V3* hit) {
     return true;
 }
 
-static void cam_place(Camera* c, V3 center, float yaw, float zoom, float cave) {
-    float dist = lerpf(8.0f, 23.0f, zoom), h = lerpf(5.2f, 16.5f, zoom);
-    dist = lerpf(dist, minf(dist, 9.0f), cave);
-    h = lerpf(h, minf(h, 3.5f), cave);
-    V3 fwd = v3(sinf(yaw), 0, cosf(yaw));
-    c->target = v3_add(center, v3_add(v3_scale(fwd, 3.5f + 5.0f * zoom), v3(0, 0.6f, 0)));
-    c->eye = v3_add(center, v3_add(v3_scale(fwd, -dist), v3(0, h, 0)));
-    c->up = v3(0, 1, 0);
-    c->fovy = 50.0f;
-    c->znear = 0.3f;
-    c->zfar = 400.0f;
-}
-
 #define HINT_T 4.5f
 static float hint_alpha(void) {
     if (s_phase != PH_RACE || s_hint_id < 0) return 0;
     return saturate(s_hint_t * 3) * saturate((HINT_T - s_hint_t) * 2);
 }
 
+// the crews the camera looks after: all but one long since home. a fetched crew is waited for where it will land
+static bool cam_counts(const Raft* r) {
+    return !(r->finished && g_time - r->finish_t > 2.5f && s_nfinished < g_nraft);
+}
+
 // the band of the screen a raft must stay in to be readable (clear of the clock, the hint and the chips)
 static bool cam_fits(const Camera* c) {
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
-        if (r->scoop_t > 0) continue;
-        if (r->finished && g_time - r->finish_t > 2.5f && s_nfinished < g_nraft) continue;
+        if (!cam_counts(r)) continue;
         float x0, y0, x1, y1;
         bool a = proj_with(c, v3_add(r->p, v3(0, 1.9f, 0)), &x0, &y0), b = proj_with(c, v3_add(r->p, v3(0, -0.2f, 0)), &x1, &y1);
         float bot = (s_solo ? UI_H - UI_SAFE_Y - 40 : HUD_CHIPS_TOP - 16) - (hint_alpha() > 0 ? 44.0f : 0);
@@ -236,98 +227,105 @@ static bool cam_fits(const Camera* c) {
     return true;
 }
 
-// the place on the river the camera is set over: the last crew sits just above the chips, or above the hint
-// when there is one, and the others have the whole length of the screen ahead of it
-static float cam_centre(float smin, float smax, float zoom, float cave) {
+static float land_height(float x, float z, int* hint) {
+    float s, d;
+    crs_project(x, z, hint, &s, &d);
+    return crs_water_y(s) + maxf(crs_wall_height(s, d), 0.0f);
+}
+
+// no wall or ledge between the eye and any crew
+static bool cam_sees(const Camera* c) {
+    for (int i = 0; i < g_nraft; i++) {
+        const Raft* r = &g_raft[i];
+        if (!cam_counts(r)) continue;
+        int hint = (int)(r->s / CDS);
+        V3 a = v3_add(r->p, v3(0, 0.7f, 0));
+        for (int k = 1; k < 9; k++) {
+            V3 p = v3_lerp(a, c->eye, k / 9.0f);
+            if (p.y < land_height(p.x, p.z, &hint)) return false;
+        }
+    }
+    return true;
+}
+
+static V3 river_at(float s, float d, float y) {
+    V3 p = crs_point(s, d);
+    float before = minf(s, 0.0f);   // the course starts at zero, the eye may hang a little further back
+    return v3(p.x + g_crs.smp[0].tx * before, y, p.z + g_crs.smp[0].tz * before);
+}
+
+// the eye hangs over the river upstream and looks down along it, so a bend puts no wall in between.
+// steep swings it up over the crews where one would. the last crew sits just above the chips, or above
+// the hint while there is one, and the others have the whole length of the screen ahead of it
+static void cam_place(Camera* c, float tail, float lead, float d, float zoom, float steep, float cave) {
     float back = hint_alpha() > 0 ? 2.0f * zoom - 1.2f : 3.9f * zoom - 0.1f;
-    return minf((smin + smax) * 0.5f, smin + lerpf(back, -0.1f, cave));
+    float at = minf((tail + lead) * 0.5f, tail + lerpf(back, -0.1f, cave));
+    float dist = lerpf(8.0f, 23.0f, zoom) * lerpf(1.0f, 0.45f, steep), h = lerpf(5.2f, 16.5f, zoom) * lerpf(1.0f, 1.5f, steep);
+    dist = lerpf(dist, minf(dist, 9.0f), cave);
+    h = lerpf(h, minf(h, 3.5f), cave);
+    CSample m;
+    crs_sample(at, &m);
+    d = clampf(d, -m.hw * 0.4f, m.hw * 0.4f);
+    c->eye = river_at(at - dist, d, m.y + h);
+    c->target = river_at(at + (3.5f + 5.0f * zoom) * lerpf(1.0f, 0.35f, steep), d, m.y + 0.6f);
+    c->up = v3(0, 1, 0);
+    c->fovy = 50.0f;
+    c->znear = 0.3f;
+    c->zfar = 400.0f;
+    s_cam_s = at;
 }
 
 static void update_camera(bool snap) {
-    float smin = 1e9f, smax = -1e9f, dsum = 0;
-    V3 ptail = v3(0, 0, 0), plead = v3(0, 0, 0);
+    float tail = 1e9f, lead = -1e9f, d = 0;
     int n = 0;
-    for (int i = 0; i < g_nraft; i++) {
-        const Raft* r = &g_raft[i];
-        if (r->scoop_t > 0) continue;
-        if (r->finished && g_time - r->finish_t > 2.5f && s_nfinished < g_nraft) continue;
-        if (r->s < smin) { smin = r->s; ptail = r->p; }
-        if (r->s > smax) { smax = r->s; plead = r->p; }
-        dsum += r->d;
-        n++;
-    }
-    if (!n) {
+    for (int pass = 0; pass < 2 && !n; pass++)
         for (int i = 0; i < g_nraft; i++) {
-            if (g_raft[i].s < smin) { smin = g_raft[i].s; ptail = g_raft[i].p; }
-            if (g_raft[i].s > smax) { smax = g_raft[i].s; plead = g_raft[i].p; }
-            dsum += g_raft[i].d;
+            const Raft* r = &g_raft[i];
+            if (!pass && !cam_counts(r)) continue;
+            tail = minf(tail, r->s);
+            lead = maxf(lead, r->s);
+            d += r->d;
+            n++;
         }
-        n = g_nraft;
-    }
-    // drop under the cave roof well before the crews reach the mouth, so the roof never hides them
-    float cave = 0;
+    d /= n;
+    // when the last crew is fetched the next one may be far ahead: travel there, do not cut
+    s_tail = snap ? tail : s_tail + clampf(tail - s_tail, -24.0f * DT, 24.0f * DT);
+    // drop under the cave roof before the eye gets to the mouth
+    float cave = 0, from = s_tail - lerpf(8.0f, 23.0f, s_zoom);
     for (int k = 0; k < 14; k++) {
         CSample cc;
-        crs_sample(smin - 10 + k * ((smax - smin + 24.0f) / 13.0f), &cc);
+        crs_sample(from - 4.0f + k * 1.5f, &cc);
         cave = maxf(cave, cc.cave);
     }
-    float sf = cam_centre(smin, smax, s_zoom, cave);
-    s_cam_s = sf;
-    // heading: a circular mean of the river around and ahead of the pack
-    float hx = 0, hz = 0;
-    for (int k = 0; k < 6; k++) {
-        CSample c;
-        crs_sample(sf - 3 + k * 3.5f, &c);
-        hx += c.tx;
-        hz += c.tz;
-    }
-    float yaw = atan2f(hx, hz);
-    // a spread pack round a bend: look along the line from the last crew to the first
-    float span = v3_dist_xz(ptail, plead);
-    if (span > 5.0f) {
-        float py = atan2f(plead.x - ptail.x, plead.z - ptail.z);
-        yaw += wrap_pi(py - yaw) * 0.5f * smoothstep(5.0f, 14.0f, span);
-    }
-    s_cam_yaw = snap ? yaw : approach_angle(s_cam_yaw, yaw, 2.4f);
-    // the tightest framing that keeps every crew in the readable band
-    float want = 1.0f;
-    V3 center = v3(0, 0, 0);
+    // the tightest framing that keeps every crew in the readable band, steeper where land would hide one
+    float want = 1.0f, steep = 0;
     Camera t;
-    for (int k = 0; k <= 20; k++) {
-        float z = k / 20.0f, at = cam_centre(smin, smax, z, cave);
-        CSample c;
-        crs_sample(at, &c);
-        center = crs_point(at, clampf(dsum / n, -c.hw * 0.45f, c.hw * 0.45f) * 0.9f);
-        cam_place(&t, center, s_cam_yaw, z, cave);
-        if (cam_fits(&t)) { want = z; break; }
-    }
-    s_cam_tgt = snap ? center : v3_lerp(s_cam_tgt, center, 1.0f - expf(-5.0f * DT));
-    if (s_solo) want = minf(want, 0.12f);
-    bool out = want > s_zoom + 0.05f;
-    s_zoom = snap ? want : approach(s_zoom, want, out ? 4.0f : 1.2f);
-    cam_place(&t, s_cam_tgt, s_cam_yaw, s_zoom, cave);
-    // never inside a wall: rise above whatever ground is under the eye
-    V3 eye = t.eye;
-    int hint = (int)(sf / CDS);
-    float es, ed;
-    crs_project(eye.x, eye.z, &hint, &es, &ed);
-    float ground = crs_water_y(es) + maxf(crs_wall_height(es, ed), 0.0f);
-    CSample ce;
-    crs_sample(es, &ce);
-    if (ce.cave < 0.3f) eye.y = maxf(eye.y, ground + 1.6f);
-    else {
-        // under the roof the eye stays inside the tunnel
-        float lim = ce.hw - 1.2f;
-        if (fabsf(ed) > lim) {
-            V3 q = crs_point(es, clampf(ed, -lim, lim));
-            eye.x = q.x;
-            eye.z = q.z;
+    for (int j = 0; j < (cave > 0.05f ? 1 : 4); j++) {
+        steep = j / 3.0f;
+        for (int k = 0; k <= 20; k++) {
+            want = k / 20.0f;
+            cam_place(&t, s_tail, lead, d, want, steep, cave);
+            if (cam_fits(&t)) break;
         }
-        eye.y = minf(eye.y, ce.y + 4.0f);
+        if (cam_sees(&t)) break;
     }
-    s_cam_eye = snap ? eye : v3_lerp(s_cam_eye, eye, 1.0f - expf(-6.0f * DT));
+    if (s_solo) want = minf(want, 0.12f);
+    s_zoom = snap ? want : approach(s_zoom, want, want > s_zoom + 0.05f ? 4.0f : 1.2f);
+    s_steep = snap ? steep : approach(s_steep, steep, steep > s_steep ? 4.0f : 0.8f);
+    cam_place(&t, s_tail, lead, d, s_zoom, s_steep, cave);
+    // never inside a wall, and under the roof of a cave
+    int hint = (int)(s_cam_s / CDS);
+    float land = land_height(t.eye.x, t.eye.z, &hint);
+    CSample ce;
+    crs_sample(hint * CDS, &ce);
+    if (ce.cave < 0.3f) t.eye.y = maxf(t.eye.y, land + 1.6f);
+    else t.eye.y = minf(t.eye.y, ce.y + 4.0f);
+    float k = snap ? 1.0f : 1.0f - expf(-6.0f * DT);
+    s_cam_eye = v3_lerp(s_cam_eye, t.eye, k);
+    s_cam_tgt = v3_lerp(s_cam_tgt, t.target, k);
     g_cam = t;
     g_cam.eye = s_cam_eye;
+    g_cam.target = s_cam_tgt;
     s_cam_init = true;
 }
 
