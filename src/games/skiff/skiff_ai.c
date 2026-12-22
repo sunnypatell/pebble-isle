@@ -20,6 +20,7 @@ typedef struct {
     const Skill* k;
     int style, target;
     float think, wx, wz, orbit, err_x, err_z, dodge_t, dodge_x, dodge_z, fire_wait;
+    float grace;                   // holds fire this long after the start
     float ax, az;                  // smoothed aim point, so a cpu turret swings like a hand on the pointer
     int kind, leg;
     float sx, sz, px, pz, mine_t;
@@ -301,8 +302,8 @@ void ai_update(int i, AiOut* out) {
     b->az += (tz - b->az) * k;
     out->ax = b->ax;
     out->az = b->az;
-    if (g_live) b->fire_wait -= DT;
-    if (b->have_shot && b->target >= 0 && b->fire_wait <= 0 && me->fire_cd <= 0) {
+    if (g_live) b->fire_wait -= DT, b->grace -= DT;
+    if (b->have_shot && b->target >= 0 && b->fire_wait <= 0 && b->grace <= 0 && me->fire_cd <= 0) {
         float mx, mz;
         boat_muzzle(me, &mx, &mz);
         float want = atan2f(b->ax - mx, b->az - mz);
@@ -336,8 +337,8 @@ void ai_init_kind(int i, int kind, float px, float pz, u32 seed) {
     b->px = px;
     b->pz = pz;
     b->mine_t = br(b, 1.0f, 3.0f);
-    // a moment's grace after the start before the fixed guns open up
-    b->fire_wait = kind == BK_GUNBUOY || kind == BK_DINGHY ? br(b, 2.6f, 4.2f) : br(b, 0.8f, 1.6f);
+    // a moment to look around before anyone opens up
+    b->grace = kind == BK_GUNBUOY || kind == BK_DINGHY ? br(b, 2.6f, 4.2f) : br(b, 1.8f, 2.8f);
 }
 
 // fixed guns and slow craft get their own simple habits; skippers use the full brain
@@ -394,8 +395,8 @@ void enemy_update(int i, AiOut* out) {
     b->az += (b->shot_z - b->az) * k;
     out->ax = b->ax;
     out->az = b->az;
-    if (g_live) b->fire_wait -= DT;
-    if (b->have_shot && b->target >= 0 && me->fire_cd <= 0 && b->fire_wait <= 0) {
+    if (g_live) b->fire_wait -= DT, b->grace -= DT;
+    if (b->have_shot && b->target >= 0 && me->fire_cd <= 0 && b->fire_wait <= 0 && b->grace <= 0) {
         float mx, mz;
         boat_muzzle(me, &mx, &mz);
         bool aligned = b->kind == BK_MORTAR || fabsf(wrap_pi(atan2f(b->ax - mx, b->az - mz) - me->turret)) < 0.1f;
