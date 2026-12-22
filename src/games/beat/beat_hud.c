@@ -24,6 +24,12 @@ static const float FIRE_AT[4] = {0, 0.25f, 0.5f, 0.8f};
 enum { SPR_DISC, SPR_CENTRE, SPR_RIM, SPR_SLAP, SPR_RING, SPR_RING_THIN, SPR_GLOW, SPR_COUNT };
 #define SPR_N 64
 static Texture s_spr[SPR_COUNT];
+// a lane's dark track and the colored thread down its middle: they rise out of the firelight and
+// widen toward the drum
+enum { LANE_TRACK, LANE_THREAD, LANE_COUNT };
+#define LANE_W 128
+#define LANE_H 64
+static Texture s_lane[LANE_COUNT];
 
 static float cover(float d) { return saturate(0.5f - d); }   // d in texels, signed distance to the edge
 
@@ -78,17 +84,36 @@ static void spr_fill(u8* px, int kind) {
         }
 }
 
+static float lane_w(float u) { return lerpf(4.0f, 15.0f, u); }   // half width, ui px
+
+static void lane_fill(u8* px, int kind) {
+    for (int y = 0; y < LANE_H; y++)
+        for (int x = 0; x < LANE_W; x++) {
+            float u = (x + 0.5f) / LANE_W, v = fabsf(y + 0.5f - LANE_H * 0.5f);
+            float half = lane_w(u) / 15.0f * (LANE_H * 0.5f - 2);
+            float a = kind == LANE_TRACK ? cover(v - half) * smoothstep(0.02f, 0.36f, u) : cover(v - half * 0.17f) * smoothstep(0.42f, 0.9f, u);
+            u8* q = px + (y * LANE_W + x) * 4;
+            q[0] = q[1] = q[2] = 255;
+            q[3] = (u8)(255 * a);
+        }
+}
+
 void hud_sprites_init(void) {
-    u8* px = pi_alloc(SPR_N * SPR_N * 4, 32, "beat hud sprites");
+    u8* px = pi_alloc(LANE_W * LANE_H * 4, 32, "beat hud sprites");
     for (int k = 0; k < SPR_COUNT; k++) {
         spr_fill(px, k);
         tex_create_mip(&s_spr[k], SPR_N, SPR_N, px, GX_TF_RGBA8, false, 4);
+    }
+    for (int k = 0; k < LANE_COUNT; k++) {
+        lane_fill(px, k);
+        tex_create_mip(&s_lane[k], LANE_W, LANE_H, px, GX_TF_IA8, false, 3);
     }
     pi_free(px);
 }
 
 void hud_sprites_free(void) {
     for (int k = 0; k < SPR_COUNT; k++) tex_free(&s_spr[k]);
+    for (int k = 0; k < LANE_COUNT; k++) tex_free(&s_lane[k]);
 }
 
 static void spr(int k, float x, float y, float r, GXColor c) { d2_image(&s_spr[k], x - r, y - r, r * 2, r * 2, c); }
@@ -131,8 +156,6 @@ static void lane_pt(const Lane* L, float u, float* x, float* y) {
     *y = L->fy + L->dy * L->len * u;
 }
 
-static float lane_w(float u) { return lerpf(4.0f, 15.0f, u); }
-
 static void band(const Lane* L, float u0, float u1, float w0, float w1, GXColor c) {
     float x0, y0, x1, y1;
     lane_pt(L, u0, &x0, &y0);
@@ -149,6 +172,8 @@ static void draw_note(const Note* n, float x, float y, float r, float a) {
     else spr((n->flags & NF_SLAP) ? SPR_SLAP : SPR_RIM, x, y + 0.5f, r + 1.5f, rgba(255, 255, 255, A));
 }
 
+static float s_awake[SEATS];       // how present each lane is, 0..1
+
 static void draw_lane(int i) {
     Player* P = &B.pl[i];
     ArtSeat* S = &g_art.seat[i];
@@ -160,13 +185,21 @@ static void draw_lane(int i) {
     if (guest && S->spot < 0.05f) return;
     // drawn on the console clock: a tv that delays the picture delays the sound with it
     float now = B.beat, ab = beat_approach();
-    float spot = S->spot, ga = guest ? 0.75f * spot : 1.0f;
-    // the track: a dark band that widens toward the drum, ruled on every beat
-    band(&L, 0, 1, lane_w(0), lane_w(1), rgba(14, 9, 6, (u8)((88 + 30 * spot) * ga)));
-    band(&L, 0.55f, 1, lane_w(0.55f) * 0.18f, lane_w(1) * 0.18f, with_alpha(pc, 0.22f + 0.25f * spot));
+    // the lanes come up once the opening shot has settled
+    float up = smoothstep(beat_intro_end() - 0.6f, beat_intro_end() + 0.6f, now);
+    // while others call or solo this lane steps back, until a note of its own is on the way
+    bool busy = (P->next < B.nn[i] && B.note[i][P->next].beat < now + ab + 0.3f) || (P->next > 0 && now - B.note[i][P->next - 1].beat < 0.8f) || P->rolling;
+    s_awake[i] = approach(s_awake[i], busy ? 1.0f : 0.4f, 7.0f);
+    float spot = S->spot, ga = (guest ? 0.75f * spot : s_awake[i]) * up, R = 15;
+    if (up <= 0.01f) return;
+    // the track, up to the edge of the drum's ring and ruled on every beat
+    float tl = L.len - R - 4, mx = L.fx + L.dx * tl * 0.5f, my = L.fy + L.dy * tl * 0.5f, an = atan2f(L.dy, L.dx);
+    d2_image_rot(&s_lane[LANE_TRACK], mx, my, tl, 32, an, rgba(14, 9, 6, (u8)((104 + 30 * spot) * ga)));
+    d2_image_rot(&s_lane[LANE_THREAD], mx, my, tl, 32, an, with_alpha(pc, (0.42f + 0.3f * spot) * ga));
+    float ring_u = tl / L.len;
     for (float bt = ceilf(now); bt < now + ab; bt += 1) {
         float u = 1 - (bt - now) / ab;
-        if (u < 0.04f) continue;
+        if (u < 0.04f || u > ring_u) continue;
         bool bar = fmodf(bt, 4.0f) < 0.01f;
         float x, y, w = lane_w(u);
         lane_pt(&L, u, &x, &y);
@@ -176,8 +209,7 @@ static void draw_lane(int i) {
     // the target: the drumhead's rim in the player's colour, brighter as a note closes in
     float near = 0;
     if (P->next < B.nn[i]) near = 1 - saturate(fabsf(B.note[i][P->next].beat - now) / 0.5f);
-    float hit = P->grade_t < 0.22f && P->last_grade >= 0 && P->last_grade != G_MISS ? 1 - P->grade_t / 0.22f : 0;
-    float R = 15;
+    float hit = P->grade_t < 0.22f && P->last_grade >= 0 && P->last_grade < G_MISS ? 1 - P->grade_t / 0.22f : 0;
     // a dark halo outside the rim for contrast; the drumhead itself stays clear so its flash reads
     spr(SPR_RING, L.hx, L.hy, R + 5.5f, rgba(10, 6, 4, (u8)(110 * ga)));
     spr(SPR_RING, L.hx, L.hy, R + 3.5f, with_alpha(pc, (0.8f + 0.2f * near) * ga));

@@ -1359,6 +1359,8 @@ static bool update_inner(void) {
 
 // ---------------------------------------------------------------- camera and drawing
 
+float beat_intro_end(void) { return maxf(4, B.ch.lead_in * 4 - 5); }
+
 static V3 cam_eye(void) { return v3(0, 2.75f, 4.35f); }
 static V3 cam_tgt(void) { return v3(0, 0.12f, -0.55f); }
 
@@ -1374,7 +1376,7 @@ static void camera_for_frame(void) {
         gfx_camera(&c);
         return;
     }
-    float intro_end = maxf(4, B.ch.lead_in * 4 - 5);
+    float intro_end = beat_intro_end();
     if (B.phase == PH_STAGE || B.phase == PH_CALIB || B.phase == PH_WAIT || (B.phase == PH_PLAY && B.beat < intro_end)) {
         // the intro: low over the sand from the sea side, swinging round behind the circle
         float u = B.phase == PH_PLAY ? ease_in_out(saturate(B.beat / intro_end)) : 0;

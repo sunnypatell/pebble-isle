@@ -227,6 +227,7 @@ extern Beat g_bt;
 float beat_now(void);              // judged song position (clock minus the tv offset)
 float beat_spb(void);              // seconds per beat at the current tempo
 float beat_approach(void);         // beats a note is in view
+float beat_intro_end(void);        // the beat on which the opening shot settles
 void beat_stage_progress(char* out, int size);
 const char* beat_stage_name(void);
 const char* beat_stage_goal(void);
