@@ -280,6 +280,8 @@ static void free_textures(void) {
 
 // ---------------------------------------------------------------- meshes
 
+#define ROCK_U 12
+static float s_rim[4][ROCK_U + 1];   // each boulder's outline at the waterline
 static Mesh *s_rock[4][2], *s_tube, *s_tube_lo, *s_floor, *s_shaft, *s_blade, *s_pole, *s_banner, *s_buoy, *s_log, *s_trunk, *s_leaves, *s_beam;
 
 static void mtx_basis(Mtx m, V3 x, V3 y, V3 z, V3 p) {
@@ -291,7 +293,7 @@ static void mtx_basis(Mtx m, V3 x, V3 y, V3 z, V3 p) {
 // a boulder: displaced sphere, wet and dark near the waterline (local y = 0), dry above
 static void build_rock(int v, int mossy) {
     mb_begin(0);
-    const int U = 11, W = 7;
+    enum { U = ROCK_U, W = 7 };
     u16 base = mb_count();
     for (int j = 0; j <= W; j++) {
         float b = (float)j / W;
@@ -307,11 +309,12 @@ static void build_rock(int v, int mossy) {
             if (v == 3) r *= 1.0f + 0.25f * cosf(a * 2.0f);
             V3 p = v3(ca * r, y * (v == 2 ? 1.1f : 0.9f), sa * r);
             V3 nn = v3_norm(v3(ca * cosf(ph), sinf(ph) * 1.2f, sa * cosf(ph)));
-            float wet = 1.0f - smoothstep(0.08f, 0.4f, p.y);
+            float wet = 1.0f - smoothstep(0.05f, 0.22f, p.y);
             float shade = 0.78f + 0.22f * rn_noise2(p.x * 3.0f, p.z * 3.0f + p.y * 2.0f, 211);
-            GXColor c = color_scale(rgb(240, 236, 228), shade * (1.0f - 0.5f * wet));
+            GXColor c = color_scale(rgb(240, 236, 228), shade * (1.0f - 0.4f * wet));
             if (mossy && nn.y > 0.45f && p.y > 0.25f) c = color_lerp(c, rgb(120, 168, 92), smoothstep(0.45f, 0.8f, nn.y));
-            mb_vert_uv(p, nn, c, a * 0.8f, p.y * 1.2f + 0.3f);
+            mb_vert_uv(p, nn, c, 5.0f * i / U, p.y * 1.2f + 0.3f);
+            if (j == 3) s_rim[v][i] = r;
         }
     }
     for (int j = 0; j < W; j++)
@@ -879,6 +882,9 @@ static void draw_rafts(void) {
 
 // ---------------------------------------------------------------- props
 
+static int rock_shape(int i) { int kind = g_crs.rock[i].kind; return kind == 1 || kind == 2 ? kind : i % 3 == 0 ? 3 : 0; }
+static float rock_yaw(int i) { return i * 2.39996f; }
+
 static void draw_rocks(void) {
     const Course* C = &g_crs;
     gfx_gloss(0.32f);
@@ -892,21 +898,20 @@ static void draw_rocks(void) {
         GXColor tint;
         switch (th) {
             // river boulders are grey whatever the walls are made of; a hint of the gorge's colour
-            case TH_CANYON: tint = rgb(150, 132, 120); break;
-            case TH_FOREST: tint = rgb(136, 138, 126); break;
-            case TH_ESTUARY: tint = rgb(156, 150, 138); break;
-            case TH_STAIRS: tint = rgb(150, 150, 146); break;
-            case TH_CAVE: tint = rgb(110, 106, 100); break;
-            default: tint = rgb(116, 118, 118); break;
+            case TH_CANYON: tint = rgb(236, 208, 188); break;
+            case TH_FOREST: tint = rgb(214, 218, 198); break;
+            case TH_ESTUARY: tint = rgb(246, 236, 218); break;
+            case TH_STAIRS: tint = rgb(236, 236, 230); break;
+            case TH_CAVE: tint = rgb(182, 176, 166); break;
+            default: tint = rgb(196, 200, 200); break;
         }
         float vis = s_rock_vis[i];
         float lk = art_cave_light(p);
         tint = color_scale(tint, (0.62f + 0.38f * vis) * (0.35f + 0.65f * lk));
         Mtx m;
-        float yaw = (float)(i * 2.39996f);
-        int v = k->kind == 1 ? 1 : k->kind == 2 ? 2 : (i % 3 == 0 ? 3 : 0);
+        int v = rock_shape(i);
         float hy = maxf(k->h, 0.3f) * (v == 1 ? 1.9f : 1.15f);
-        mtx_trs_local(m, p, v3(0, yaw, 0), v3(k->r * 1.05f, hy, k->r * 1.05f));
+        mtx_trs_local(m, p, v3(0, rock_yaw(i), 0), v3(k->r * 1.05f, hy, k->r * 1.05f));
         gfx_draw_tex2(s_rock[v][th == TH_FOREST || th == TH_FALLS], m, &g_tx_rock, &g_tx_grain, 3.0f, tint, true);
         g_cost[COST_ROCK] += s_rock[v][0]->ntris;
     }
