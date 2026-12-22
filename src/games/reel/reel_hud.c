@@ -467,6 +467,22 @@ static void draw_tags(void) {
     labels_draw();
 }
 
+// where a request is best tried, called out over the water until the first bite
+static void draw_landmark(void) {
+    static const char* const NAME[HAB_COUNT] = {"Under the pier", "Weed bed", "Sandbar", "Deep channel", NULL};
+    if (!g_ladder || reel_front_view()) return;
+    int hab = REQUESTS[g_stage].hab;
+    if (hab < 0 || !NAME[hab] || (g_phase != PH_INTRO && g_phase != PH_PLAY) || g_req_progress > 0) return;
+    float a = g_phase == PH_INTRO ? saturate(g_pt - 0.4f) : 1.0f - smoothstep(9.0f, 10.0f, g_clock);
+    V3 c = habitat_center(hab);
+    float x, y;
+    if (hab == HAB_PILINGS) c.z += 1.4f;       // the near water, just past the edge of the deck
+    if (a <= 0 || !gfx_project(v3(c.x, 0.2f, c.z), &x, &y)) return;
+    labels_begin();
+    labels_add(120, x, y, NAME[hab], C_ACCENT, WHITE, 1, a);
+    labels_draw();
+}
+
 static void draw_announce(void) {
     const char* s;
     GXColor c;
@@ -599,39 +615,58 @@ static void draw_ladder_tally(void) {
 
 // ---------------------------------------------------------------- frame
 
+// the controls at a glance while the count runs, low on the deck so the anglers stay in view
+static void draw_hint(void) {
+    const char* line = "[PTR] Aim   [A] Hold to load, release to cast   [A] Strike   [B] Bring the bait in";
+    float a = saturate((g_pt - 0.4f) / 0.25f) * (1 - smoothstep(4.3f, 4.6f, g_pt));
+    if (g_phase != PH_INTRO || a <= 0) return;
+    float s = 16, room = UI_W - 2 * UI_SAFE_X - 54, tw = hud_glyph_text_width(line, s);
+    if (tw > room) {
+        s *= room / tw;
+        tw = room;
+    }
+    float h = 34, w = tw + 44, x = UI_W * 0.5f - w * 0.5f, y = UI_H - UI_SAFE_Y - h - 4;
+    d2_skew_shadow(x - 9, y + 3, w + 9, h, 8, 0, 10, rgba(0, 16, 40, (u8)(64 * a)));
+    d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(240 * a)));
+    d2_skew_rect(x - 9, y, 6, h, 8, with_alpha(C_ACCENT, a));
+    hud_glyph_text(line, x + 24, y + h * 0.5f, s, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+}
+
 void hud_draw_play(void) {
     d2_begin();
     draw_tags();
+    bool first = reel_first_intro();
     if (g_phase == PH_PLAY || g_phase == PH_FINISH || g_phase == PH_CLEAR || g_phase == PH_RETRY) {
+        draw_landmark();
         draw_float_markers();
         draw_aims();
+        draw_pointers();
         draw_angler_widgets();
         draw_cards();
     }
     if (g_phase != PH_TALLY && !reel_front_view()) {
         if (g_ladder) draw_request_panel();
         else draw_scorebug();
-        hud_timer(g_phase == PH_INTRO ? match_limit() : time_left());
+        // a clock stopped in its last seconds would keep shaking behind the banner
+        float left = g_phase == PH_INTRO ? match_limit() : time_left();
+        if (g_phase == PH_PLAY || g_phase == PH_INTRO || left <= 0 || left > 10) hud_timer(left);
     }
     draw_announce();
-    if (g_ladder && g_phase == PH_INTRO) draw_request_card();
-    bool first = reel_first_intro();
+    if (g_ladder && g_phase == PH_INTRO) {
+        draw_landmark();
+        draw_request_card();
+    }
     if (g_phase == PH_INTRO && first && g_pt >= 1.7f) hud_countdown(g_pt - 1.7f);
     else if (g_phase == PH_PLAY && g_pt < 1.2f && g_clock < 1.3f && first) hud_countdown(3.0f + g_pt);
-    if (g_phase == PH_FINISH) {
-        const char* fin = g_ladder ? (reel_filled() >= N_REQUESTS ? "ALL FILLED" : "TIME UP") : "TIME UP";
-        hud_banner(fin, g_pt, rgb(214, 104, 46));
-    }
+    if (g_phase == PH_FINISH) hud_banner(!g_ladder ? "TIME UP" : reel_filled() >= N_REQUESTS ? "ALL FILLED" : "OUT OF TRIES", g_pt, rgb(214, 104, 46));
     if (g_phase == PH_CLEAR) hud_banner("REQUEST FILLED", g_pt, rgb(36, 116, 118));
     if (g_phase == PH_RETRY) hud_banner("TRY AGAIN", g_pt, rgb(214, 104, 46));
     if (g_phase == PH_TALLY) {
         if (g_ladder) draw_ladder_tally();
         else draw_tally();
     }
-    // the controls line on the opening only; drawn whole, since its glyphs ignore a fade
-    bool hint = first && ((g_phase == PH_INTRO && g_pt > 0.4f) || (g_phase == PH_PLAY && g_clock < 3.5f));
-    if (hint) hud_hint("[PTR] Aim   [A] Hold to load, release to cast   [A] Strike   [B] Bring the bait in", 1.0f);
-    draw_pointers();
+    // the card reads a request out where the hint would be, so alone on the pier the prompts teach instead
+    if (!g_ladder) draw_hint();
 }
 
 // ---------------------------------------------------------------- menu emblem

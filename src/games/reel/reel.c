@@ -1083,7 +1083,7 @@ static void icon(float cx, float cy, float size, float t) { hud_draw_icon(cx, cy
 
 static const GameVariant VARIANTS[] = {
     {"The Requests", "Twelve challenges from the pier regulars.", 1, 1},
-    {"Biggest Haul", "Ninety seconds. Every fish counts by weight.", 1, 4},
+    {"Biggest Haul", "Ninety seconds. Heavy, rare fish score most.", 1, 4},
     {"Trophy Fish", "Only your single best fish counts.", 2, 4},
     {NULL, NULL, 0, 0},
 };
@@ -1092,7 +1092,7 @@ const GameDef game_reel = {
     "reel",
     "Reel Deal",
     "Morning off the end of the pier. Read the water, play the fish, land the biggest haul.",
-    {"[PTR] Aim at the water", "[A] Hold to load, release or flick to cast", "[A] Strike when the float goes under", "[A] Reel while it rests, let go when it runs"},
+    {"[PTR] [A] Aim, hold and release", "[A] Strike as the float sinks", "[A] Reel in, but let it run", "[B] Bring the bait back in"},
     {38, 132, 150, 255},
     MUS_REEL,
     1,
