@@ -129,6 +129,12 @@ static void minimap(const GlView* v, float x, float y, float s, float k) {
     float in = s - 8 * k, sc = in / gC.map_size, ox = x + 4 * k, oy = y + 4 * k;
 #define MX(p) (ox + ((p).x - gC.map_x0) * sc)
 #define MY(p) (oy + ((p).z - gC.map_z0) * sc)
+    for (int i = 0; i < gC.nstar; i++) {
+        if (gC.star[i].respawn > 0 || (gl_star_hunt() && (g.r[0].star_mask >> i) & 1)) continue;
+        float sx = MX(gC.star[i].pos), sy = MY(gC.star[i].pos), sr = (gl_star_hunt() ? 5.0f : 3.6f) * k;
+        d2_star(sx, sy, sr * 1.35f, 0, rgba(12, 22, 40, 200));
+        d2_star(sx, sy, sr, 0, rgb(255, 224, 120));
+    }
     if (!me->finished && v->racer >= 0) {
         const GlRing* q = &gC.ring[me->next_ring];
         float p = 0.5f + 0.5f * sinf(g.t * 6.0f);
@@ -360,6 +366,14 @@ void gl_hud_view(int vi) {
         float w = text_width(g.stage_goal, 13 * k) + 24 * k, x = sr - w - 7 * k, y = st + 100 * k;
         d2_skew_rect(x, y, w, 22 * k, 7 * k, rgba(12, 18, 32, 150));
         text_draw(g.stage_goal, x + w - 8 * k, y + 11 * k, 13 * k, ALIGN_RIGHT, rgba(255, 255, 255, 230), NO_OUTLINE);
+        if (gl_star_hunt()) {
+            float sx = sr - 12 * k, sy = y + 38 * k;
+            for (int i = gC.nstar - 1; i >= 0; i--, sx -= 24 * k) {
+                bool got = __builtin_popcount(r->star_mask) > i;
+                d2_star(sx, sy + 1.5f * k, 12 * k, 0, rgba(8, 16, 32, 150));
+                d2_star(sx, sy, 10 * k, 0, got ? GOLDC : rgba(255, 255, 255, 90));
+            }
+        }
     }
     boost_gauge(v, sl + 4 * k, sb - 14 * k, k);
     // quadrants share one map at the screen center instead of four small ones

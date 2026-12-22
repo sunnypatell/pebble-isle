@@ -75,6 +75,8 @@ void gl_peb_mtx(const GlRacer* r, Mtx glider, Mtx out) {
     gl_mtx_mul(out, glider, c);
 }
 
+bool gl_star_hunt(void) { return g.st && g.st->type == ST_STARS; }
+
 void gl_pop(GlRacer* r, const char* text, GXColor c, float size) {
     int slot = 0;
     for (int i = 0; i < GL_POPS; i++)
@@ -227,7 +229,7 @@ void gl_ai_control(int i, GlCtl* out) {
     GlRacer* r = &g.r[i];
     const GlAiParams* p = &r->ai;
     V3 target;
-    bool recover = false;
+    bool recover = false, hunting = false;
     if (r->finished) {
         // slow victory circle around the lighthouse
         V3 c = gC.lighthouse;
@@ -247,6 +249,14 @@ void gl_ai_control(int i, GlCtl* out) {
         target = gl_line_at(r->ai_s + la);
         float near = 1.0f - smoothstep(6.0f, look + 10.0f, maxf(to_ring, 0.0f));
         target = v3_add(target, v3_scale(v3_sub(aim, k->pos), near));
+        // on a star hunt the stand-in human swings out for each star it still needs
+        if (!r->cpu && gl_star_hunt())
+            for (int q = 0; q < gC.nstar; q++) {
+                float ahead = gl_wrap_s(gC.star[q].s - r->ai_s);
+                if ((r->star_mask >> q) & 1 || ahead > 46.0f || ahead > maxf(to_ring, 0) + 4.0f) continue;
+                target = gC.star[q].pos;
+                hunting = true;
+            }
         // too low for the next ring and climbing steeply: circle up in a thermal on the way,
         // staying in it until we're level with the ring
         float below = k->pos.y - r->pos.y;
@@ -294,7 +304,7 @@ void gl_ai_control(int i, GlCtl* out) {
                 r->ai_sling = false;
             }
         }
-        if (!recover) {
+        if (!recover && !hunting) {
             float t = g.race_t + r->ai_seed;
             V3 d = gl_line_dir(r->ai_s);
             V3 side_v = v3_norm(v3_cross(v3(0, 1, 0), d));
@@ -325,13 +335,13 @@ void gl_ai_control(int i, GlCtl* out) {
     float bend = acosf(clampf(v3_dot(gl_line_dir(r->ai_s + 4.0f), gl_line_dir(r->ai_s + 22.0f)), -1, 1));
     bool tight = hd < 22.0f && fabsf(yerr) > 0.9f;
     bool in_thermal = r->ai_thermal >= 0 && lift > 2.0f && fabsf(yerr) > 0.4f;
-    out->brake = !r->finished && r->speed > 13.0f && (fabsf(yerr) > p->brake_k || tight || in_thermal || (bend > 1.1f && r->speed > 17.0f && !recover));
+    out->brake = !r->finished && r->speed > 13.0f && (fabsf(yerr) > (hunting ? 0.35f : p->brake_k) || tight || in_thermal || (bend > 1.1f && r->speed > 17.0f && !recover));
     // boost on straights; greedier pilots burn more of the meter
     bool straight = v3_dot(gl_line_dir(r->ai_s), gl_line_dir(r->ai_s + 30.0f)) > 0.84f && fabsf(yerr) < 0.3f;
     if (r->ai_boost_cd > 0) r->ai_boost_cd -= DT;
     bool want = false;
     bool open = p->style == STYLE_BOOSTER ? fabsf(yerr) < 0.35f : straight;
-    if (!r->finished && !recover && open && r->ai_boost_cd <= 0) {
+    if (!r->finished && !recover && !hunting && open && r->ai_boost_cd <= 0) {
         if (r->boosting) want = r->boost_meter > (1.0f - p->boost_greed) * 0.5f;
         else want = r->boost_meter >= p->boost_min;
     }
@@ -427,10 +437,7 @@ static void finish_racer(GlRacer* r, int i) {
     if (win) sfx_play(SFX_FANFARE, 0.9f, 1, pan_for(i));
     if (win || g.setup.human[i]) sfx_play(SFX_CHEER, 0.6f, 1, pan_for(i));
     if (g.st && g.st->star_penalty > 0 && !r->cpu) {
-        int got = 0;
-        for (int sidx = 0; sidx < gC.nstar; sidx++) got += (r->star_mask >> sidx) & 1;
-        float pen = (gC.nstar - got) * g.st->star_penalty;
-        if (pen > 0) g.penalty += pen;
+        g.penalty += (gC.nstar - __builtin_popcount(r->star_mask)) * g.st->star_penalty;
     }
     if (audible(i)) sfx_play(SFX_VOICE_YAY, 0.8f, 1, pan_for(i));
     g.crowd_cheer = 2.5f;
@@ -713,6 +720,7 @@ static void stars_step(GlRacer* r, int i) {
     for (int s = 0; s < gC.nstar; s++) {
         GlStar* st = &gC.star[s];
         if (st->respawn > 0) continue;
+        if (gl_star_hunt() && (r->star_mask >> s) & 1) continue;   // banked for good
         if (v3_dist(r->pos, st->pos) > 2.8f) continue;
         st->respawn = 12.0f;
         r->boost_meter = 1.0f;
@@ -720,8 +728,14 @@ static void stars_step(GlRacer* r, int i) {
         r->star_t = 0;
         r->face = FACE_GRIN;
         r->face_t = 1.0f;
-        gl_pop(r, "STAR  \xb7  BOOST FULL", rgb(255, 214, 110), 0.95f);
         r->star_mask |= 1u << s;
+        if (gl_star_hunt()) {
+            char t[32];
+            snprintf(t, sizeof t, "STAR %d OF %d", __builtin_popcount(r->star_mask), gC.nstar);
+            gl_pop(r, t, rgb(255, 214, 110), 0.95f);
+        } else {
+            gl_pop(r, "STAR  \xb7  BOOST FULL", rgb(255, 214, 110), 0.95f);
+        }
         fx_burst(FX_SPARK, st->pos, gl_fxn(18), 8.0f, rgb(255, 226, 150), 0.45f);
         if (audible(i)) {
             sfx_play(SFX_COIN, 0.9f, 1.0f, pan_for(i));

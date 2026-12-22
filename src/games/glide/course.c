@@ -590,6 +590,7 @@ static void place_stars(u32 seed) {
         GlStar* st = &gC.star[gC.nstar++];
         st->pos = q;
         st->respawn = 0;
+        st->s = gl_wrap_s(s);
         st->phase = rng_range(&rng, 0, TAU_F);
     }
 }

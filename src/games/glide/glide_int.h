@@ -49,7 +49,7 @@ typedef struct {
 } GlRing;
 
 typedef struct { V3 base; float radius, top, strength; } GlUpdraft;
-typedef struct { V3 pos; float respawn, phase; } GlStar;
+typedef struct { V3 pos; float respawn, phase, s; } GlStar;   // s = where it sits along the racing line
 
 typedef struct {
     // island survey
@@ -249,6 +249,7 @@ void gl_mtx_mul(Mtx out, Mtx a, Mtx b);
 void gl_mtx_euler(Mtx out, V3 pos, V3 rot);
 void gl_glider_mtx(const GlRacer* r, Mtx out);
 void gl_peb_mtx(const GlRacer* r, Mtx glider, Mtx out);
+bool gl_star_hunt(void);
 
 // render.c
 void gl_render_init(void);
