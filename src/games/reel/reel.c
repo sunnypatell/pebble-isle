@@ -733,6 +733,7 @@ static void request_failed(void) {
 
 static void request_done(void) {
     s_filled++;
+    s_ann_t = 99;
     g_phase = PH_CLEAR;
     g_pt = 0;
     sfx_play(SFX_FANFARE, 0.8f, 1.0f, 0);
@@ -818,7 +819,10 @@ static bool update(void) {
                 else if (on_line && s_over_t < OVERTIME) {
                     if (s_over_t <= 0) announce("Last fish on the line", C_ACCENT);
                     s_over_t += DT;
-                } else request_failed();
+                } else {
+                    s_ann_t = 99;
+                    request_failed();
+                }
             }
             break;
         }
