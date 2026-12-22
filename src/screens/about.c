@@ -81,7 +81,7 @@ void about_draw(void) {
     float a6 = line_a(t, 6) * k;
     float ty = 348 + (1 - a6) * 6;
     ui_caps("Built with", cx, ty, 11, ALIGN_CENTER, ui_fade(UI_ACCENT_LT, a6));
-    text_draw("libogc  \xB7  libfat  \xB7  wiiuse  \xB7  lwBT  \xB7  ASND  \xB7  newlib", cx, ty + 20, 14, ALIGN_CENTER, ui_fade(rgba(255, 255, 255, 200), a6), NO_OUTLINE);
+    text_draw("libogc  \xB7  libdvm  \xB7  FatFs  \xB7  wiiuse  \xB7  lwBT  \xB7  ASND  \xB7  newlib", cx, ty + 20, 14, ALIGN_CENTER, ui_fade(rgba(255, 255, 255, 200), a6), NO_OUTLINE);
     text_draw("Barlow typeface by The Barlow Project Authors, SIL Open Font License 1.1", cx, ty + 39, 13, ALIGN_CENTER, ui_fade(rgba(255, 255, 255, 170), a6), NO_OUTLINE);
     float a7 = line_a(t, 7) * k;
     text_draw("Wii and Wii Remote are trademarks of Nintendo. Pebble Isle is not affiliated with Nintendo.", cx, UI_H - 34, 12, ALIGN_CENTER,
