@@ -1514,8 +1514,7 @@ static float room_of(const Prop* p) {
     }
 }
 
-// the results and the party ceremony look out to sea over the podium: nothing tall stands between them and it,
-// nor behind the winners from any place those cameras take
+// nothing tall stands between the podium and the results and ceremony cameras, nor behind its winners
 static bool on_stage(float x, float z, float r) {
     float f = g_spot[SPOT_BEACH].x - x, s = z - g_spot[SPOT_BEACH].z;
     if (f > 0) return f - r < 17 && s + r > -5.8f && s - r < 11;
@@ -1541,8 +1540,7 @@ static bool fits(int i, int n, float x, float z) {
     return true;
 }
 
-// after the scatter: shade that stands in something else, in the way onto the bridge or in the stage's picture
-// moves along the beach with its towel or loungers, and boulders give way to whatever people built
+// shade that stands in the way moves along the beach with its towel or loungers; boulders give way to what people built
 static int s_set_i;
 static void settle_props(void) {
     V3 b = g_spot[SPOT_BEACH];
@@ -1668,9 +1666,7 @@ static void build_region(int r) {
         {
             Region* rg = &s_reg[rj * REG + ri];
             float x0 = WT_X0 + ri * REG_SIZE, z0 = WT_X0 + rj * REG_SIZE;
-            // layer 0 = near big props, 1 = small ground cover, 2 = far stand-in for layer 0,
-            // 3 = very far: only the silhouettes that read from across the island
-            // layers 4 and 5 = the rocks, textured, near and far, 6 = the near palms' trunks, textured
+            // layers: 0 near props, 1 ground cover, 2 far, 3 very far, 4 and 5 textured rocks near and far, 6 near palm trunks
             for (int layer = 0; layer < 7; layer++) {
                 mb_begin(0);
                 V3 h = g_spot[SPOT_HILLTOP];
@@ -1796,8 +1792,7 @@ static void build_emissive(void) {
         }
 }
 
-// a natural arch off the north-east tip, big enough to glide through: a noisy rock tube swept
-// along a half ellipse, smooth-shaded over a weathered surface
+// a natural arch off the north-east tip, big enough to glide through: a noisy tube swept along a half ellipse
 static void arch(int RINGS, int SIDES) {
     mb_begin(0);
     V3 ring[23][13];
@@ -2383,9 +2378,7 @@ void wp_draw(void) {
     }
     gfx_alpha_cutout(false);
     gfx_cull(GX_CULL_BACK);
-    // emissive glass and lantern glass
-    // a near building shows its own glass, the far ones carry dark panes by day; at night the lit
-    // windows are seen right across the island
+    // window and lantern glass: a near building shows its own, far ones carry dark panes by day and lit ones at night
     for (int i = 0; i <= s_nbld; i++) {
         const Mesh* g = s_glass[i];
         if (!g->ntris || !wr_visible(g->center, g->radius)) continue;

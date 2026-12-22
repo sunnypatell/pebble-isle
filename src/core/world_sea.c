@@ -281,8 +281,7 @@ static int s_foam_nseg;
 // by its own pointer (the edge table is freed halfway through)
 static int s_foam_stage;
 
-// measures the distance along every shoreline, so the lace runs with the coast. a closed loop gets a
-// whole number of tiles and a copy of its first point to end on
+// distance along every shoreline, so the lace runs with the coast; a closed loop gets a whole number of tiles
 static void foam_arcs(Seg* segs, int nseg) {
     int n0 = s_nfp;
     int (*adj)[2] = malloc(sizeof(int) * 2 * n0);
@@ -502,8 +501,7 @@ static void build_foam(void) {
     test_log("world: shore foam %d points, %d segments, %u tris", s_nfp, nseg, (unsigned)cell_tris);
 }
 
-// ripples on open water: a wind-driven field summed from tileable waves. none is longer than a sixth of
-// the tile, so nothing in it stands out and repeats from the air
+// wind ripples on open water: no wave is longer than a sixth of the tile, so nothing stands out and repeats from the air
 enum { RIP = 256, RIP_W = 44 };
 #define RIP_M 11.0f                   // metres one tile covers
 static float *s_rip, *s_rip_sx, *s_rip_cx;
@@ -799,8 +797,7 @@ void ws_build(void) {
 
 // ---------------------------------------------------------------- per time of day
 
-// the sun on a rippled sea, looked up by direction: s = how far to the side of the sun a point lies, t = how
-// steeply it is seen, both over the distance toward the sun. bright where some ripple mirrors the sun
+// the sun on a rippled sea: s = how far to its side a point lies, t = how steeply it is seen, over the distance toward it
 #define SUN_S 0.6f
 #define SUN_T 2.0f
 #define SUN_T0 (1.0f / 128)

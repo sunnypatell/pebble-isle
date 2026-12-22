@@ -231,9 +231,7 @@ void wr_ground_tex(V3 p, float r, GXColor c, const Texture* t) {
     wr_count_tris(2);
 }
 
-// mipmapped textures have power-of-two sides, so wrapping is a mask.
-// ia8 texture (rgba input: r = intensity, a = alpha) with an alpha-weighted mip chain so
-// cutout foliage keeps its color at a distance; tiled 4x4 per level
+// ia8 texture (r = intensity, a = alpha) with mips weighted by alpha, so cutout foliage keeps its colour; sides are powers of two
 void wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels) {
     u32 total = 0;
     for (int l = 0; l < levels; l++) {

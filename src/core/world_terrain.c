@@ -390,8 +390,7 @@ typedef struct {
 #define WR_Y1 2.0f
 #define WR_N 64
 static TChunk s_tc[CHUNKS * CHUNKS];
-// below this the floor is one flat sheet reaching past the grid: a low look through clear shallows
-// runs a long way under the surface and must never come out at the sky
+// below this the floor is one sheet past the grid, so a low look through the shallows never comes out at the sky
 #define BED_Y (-4.6f)
 #define BED_EXT 240.0f
 static GXColor s_floor[WR_N];          // flat sand seen through the water ramp, by height
@@ -407,8 +406,7 @@ static V3 grid_normal(int i, int j) {
     return v3_norm(v3(gh(i - 1, j) - gh(i + 1, j), 2 * WT_CELL, gh(i, j - 1) - gh(i, j + 1)));
 }
 
-// sampled on a grid, a steep mountain breaks into teeth one cell wide along every crest. the high crags
-// are eased into ridges; trails and the level spots stay as they are
+// a grid breaks steep crests into teeth one cell wide, so the high crags are eased; trails and level spots stay
 static float crag(float x, float y, float z) {
     float k = smoothstep(6, 11, y) * smoothstep(2.5f, 5, wt_path_dist(x, z));
     for (int s = 0; s < SPOT_COUNT; s++) k *= smoothstep(g_spot_r[s] + 2, g_spot_r[s] + 6, v3_dist_xz(v3(x, 0, z), g_spot[s]));
@@ -521,8 +519,7 @@ static void build_chunk(int ci, int cj) {
             c->pos[v * 3] = x; c->pos[v * 3 + 1] = y; c->pos[v * 3 + 2] = z;
             c->nrm[v * 3] = n.x; c->nrm[v * 3 + 1] = n.y; c->nrm[v * 3 + 2] = n.z;
             c->clr[v * 4 + 3] = (u8)(saturate(mt.rock) * 255);
-            // r: how steep, for textures laid from the side; g: which side (1 = the slope faces along x);
-            // b: trodden rather than wind-rippled sand; a: sand weight
+            // r: how steep, g: which side (1 = the slope faces along x), b: trodden rather than rippled sand, a: sand weight
             float side = n.x * n.x / maxf(n.x * n.x + n.z * n.z, 1e-6f);
             c->mat[v * 4] = (u8)(255 * smoothstep(0.28f, 0.62f, 1 - n.y));
             c->mat[v * 4 + 1] = (u8)(255 * smoothstep(0.2f, 0.8f, side));
@@ -547,9 +544,7 @@ static void build_chunk(int ci, int cj) {
 
 // ---------------------------------------------------------------- lods
 
-// all lods are cut from one hierarchy of right triangles: a triangle splits at the middle of its long side while
-// height, colour or slope would be visibly off there. both chunks at a border see the same errors, so equal lods
-// meet without a crack; every lod but the finest also hangs a skirt
+// lods are cut from one hierarchy of right triangles, so chunks split alike at a border; coarse ones also hang a skirt
 typedef struct { u8 ax, ay, bx, by, cx, cy; } RTri;     // long side a-b, right angle at c
 #define RT_ALL (2 * CHUNK_CELLS * CHUNK_CELLS - 2)
 #define RT_PARENTS (RT_ALL - CHUNK_CELLS * CHUNK_CELLS)
@@ -578,8 +573,7 @@ static void rt_begin(void) {
     }
 }
 
-// how much height counts: plaza, lighthouse and lookout are level out to a rim with lamps near it, and the
-// waterline turns every slip in height into a tooth, so even far meshes keep those edges
+// height counts for more round level ground and at the waterline, where every slip shows from afar
 static float edge_weight(float x, float y, float z) {
     float k = 2 * smoothstep(0.9f, 0.4f, fabsf(y - 0.1f));
     for (int s = 1; s < 4; s++) k = maxf(k, 5 * smoothstep(6, 4, fabsf(v3_dist_xz(v3(x, 0, z), FLATS[s].c) - FLATS[s].flat)));
@@ -798,8 +792,7 @@ enum { TX_DETAIL, TX_GRASS, TX_SAND, TX_TROD, TX_ROCK, TX_BOULDER, TX_COUNT };
 #define TEX_S 256
 static u8* s_lat;                     // random lattice shared by every tile
 
-// octaves of value noise over one row of the unit tile, from oct0 cells across. a cell is a whole number of
-// texels wide, so a row needs only its two lattice rows blended once
+// octaves of value noise over one row of the unit tile; a cell is a whole number of texels, so its lattice blends once
 static void fbm_row(float* out, int y, int oct0, int octs, float gain, int seed) {
     float amp = 1, tot = 0, ease[TEX_S / 4];
     memset(out, 0, sizeof(float) * TEX_S);
@@ -821,8 +814,7 @@ static void fbm_row(float* out, int y, int oct0, int octs, float gain, int seed)
     for (int x = 0; x < TEX_S; x++) out[x] /= tot;
 }
 
-// broken rock: angular facets, each catching the light its own way, with cracks between some of them.
-// cells are taller than wide, the way a cliff splits
+// broken rock: angular facets with cracks between some of them, taller than wide, the way a cliff splits
 typedef struct { float x, y, tone, crack; } Stone;
 enum { ROCK_CELLS = 26 * 19 };
 static const struct { int cx, cy, seed; float crack; } ROCKS[5] = {{5, 3, 5, 0.9f}, {11, 8, 9, 0.8f}, {26, 19, 14, 0.5f}, {7, 6, 21, 0.7f}, {19, 15, 26, 0.5f}};

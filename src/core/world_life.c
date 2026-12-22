@@ -40,8 +40,7 @@ static const int REAL_N[3] = {10, 5, 2};         // real pebs per view
 // cpu per view for real pebs (ms, dolphin estimate) and what each lod costs
 static const float REAL_MS[3] = {0.6f, 0.24f, 0.08f};
 static const float PEB_MS[3] = {0.085f, 0.06f, 0.034f};
-// how tall a person stands on screen, in ui pixels, decides how they are drawn: distance alone
-// is wrong for a narrow lens and for whoever stands beside the camera
+// detail follows how tall a person stands on screen, in ui pixels: distance alone is wrong for a narrow lens
 #define PX_FULL 140.0f
 #define PX_REAL 40.0f
 #define PX_FIGA 17.0f
@@ -1720,8 +1719,7 @@ static void tpl_torso(Tpl* t, u8 part, int n, bool near) {
     for (int k = 1; k + 1 < n; k++) tt_out(t, rim, rim + k, rim + k + 1, v3(0, 1, 0));
 }
 
-// a skull open at the top and the shell of hair that closes it (skin coloured on the bald): both have
-// their corners at the same angles, so neither shows through the other, and the face is one flat side
+// a skull open at the top and the shell of hair that closes it, corner on corner so neither shows through the other
 static void tpl_head(Tpl* t, u8 skull, u8 hair, int n, bool near) {
     static const float YN[3] = {0.62f, 0, -0.62f}, YF[2] = {0.5f, -0.5f};
     const float* Y = near ? YN : YF;
@@ -3146,8 +3144,7 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
     }
     u32 t_used = COST_T(), real_t = 0;
     int d_used = COST_D(), real_d = 0;
-    // anyone tall enough to have a face is a real character while the budgets hold: all of them at
-    // medium detail first, then full detail for the closest
+    // anyone tall enough to have a face is a real character while the budgets hold, the closest in full detail
     int nreal = 0;
     float ms = 0;
     for (int pass = 0; pass < 2 && !s_force_fig; pass++)
@@ -3539,8 +3536,7 @@ static u32 world_tris(void) {
     return n;
 }
 
-// what this view may spend. the rest of the frame costs what it did last time, corrected by what the island
-// has just drawn here: a cut to a dearer view is paid for before anyone is put into it
+// what this view may spend: the rest of the frame costs what it did last time, corrected by what is already drawn
 static void find_room(void) {
     u32 fr = gfx_frame_count(), clut, d, now = world_tris();
     bool first = fr != s_room_frame;

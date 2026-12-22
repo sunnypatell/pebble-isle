@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
-// what people left on the beach: a few well-made things round the edges of the title and menu views.
-// they lie inside the beach clearing, so they are only out while no game or podium is using it
+// what people left on the beach: a few well-made things round the edges of the title and menu views
 #include "world_internal.h"
 #include "app.h"
 #include "test.h"
@@ -476,6 +475,7 @@ void wx_build(void) {
     test_log("world: beach set %u tris, tracks %u", (unsigned)(s_set->ntris + s_thin->ntris), (unsigned)s_tracks->ntris);
 }
 
+// it lies in the clearing that games and the podium use, so it is only out behind the title and the menu
 void wx_draw(void) {
     const Scene* sc = app_scene();
     if (!s_set || !sc || !sc->name || (strcmp(sc->name, "title") && strcmp(sc->name, "menu"))) return;
