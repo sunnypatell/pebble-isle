@@ -30,18 +30,18 @@ static void enter(void) {
 }
 
 static void nudge_layout(float* x, float* y, float* w, float* h) {
-    *w = minf(580, UI_W - 48); *h = 240;
+    *w = 576; *h = 240;
     *x = UI_W * 0.5f - *w * 0.5f; *y = UI_H * 0.5f - *h * 0.5f;
-    float tx = *x + 196, bw = (*x + *w - 28 - tx - 14) * 0.5f, by = *y + *h - 26 - 46;
-    ui_btn(&s_btn[0], "title.make", tx, by, bw + 24, 46, -10);
-    ui_btn(&s_btn[1], "title.later", tx + bw + 24 + 14, by, bw - 26, 46, -10);
+    // the way out on the left, the action on the right, like every dialog
+    float sk = UI_BTN_H * 0.24f, tx = *x + 200, r = *x + *w - 26 - sk, later = 112, by = *y + *h - 26 - UI_BTN_H;
+    ui_btn(&s_btn[1], "title.later", tx, by, later, UI_BTN_H, -10);
+    ui_btn(&s_btn[0], "title.make", tx + later + 20, by, r - tx - later - 20, UI_BTN_H, -10);
 }
 
 static void open_nudge(void) {
     s_nudge = s_nudge_seen = true;
     s_nudge_t = app_time();
     ui_nav_init(&s_nav, s_btn, 2, 0, -1);
-    s_nav.dpad = true;
     s_btn[0].confirm = true;
     sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
 }
@@ -57,10 +57,7 @@ static void update(void) {
     if (s_nudge) {
         float x, y, w, h;
         nudge_layout(&x, &y, &w, &h);
-        if (app_time() - s_nudge_t < 0.25f) {
-            for (int i = 0; i < 2; i++) ui_target(s_btn[i].id, s_btn[i].x, s_btn[i].y, s_btn[i].w, s_btn[i].h);
-            return;
-        }
+        if (app_time() - s_nudge_t < 0.25f) return;
         int k = ui_nav(&s_nav);
         if (ui_back_pressed(-1)) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); k = 1; }
         if (k == 0) {
@@ -73,7 +70,7 @@ static void update(void) {
         return;
     }
     if (input_any_down(BTN_HOME) >= 0) {
-        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", save_available() ? "Your Pebs, medals and records are saved." : "There is no SD card, so this session's progress will be lost.", "Quit", "Cancel", true);
+        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", flow_card() ? "Your Pebs, medals and records are saved." : "There is no SD card, so this session's progress will be lost.", "Quit", "Cancel", true);
         return;
     }
     if (s_press_t < 0 && t > 0.8f) {
@@ -169,15 +166,17 @@ static void draw(void) {
         float yy = y + (1 - e) * 16;
         ui_panel(x, yy, w, h, UI_R, a);
         d2_rect(x, yy, 5, h, ui_fade(UI_ACCENT, a));
-        d2_rrect_grad(x + 24, yy + 24, 150, h - 48, 4, ui_fade(UI_ACCENT_LT, a), ui_fade(UI_ACCENT_DK, a));
-        if (e > 0.9f) ui_portrait(peb_sample(2), FACE_HAPPY, x + 26, yy + 30, 146, h - 56, app_time());
-        float tx = x + 196;
-        ui_display("Welcome to Pebble Isle", tx, yy + 48, 30, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
-        ui_wrap("Create your own Peb to play as, or jump straight in with the guest cast. You can make Pebs any time in Peb Studio.", tx, yy + 84, 16,
-                x + w - 28 - tx, 22, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
-        if (nt > 0.05f) {
-            ui_button(&s_btn[0], "Create a Peb", UI_PRIMARY, -1, s_nav.focus == 0);
-            ui_button(&s_btn[1], "Later", UI_SECONDARY, -1, s_nav.focus == 1);
+        d2_rrect_grad(x + 26, yy + 26, 150, h - 52, 4, ui_fade(UI_ACCENT_LT, a), ui_fade(UI_ACCENT_DK, a));
+        if (e > 0.9f) ui_portrait(peb_owner(), FACE_HAPPY, x + 27, yy + h - 26 - 164, 148, 164, app_time());
+        float tx = x + 200;
+        ui_display("Welcome to Pebble Isle", tx, yy + 44, 30, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
+        ui_wrap("Create your own Peb to play as, or jump straight in with the guest cast. You can make Pebs any time in Peb Studio.", tx, yy + 80, 16,
+                x + w - 26 - tx, 22, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+        for (int i = 1; i >= 0; i--) {
+            UiBtn b = s_btn[i];
+            b.y += yy - y;
+            b.hide = 1 - a;
+            ui_button(&b, i ? "Later" : "Create a Peb", i ? UI_SECONDARY : UI_PRIMARY, -1, s_nav.focus == i);
         }
     }
     ui_confirm_draw(&s_quit);
