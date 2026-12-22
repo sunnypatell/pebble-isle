@@ -299,10 +299,9 @@ static void add_flag(V3 top, float yaw, float w, float h, GXColor c) {
 static const GXColor BARK_A = {138, 118, 96, 255}, BARK_B = {164, 144, 118, 255};
 static const GXColor FROND_A = {58, 104, 56, 255}, FROND_B = {104, 144, 70, 255};
 
-// slender ringed trunk curving along local +x; returns the top point
+// slender trunk curving along local +x, ringed by its texture near the camera; returns the top point
 static V3 palm_trunk(Mtx xf, float height, float bend, bool lod) {
-    // one continuous tube along the bend; the leaf-scar rings are colour bands, not steps
-    const int rows = s_emit_xfar ? 2 : lod ? 3 : 9, sides = s_emit_xfar ? 4 : lod ? 5 : 6;
+    const int rows = s_emit_xfar ? 2 : lod ? 3 : 6, sides = s_emit_xfar ? 4 : lod ? 5 : 6;
     Mtx it, inv;
     guMtxInverse(xf, inv);
     guMtxTranspose(inv, it);
@@ -313,13 +312,14 @@ static V3 palm_trunk(Mtx xf, float height, float bend, bool lod) {
         V3 c = v3(bend * height * t * t, height * t - (k == 0 ? 0.2f : 0), 0);
         V3 tg = v3_norm(v3(2 * bend * height * t, height, 0));
         V3 sx = v3_norm(v3_cross(tg, v3(0, 0, 1))), sz = v3(0, 0, 1);
-        float r = 0.25f * (1.0f - 0.36f * t) * (k == 0 ? 1.15f : 1.0f);
-        GXColor rc = (k & 1) ? BARK_A : color_lerp(BARK_A, BARK_B, 0.6f);
-        if (!lod) rc = color_scale(rc, 0.92f + 0.08f * (k & 1));
+        float r = 0.25f * (1.0f - 0.36f * t) * (k == 0 ? 1.25f : 1.0f);
+        GXColor rc = color_scale(color_lerp(BARK_A, BARK_B, 0.2f + 0.4f * t), lod ? 1.0f : 1.2f);
         for (int i = 0; i <= sides; i++) {
             float a2 = TAU_F * i / sides;
             V3 d = v3_add(v3_scale(sx, cosf(a2)), v3_scale(sz, sinf(a2)));
-            mb_vert(mtx_apply(xf, v3_add(c, v3_scale(d, r))), v3_norm(mtx_apply_dir(it, d)), rc);
+            V3 p = mtx_apply(xf, v3_add(c, v3_scale(d, r))), n = v3_norm(mtx_apply_dir(it, d));
+            if (lod) mb_vert(p, n, rc);
+            else mb_vert_uv(p, n, rc, (float)i / sides, height * t);
         }
         top = c;
     }
@@ -331,7 +331,7 @@ static V3 palm_trunk(Mtx xf, float height, float bend, bool lod) {
     return mtx_apply(xf, top);
 }
 
-static Texture s_tex_frond, s_tex_leaf, s_tex_far;
+static Texture s_tex_frond, s_tex_leaf, s_tex_far, s_tex_bark;
 
 // frond texture: an opaque midrib (u = 0.5) with angled leaflets either side, tip at v = 1
 static void build_foliage_textures(void) {
@@ -351,6 +351,27 @@ static void build_foliage_textures(void) {
             q[3] = (rib || leaf) ? 255 : 0;
         }
     wr_tex_mip_ia8(&s_tex_frond, FW, FH, px, 5);
+}
+
+// old frond bases stacked up a trunk: pale above each ragged lip, in shadow just under the next one
+static void build_bark_texture(void) {
+    enum { W = 32, H = 64, RING = 16 };
+    static u8 px[W * H * 4];
+    for (int x = 0; x < W; x++)
+        for (int y = 0; y < H; y++) {
+            float below = 0, above = RING;
+            for (int b = -1; b <= H / RING; b++) {
+                int k = b & 3;
+                float u = TAU_F * (x + 0.5f) / W, lip = b * RING + 1.7f * sinf(u * 2 + k * 2.1f) + 1.1f * sinf(u * 5 + k * 4.3f) - y - 0.5f;
+                if (lip <= 0) below = -lip;
+                else { above = lip; break; }
+            }
+            float fibre = h01(wt_hash(x * 3 + (y / RING) * 57, 6161)) - 0.5f, f = below / (below + above);
+            float v = lerpf(1.0f, 0.8f, f) + 0.12f * fibre - 0.36f * smoothstep(3.0f, 0.5f, above) + 0.05f * smoothstep(2.5f, 0.5f, below);
+            u8* q = px + (y * W + x) * 4;
+            q[0] = q[1] = q[2] = q[3] = (u8)(saturate(v) * 255);   // i8 is encoded from alpha
+        }
+    tex_create_mip(&s_tex_bark, W, H, px, GX_TF_I8, true, 4);
 }
 
 static void build_leaf_texture(void) {
@@ -791,7 +812,7 @@ static void build_standalone(void) {
 }
 
 void world_draw_palm(Mtx xf, float sway) {
-    gfx_draw(s_palm_trunk, xf, WHITE);
+    gfx_draw_tex(s_palm_trunk, xf, &s_tex_bark, WHITE, true);
     Mtx l, m;
     mtx_trs_euler(l, s_palm_top, v3(sway, 0, sway * 0.6f - 0.06f), v3(1, 1, 1));
     mtx_mul(m, xf, l);
@@ -821,7 +842,7 @@ void world_draw_buoy(Mtx xf, float bob) {
 
 #define REG 11
 #define REG_SIZE (-2.0f * WT_X0 / REG)
-typedef struct { Mesh* big; Mesh* far; Mesh* xfar; Mesh* small; Mesh* grass; Mesh* canopy; Mesh* rocks; Mesh* rocks_far; Mesh* trees; Mesh* core[2]; WBox box, sbox, gbox; f32* cbase; float* cw; float* cph; u32 seen; } Region;
+typedef struct { Mesh* big; Mesh* far; Mesh* xfar; Mesh* small; Mesh* grass; Mesh* canopy; Mesh* rocks; Mesh* rocks_far; Mesh* trunks; Mesh* trees; Mesh* core[2]; WBox box, sbox, gbox; f32* cbase; float* cw; float* cph; u32 seen; } Region;
 static Texture s_tex_grass_card;
 static Region s_reg[REG * REG];
 
@@ -1530,16 +1551,16 @@ static void build_region(int r) {
             float x0 = WT_X0 + ri * REG_SIZE, z0 = WT_X0 + rj * REG_SIZE;
             // layer 0 = near big props, 1 = small ground cover, 2 = far stand-in for layer 0,
             // 3 = very far: only the silhouettes that read from across the island
-            // layers 4 and 5 = the rocks, textured, near and far
-            for (int layer = 0; layer < 6; layer++) {
+            // layers 4 and 5 = the rocks, textured, near and far, 6 = the near palms' trunks, textured
+            for (int layer = 0; layer < 7; layer++) {
                 mb_begin(0);
                 V3 h = g_spot[SPOT_HILLTOP];
                 if (layer == 0 && h.x >= x0 && h.x < x0 + REG_SIZE && h.z >= z0 && h.z < z0 + REG_SIZE) fence_arc(h, 9.6f, -2.5f, -0.75f, 1.7f);
                 for (int i = 0; i < s_nprops; i++) {
                     Prop* p = &s_props[i];
                     if (p->small != (layer == 1)) continue;
-                    bool rock = p->kind == P_ROCK || p->kind == P_STACK;
-                    if (((layer == 0 || layer == 2) && rock) || (layer >= 4 && !rock)) continue;
+                    bool rock = p->kind == P_ROCK || p->kind == P_STACK, palm = p->kind == P_PALM;
+                    if (layer >= 4 ? !(layer == 6 ? palm : rock) : (rock && layer != 3) || (palm && !layer)) continue;
                     if (layer == 3 && p->kind != P_PALM && p->kind != P_PINE && p->kind != P_TREE && p->kind != P_STACK &&
                         p->kind != P_UMBRELLA && p->kind != P_PALAPA && p->kind != P_LIFEGUARD && p->kind != P_FLAGPOLE &&
                         !(p->kind == P_ROCK && p->s > 2.2f)) continue;
@@ -1562,7 +1583,8 @@ static void build_region(int r) {
                 else if (layer == 2) rg->far = m;
                 else if (layer == 3) rg->xfar = m;
                 else if (layer == 4) rg->rocks = m;
-                else rg->rocks_far = m;
+                else if (layer == 5) rg->rocks_far = m;
+                else { rg->trunks = m; s_big_tris += m->ntris; }
             }
             // the woods from a distance
             mb_begin(0);
@@ -1607,6 +1629,7 @@ static void region_boxes(void) {
         rg->box = rg->sbox = rg->gbox = WBOX_EMPTY;
         wr_box_add(&rg->box, rg->big, 0.1f);
         wr_box_add(&rg->box, rg->rocks, 0.1f);
+        wr_box_add(&rg->box, rg->trunks, 0.1f);
         wr_box_add(&rg->box, rg->trees, 0.1f);
         wr_box_add(&rg->box, rg->canopy, 0.4f);
         wr_box_add(&rg->sbox, rg->small, 0);
@@ -1958,7 +1981,7 @@ static void build_end(void) {
 
 static int s_bstep, s_breg, s_bgrass;
 bool wp_build_step(void) {
-    static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_leaf_texture, build_far_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6};
+    static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_bark_texture, build_leaf_texture, build_far_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6};
     static void (*const POST[])(void) = {log_regions, build_grass_card_tex, log_grass, build_emissive, build_flags, build_tile_tex, build_buoyline, build_prints, wx_build, region_boxes, build_end};
     int npre = ARRAY_LEN(PRE), npost = ARRAY_LEN(POST);
     s_step_t0 = gettime();
@@ -2099,6 +2122,10 @@ void wp_draw(void) {
             if (!xfar && rk->ntris) {
                 gfx_draw_tex(rk, id, wt_boulder_tex(), WHITE, false);
                 wr_stat(far ? WS_PROPS_FAR : WS_PROPS, rk);
+            }
+            if (!far && rg->trunks->ntris) {
+                gfx_draw_tex(rg->trunks, id, &s_tex_bark, WHITE, false);
+                wr_stat(WS_PROPS, rg->trunks);
             }
             Mesh* c = rg->canopy;
             if (!far && c && c->ntris) {
