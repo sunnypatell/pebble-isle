@@ -331,8 +331,8 @@ void on_catch(int i, int fi) {
             if (g_log.total < 65535) g_log.total++;
             s_log_dirty = true;
         }
-        bool big = pts >= 300 || s->rarity >= RAR_RARE;
-        sfx_play(big ? SFX_FANFARE : SFX_COIN, big ? 0.55f : 0.5f, 1.0f, pan_of(A->at.x));
+        bool big = pts >= BIG_CATCH || s->rarity >= RAR_RARE;
+        sfx_play(big ? SFX_FANFARE : SFX_COIN, (big ? 0.55f : 0.5f) * (A->human ? 1.0f : 0.6f), 1.0f, pan_of(A->at.x));
         if (A->card_new || A->card_pb) sfx_play(SFX_SPARKLE, 0.6f, 1.0f, pan_of(A->at.x));
         if (big) {
             world_life_react(LIFE_APPLAUSE);
@@ -672,15 +672,16 @@ static void audio_loops(void) {
     for (int i = 0; i < g_nang; i++) {
         Angler* A = &g_ang[i];
         bool fight = A->st == A_FIGHT;
-        float pan = pan_of(A->at.x);
+        // a player hears their own line over the rivals'
+        float pan = pan_of(A->at.x), own = A->human ? 1.0f : 0.45f;
         // the drag sings as line goes out; the reel ticks as it comes in
         float dv = fight ? A->give * (0.4f + 0.6f * A->tension) : 0;
         float rv = (fight ? A->reel : 0) + (A->st == A_RETRIEVE ? 0.8f : 0) + (A->st == A_WAIT && A->move_t > 0 ? 0.5f : 0);
         if (dv > 0.02f && s_drag_loop[i] < 0) s_drag_loop[i] = sfx_loop(SFX_LINE_ZIP, 0, 1);
-        if (s_drag_loop[i] >= 0) sfx_loop_set(s_drag_loop[i], dv * 0.5f, 0.85f + 0.5f * A->tension, pan);
+        if (s_drag_loop[i] >= 0) sfx_loop_set(s_drag_loop[i], dv * 0.5f * own, 0.85f + 0.5f * A->tension, pan);
         if (rv > 0.02f && s_reel_loop[i] < 0) s_reel_loop[i] = sfx_loop(SFX_REEL_CLICK, 0, 1);
-        if (s_reel_loop[i] >= 0) sfx_loop_set(s_reel_loop[i], minf(rv, 1.0f) * 0.42f, (A->st == A_RETRIEVE ? 1.5f : 1.0f) + 0.2f * A->tension, pan);
-        if (fight && A->tension > 0.86f && fmodf(g_time + i * 0.3f, 0.5f) < DT) sfx_play(SFX_ROD_CREAK, 0.35f + 0.3f * (A->tension - 0.86f) * 4, 0.9f, pan);
+        if (s_reel_loop[i] >= 0) sfx_loop_set(s_reel_loop[i], minf(rv, 1.0f) * 0.42f * own, (A->st == A_RETRIEVE ? 1.5f : 1.0f) + 0.2f * A->tension, pan);
+        if (fight && A->tension > 0.86f && fmodf(g_time + i * 0.3f, 0.5f) < DT) sfx_play(SFX_ROD_CREAK, (0.35f + 0.3f * (A->tension - 0.86f) * 4) * own, 0.9f, pan);
         // the line near breaking thrums in the hand
         if (fight && A->tension > 0.88f && fmodf(g_time + i * 0.1f, 0.25f) < DT) rumble(i, 2);
         if (fight) tens = maxf(tens, saturate((A->tension - 0.3f) * 1.4f));
