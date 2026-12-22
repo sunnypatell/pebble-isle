@@ -101,6 +101,7 @@ extern Fish g_fish[MAX_FISH];
 
 // ---- anglers
 enum { A_READY, A_CHARGE, A_FLIGHT, A_WAIT, A_FIGHT, A_LAND, A_SHOW, A_LOST, A_RETRIEVE, A_IDLE_DONE };
+enum { LOST_SNAP, LOST_THROWN, LOST_EARLY, LOST_LATE };
 enum { ST_PATIENT, ST_FIDGET, ST_READER, ST_BRUTE, ST_COUNT };
 extern const char* const STYLE_NAME[ST_COUNT];
 
@@ -133,7 +134,8 @@ typedef struct {
     float tension, tens_v, over_t, slack_t, line, steer, steer_in, reel, give, bend, drag_t;
     float strike_t;                // time since the take started
     float fight_t;
-    int lost_why;                  // 0 snapped, 1 thrown, 2 missed, 3 stolen
+    int lost_why;                  // LOST_*
+    float tie_t;                   // since a new float went on after a snap
     // landing
     float land_t;
     V3 lift;

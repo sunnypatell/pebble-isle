@@ -246,19 +246,20 @@ static void draw_tension(int i, float cx, float cy, float a) {
 
 typedef struct { float x, y, w, h; int i; } Card;
 
+static bool card_lost(const Angler* A) { return A->card_sp <= -2; }
+static float card_life(const Angler* A) { return card_lost(A) ? 1.5f : 2.8f; }
+
 static void draw_card(const Card* c, float a) {
     Angler* A = &g_ang[c->i];
     float x = c->x, y = c->y, w = c->w, h = c->h;
-    float e = ease_out_back(saturate(A->card_t / 0.25f));
-    y += (1 - e) * 10;
+    y += (1 - ease_out_back(saturate(A->card_t / 0.25f))) * 10;
     d2_shadow(x, y + 3, w, h, 5, 10, rgba(0, 12, 30, (u8)(70 * a)));
     d2_rrect(x, y, w, h, 5, rgba(252, 252, 250, (u8)(242 * a)));
     d2_rrect(x, y, 5, h, 2, with_alpha(PLAYER_COLORS[c->i], a));
     text_font(FONT_UI);
-    if (A->card_sp <= -2) {
-        static const char* LOST[] = {"Line snapped", "Thrown hook", "Too early"};
-        int why = clampi(-2 - A->card_sp, 0, 2);
-        text_draw(LOST[why], x + w * 0.5f + 2, y + h * 0.5f, 14, ALIGN_CENTER, with_alpha(rgb(176, 64, 52), a), NO_OUTLINE);
+    if (card_lost(A)) {
+        static const char* LOST[] = {"Line snapped", "Hook thrown", "Too early", "Too late"};
+        text_draw(LOST[clampi(-2 - A->card_sp, 0, 3)], x + w * 0.5f + 2, y + h * 0.5f, 14, ALIGN_CENTER, with_alpha(rgb(176, 64, 52), a), NO_OUTLINE);
         return;
     }
     const Species* s = &SPECIES[A->card_sp];
@@ -296,13 +297,12 @@ static void draw_cards(void) {
     float wf = clampf(spacing - 8, 118, 176);
     for (int i = 0; i < g_nang; i++) {
         Angler* A = &g_ang[i];
-        float life = A->card_sp <= -2 ? 1.6f : 2.8f;
-        if (A->card_sp == -1 || A->card_t > life) continue;
+        if (A->card_sp == -1 || A->card_t > card_life(A)) continue;
         float x, y;
         if (!head_xy(i, &x, &y)) continue;
-        // a lost fish gets a short tag, a catch the full card
-        float w = A->card_sp <= -2 ? minf(wf, 112) : wf, h = A->card_sp <= -2 ? 26 : 42;
-        cards[n++] = (Card){x - w * 0.5f, y - 38 - h, w, h, i};
+        // a lost fish gets a tag over the angler, a catch its full card on the deck: the water stays clear
+        if (card_lost(A)) cards[n++] = (Card){x - 56, y - 44, 112, 26, i};
+        else cards[n++] = (Card){x - wf * 0.5f, UI_H - UI_SAFE_Y - 44, wf, 42, i};
     }
     // keep them apart and inside the safe area
     for (int k = 0; k < n; k++) cards[k].x = safe_x(cards[k].x, cards[k].w);
@@ -315,10 +315,35 @@ static void draw_cards(void) {
     }
     for (int k = 0; k < n; k++) {
         Angler* A = &g_ang[cards[k].i];
-        float life = A->card_sp <= -2 ? 1.6f : 2.8f;
-        float a = saturate(A->card_t / 0.12f) * (1 - smoothstep(life - 0.35f, life, A->card_t));
-        draw_card(&cards[k], a);
+        float life = card_life(A);
+        draw_card(&cards[k], saturate(A->card_t / 0.12f) * (1 - smoothstep(life - 0.35f, life, A->card_t)));
     }
+}
+
+// what to do next, on the deck under the player's own angler, until they have done it themselves
+#define PROMPT_Y (UI_H - UI_SAFE_Y - 23)
+static void draw_prompt(int i, float cx, float cy) {
+    const Angler* A = &g_ang[i];
+    if (!A->human || A->autop || g_phase != PH_PLAY) return;
+    const char* s = NULL;
+    bool bite = A->st == A_WAIT && A->strike_t > 0 && A->dip < -0.3f;
+    if (bite) s = "[A] Strike!";
+    else if (A->st == A_READY && (A->casts == 0 || A->st_t > 6)) s = "[A] Hold to cast";
+    else if (A->st == A_WAIT && A->st_t > 0.6f && A->card_t > 1.5f) {
+        const Request* R = &REQUESTS[g_stage];
+        bool hunter = g_ladder && R->sp >= 0 && SPECIES[R->sp].chase > 0.7f;
+        if (hunter && g_req_progress == 0) s = "[A] Tap or hold to work the bait";
+        else if (A->takes == 0) s = A->st_t < 6 ? "Wait for the float to go under" : "[B] Reel in and try another spot";
+    }
+    if (!s) return;
+    float size = bite ? 17 : 13, w = hud_glyph_text_width(s, size) + 20, h = size + 11;
+    float a = saturate((bite ? A->strike_t : A->st_t) / 0.12f), k = bite ? 1.0f + 0.05f * sinf(g_time * 18) : 1.0f;
+    w *= k;
+    h *= k;
+    float x = safe_x(cx - w * 0.5f, w), y = cy - h * 0.5f;
+    d2_skew_shadow(x, y + 3, w, h, 5, 0, 8, rgba(0, 10, 30, (u8)(70 * a)));
+    d2_skew_rect(x, y, w, h, 5, bite ? with_alpha(color_scale(PLAYER_COLORS[i], 0.62f), 0.95f * a) : rgba(18, 24, 40, (u8)(205 * a)));
+    hud_glyph_text(s, x + w * 0.5f + 2, y + h * 0.5f, size * k, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
 }
 
 static void draw_angler_widgets(void) {
@@ -328,23 +353,33 @@ static void draw_angler_widgets(void) {
         if (!head_xy(i, &x, &y)) continue;
         y -= 18;
         if (A->st == A_CHARGE) draw_power(i, x, y, saturate(A->st_t / 0.1f));
-        if (A->st == A_FIGHT) draw_tension(i, x, y, saturate(A->st_t / 0.15f));
+        if (A->st == A_FIGHT) draw_tension(i, x, y - 14, saturate(A->st_t / 0.15f));
+        draw_prompt(i, x, PROMPT_Y);
     }
 }
 
-// the float marker: a slim chevron in the angler's colour, brighter on a take
+// a slim chevron over each float in its angler's color; on a bite it gives way to a loud mark
 static void draw_float_markers(void) {
     for (int i = 0; i < g_nang; i++) {
         Angler* A = &g_ang[i];
         if (A->st != A_WAIT) continue;
         float x, y;
-        if (!gfx_project(v3(A->lure.x, 0.55f, A->lure.z), &x, &y)) continue;
-        bool take = A->strike_t > 0 && A->strike_t < 1.2f && A->dip < -0.3f;
-        float a = A->human ? 0.85f : 0.55f;
-        float s = take ? 1.25f : 0.9f;
-        GXColor c = with_alpha(PLAYER_COLORS[i], a);
-        d2_tri(x - 6 * s, y - 8 * s, x + 6 * s, y - 8 * s, x, y, c);
-        if (take && A->human) d2_ring(x, y + 10, 10 + 22 * saturate(A->strike_t / 0.25f), 2.5f, 0, TAU_F, rgba(255, 255, 255, (u8)(200 * (1 - saturate(A->strike_t / 0.35f)))));
+        if (!gfx_project(v3(A->lure.x, 0.62f, A->lure.z), &x, &y)) continue;
+        if (A->strike_t > 0 && A->dip < -0.3f) {
+            bool mine = A->human && !A->autop;
+            float k = ease_out_back(saturate(A->strike_t / 0.16f)), r = (mine ? 15 : 8) * k;
+            float ring = saturate(A->strike_t / 0.4f);
+            if (mine) d2_ring(x, y - 6, 15 + 26 * ease_out_cubic(ring), 3, 0, TAU_F, with_alpha(WHITE, 0.9f * (1 - ring)));
+            d2_circle(x, y - 6, r + 2, with_alpha(WHITE, 0.95f));
+            d2_circle(x, y - 6, r, PLAYER_COLORS[i]);
+            // an exclamation mark
+            float u = r * 0.12f;
+            d2_poly((float[]){x - u * 1.5f, y - 6 - r * 0.62f, x + u * 1.5f, y - 6 - r * 0.62f, x + u * 0.8f, y - 6 + r * 0.16f, x - u * 0.8f, y - 6 + r * 0.16f}, 4, WHITE);
+            d2_circle(x, y - 6 + r * 0.46f, u * 1.35f, WHITE);
+        } else {
+            GXColor c = with_alpha(PLAYER_COLORS[i], A->human ? 0.9f : 0.6f);
+            d2_tri(x - 5.5f, y - 7.5f, x + 5.5f, y - 7.5f, x, y, c);
+        }
     }
 }
 

@@ -266,13 +266,13 @@ static void strike(int i) {
         log_count("hook", i);
         return;
     }
-    // too soon: the fish feels the jerk and is gone
-    if (f >= 0) {
+    // a fish mid-nibble feels the jerk and is gone; one that is only looking sees the bait twitch
+    if (f >= 0 && g_fish[f].state == F_NIBBLE) {
         A->early++;
         fish_release(f, true);
         fish_lure_event(i, A->lure, 2);
         A->dip_v += 1.5f;
-        on_lost(i, 2);
+        on_lost(i, LOST_EARLY);
     } else {
         twitch(i);
     }
@@ -451,19 +451,19 @@ static void fight_step(int i, bool reel_in, float steer) {
     if (A->tension > 1.18f || A->over_t > 0.32f) {
         A->snaps++;
         log_count("snap", i);
-        lose_bait_fish(i, 0);
+        lose_bait_fish(i, LOST_SNAP);
         return;
     }
     if (A->slack_t > (jumping > 0 ? 0.42f : 1.3f) && A->fight_t > 0.6f && s->fight != FT_DEADWEIGHT) {
         A->thrown++;
         log_count("thrown", i);
-        lose_bait_fish(i, 1);
+        lose_bait_fish(i, LOST_THROWN);
         return;
     }
     if (dist > LINE_MAX) {
         A->snaps++;
         log_count("spooled", i);
-        lose_bait_fish(i, 0);
+        lose_bait_fish(i, LOST_SNAP);
         return;
     }
     // a heavy fish with fight left in it will not come up to the pier: it turns and bolts
@@ -516,13 +516,14 @@ static void wait_step(int i) {
     if (bf >= 0 && g_fish[bf].state == F_TAKE) {
         // the float is dragged under and away with the fish
         A->strike_t += DT;
+        if (A->human && A->strike_t >= 0.12f && A->strike_t < 0.12f + DT) sfx_play(SFX_RAIL_TING, 0.5f, 1.5f, pan_of(A->at.x));
         Fish* f = &g_fish[bf];
         A->lure.x = approach(A->lure.x, f->p.x, 6);
         A->lure.z = approach(A->lure.z, f->p.z, 6);
-        A->dip = approach(A->dip, -0.55f, 8);
+        A->dip = approach(A->dip, -0.75f, 9);
         A->bend = approach(A->bend, 0.45f, 8);
     }
-    A->lure.y = water_height(A->lure.x, A->lure.z) + A->dip * 0.18f;
+    A->lure.y = water_height(A->lure.x, A->lure.z) + A->dip * 1.2f;
 }
 
 static void retrieve_step(int i, float speed) {

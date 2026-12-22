@@ -347,20 +347,20 @@ void on_catch(int i, int fi) {
 
 void on_lost(int i, int why) {
     Angler* A = &g_ang[i];
-    s_lost_total++;
-    if (why == 0) {
+    if (why != LOST_LATE) s_lost_total++;
+    if (why == LOST_SNAP) {
         sfx_play(SFX_LINE_SNAP, 0.7f, 1.0f, pan_of(A->at.x));
         kick(0.25f, 0);
         rumble(i, 6);
-    } else if (why == 1) {
+    } else if (why == LOST_THROWN) {
         sfx_play(SFX_SPLASH_SMALL, 0.5f, 0.8f, pan_of(A->at.x));
         rumble(i, 3);
     } else {
-        sfx_play(SFX_SPLASH_SMALL, 0.45f, 1.3f, pan_of(A->lure.x));
+        sfx_play(SFX_SPLASH_SMALL, why == LOST_LATE ? 0.25f : 0.45f, 1.3f, pan_of(A->lure.x));
     }
     A->card_sp = -2 - why;
     A->card_t = 0;
-    if (g_ladder && i == 0 && REQUESTS[g_stage].kind == RQ_CLEAN && why <= 1 && g_phase == PH_PLAY) {
+    if (g_ladder && i == 0 && REQUESTS[g_stage].kind == RQ_CLEAN && why <= LOST_THROWN && g_phase == PH_PLAY) {
         if (g_req_progress > 0) announce("Lost one: count reset", rgb(214, 104, 46));
         g_req_progress = 0;
     }

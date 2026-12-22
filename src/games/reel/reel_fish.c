@@ -590,7 +590,9 @@ static void begin_take(Fish* f) {
     rumble(f->lure, 7);
     ring_add(A->lure, 0.9f, 0.9f, 0.7f, 0);
     fx_burst(FX_SPLASH, A->lure, 6, 1.1f, rgba(240, 248, 255, 210), 0.05f);
-    sfx_play(SFX_SPLASH_SMALL, 0.55f, 1.25f, pan_of(A->lure.x));
+    sfx_play(SFX_SPLASH_SMALL, A->human ? 0.6f : 0.3f, 1.25f, pan_of(A->lure.x));
+    // a bell on the rod tip, so nobody mistakes a rival's bite for their own
+    if (A->human) sfx_play(SFX_RAIL_TING, 0.6f, 1.5f, pan_of(A->at.x));
 }
 
 static void think_bait(Fish* f, int idx) {
@@ -679,6 +681,7 @@ static void think_bait(Fish* f, int idx) {
             steer_to(f, v3(L.x + sinf(f->yaw) * 3, 0, L.z + cosf(f->yaw) * 3), s->speed * 0.9f, 1.0f);
             if (f->timer <= 0) {
                 A->missed++;
+                on_lost(f->lure, LOST_LATE);
                 fish_release(idx, false);
                 A->dip_v += 1.2f;
             }
