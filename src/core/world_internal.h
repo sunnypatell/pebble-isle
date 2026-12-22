@@ -74,6 +74,12 @@ int   wr_detail(void);
 float wr_lod(void);                     // distance multiplier for every lod switch: 1, 0.6, 0.4
 bool  wr_visible(V3 c, float r);        // sphere vs frustum (conservative horizontally)
 float wr_dist(V3 p);                    // distance from the camera eye
+// boxes hold wide, flat pieces of island far tighter than spheres do
+typedef struct { V3 lo, hi; } WBox;
+#define WBOX_EMPTY ((WBox){{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}})
+void  wr_box_add(WBox* b, const Mesh* m, float pad);   // grows b to hold m; NULL and empty meshes are skipped
+bool  wr_box_visible(const WBox* b);
+float wr_box_dist(const WBox* b);       // from the eye to the nearest point of the box
 V3    wr_eye(void);
 void  wr_load_model(Mtx model);
 void  wr_bind(const Mesh* m, const f32* pos, const u8* clr);
@@ -96,6 +102,8 @@ void  wr_fog_apply(GXColor c, float start, float end);
 void  wr_ground_glow(V3 p, float r, GXColor c);   // flat additive pool on the ground
 void  wr_ground_tex(V3 p, float r, GXColor c, const Texture* t);
 void  wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels);
+// each level keeps this much of the last one's contrast around mid grey
+void  wr_tex_mip_i8_fade(Texture* t, int w, int h, const u8* inten, int levels, float keep);
 void  wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels);
 
 // ---- terrain (world_terrain.c) ----
@@ -112,6 +120,7 @@ float wt_noise(float x, float z);       // smooth value noise, ~[-1, 1]
 float wt_path_dist(float x, float z);   // distance to the nearest trail or road centerline
 float wt_trail_dist(float x, float z);
 float wt_road_dist(float x, float z);
+V3    wt_trail_dir(float x, float z);     // which way the nearest trail runs (unit, level)
 const float* wt_road_pts(int* n);       // x,z pairs; x > 1e8 separates polylines
 #define WT_RIVER_N 5
 typedef struct { float x, z; } WtP2;
@@ -119,7 +128,8 @@ extern const WtP2 g_river[WT_RIVER_N];
 float wt_river_level(float t);          // water surface height along the river (t 0..1)
 float wt_river_half(float t);
 bool  wt_in_clearing(float x, float z, float margin);
-const Texture* wt_detail_tex(void);
+const Texture* wt_boulder_tex(void);
+GXColor wt_floor_color(float y);        // flat sand at this height as it looks through the water
 int   wt_grid_ref(float x, float z);
 
 V3    wt_grid_normal(int i, int j);
@@ -127,6 +137,7 @@ V3    wt_grid_normal(int i, int j);
 // wt_grid_ref; the same value as world_shade() at that vertex
 float wt_shadow_ref(int ref);
 void  wt_material(float x, float z, float* sand, float* rock);
+GXColor wt_ground_color(float x, float z);   // before light
 
 // ---- island shadows (world_shadow.c) ----
 enum { WC_ELLIPSOID, WC_CYLINDER, WC_BOX };
@@ -150,7 +161,7 @@ void  ws_build(void);
 void  ws_update(void);
 void  ws_draw(float level);
 void  ws_bake(void);
-float ws_wave(float x, float z);        // displacement at sea level 0 (no level)
+float ws_wave(float x, float z);        // height of the drawn surface over sea level
 
 // ---- sky (world_sky.c) ----
 void  wk_build(void);
@@ -158,6 +169,7 @@ void  wk_bake(void);
 void  wk_update(void);
 void  wk_draw(void);
 void  wk_cloud_draw(Mtx xf, int variant);
+GXColor wk_sky_color(V3 d);             // the dome's colour in a direction
 
 // ---- props (world_props.c) ----
 void  wp_build(void);
@@ -177,6 +189,10 @@ int   wp_casters(WCaster* out, int max);
 // to y1; buildings come out as a cylinder around their footprint). returns the row count
 int   wp_occluders(float* out, int max);
 V3    wp_wake_boat(void);                 // where the circling runabout is now
+
+// ---- the beach set of the title and menu views (world_beach.c) ----
+void  wx_build(void);
+void  wx_draw(void);
 
 // ---- builder helpers (world_props.c, world_build.c) ----
 void  wb_frustum(Mtx xf, float r0, float r1, int seg, GXColor c0, GXColor c1, bool cap);
@@ -199,6 +215,8 @@ int   wb_town_casters(WCaster* o, int max, const u16* site);
 void  wb_build_lighthouse(V3* lamp_pos);
 void  wb_build_pier(void);
 void  wb_build_bridge(void);
+bool  wb_bridge_span(V3* e0, V3* e1, float* rise);
+V3    wb_bridge_at(V3 e0, V3 e1, float rise, float s);
 void  wb_build_hotel(void);
 void  wb_build_court(void);
 void  wb_build_roads(void);

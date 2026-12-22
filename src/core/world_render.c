@@ -10,15 +10,28 @@
 static V3 s_eye, s_fwd, s_right, s_up;
 
 int wr_detail(void) { return clampi(world_detail(), 0, 2); }
+static float s_ease = 1;
 float wr_lod(void) {
     static const float K[3] = {1.0f, 0.6f, 0.4f};
-    return K[wr_detail()];
+    return K[wr_detail()] * s_ease;
+}
+
+// a frame near the console's limit draws every lod distance in a little, and lets it out again slowly
+static void ease_lod(void) {
+    static u32 frame;
+    u32 f = gfx_frame_count(), t = gfx_tris_last_frame();
+    if (f == frame) return;
+    frame = f;
+    if (t > 56500) s_ease = maxf(s_ease - minf((t - 56500) * 1e-5f, 0.05f), 0.5f);
+    else if (t < 51000) s_ease = minf(s_ease + 0.002f, 1);
 }
 static float s_tan_v, s_tan_h, s_zfar;
+static V3 s_side[4];                   // inward normals of the view's four sides, all through the eye
 static float s_fog_start = 80, s_fog_end = 360;
 
 void wr_begin_view(void) {
     const Camera* c = gfx_current_camera();
+    ease_lod();
     s_eye = c->eye;
     s_fwd = v3_norm(v3_sub(c->target, c->eye));
     V3 up0 = (c->up.x == 0 && c->up.y == 0 && c->up.z == 0) ? v3(0, 1, 0) : c->up;
@@ -30,6 +43,10 @@ void wr_begin_view(void) {
     gfx_viewport_get(&vx, &vy, &vw, &vh);
     float aspect = clampf(vw / maxf(vh, 1.0f), 0.3f, 8.0f);
     s_tan_h = s_tan_v * aspect * 1.04f;
+    s_side[0] = v3_add(v3_scale(s_fwd, s_tan_h), s_right);
+    s_side[1] = v3_sub(v3_scale(s_fwd, s_tan_h), s_right);
+    s_side[2] = v3_add(v3_scale(s_fwd, s_tan_v), s_up);
+    s_side[3] = v3_sub(v3_scale(s_fwd, s_tan_v), s_up);
     s_fog_end = minf(g_wp.fog_end, s_zfar * 0.94f);
     s_fog_start = minf(g_wp.fog_start, s_fog_end * 0.55f);
 }
@@ -42,6 +59,31 @@ bool wr_visible(V3 c, float r) {
     if (x > z * s_tan_h + r * sqrtf(1 + s_tan_h * s_tan_h)) return false;
     if (y > z * s_tan_v + r * sqrtf(1 + s_tan_v * s_tan_v)) return false;
     return true;
+}
+
+void wr_box_add(WBox* b, const Mesh* m, float pad) {
+    for (int i = 0; m && i < m->nverts; i++) {
+        const f32* p = &m->pos[i * 3];
+        b->lo = v3(minf(b->lo.x, p[0] - pad), minf(b->lo.y, p[1] - pad), minf(b->lo.z, p[2] - pad));
+        b->hi = v3(maxf(b->hi.x, p[0] + pad), maxf(b->hi.y, p[1] + pad), maxf(b->hi.z, p[2] + pad));
+    }
+}
+
+bool wr_box_visible(const WBox* b) {
+    V3 v = v3_sub(v3_scale(v3_add(b->lo, b->hi), 0.5f), s_eye), h = v3_scale(v3_sub(b->hi, b->lo), 0.5f);
+    if (h.x < 0) return false;
+#define REACH(n) (h.x * fabsf((n).x) + h.y * fabsf((n).y) + h.z * fabsf((n).z))
+    float z = v3_dot(v, s_fwd), rz = REACH(s_fwd);
+    if (z < -rz || z > s_zfar + rz) return false;
+    for (int k = 0; k < 4; k++) if (v3_dot(v, s_side[k]) < -REACH(s_side[k])) return false;
+#undef REACH
+    return true;
+}
+
+float wr_box_dist(const WBox* b) {
+    V3 d = v3(maxf(maxf(b->lo.x - s_eye.x, s_eye.x - b->hi.x), 0), maxf(maxf(b->lo.y - s_eye.y, s_eye.y - b->hi.y), 0),
+              maxf(maxf(b->lo.z - s_eye.z, s_eye.z - b->hi.z), 0));
+    return v3_len(d);
 }
 
 float wr_dist(V3 p) { return v3_dist(p, s_eye); }
@@ -203,7 +245,10 @@ void wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels) {
     u8* A = malloc(w * h);
     u8* nI = malloc(w * h);
     u8* nA = malloc(w * h);
-    for (int i = 0; i < w * h; i++) { I[i] = rgba[i * 4]; A[i] = rgba[i * 4 + 3]; }
+    u32 sum = 0, n = 1;
+    for (int i = 0; i < w * h; i++) { I[i] = rgba[i * 4]; A[i] = rgba[i * 4 + 3]; if (A[i]) { sum += I[i]; n++; } }
+    // clear texels take the mean tone: filtering at a cut edge must not pull in black
+    for (int i = 0; i < w * h; i++) if (!A[i]) I[i] = (u8)(sum / n);
     u8* dst = t->data;
     int lw = w, lh = h;
     for (int l = 0; l < levels; l++) {
@@ -241,7 +286,7 @@ void wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels) {
 }
 
 // i8 texture with a box-filtered mip chain, tiled 8x4 per level
-void wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels) {
+void wr_tex_mip_i8_fade(Texture* t, int w, int h, const u8* inten, int levels, float keep) {
     u32 total = 0;
     for (int l = 0; l < levels; l++) {
         int lw = maxf(w >> l, 1), lh = maxf(h >> l, 1);
@@ -255,14 +300,15 @@ void wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels) {
     memcpy(lvl, inten, w * h);
     u8* dst = t->data;
     int lw = w, lh = h;
-    for (int l = 0; l < levels; l++) {
+    float gain = 1;
+    for (int l = 0; l < levels; l++, gain *= keep) {
         int pw = (lw + 7) & ~7, ph = (lh + 3) & ~3;
         for (int by = 0; by < ph; by += 4)
             for (int bx = 0; bx < pw; bx += 8)
                 for (int y = 0; y < 4; y++)
                     for (int x = 0; x < 8; x++) {
                         int sx = (bx + x) % lw, sy = (by + y) % lh;
-                        *dst++ = lvl[sy * lw + sx];
+                        *dst++ = keep < 1 ? (u8)(127.5f + (lvl[sy * lw + sx] - 127.5f) * gain + 0.5f) : lvl[sy * lw + sx];
                     }
         int nw = lw > 1 ? lw / 2 : 1, nh = lh > 1 ? lh / 2 : 1;
         for (int y = 0; y < nh; y++)
@@ -279,6 +325,8 @@ void wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels) {
     GX_InitTexObj(&t->obj, t->data, w, h, GX_TF_I8, GX_REPEAT, GX_REPEAT, levels > 1 ? GX_TRUE : GX_FALSE);
     if (levels > 1) GX_InitTexObjLOD(&t->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, levels - 1, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
 }
+
+void wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels) { wr_tex_mip_i8_fade(t, w, h, inten, levels, 1); }
 
 static u32 s_stats[WS_COUNT];
 void wr_stat(int cat, const Mesh* m) { if (m) s_stats[cat] += m->ntris; }
