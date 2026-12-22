@@ -1878,37 +1878,40 @@ void wp_draw_wake(void) {
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
     gfx_cull(GX_CULL_NONE);
-    const int N = 22;
-    gfx_billboard(p, 0, 0, 0, rgba(0, 0, 0, 0), &g_tex_dot);
-    GX_Begin(GX_QUADS, GX_VTXFMT1, N * 4 * 3);
-    GXColor fc = g_wp.sea_foam;
-    for (int strip = -1; strip <= 1; strip++)
-        for (int k = 0; k < N; k++) {
-            float t0 = g_wt - k * 0.35f - 0.25f, t1 = g_wt - (k + 1) * 0.35f - 0.25f;
-            V3 a = boat_pos(t0), b = boat_pos(t1);
-            V3 da = v3_norm(v3_sub(boat_pos(t0 + 0.1f), a)), db = v3_norm(v3_sub(boat_pos(t1 + 0.1f), b));
-            V3 sa = v3(-da.z, 0, da.x), sb = v3(-db.z, 0, db.x);
-            // edges spread out behind the hull; the centre churn stays narrow and fades sooner
-            float oa = strip ? strip * (0.35f + k * 0.24f) : 0, ob = strip ? strip * (0.35f + (k + 1) * 0.24f) : 0;
-            float wa = strip ? 0.28f + k * 0.03f : 0.35f + k * 0.07f, wb = strip ? 0.28f + (k + 1) * 0.03f : 0.35f + (k + 1) * 0.07f;
-            float fa = 1 - (float)k / N, fb = 1 - (float)(k + 1) / N;
-            float amp = strip ? 190 : 130;
-            if (!strip) { fa *= fa; fb *= fb; }
-            u8 aa = (u8)(amp * fa), ab = (u8)(amp * fb);
-            V3 pts[4] = {v3_add(a, v3_scale(sa, oa - wa)), v3_add(a, v3_scale(sa, oa + wa)), v3_add(b, v3_scale(sb, ob + wb)), v3_add(b, v3_scale(sb, ob - wb))};
-            float us[4] = {0, 1, 1, 0};
-            u8 al[4] = {aa, aa, ab, ab};
-            for (int e = 0; e < 4; e++) {
-                guVector v;
-                // ride the swell so crests never swallow the foam
-                V3 w = v3(pts[e].x, ws_wave(pts[e].x, pts[e].z) + 0.12f, pts[e].z);
-                guVecMultiply(view, &w, &v);
-                GX_Position3f32(v.x, v.y, v.z);
-                GX_Color4u8(fc.r, fc.g, fc.b, al[e]);
-                GX_TexCoord2f32(us[e], 0.5f);
-            }
+    enum { N = 22 };
+    static V3 row[N + 1][6];
+    static u8 alpha[N + 1][2];
+    // edges spread out behind the hull; the centre churn stays narrow and fades sooner
+    for (int k = 0; k <= N; k++) {
+        float t = g_wt - k * 0.35f - 0.25f, fade = 1 - (float)k / N, o = 0.35f + k * 0.24f, w = 0.28f + k * 0.03f, wc = 0.35f + k * 0.07f;
+        V3 c = boat_pos(t), d = v3_norm(v3_sub(boat_pos(t + 0.1f), c)), s = v3(-d.z, 0, d.x);
+        const float OFF[3] = {-o, 0, o}, HALF[3] = {w, wc, w};
+        for (int e = 0; e < 3; e++) {
+            V3 m = v3_add(c, v3_scale(s, OFF[e]));
+            // ride the swell so crests never swallow the foam
+            m.y = ws_wave(m.x, m.z) + 0.12f;
+            row[k][e * 2] = v3_sub(m, v3_scale(s, HALF[e]));
+            row[k][e * 2 + 1] = v3_add(m, v3_scale(s, HALF[e]));
         }
-    GX_End();
+        alpha[k][0] = (u8)(190 * fade);
+        alpha[k][1] = (u8)(130 * fade * fade);
+    }
+    gfx_billboard(p, 0, 0, 0, rgba(0, 0, 0, 0), &g_tex_dot);
+    // the strips are in world space, so the view goes where the billboard left an identity
+    GX_LoadPosMtxImm(view, GX_PNMTX1);
+    GX_SetCurrentMtx(GX_PNMTX1);
+    GXColor fc = g_wp.sea_foam;
+    for (int e = 0; e < 3; e++) {
+        GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (N + 1) * 2);
+        for (int k = 0; k <= N; k++)
+            for (int q = 0; q < 2; q++) {
+                V3 v = row[k][e * 2 + q];
+                GX_Position3f32(v.x, v.y, v.z);
+                GX_Color4u8(fc.r, fc.g, fc.b, alpha[k][e == 1]);
+                GX_TexCoord2f32(q, 0.5f);
+            }
+        GX_End();
+    }
     wr_count_tris(N * 6);
     gfx_cull(GX_CULL_BACK);
     gfx_depth(true, true);

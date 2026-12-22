@@ -2165,17 +2165,27 @@ static void set_tev(bool tex) {
     GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
-static void bind_cell(const Cell* c, bool tex) {
-    Mtx m;
-    guMtxTrans(m, c->org.x, c->org.y, c->org.z);
-    wr_load_model(m);
+// what every cell of a pass shares; a cell adds only its arrays and its place
+static Mtx s_view;
+static bool s_pass_tex;
+static void begin_pass(bool tex) {
+    set_tev(tex);
     GX_ClearVtxDesc();
     GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);
     GX_SetVtxDesc(GX_VA_CLR0, GX_INDEX16);
     if (tex) GX_SetVtxDesc(GX_VA_TEX0, GX_INDEX16);
+    GX_SetCurrentMtx(GX_PNMTX0);
+    s_pass_tex = tex;
+}
+
+static void bind_cell(const Cell* c) {
+    Mtx m;
+    guMtxCopy(s_view, m);
+    for (int r = 0; r < 3; r++) m[r][3] += m[r][0] * c->org.x + m[r][1] * c->org.y + m[r][2] * c->org.z;
+    GX_LoadPosMtxImm(m, GX_PNMTX0);
     GX_SetArray(GX_VA_POS, c->pos, 6);
     GX_SetArray(GX_VA_CLR0, c->clr, 4);
-    if (tex) GX_SetArray(GX_VA_TEX0, c->uv, 2);
+    if (s_pass_tex) GX_SetArray(GX_VA_TEX0, c->uv, 2);
 }
 
 void world_draw_clutter(void) {
@@ -2231,6 +2241,7 @@ void world_draw_clutter(void) {
     GX_SetVtxAttrFmt(VFMT, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
     GX_SetVtxAttrFmt(VFMT, GX_VA_TEX0, GX_TEX_ST, GX_U8, 8);
     GX_InvVtxCache();
+    gfx_view_mtx(s_view);
     gfx_blend(BLEND_OFF);
     gfx_depth(true, true);
     u32 dt = 0, dd = 0;
@@ -2239,24 +2250,24 @@ void world_draw_clutter(void) {
     u64 relight_end = gettime() + microsecs_to_ticks(1000);
     // far stand-ins: solid only
     gfx_cull(GX_CULL_BACK);
-    set_tev(false);
+    begin_pass(false);
     for (int k = 0; k < nvis; k++) {
         if (vis[k].lvl != 0) continue;
         Cell* c = &s_cell[vis[k].cell];
         if (settled && c->lit != (s8)world_time() && gettime() < relight_end) relight(c);
-        bind_cell(c, false);
+        bind_cell(c);
         call(c, S_FAR, S_FAR, &dt, &dd);
     }
     // near: stones, shells, wood and the cutout cards in one draw per cell
     gfx_cull(GX_CULL_NONE);
     gfx_alpha_cutout(true);
-    set_tev(true);
+    begin_pass(true);
     for (int k = 0; k < nvis; k++) {
         int l = vis[k].lvl;
         if (l == 255 || l == 0) continue;
         Cell* c = &s_cell[vis[k].cell];
         if (settled && c->lit != (s8)world_time() && gettime() < relight_end) relight(c);
-        bind_cell(c, true);
+        bind_cell(c);
         call(c, S_T0, S_T0 + l - 1, &dt, &dd);
     }
     gfx_alpha_cutout(false);
@@ -2264,12 +2275,12 @@ void world_draw_clutter(void) {
     gfx_blend(BLEND_MUL);
     gfx_depth(true, false);
     gfx_fog_off();
-    set_tev(false);
+    begin_pass(false);
     for (int k = 0; k < nvis; k++) {
         int l = vis[k].lvl;
         if (l == 255 || l < 3) continue;
         Cell* c = &s_cell[vis[k].cell];
-        bind_cell(c, false);
+        bind_cell(c);
         call(c, S_DEC, S_DEC, &dt, &dd);
     }
     gfx_blend(BLEND_OFF);
