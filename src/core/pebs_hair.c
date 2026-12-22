@@ -103,8 +103,8 @@ static const Style ST[PEB_HAIRS] = {
     [6]  = {HL(HL_SOFT), 0.050f, 0.030f, 0.020f, 0.022f, 0.007f, 12, 0.95f, 1, TX_STRAND},      // bun
     [7]  = {HL(HL_CLOUD), 0.150f, 0.120f, 0.060f, 0.080f, 0, 0, 0.96f, 1, TX_CURL},              // big curls
     [8]  = {HL(HL_SHORT), 0.050f, 0.030f, 0.020f, 0.028f, 0.004f, 9, 0.80f, 1, TX_STRAND},      // spiky
-    [9]  = {HL(HL_FADE), 0.022f, 0.010f, 0.004f, 0.012f, 0, 0, 0.88f, 1, TX_STRAND},           // mohawk
-    [10] = {HL(HL_SHORT), 0.024f, 0.004f, 0.004f, 0.012f, 0, 0, 0.96f, 1.7f, TX_CURL},          // buzz
+    [9]  = {HL(HL_FADE), 0.022f, 0.010f, 0.004f, 0.012f, 0, 0, 0.70f, 1, TX_STRAND},           // mohawk, the sides shorn
+    [10] = {HL(HL_SHORT), 0.024f, 0.004f, 0.004f, 0.012f, 0, 0, 0.96f, 2.8f, TX_CURL},          // buzz
     [11] = {HL(HL_SHORT), 0.034f, 0.045f, 0.010f, 0.016f, 0.004f, 9, 0.90f, 0.7f, TX_STRAND},   // crew
     [12] = {HL(HL_SHORT), 0.065f, 0.105f, 0.050f, 0.034f, 0.006f, 9, 0.74f, 1, TX_STRAND},      // tousled
     [13] = {HL(HL_FACE), 0.085f, 0.055f, 0.045f, 0.050f, 0.012f, 7, 0.95f, 1, TX_STRAND},       // long waves
@@ -125,14 +125,16 @@ static Flow style_flow(int st) {
         case 2: case 19: return flow_part(0.10f, 0.62f, 2.9f, 1.10f);
         case 5: case 13: return flow_part(-0.12f, 0.62f, -2.9f, 1.10f);
         case 23: return flow_part(0, 0.66f, PI_F, 0.90f);
-        case 4: return flow_part(0.52f, 0.72f, 2.75f, 1.05f);
-        case 11: return flow_part(0.50f, 0.74f, 2.75f, 1.10f);
+        case 4: case 11: return flow_whorl(2.75f, 1.08f);
         case 3: return flow_whorl(PI_F, 0.46f);       // drawn back to the tie
         case 6: return flow_whorl(PI_F, 1.12f);       // drawn up to the knot
-        case 16: return flow_whorl(PI_F, -0.35f);     // combed straight back
+        case 16: return flow_whorl(PI_F, -0.63f);     // combed straight back, both ends just off the hair
         default: return flow_whorl(2.7f, 1.22f);
     }
 }
+
+// the way the locks on top are combed, where that is not how the scalp's own hair falls
+static Flow comb_flow(int st) { return st == 4 ? flow_part(0.52f, 0.72f, 2.75f, 1.05f) : st == 11 ? flow_part(0.50f, 0.74f, 2.75f, 1.10f) : style_flow(st); }
 
 float hairline(int style, float yaw) {
     const Style* s = &ST[style];
@@ -196,7 +198,7 @@ float hair_surface(int style, float yaw, float pitch) {
 
 // ------------------------------------------------------------------ build state
 
-typedef struct { int style, fit, lod; const Style* s; Flow flow; Rng rng; } HB;
+typedef struct { int style, fit, lod; const Style* s; Flow flow, comb; Rng rng; } HB;
 
 static float h_at(const HB* b, float yaw, float pitch) { return press(b->fit, yaw, pitch, cap_height(b->style, &b->flow, yaw, pitch)); }
 
@@ -204,13 +206,16 @@ static float h_at(const HB* b, float yaw, float pitch) { return press(b->fit, ya
 // coordinate never jumps a turn inside a face
 static void strand_uv(const HB* b, V3 d, float near, float* u, float* v) {
     if (b->s->tex == TX_CURL) {
-        float th = acosf(clampf(d.y, -1, 1)), r = maxf(sinf(th), 1e-3f);
+        // unrolled from the upper back of the head, as far from every hairline as it gets
+        static const V3 C = {0, 0.8134f, -0.5817f};
+        float y = d.y * C.y + d.z * C.z, z = d.z * C.y - d.y * C.z, th = acosf(clampf(y, -1, 1)), r = maxf(sinf(th), 1e-3f);
         *u = d.x / r * th * 1.7f * b->s->scale;
-        *v = d.z / r * th * 1.7f * b->s->scale;
+        *v = z / r * th * 1.7f * b->s->scale;
         return;
     }
     float psi, phi;
     flow_at(&b->flow, d, &psi, &phi);
+    near = b->style == 16 ? PI_F : near * 0.999f;   // combed back: every strand runs up from the nape
     if (b->flow.len > 0) psi *= 1.2f;
     else psi += TAU_F * floorf((near - psi) / TAU_F + 0.5f);
     *u = psi * (5.0f / TAU_F);
@@ -249,7 +254,9 @@ static int cap(const HB* b, float open) {
     bool thin = b->lod == PL_FAR && hair_bares_crown(b->style);
     static const float THIN[4] = {-1, 0.30f, 0.95f, 0.5f * PI_F};
     if (thin) nv = 3;
-    for (int j = -1; j <= nv; j++)
+    float row[2][64];
+    for (int j = -1; j <= nv; j++) {
+        float *at = row[(j + 1) & 1], *below = row[j & 1];
         for (int i = 0; i < n; i++) {
             float yaw = i < half ? -COLS[b->lod][half - 1 - i] : COLS[b->lod][i - half + 1];
             float h0 = hairline(b->style, yaw), t = maxf(j, 0) / (float)nv;
@@ -263,16 +270,19 @@ static int cap(const HB* b, float open) {
             // the edge lies in its own shade
             float sh = fabsf(yaw) > open ? 1.0f : j < 0 ? 0.70f : 0.84f + 0.16f * smoothstep(0, 0.35f, t);
             hv(b, skull(yaw, pitch, 1 + h), dir_of(yaw, pitch), yaw, sh);
+            at[i] = pitch;
         }
-    for (int j = 0; j <= nv; j++)
-        for (int i = 0; i + 1 < n; i++) {
+        for (int i = 0; j >= 0 && i + 1 < n; i++) {
             float yaw = i < half ? -COLS[b->lod][half - 1 - i] : COLS[b->lod][i - half + 1];
             float yaw1 = i + 1 < half ? -COLS[b->lod][half - 2 - i] : COLS[b->lod][i - half + 2];
             if (j == 0 && minf(fabsf(yaw), fabsf(yaw1)) > open - 0.01f) continue;
             if (b->fit == FIT_HAT && minf(hairline(b->style, yaw), hairline(b->style, yaw1)) > rim_top(yaw) + 0.13f) continue;
+            // folded along the short way across, or a slanted cell cuts through the head
             int p = base + j * n + i, q = p + n;
-            pb_quad(p, p + 1, q + 1, q);
+            if (fabsf(at[i + 1] - below[i]) > fabsf(at[i] - below[i + 1])) pb_quad(p + 1, q + 1, q, p);
+            else pb_quad(p, p + 1, q + 1, q);
         }
+    }
     for (int j = 0; j <= nv + 1; j++) pb_weld(base + j * n, base + j * n + n - 1);
     for (int i = 1; i < n && b->fit != FIT_HAT; i++) pb_weld(base + (nv + 1) * n, base + (nv + 1) * n + i);
     return base + n;
@@ -293,11 +303,14 @@ typedef struct {
 static float line_phi(const HB* b, float side, float psi) {
     float lo = 0.1f, step = 0.06f;
     for (; lo < 3.0f; lo += step) {
-        V3 d = flow_dir(&b->flow, side, psi, lo);
+        V3 d = flow_dir(&b->comb, side, psi, lo);
         if (dir_pitch(d) < hairline(b->style, dir_yaw(d))) break;
     }
     return lo;
 }
+
+// how deep a lock's root sits: under the flat facets of the cap round the whorl
+static const float ROOT[PL_COUNT] = {0.018f, 0.040f, 0.070f, 0.070f};
 
 static void lock(HB* b, const Lock* L) {
     int nl = b->lod == PL_HERO ? 6 : b->lod == PL_FULL ? 4 : 2, nw = b->lod == PL_HERO ? 5 : 3;
@@ -308,10 +321,11 @@ static void lock(HB* b, const Lock* L) {
     for (int j = 0; j <= nl; j++) {
         float t = (float)j / nl, phi = lerpf(L->a, L->b, t);
         float psi = L->psi + (L->sway * sinf(t * 4.4f + 0.6f) + L->drift * t * t) / maxf(sinf(phi), 0.35f);
-        V3 d = flow_dir(&b->flow, L->side, psi, phi), d1 = flow_dir(&b->flow, L->side, psi, phi + 0.02f);
+        V3 d = flow_dir(&b->comb, L->side, psi, phi), d1 = flow_dir(&b->comb, L->side, psi, phi + 0.02f);
         float yaw = dir_yaw(d), pitch = dir_pitch(d);
         bool bare = pitch < hairline(b->style, yaw);
         if (bare && free_t > 1) free_t = t;
+        float root = ROOT[b->lod] * (1 - smoothstep(0, 0.22f, t));
         float grow = smoothstep(0, 0.30f, t) * (1 - 0.35f * smoothstep(0.6f, 1.0f, t)), w = L->w * lerpf(L->root, 1, smoothstep(0, 0.35f, t)) * (1 - 0.86f * powf(t, 2.8f));
         V3 across = v3_norm(v3_cross(v3_sub(d1, d), d));
         for (int k = 0; k < nw; k++) {
@@ -320,7 +334,7 @@ static void lock(HB* b, const Lock* L) {
             float y2 = dir_yaw(dk), p2 = dir_pitch(dk);
             float cover = b->s->edge;
             if (p2 >= hairline(b->style, y2)) cover = cap_height(b->style, &b->flow, y2, p2);
-            float h = cover + L->lift * grow * (bare ? 0.55f + 0.45f * arch : arch) + L->tip * t * t - (bare ? 0 : sink * (1 - arch));
+            float h = cover + L->lift * grow * (bare ? 0.55f + 0.45f * arch : arch) + L->tip * t * t - (bare ? 0 : maxf(sink * (1 - arch), root));
             h = press(b->fit, y2, p2, h);
             V3 p = skull(y2, p2, 1 + h);
             float sh = tone * (0.66f + 0.34f * arch) * (0.80f + 0.20f * smoothstep(0, 0.4f, t));
@@ -495,8 +509,8 @@ static const int TAIL_SEG[PL_COUNT] = {12, 7, 5, 4};
 static void dangles(HB* b, PartMesh* pm) {
     bool low = b->fit == FIT_HAT;
     int st = b->style, seg = TAIL_SEG[b->lod], n = b->lod == PL_HERO ? 10 : b->lod == PL_FULL ? 6 : 4;
-    V3 p[10];
-    float r[10];
+    V3 p[11];
+    float r[11];
     if (st == 3) {
         V3 k = skull(PI_F, low ? -0.36f : 0.44f, 1.035f);
         pb_begin(NULL);
@@ -515,12 +529,15 @@ static void dangles(HB* b, PartMesh* pm) {
         Mesh* ties = NULL;
         for (int sd = -1; sd <= 1; sd += 2) {
             V3 k = skull(sd * 1.92f, low ? -0.22f : 0.12f, 1.05f);
+            // gathered from inside the hair, or the tie is a hoop with sky in it
+            p[0] = v3(k.x - sd * 0.016f, k.y, k.z - 0.004f);
+            r[0] = 0.0135f;
             for (int i = 0; i < n; i++) {
                 float t = (float)i / (n - 1);
-                p[i] = v3(k.x + sd * (0.012f + 0.030f * sinf(t * 2.2f)), k.y - 0.150f * t * (0.35f + 0.65f * t) + 0.010f * sinf(t * 3), k.z - 0.004f - 0.010f * t);
-                r[i] = (0.014f + 0.013f * sinf(minf(t * 3.2f, 1.25f))) * (1 - 0.70f * powf(t, 2.4f));
+                p[i + 1] = v3(k.x + sd * (0.012f + 0.030f * sinf(t * 2.2f)), k.y - 0.150f * t * (0.35f + 0.65f * t) + 0.010f * sinf(t * 3), k.z - 0.004f - 0.010f * t);
+                r[i + 1] = (0.014f + 0.013f * sinf(minf(t * 3.2f, 1.25f))) * (1 - 0.70f * powf(t, 2.4f));
             }
-            tail(b, p, r, n, seg, 0.10f);
+            tail(b, p, r, n + 1, seg, 0.10f);
         }
         pm->dangle = pb_end();
         if (b->lod < PL_FAR) {
@@ -556,7 +573,7 @@ static void bun(HB* b) {
             V3 p = v3_add(c, v3_add(v3_scale(ax, -cosf(th) * r * 0.86f), v3_add(v3_scale(bx, sinf(th) * sinf(a) * r), v3_scale(bz, sinf(th) * cosf(a) * r))));
             pb_uv(p, grey(b->s->shade * (0.94f + 0.06f * coil) * (0.80f + 0.20f * smoothstep(0.15f, 0.6f, th / PI_F))), (float)i / nu * 2 + th * 0.55f, th * 0.5f);
         }
-    for (int j = 0; j < nv; j++) pb_rows(base + (j + 1) * (nu + 1), base + j * (nu + 1), nu + 1, false);
+    for (int j = 0; j < nv; j++) pb_rows(base + j * (nu + 1), base + (j + 1) * (nu + 1), nu + 1, false);
     for (int j = 0; j <= nv; j++) pb_weld(base + j * (nu + 1), base + j * (nu + 1) + nu);
 }
 
@@ -607,10 +624,10 @@ static void crest(HB* b) {
                 float aa = a + 0.22f * h * h, wide = 0.0200f * powf(1 - h * h, 0.7f) * smoothstep(0, 0.06f, t) * smoothstep(1.0f, 0.92f, t);
                 V3 d = v3(0, sinf(aa), cosf(aa));
                 float r = (b->lod == PL_FAR ? 0.80f : 0.985f) + len * h / HY;
-                pb_uv(v3(sd * wide, d.y * HY * r, d.z * HZ * r * (d.z < 0 ? 1.03f : 1)), grey((0.66f + 0.38f * h) * (1 - 0.10f * notch * h)), t * 2.4f, h * 0.5f);
+                pb_uv(v3(sd * wide, d.y * HY * r, d.z * HZ * r * (d.z < 0 ? 1.03f : 1)), grey((0.60f + 0.48f * powf(h, 0.7f)) * (1 - 0.10f * notch * h)), t * 2.4f, h * 0.5f);
             }
         for (int j = 0; j < nh; j++) {
-            if (sd > 0) pb_rows(base + (j + 1) * (nu + 1), base + j * (nu + 1), nu + 1, false);
+            if (sd < 0) pb_rows(base + (j + 1) * (nu + 1), base + j * (nu + 1), nu + 1, false);
             else pb_rows(base + j * (nu + 1), base + (j + 1) * (nu + 1), nu + 1, false);
         }
     }
@@ -694,7 +711,7 @@ static void fringe(HB* b, const float (*q)[7], int n) {
 static void swept_top(HB* b, float w, float lift, int n) {
     // from the parting over to the far side, then the short side down from it
     for (int i = 0; i < n; i++) {
-        float t = (i + 0.5f) / n, psi = lerpf(-0.10f, b->flow.len + 0.35f, t);
+        float t = (i + 0.5f) / n, psi = lerpf(-0.10f, b->comb.len + 0.35f, t);
         Lock L = {-1, psi, i ? 0.05f : -0.02f, 1.05f + 0.12f * sinf(i * 2.1f), w, lift, 0.03f * (i & 1 ? 1 : -1), i < 2 ? -0.10f : 0.02f, 0, i ? 0.55f : 0.06f};
         lock(b, &L);
     }
@@ -750,7 +767,7 @@ void build_hair_style(int style) {
             PartMesh* pm = &g_pm.hair[style][fit][lod];
             // what shows under a hat or a band needs no close-up mesh of its own
             if (fit && lod == PL_HERO) { *pm = g_pm.hair[style][fit][PL_FULL]; continue; }
-            HB b = {style, fit, lod, &ST[style], style_flow(style), {0x51f15eedu + style * 977}};
+            HB b = {style, fit, lod, &ST[style], style_flow(style), comb_flow(style), {0x51f15eedu + style * 977}};
             pb_begin(NULL);
             int row = 0;
             if (cloud_of(style)) curl_cloud(&b, cloud_of(style));

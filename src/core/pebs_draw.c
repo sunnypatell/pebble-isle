@@ -265,15 +265,16 @@ static int dl_indices(const Mesh* m, u16* out, int max) {
 // about a third of the float layout, drawn through one vertex format of our own
 #define PFMT GX_VTXFMT6
 #define PFRAC 13
+#define UFRAC 12   // curls repeat more than four times across a head
 
 void pebs_vtx_fmt(void) {
     GX_SetVtxAttrFmt(PFMT, GX_VA_POS, GX_POS_XYZ, GX_S16, PFRAC);
     GX_SetVtxAttrFmt(PFMT, GX_VA_NRM, GX_NRM_XYZ, GX_S8, 0);
     GX_SetVtxAttrFmt(PFMT, GX_VA_CLR0, GX_CLR_RGB, GX_RGB565, 0);
-    GX_SetVtxAttrFmt(PFMT, GX_VA_TEX0, GX_TEX_ST, GX_S16, PFRAC);
+    GX_SetVtxAttrFmt(PFMT, GX_VA_TEX0, GX_TEX_ST, GX_S16, UFRAC);
 }
 
-static s16 q16(float v) { int i = (int)lrintf(v * (1 << PFRAC)); return (s16)(i < -32768 ? -32768 : i > 32767 ? 32767 : i); }
+static s16 q16(float v, int frac) { int i = (int)lrintf(v * (1 << frac)); return (s16)(i < -32768 ? -32768 : i > 32767 ? 32767 : i); }
 static s8 qn(float v) { int i = (int)lrintf(v * 64.0f); return (s8)(i < -127 ? -127 : i > 127 ? 127 : i); }
 
 typedef struct { void* pos; void* nrm; void* clr; void* uv; } Packed;
@@ -283,14 +284,14 @@ static void pack_verts(const Mesh* m, Packed* o, int nv_total, int at) {
     s8* n = (s8*)o->nrm + at * 3;
     u16* c = (u16*)o->clr + at;
     for (int i = 0; i < m->nverts; i++) {
-        p[i * 3] = q16(m->pos[i * 3]); p[i * 3 + 1] = q16(m->pos[i * 3 + 1]); p[i * 3 + 2] = q16(m->pos[i * 3 + 2]);
+        for (int k = 0; k < 3; k++) p[i * 3 + k] = q16(m->pos[i * 3 + k], PFRAC);
         n[i * 3] = qn(m->nrm[i * 3]); n[i * 3 + 1] = qn(m->nrm[i * 3 + 1]); n[i * 3 + 2] = qn(m->nrm[i * 3 + 2]);
         const u8* k = &m->clr[i * 4];
         c[i] = (u16)(((k[0] >> 3) << 11) | ((k[1] >> 2) << 5) | (k[2] >> 3));
     }
     if (o->uv && m->uv) {
         s16* u = (s16*)o->uv + at * 2;
-        for (int i = 0; i < m->nverts * 2; i++) u[i] = q16(m->uv[i]);
+        for (int i = 0; i < m->nverts * 2; i++) u[i] = q16(m->uv[i], UFRAC);
     }
     (void)nv_total;
 }
