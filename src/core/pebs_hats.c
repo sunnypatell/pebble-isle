@@ -542,8 +542,22 @@ void build_glasses(int st) {
 
 void build_earrings(void) {
     for (int lod = 0; lod < PL_MED; lod++) {
+        int seg = lod == PL_HERO ? 12 : 6, nv = seg * 2 / 3;
         pb_begin(NULL);
-        for (int sd = -1; sd <= 1; sd += 2) ball(ear_lobe(sd), v3(0.0042f, 0.0048f, 0.0048f), lod == PL_HERO ? 12 : 6, rgb(228, 232, 240), 0);
+        for (int sd = -1; sd <= 1; sd += 2) {
+            V3 o = ear_lobe(sd);
+            int base = pb_count();
+            for (int j = 0; j <= nv; j++)
+                for (int i = 0; i < seg; i++) {
+                    float th = PI_F * j / nv, a = TAU_F * i / seg;
+                    V3 n = v3(sinf(th) * sinf(a), cosf(th), sinf(th) * cosf(a));
+                    // polished silver: a bright sky, a dark horizon, a paler floor
+                    float t = n.y * 0.85f + n.x * sd * 0.35f + n.z * 0.2f;
+                    float k = lerpf(0.50f, t > 0 ? 1 : 0.70f, smoothstep(0.02f, 0.62f, fabsf(t)));
+                    pb_v(v3(o.x + n.x * 0.0046f, o.y + n.y * 0.0052f, o.z + n.z * 0.0052f), color_scale(rgb(238, 242, 252), k));
+                }
+            for (int j = 0; j < nv; j++) pb_rows(base + (j + 1) * seg, base + j * seg, seg, true);
+        }
         g_pm.earrings[lod] = pb_end();
     }
 }
