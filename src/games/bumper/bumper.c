@@ -742,7 +742,7 @@ static bool update(void) {
             break;
         case PH_FINISH:
             if (s_pt > 0.9f) bb.timescale = 1;
-            if (s_pt >= PT(1.6f)) {
+            if (s_pt >= PT(s_match_winner >= 0 ? 1.6f : 2.6f)) {
                 s_phase = s_match_winner >= 0 ? PH_VICTORY : PH_DONE;
                 s_pt = 0;
                 s_confetti_t = 0;
@@ -869,35 +869,24 @@ static void draw(void) {
             text_font(FONT_DISPLAY);
             hud_banner(buf, bt, mp >= 2 ? rgb(206, 44, 52) : rgb(22, 34, 62));
             text_font(FONT_UI);
-            if (mp == 1 && bt > 0.2f && bt < 2.0f) {
-                for (int i = 0; i < bb.n; i++)
-                    if (bb.pl[i].wins == s_target - 1) {
-                        snprintf(buf, sizeof buf, "Match point: %s", bb.setup.peb[i].name);
-                        float a = saturate((bt - 0.2f) / 0.2f) * (1 - smoothstep(1.6f, 2.0f, bt));
-                        text_draw(buf, UI_W * 0.5f, UI_H * 0.42f + 80, 24, ALIGN_CENTER, with_alpha(WHITE, a), with_alpha(rgb(10, 20, 40), a * 0.8f));
-                    }
-            }
+            for (int i = 0; i < bb.n && mp == 1; i++)
+                if (bb.pl[i].wins == s_target - 1)
+                    bb_hud_match_point(bb.setup.peb[i].name, saturate((bt - 0.2f) / 0.2f) * (1 - smoothstep(1.7f, 2.0f, bt)));
             hud_countdown(s_pt - count_delay());
         } else {
             hud_countdown(s_pt);
         }
     }
     if (s_phase == PH_PLAY && s_go_t < 1.0f) hud_countdown(3.0f + s_go_t);
-    if (s_phase == PH_PLAY && bb.sudden && bb.sudden_t < 2.2f) {
-        text_font(FONT_DISPLAY);
-        hud_banner("SUDDEN DEATH", bb.sudden_t, rgb(206, 44, 52));
-        text_font(FONT_UI);
-    }
     if (s_phase == PH_ROUND_END && s_pt >= 0.6f) {
         float bt = s_pt - 0.6f;
         if (bb.mode == MODE_LADDER) {
             if (s_round_winner == 0) {
-                snprintf(buf, sizeof buf, bb.stage_idx + 1 < BB_STAGE_COUNT ? "Next: %s" : "Ladder complete", BB_STAGES[clampi(bb.stage_idx + 1, 0, BB_STAGE_COUNT - 1)].name);
+                snprintf(buf, sizeof buf, "Next: %s", BB_STAGES[clampi(bb.stage_idx + 1, 0, BB_STAGE_COUNT - 1)].name);
                 bb_hud_result_card("STAGE CLEAR", buf, rgb(60, 200, 120), bt);
             } else {
-                if (bb.lives > 0) snprintf(buf, sizeof buf, "%d tube%s left", bb.lives, bb.lives == 1 ? "" : "s");
-                else snprintf(buf, sizeof buf, "Reached stage %d", bb.stage_idx + 1);
-                bb_hud_result_card(bb.lives > 0 ? "SPLASHED" : "RUN OVER", buf, rgb(230, 70, 62), bt);
+                snprintf(buf, sizeof buf, "%d tube%s left", bb.lives, bb.lives == 1 ? "" : "s");
+                bb_hud_result_card("SPLASHED", buf, rgb(230, 70, 62), bt);
             }
         } else if (s_round_winner >= 0) {
             upper(name, sizeof name, bb.setup.peb[s_round_winner].name);
@@ -907,6 +896,10 @@ static void draw(void) {
             snprintf(buf, sizeof buf, "Nobody stayed dry. Round %d again", s_round);
             bb_hud_result_card("NO CONTEST", buf, rgb(140, 150, 170), bt);
         }
+    }
+    if (s_phase == PH_FINISH && s_ladder_over) {
+        snprintf(buf, sizeof buf, "Reached stage %d of %d", bb.stage_idx + 1, BB_STAGE_COUNT);
+        bb_hud_result_card("RUN OVER", buf, rgb(230, 70, 62), minf(s_pt, 1.4f));
     }
     if (s_phase == PH_FINISH && s_match_winner >= 0) {
         text_font(FONT_DISPLAY);

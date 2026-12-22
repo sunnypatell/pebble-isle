@@ -87,7 +87,7 @@ void bb_draw_wave_warning(void) {
 
 void bb_hud_round_box(int round, int target, bool sudden) {
     float x = 18, y = 18, w = 172, h = 40;
-    d2_shadow(x, y + 3, w + 10, h + 22, 4, 10, rgba(0, 10, 30, 60));
+    d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 10, 30, 60));
     d2_skew_rect(x, y, w, h, 10, NAVY);
     d2_skew_rect(x, y, 8, h, 10, sudden ? rgb(230, 70, 62) : ACCENT);
     char buf[24];
@@ -102,17 +102,28 @@ void bb_hud_round_box(int round, int target, bool sudden) {
     text_draw(buf, x + 14, y + h + 11, 14, ALIGN_LEFT, INK, NO_OUTLINE);
 }
 
+// takes the clock's place: slams in oversized, then settles. never over the deck, the planks are already going
 void bb_hud_sudden(float t) {
-    float in = ease_out_cubic(saturate(t / 0.3f));
+    float in = saturate(t / 0.12f), k = 1 + 0.45f * (1 - ease_out_cubic(saturate((t - 0.35f) / 0.35f)));
     float pulse = 0.5f + 0.5f * sinf(t * 8);
-    float w = 260 * in, h = 40, x = UI_W * 0.5f - w * 0.5f, y = 18;
-    d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(40, 0, 10, 70));
-    d2_skew_rect(x, y, w, h, 10, color_lerp(rgb(206, 44, 52), rgb(236, 72, 66), pulse));
-    if (in > 0.6f) {
-        text_font(FONT_DISPLAY);
-        text_draw("SUDDEN DEATH", UI_W * 0.5f, y + h * 0.5f, 28, ALIGN_CENTER, WHITE, NO_OUTLINE);
-        text_font(FONT_UI);
-    }
+    float w = 250 * k, h = 42 * k, x = UI_W * 0.5f - w * 0.5f - 5, y = 18;
+    d2_skew_shadow(x, y + 3, w, h, 10 * k, 0, 10, rgba(40, 0, 10, (u8)(70 * in)));
+    d2_skew_rect(x, y, w, h, 10 * k, with_alpha(color_lerp(rgb(206, 44, 52), rgb(236, 72, 66), pulse), in));
+    if (t < 0.5f) d2_skew_rect(x, y, w, h, 10 * k, with_alpha(WHITE, in * (1 - smoothstep(0.1f, 0.5f, t))));
+    text_font(FONT_DISPLAY);
+    text_draw("SUDDEN DEATH", UI_W * 0.5f, y + h * 0.5f + 1, 29 * k, ALIGN_CENTER, with_alpha(WHITE, in), NO_OUTLINE);
+    text_font(FONT_UI);
+}
+
+void bb_hud_match_point(const char* name, float a) {
+    if (a <= 0) return;
+    char buf[32];
+    snprintf(buf, sizeof buf, "Match point: %s", name);
+    float w = text_width(buf, 20) + 52, h = 34, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.42f + 66;
+    d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 10, 30, (u8)(70 * a)));
+    d2_skew_rect(x, y, w, h, 8, with_alpha(PAPER, a));
+    d2_skew_rect(x, y, 7, h, 8, rgba(246, 186, 40, (u8)(255 * a)));
+    text_draw(buf, UI_W * 0.5f + 4, y + h * 0.5f, 20, ALIGN_CENTER, with_alpha(INK, a), NO_OUTLINE);
 }
 
 // broadcast transition: three angled bars sweep across, the emblem and wordmark sit on the last one
@@ -138,7 +149,7 @@ void bb_hud_victory(int w, float t, int target) {
     float bw = 560, bh = 78;
     float x = UI_SAFE_X + 8 + 24 * (1 - in), y = UI_H - 170;
     if (in < 0.05f) return;
-    d2_shadow(x, y + 5, bw, bh + 34, 4, 16, rgba(0, 10, 30, 90));
+    d2_skew_shadow(x, y + 5, bw, bh, 16, 0, 16, rgba(0, 10, 30, 90));
     d2_skew_rect(x, y, bw, bh, 16, NAVY);
     d2_skew_rect(x, y, 14, bh, 16, PLAYER_COLORS[w]);
     d2_rect(x + 8, y + bh, bw - 24, 34, PAPER);
@@ -162,18 +173,19 @@ void bb_hud_victory(int w, float t, int target) {
 void bb_hud_result_card(const char* title, const char* sub, GXColor accent, float t) {
     float in = ease_out_cubic(saturate(t / 0.35f)), a = 1 - smoothstep(1.5f, 1.8f, t);
     if (a <= 0) return;
-    float w = 520, h = 74;
-    float x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.4f - h * 0.5f;
+    // between the winner in the middle of the picture and the score chips
+    float w = 480, h = 66;
+    float x = UI_W * 0.5f - w * 0.5f, y = HUD_CHIPS_TOP - 14 - h - 30;
     float ww = w * in;
-    d2_shadow(x, y + 5, ww, h + 32, 4, 16, rgba(0, 10, 30, (u8)(90 * a)));
+    d2_skew_shadow(x, y + 5, ww, h, 14, 0, 16, rgba(0, 10, 30, (u8)(90 * a)));
     d2_skew_rect(x, y, ww, h, 14, with_alpha(NAVY, a));
     d2_skew_rect(x, y, 12, h, 14, with_alpha(accent, a));
     if (in > 0.7f) {
-        d2_rect(x + 8, y + h, ww - 22, 32, with_alpha(PAPER, a));
+        d2_rect(x + 8, y + h, ww - 22, 30, with_alpha(PAPER, a));
         text_font(FONT_DISPLAY);
-        text_draw(title, x + w * 0.5f, y + h * 0.5f, 50, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+        text_draw(title, x + w * 0.5f + 6, y + h * 0.5f + 1, 46, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
         text_font(FONT_UI);
-        if (sub) text_draw(sub, x + w * 0.5f, y + h + 16, 18, ALIGN_CENTER, with_alpha(INK, a), NO_OUTLINE);
+        if (sub) text_draw(sub, x + w * 0.5f, y + h + 15, 18, ALIGN_CENTER, with_alpha(INK, a), NO_OUTLINE);
     }
 }
 

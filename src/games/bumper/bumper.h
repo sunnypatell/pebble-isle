@@ -240,6 +240,7 @@ void bb_draw_wave_warning(void);
 void bb_draw_icon(float cx, float cy, float size, float t);
 void bb_hud_round_box(int round, int target, bool sudden);
 void bb_hud_sudden(float t);
+void bb_hud_match_point(const char* name, float a);
 void bb_hud_stinger(float cover);
 void bb_hud_victory(int slot, float t, int target);
 void bb_hud_stage_card(float t);
