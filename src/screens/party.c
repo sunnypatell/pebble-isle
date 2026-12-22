@@ -315,7 +315,7 @@ static void c_draw(void) {
         strncat(line, pts, sizeof line - strlen(line) - 1);
         // four champions with full-width names still have to fit between the margins
         float lsize = ui_display_fit(line, 26, UI_W - 2 * UI_MX - 90), lw = ui_display_width(line, lsize) + 62, lh = 38;
-        float lx = UI_W * 0.5f - lw * 0.5f + (1 - la) * 80, ly = cy + 42;
+        float lx = UI_W * 0.5f - lw * 0.5f + (1 - la) * minf(80, (UI_W - lw) * 0.5f - UI_MX), ly = cy + 42;
         d2_skew_rect_grad(lx, ly, lw, lh, 9, ui_fade(rgb(255, 214, 84), la), ui_fade(UI_GOLD, la));
         d2_skew_rect(lx - 14, ly, 8, lh, 9, ui_fade(PLAYER_COLORS[s_champ], la));
         ui_display(line, lx + lw * 0.5f + 4, ly + lh * 0.5f, lsize, ALIGN_CENTER, ui_fade(rgb(70, 40, 0), la), NO_OUTLINE);
