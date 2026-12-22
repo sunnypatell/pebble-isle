@@ -91,9 +91,12 @@ GXColor peb_brow_color(const Peb* p) {
     GXColor h = peb_hair_color(p);
     // brows read a touch darker than the hair; very light hair keeps some contrast
     GXColor c = color_scale(h, (h.r + h.g + h.b) > 560 ? 0.72f : 0.82f);
-    // and never sink into the skin
+    // and never sink into the skin. blond darkens toward brown, or it turns olive
     float skin = luma(peb_skin(p)), k = luma(c);
-    return fabsf(k - skin) < 24 ? color_scale(c, (skin - 26) / k) : c;
+    if (fabsf(k - skin) >= 24) return c;
+    c = color_scale(c, (skin - 26) / k);
+    c.g = (u8)(c.g * (1 - 0.20f * (h.g - h.b) / 255.0f));
+    return c;
 }
 GXColor peb_favorite_color(const Peb* p) { return PEB_OUTFIT[p->outfit % PEB_OUTFITS]; }
 
