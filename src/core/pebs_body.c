@@ -625,7 +625,7 @@ static void hand_tube(const V3* p, const float* r, int n, int seg, float squash)
         int b = pb_count();
         if (tip) {
             b = bb_v(v3_add(p[k], v3_scale(t, r[k] * 0.72f)), 0, 0, 1);
-            for (int i = 0; i < seg; i++) pb_tri(prev + i, b, prev + (i + 1) % seg);
+            for (int i = 0; i < seg; i++) pb_tri(prev + i, prev + (i + 1) % seg, b);
             return;
         }
         for (int i = 0; i < seg; i++) {
@@ -633,7 +633,7 @@ static void hand_tube(const V3* p, const float* r, int n, int seg, float squash)
             bb_v(v3_add(p[k], v3_add(v3_scale(bx, sinf(a) * r[k] * squash), v3_scale(bz, cosf(a) * r[k]))), 0, 0, j ? 1 : 0.9f);
         }
         if (prev >= 0)
-            for (int i = 0; i < seg; i++) pb_quad(prev + i, b + i, b + (i + 1) % seg, prev + (i + 1) % seg);
+            for (int i = 0; i < seg; i++) pb_quad(prev + i, prev + (i + 1) % seg, b + (i + 1) % seg, b + i);
         prev = b;
     }
 }
