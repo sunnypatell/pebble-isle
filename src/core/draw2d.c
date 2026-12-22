@@ -263,15 +263,7 @@ void d2_circle(float cx, float cy, float r, GXColor c) {
     convex1(xy, n, c, 1.0f);
 }
 
-void d2_circle_grad(float cx, float cy, float r, GXColor inner, GXColor outer) {
-    static float xy[MAXP * 2];
-    int n = circle_pts(xy, cx, cy, r);
-    use_tex(&g_tex_white);
-    GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT1, n + 2);
-    v(cx, cy, inner, 0, 0);
-    for (int i = 0; i <= n; i++) v(xy[(i % n) * 2], xy[(i % n) * 2 + 1], outer, 0, 0);
-    GX_End();
-}
+void d2_circle_grad(float cx, float cy, float r, GXColor inner, GXColor outer) { d2_circle_grad_at(cx, cy, r, cx, cy, inner, outer); }
 
 void d2_circle_grad_at(float cx, float cy, float r, float hx, float hy, GXColor inner, GXColor outer) {
     static float xy[MAXP * 2];
@@ -280,6 +272,16 @@ void d2_circle_grad_at(float cx, float cy, float r, float hx, float hy, GXColor 
     GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT1, n + 2);
     v(hx, hy, inner, 0, 0);
     for (int i = 0; i <= n; i++) v(xy[(i % n) * 2], xy[(i % n) * 2 + 1], outer, 0, 0);
+    GX_End();
+    if (!outer.a) return;
+    // the same soft edge every other shape has
+    GXColor z = outer; z.a = 0;
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (n + 1) * 2);
+    for (int i = 0; i <= n; i++) {
+        float x = xy[(i % n) * 2], y = xy[(i % n) * 2 + 1];
+        v(x, y, outer, 0, 0);
+        v(x + (x - cx) / r * fx(), y + (y - cy) / r, z, 0, 0);
+    }
     GX_End();
 }
 
