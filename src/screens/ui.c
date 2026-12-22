@@ -756,7 +756,7 @@ void ui_confirm_draw(UiConfirm* c) {
         UiBtn b = c->btn[i];
         b.y += dy;
         b.hide = 1 - a;
-        ui_button(&b, lab[i], i == 0 ? (c->danger ? UI_DANGER : UI_PRIMARY) : UI_SECONDARY, -1, c->nav.focus == i);
+        ui_button(&b, lab[i], i ? UI_SECONDARY : c->danger && c->no ? UI_DANGER : UI_PRIMARY, -1, c->nav.focus == i);
     }
 }
 
