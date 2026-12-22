@@ -499,7 +499,7 @@ void build_glasses(int st) {
         const float* g = GL[st];
         FrEyeMetrics m;
         fr_eye_metrics(0, &m);
-        int n = lod == PL_HERO ? 32 : lod == PL_FULL ? 16 : lod == PL_MED ? 8 : 6, seg = lod == PL_HERO ? 6 : lod == PL_FAR ? 2 : 3;
+        int n = lod == PL_HERO ? 32 : lod == PL_FULL ? 16 : lod == PL_MED ? 8 : 6, seg = lod == PL_HERO ? 6 : lod == PL_FULL ? 3 : 2;
         // thin wire would drop out at a distance
         float thick = lod == PL_FAR ? 2.0f : lod == PL_MED ? 1.5f : lod == PL_FULL ? 1.12f : 1;
         pb_begin(NULL);
