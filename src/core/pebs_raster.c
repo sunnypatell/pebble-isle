@@ -1192,14 +1192,15 @@ static float jaw_density(int kind, float a, float p) {
     static const Knot CHEEK[] = {{0.05f, -0.640f}, {0.13f, -0.70f}, {0.21f, -0.66f}, {0.31f, -0.50f}, {0.6f, -0.42f}, {1.0f, -0.32f}, {1.22f, -0.10f}, {1.36f, 0.10f}, {1.5f, 0.14f}};
     static const Knot PAD[] = {{-1.36f, 0.095f}, {-1.25f, 0.140f}, {-1.10f, 0.166f}, {-0.95f, 0.172f}, {-0.80f, 0.168f}, {-0.70f, 0.160f}};
     static const Knot PAD_TOP[] = {{0.030f, -0.655f}, {0.060f, -0.725f}, {0.100f, -0.755f}, {0.145f, -0.765f}, {0.175f, -0.815f}};
+    static const Knot RING_TOP[] = {{0.030f, -0.636f}, {0.080f, -0.662f}, {0.140f, -0.655f}, {0.190f, -0.610f}, {0.235f, -0.520f}};
     static const Knot RING[] = {{-1.38f, 0.080f}, {-1.26f, 0.140f}, {-1.10f, 0.190f}, {-0.90f, 0.225f}, {-0.76f, 0.240f}, {-0.64f, 0.245f}, {-0.50f, 0.250f}};
     float x = sinf(a) * cosf(p) * (1 - 0.21f * sstep(-0.05f, -1.35f, p));
     switch (kind) {
         case FR_FH_STRAP: return fminf(fminf(p - CURVE(UNDER, a), CURVE(UNDER, a) + mixf(0.30f, 0.17f, sstep(0.1f, 0.8f, a)) + 0.55f * sstep(1.15f, 1.4f, a) - p), 1.45f - a);
         case FR_FH_CHIN: return fminf(fminf(1.4f * (CURVE(PAD, p) - x), CURVE(PAD_TOP, x) - p), p + 1.35f);
         case FR_FH_GOATEE:
-            // the ring closes around the mouth: hollow under the lip except for the soul patch
-            return fminf(fminf(1.5f * (CURVE(RING, p) - x), p + 1.37f), fmaxf(-0.745f - p + 0.3f * sstep(0.12f, 0.20f, x), 0.040f - x));
+            // full right up to the lower lip: a bare patch inside the ring would read as teeth
+            return fminf(fminf(1.5f * (CURVE(RING, p) - x), p + 1.37f), CURVE(RING_TOP, x) - p);
         default: return fminf(fminf(p - CURVE(UNDER, a), CURVE(CHEEK, a) - p), 1.46f - a);
     }
 }
@@ -1207,7 +1208,7 @@ static float jaw_density(int kind, float a, float p) {
 static float lip_density(int kind, float a, float p) {
     static const Knot TOP[] = {{0, -0.385f}, {0.05f, -0.372f}, {0.16f, -0.385f}, {0.25f, -0.445f}, {0.31f, -0.53f}};
     static const Knot LOW[] = {{0, -0.462f}, {0.10f, -0.478f}, {0.20f, -0.500f}, {0.27f, -0.535f}, {0.31f, -0.56f}};
-    float d = fminf(CURVE(TOP, a) - p, p - CURVE(LOW, a));
+    float d = fminf(fminf(CURVE(TOP, a) - p, p - CURVE(LOW, a)), 0.30f - a);
     if (kind == FR_FH_CHIN) d = fminf(d, 0.235f - a);
     if (kind == FR_FH_GOATEE) d = fmaxf(d, fminf(fminf(a - 0.210f, 0.315f - a), -0.42f - p));   // runs down to the chin
     return d;
