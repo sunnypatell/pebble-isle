@@ -717,9 +717,9 @@ static void start_song(MusicId song, int density, int solo_density, float tempo)
 // ways to play: the challenge ladder alone, or one of the three songs for anyone
 static const GameVariant VARIANTS[] = {
     {"Challenge Ladder", "Twelve stages across all three songs.", 1, 1},
-    {"Embers", "96 BPM. A warm groove to find the beat", 1, 4},
-    {"Tide Line", "120 BPM. Syncopated, slaps off the beat", 1, 4},
-    {"Wildfire", "140 BPM. Dense, with rolls and a big finish", 1, 4},
+    {"Embers", "96 BPM. A warm groove to find the beat.", 1, 4},
+    {"Tide Line", "120 BPM. Syncopated, with slaps off the beat.", 1, 4},
+    {"Wildfire", "140 BPM. Dense, with rolls and a big finish.", 1, 4},
     {NULL, NULL, 0, 0},
 };
 
