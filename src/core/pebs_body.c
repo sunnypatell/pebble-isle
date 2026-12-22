@@ -227,11 +227,12 @@ static void collar(const CRow* r, int n, int seg, int lod, float gap, float dip,
 
 // an open polo neck: the collar's seam runs down either side of a v from the neck to its apex
 #define V_APEX 0.075f
-static float v_seam(float off) { return 1.19f - 0.165f * smoothstep(0.62f, 0.05f, off); }
+#define V_TOP 0.95f
+static float v_seam(float off) { return 1.19f - 0.165f * powf(clampf((V_TOP - off) / (V_TOP - V_APEX), 0, 1), 3); }
 
 // the skin inside the v, sinking into the neck at the top
 static void v_skin(int lod) {
-    static const float OFF[6] = {V_APEX, 0.17f, 0.26f, 0.36f, 0.48f, 0.66f};
+    static const float OFF[6] = {V_APEX, 0.14f, 0.22f, 0.36f, 0.56f, V_TOP + 0.03f};
     static const u8 L[6] = {PL_MED, PL_HERO, PL_FULL, PL_HERO, PL_FULL, PL_MED};
     int prev = -1;
     for (int j = 0; j < 6; j++) {
@@ -239,7 +240,7 @@ static void v_skin(int lod) {
         float y = v_seam(OFF[j]);
         int b = pb_count();
         for (int k = -1; k <= 1; k++)
-            bb_v(torso_at(k * (OFF[j] + 0.03f), y, lerpf(0.0034f, -0.0075f, smoothstep(1.04f, 1.18f, y)), 0), BU_TORSO, INK_SKIN, 0.92f);
+            bb_v(torso_at(k * (OFF[j] + (j ? 0.03f : 0)), y, lerpf(0.0034f, -0.0115f, smoothstep(1.06f, 1.19f, y)), 0), BU_TORSO, INK_SKIN, 0.92f);
         if (prev >= 0) pb_rows(prev, b, 3, false);
         prev = b;
     }
@@ -257,27 +258,32 @@ static void fold_collar(int seg, int lod, float dip) {
         for (int i = 0; i <= seg; i++) {
             // columns crowd toward the points
             float t = (float)i / seg * 2 - 1, k = t < 0 ? -1.0f : 1.0f;
-            float phi = PI_F + k * (PI_F - V_APEX) * (1 - powf(1 - fabsf(t), 1.35f)), off = minf(phi, TAU_F - phi);
+            float phi = PI_F + k * (PI_F - V_APEX) * (1 - powf(1 - fabsf(t), 1.7f)), off = minf(phi, TAU_F - phi);
             float y0 = v_seam(off), front = smoothstep(0.85f, 0.15f, off);
-            V3 seam = torso_at(phi, y0, 0.001f, dip * (1 - front));
-            float rise = 0.0145f * (1 - 0.75f * front), leaf = 0.0225f + 0.013f * front * smoothstep(0.02f, 0.14f, off);
+            V3 seam = torso_at(phi, y0, 0.001f, 0);
+            float rise = 0.0145f * (1 - 0.75f * front), leaf = 0.0225f + 0.012f * smoothstep(0.75f, 0.15f, off);
             V3 p = seam;
-            if (j == 0) p = v3(seam.x * 0.90f, seam.y - 0.004f, seam.z * 0.90f);        // inside the neck
+            if (j == 0) p = v3(seam.x * 0.90f, minf(seam.y, neckline(phi, 0, 0, dip).y) - 0.004f, seam.z * 0.90f);   // inside the shirt
             else if (j < 3) { p.y += rise * (j == 1 ? 0.75f : 1); p = v3(p.x * (j == 1 ? 0.97f : 1.05f), p.y, p.z * (j == 1 ? 0.97f : 1.05f)); }
             else {
-                // walk down the cloth from the seam by the leaf's length
+                // walk across the cloth by the leaf's length: square to the seam, straight down at the points and behind
                 float want = leaf * (j == 3 ? 0.5f : 1), y = y0, gone = 0, off_cloth = lod == PL_MED ? 0.0125f : 0.0060f;
-                float turn = (phi < PI_F ? 1 : -1) * 0.35f * front;
-                V3 at = torso_at(phi, y, off_cloth, dip * (1 - front));
+                float slope = (v_seam(off + 0.01f) - v_seam(off - 0.01f)) * 50 * (phi < PI_F ? 1 : -1);
+                V3 u = v3_scale(v3_sub(torso_at(phi + 0.02f, y0, 0, 0), torso_at(phi - 0.02f, y0, 0, 0)), 25);
+                V3 v = v3_scale(v3_sub(torso_at(phi, y0, 0, 0), torso_at(phi, y0 - 0.02f, 0, 0)), 50);
+                float fan = smoothstep(1.3f, 0.7f, off) * smoothstep(V_APEX, 0.22f, off), du = fan * (v3_dot(u, v) + v3_dot(v, v) * slope), dv = -v3_dot(u, u) - v3_dot(u, v) * slope;
+                float k1 = 0.004f / v3_len(v3_add(v3_scale(u, du), v3_scale(v, dv)));
+                V3 at = torso_at(phi, y, off_cloth, 0);
                 while (gone < want && y > 0.8f) {
-                    y -= 0.008f;
-                    V3 q = torso_at(phi + turn * (y0 - y), y, off_cloth, dip * (1 - front));
+                    y += dv * k1;
+                    phi += du * k1;
+                    V3 q = torso_at(phi, y, off_cloth, dip * gone / leaf);
                     gone += v3_dist(q, at);
                     at = q;
                 }
                 p = at;
                 if (j == 3) p.y += 0.0025f * (1 - front);
-                if (j == 5) p = torso_at(phi + turn * (y0 - y), y, -0.006f, dip * (1 - front));   // meets the shirt
+                if (j == 5) p = torso_at(phi, y, -0.006f, dip);   // meets the shirt
             }
             static const float SH[ROWS] = {0.42f, 0.80f, 0.96f, 0.94f, 0.90f, 0.55f};
             bb_v(p, BU_TORSO, INK_CLOTH, SH[j]);
