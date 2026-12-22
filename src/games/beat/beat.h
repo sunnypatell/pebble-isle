@@ -137,7 +137,8 @@ extern ArtState g_art;
 
 // ---------------------------------------------------------------- the match (beat.c)
 
-enum { G_PERFECT, G_GREAT, G_GOOD, G_MISS, G_COUNT };
+enum { G_PERFECT, G_GREAT, G_GOOD, G_MISS, G_COUNT, G_STRAY = G_COUNT };   // a stray is only ever shown
+enum { WHY_NONE, WHY_CENTER, WHY_RIM };     // a miss by the wrong stroke: what the note wanted
 enum { PH_WAIT, PH_PLAY, PH_OUTRO, PH_CALIB, PH_STAGE, PH_STAGE_END, PH_DONE };
 // judgement windows either side of a note, seconds
 #define W_PERFECT 0.035f
@@ -152,7 +153,7 @@ typedef struct {
     int grade_n[G_COUNT], strays, wrong, roll_ticks;
     u8 judged[MAX_NOTES];          // 0 open, 1 judged, 2 skipped (a pause or a hitch)
     int next;                      // first note not yet judged
-    int last_grade;
+    int last_grade, why;
     float last_err;                // seconds, + = late
     float grade_t;                 // seconds since the last judgement
     int roll;                      // the roll being played, -1 none
@@ -237,8 +238,6 @@ int beat_stage_count(void);
 void hud_sprites_init(void);
 void hud_sprites_free(void);
 void hud_draw_all(void);
-const char* grade_name(int g);
-GXColor grade_color(int g);
 
 // beat_art.c
 void art_init(u32 seed, const Peb* dancers[DANCERS]);

@@ -274,6 +274,7 @@ static void judge(int i, int k, int grade, float err) {
     P->last_grade = grade;
     P->last_err = err;
     P->grade_t = 0;
+    P->why = WHY_NONE;
     if (grade == G_MISS) {
         P->combo = 0;
         g_art.seat[i].miss_t = 0;
@@ -350,6 +351,7 @@ static void press(int i, int type) {
         // the wrong stroke: that note is lost
         P->wrong++;
         judge(i, any, G_MISS, (b - B.note[i][any].beat) * spb);
+        P->why = B.note[i][any].type == HIT_RIM ? WHY_RIM : WHY_CENTER;
     } else if (best >= 0) {
         const Note* n = &B.note[i][best];
         float err = (b - n->beat) * spb;
@@ -374,6 +376,10 @@ static void press(int i, int type) {
         if (P->next > 0 && b - B.note[i][P->next - 1].beat <= 0.5f) phrase = true;
         if (phrase && P->scoring) {
             P->strays++;
+            if (P->combo >= 4) {
+                P->last_grade = G_STRAY;
+                P->grade_t = 0;
+            }
             P->combo = 0;
         }
         pow = 0.5f;

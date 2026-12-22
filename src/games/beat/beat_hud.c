@@ -13,8 +13,8 @@
 
 #define B g_bt
 
-static const char* const GRADE_NAME[G_COUNT] = {"PERFECT", "GREAT", "GOOD", "MISS"};
-static const GXColor GRADE_COL[G_COUNT] = {{255, 214, 102, 255}, {150, 228, 170, 255}, {176, 206, 236, 255}, {214, 120, 112, 255}};
+static const char* const GRADE_NAME[G_COUNT + 1] = {"PERFECT", "GREAT", "GOOD", "MISS", "EXTRA HIT"};
+static const GXColor GRADE_COL[G_COUNT + 1] = {{255, 214, 102, 255}, {150, 228, 170, 255}, {176, 206, 236, 255}, {244, 128, 112, 255}, {244, 128, 112, 255}};
 static const float FIRE_AT[4] = {0, 0.25f, 0.5f, 0.8f};
 
 // ---------------------------------------------------------------- sprites
@@ -117,9 +117,6 @@ void hud_sprites_free(void) {
 }
 
 static void spr(int k, float x, float y, float r, GXColor c) { d2_image(&s_spr[k], x - r, y - r, r * 2, r * 2, c); }
-
-const char* grade_name(int g) { return GRADE_NAME[clampi(g, 0, G_COUNT - 1)]; }
-GXColor grade_color(int g) { return GRADE_COL[clampi(g, 0, G_COUNT - 1)]; }
 
 static const char* seat_name(int i) {
     const Peb* p = g_art.seat[i].peb;
@@ -264,28 +261,47 @@ static void draw_lane(int i) {
     }
 }
 
-// judgement: the grade over the drum, a quiet early / late with it. callouts go through the label
-// stacker so they never sit on each other or on a tag
-static void add_grade(int i) {
+// judgement: the grade pops up beside the drum with a quiet early or late, or the button a wrong
+// stroke should have been. it stays off the lane and off the drummer's face
+static void draw_grade(int i) {
     Player* P = &B.pl[i];
-    if (P->last_grade < 0 || P->grade_t >= 0.7f) return;
     Lane L = lane_of(i);
     if (!L.ok) return;
-    float t = P->grade_t, a = 1 - smoothstep(0.45f, 0.7f, t);
-    char txt[24];
-    if (P->last_grade == G_GREAT || P->last_grade == G_GOOD)
-        snprintf(txt, sizeof txt, "%s  %s", GRADE_NAME[P->last_grade], P->last_err < 0 ? "early" : "late");
-    else
-        snprintf(txt, sizeof txt, "%s", GRADE_NAME[P->last_grade]);
-    GXColor bg = color_scale(GRADE_COL[P->last_grade], 0.55f);
-    labels_add(10 + i, L.hx, L.hy - 20 - 5 * ease_out_cubic(saturate(t / 0.2f)), txt, bg, WHITE, 4, a);
+    const GXColor ink = rgba(26, 14, 8, 220);
+    if (P->last_grade >= 0 && P->grade_t < 0.6f) {
+        float t = P->grade_t, a = 1 - smoothstep(0.4f, 0.6f, t), size = 18 * (1 + 0.2f * (1 - ease_out_cubic(saturate(t / 0.1f))));
+        const char* word = GRADE_NAME[P->last_grade];
+        const char* sub = P->last_grade == G_GREAT || P->last_grade == G_GOOD ? (P->last_err < 0 ? "early" : "late")
+                        : P->last_grade == G_MISS && P->why == WHY_CENTER     ? "[A]"
+                        : P->last_grade == G_MISS && P->why == WHY_RIM        ? "[B]" : "";
+        text_font(FONT_DISPLAY);
+        float w0 = text_width(word, 18), fire = L.dx < 0 ? 1.0f : -1.0f;
+        text_font(FONT_UI);
+        float w1 = sub[0] ? 5 + hud_glyph_text_width(sub, 12.5f) : 0;
+        // the near pair have room above the drum; across the fire it sits to the side of the ring
+        bool across = L.dy < -0.2f;
+        float x = across ? L.hx + fire * 25 - (fire < 0 ? w0 + w1 : 0) : L.hx + fire * 10 - (w0 + w1) * 0.5f;
+        float y = L.hy - (across ? 13 : 31) - 4 * ease_out_cubic(saturate(t / 0.2f));
+        text_font(FONT_DISPLAY);
+        text_draw(word, x + w0 * 0.5f, y, size, ALIGN_CENTER, with_alpha(GRADE_COL[P->last_grade], a), with_alpha(ink, a * 0.86f));
+        text_font(FONT_UI);
+        if (sub[0]) hud_glyph_text(sub, x + w0 + 5, y + 1, 12.5f, ALIGN_LEFT, rgba(255, 240, 222, (u8)(235 * a)), with_alpha(ink, a * 0.8f));
+    }
+    // the streak counts up on the drum itself
+    if (P->combo >= 8 && B.phase == PH_PLAY) {
+        char n[8];
+        snprintf(n, sizeof n, "%d", P->combo % 1000);
+        float pop = P->combo % 10 == 0 ? 1 - saturate(P->grade_t / 0.3f) : 0;
+        text_font(FONT_DISPLAY);
+        text_draw(n, L.hx, L.hy + 29, 17 * (1 + 0.45f * pop), ALIGN_CENTER, color_lerp(rgb(255, 240, 222), rgb(255, 206, 96), pop), ink);
+        text_font(FONT_UI);
+    }
 }
 
 // ---------------------------------------------------------------- tags over the drummers
 
 static void draw_tags(void) {
     labels_begin();
-    for (int i = 0; i < B.n; i++) add_grade(i);
     // names over heads while the song settles in; after that only the call and the solo are tagged
     bool intro = B.beat < B.ch.lead_in * 4 + 6;
     const Section* S = B.sec >= 0 ? &B.ch.sec[B.sec] : NULL;
@@ -313,6 +329,7 @@ static void draw_tags(void) {
         }
     }
     labels_draw();
+    for (int i = 0; i < B.n; i++) draw_grade(i);
 }
 
 // ---------------------------------------------------------------- the fire meter
