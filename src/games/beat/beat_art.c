@@ -762,6 +762,27 @@ void art_draw_shadow_casters(void) {
     }
 }
 
+// how far the light and the flames reach right now: they lift on every beat, more as the fire grows
+static float fire_size(void) {
+    float fb = g_art.beat - floorf(g_art.beat);
+    return (0.75f + 0.45f * g_art.heat + 0.35f * g_art.flare) * (1 + expf(-fb * 7.0f) * (0.04f + 0.08f * g_art.heat));
+}
+static float fire_glow(void) { return s_flick * (0.8f + 0.2f * g_art.heat) + 0.3f * g_art.flare; }
+
+// the warm breath the fire throws on the sand round it
+static void draw_ground_glow(void) {
+    V3 o = circ_w(v3(0, 0, 0));
+    float size = fire_size(), k = fire_glow();
+    gfx_depth(true, false);
+    gfx_blend(BLEND_ADD);
+    gfx_quads_begin(NULL, 2);
+    gfx_quad_ground(v3_add(o, v3(0, 0.03f, 0)), 3.4f * size, 3.4f * size, rgba(255, 120, 50, (u8)clampf(46 * k, 0, 255)));
+    gfx_quad_ground(v3_add(o, v3(0, 0.035f, 0)), 1.7f * size, 1.7f * size, rgba(255, 150, 70, (u8)clampf(60 * k, 0, 255)));
+    gfx_quads_end();
+    gfx_blend(BLEND_OFF);
+    gfx_depth(true, true);
+}
+
 void art_draw_scene(void) {
     world_draw_sky();
     // the moon is faint next to the fire: keep everything the world lights in the ramp's cool end
@@ -802,6 +823,7 @@ void art_draw_scene(void) {
         if (s_shadow_drum[i] >= 0) gfx_shadow_cast(s_shadow_drum[i], ground, sk * 0.9f);
     }
 
+    draw_ground_glow();
     local_draw(s_m_ash, v3(0, 0, 0), 0, v3(1, 1, 1), flick_tint(1));
     // coals breathe brighter than the flicker of the light they throw
     float coal = clampf(0.62f + 0.38f * s_flick + 0.2f * g_art.flare, 0, 1);
@@ -859,25 +881,30 @@ u32 art_digest(void) {
     return h ^ (u32)(s_flick * 1000.0f);
 }
 
+// slides a point along the line of sight; *k is what keeps a sprite there the same size on screen
+static V3 along_sight(V3 p, float toward, float* k) {
+    V3 eye = gfx_current_camera()->eye, d = v3_sub(p, eye);
+    float len = maxf(v3_len(d), 0.1f);
+    *k = maxf(len - toward, 0.1f) / len;
+    return v3_add(eye, v3_scale(d, *k));
+}
+
 void art_draw_fire_fx(void) {
     V3 o = circ_w(v3(0, 0, 0));
-    // the flames lift on every beat, more as the fire grows
-    float fb = g_art.beat - floorf(g_art.beat);
-    float pulse = expf(-fb * 7.0f) * (0.04f + 0.08f * g_art.heat);
-    float heat = (0.75f + 0.45f * g_art.heat + 0.35f * g_art.flare) * (1 + pulse);
-    gfx_depth(true, false);
+    float size = fire_size(), glow = fire_glow();
     gfx_blend(BLEND_ADD);
-    // the light the fire throws: a warm breath on the sand round it, a haze in the air above, glow
-    // on the ash and the base of the flames
-    float fk = s_flick * (0.8f + 0.2f * g_art.heat) + 0.3f * g_art.flare;
-    gfx_quads_begin(NULL, 5);
-    gfx_quad_ground(v3_add(o, v3(0, 0.03f, 0)), 3.4f * heat, 3.4f * heat, rgba(255, 120, 50, (u8)clampf(46 * fk, 0, 255)));
-    gfx_quad_ground(v3_add(o, v3(0, 0.035f, 0)), 1.7f * heat, 1.7f * heat, rgba(255, 150, 70, (u8)clampf(60 * fk, 0, 255)));
-    gfx_quad(v3_add(o, v3(0, 0.9f, 0)), 3.6f * heat, 3.0f * heat, 0, rgba(255, 110, 50, (u8)clampf(26 * fk, 0, 255)));
-    gfx_quad(v3_add(o, v3(0, 0.25f, 0)), 1.9f * heat, 1.3f * heat, 0, rgba(255, 110, 40, (u8)(70 * s_flick)));
-    gfx_quad(v3_add(o, v3(0, 0.35f, 0)), 1.0f * heat, 0.9f * heat, 0, rgba(255, 170, 80, (u8)(90 * s_flick)));
+    // a haze in the air above and a glow on the wood: light, so nothing cuts it, not even the ground
+    gfx_depth(false, false);
+    gfx_quads_begin(NULL, 3);
+    gfx_quad(v3_add(o, v3(0, 0.9f, 0)), 3.6f * size, 3.0f * size, 0, rgba(255, 110, 50, (u8)clampf(26 * glow, 0, 255)));
+    gfx_quad(v3_add(o, v3(0, 0.25f, 0)), 1.9f * size, 1.3f * size, 0, rgba(255, 110, 40, (u8)(70 * s_flick)));
+    gfx_quad(v3_add(o, v3(0, 0.35f, 0)), 1.0f * size, 0.9f * size, 0, rgba(255, 170, 80, (u8)(90 * s_flick)));
     gfx_quads_end();
-    // tongues: outer orange, inner gold, a white-hot core, each one breathing on its own
+    gfx_depth(true, false);
+    // tongues: outer orange, inner gold, a white-hot core, each one breathing on its own. those on
+    // the camera's side burn in front of the logs, the rest and the core behind them: a flame at the
+    // same depth as a log would be cut off along the line where the two cross
+    V3 to_eye = v3_sub(gfx_current_camera()->eye, o);
     for (int layer = 0; layer < 3; layer++) {
         for (int tex = 0; tex < 3; tex++) {
             int n = 0;
@@ -885,16 +912,19 @@ void art_draw_fire_fx(void) {
             gfx_quads_begin(&s_tx_flame[tex], n);
             for (int k = 0; k < N_FLAME; k++) {
                 if (k % 3 != tex) continue;
-                float ph = k * 1.7f + layer * 0.9f, t = g_art.t;
-                float a = k * TAU_F / N_FLAME + 0.4f * sinf(t * 0.7f + ph);
+                float ph = k * 1.7f + layer * 0.9f, t = g_art.t, a0 = k * TAU_F / N_FLAME;
+                float a = a0 + 0.4f * sinf(t * 0.7f + ph);
+                bool front = layer < 2 && cosf(a0) * to_eye.x + sinf(a0) * to_eye.z > 0;
                 float rr = (layer == 0 ? 0.26f : layer == 1 ? 0.15f : 0.06f) * (0.7f + 0.3f * sinf(t * 1.3f + ph));
                 // each tongue licks up and collapses on its own beat, with a fast shiver on top
                 float lick = 0.5f + 0.5f * sinf(t * (5.0f + (k % 4)) + ph * 2.1f);
-                float hgt = (layer == 0 ? 1.30f : layer == 1 ? 1.0f : 0.58f) * heat * (0.62f + 0.38f * lick + 0.08f * sinf(t * 23.0f + ph));
+                float hgt = (layer == 0 ? 1.30f : layer == 1 ? 1.0f : 0.58f) * size * (0.62f + 0.38f * lick + 0.08f * sinf(t * 23.0f + ph));
                 float wid = (layer == 0 ? 0.52f : layer == 1 ? 0.38f : 0.26f) * (0.85f + 0.15f * sinf(t * 6.0f + ph));
-                V3 base = v3_add(o, v3(cosf(a) * rr, 0.05f, sinf(a) * rr));
                 GXColor c = layer == 0 ? rgba(255, 84, 22, 150) : layer == 1 ? rgba(255, 160, 56, 190) : rgba(255, 236, 176, 210);
-                gfx_quad(v3_add(base, v3(0, hgt * 0.5f, 0)), wid, hgt, 0.18f * sinf(t * 3.1f + ph), c);
+                if (front) hgt *= 0.7f, c.a = (u8)(c.a * 0.62f);
+                float s;
+                V3 at = along_sight(v3_add(o, v3(cosf(a) * rr, 0.05f + hgt * 0.5f, sinf(a) * rr)), front ? 0.6f : -0.5f, &s);
+                gfx_quad(at, wid * s, hgt * s, 0.18f * sinf(t * 3.1f + ph), c);
             }
             gfx_quads_end();
         }
