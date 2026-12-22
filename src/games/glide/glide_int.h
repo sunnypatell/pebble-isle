@@ -124,6 +124,7 @@ typedef struct {
     float finish_time, lap_start, lap_time[4];
     float wrong_t, missed_t, bump_t, freeze_t, star_t, pass_t, perfect_t, lap_flash_t;
     int last_ring;            // ring index passed most recently (for the pop anim)
+    V3 pass_vel;              // how the glider was moving as it went through
     int miss_ring;            // ring index missed most recently (greys out and drops)
     float miss_t;
     bool pass_perfect, film_aim;

@@ -9,14 +9,15 @@
 
 
 static Mesh* s_sail[MAX_PLAYERS];
-static Mesh *s_frame, *s_ring_hi, *s_ring_lo, *s_ring_thin, *s_ring_glow, *s_ring_fin, *s_star, *s_column;
-static Texture s_tex_chev, s_tex_fabric, s_tex_shock;
+static Mesh *s_frame, *s_ring[4], *s_ring_fin[2], *s_star;
+static Texture s_tex_chev, s_tex_fabric, s_tex_edge;
 static bool s_tex_ok;
 static Mtx s_view;
 static V3 s_eye;
 // view frustum for sphere tests: geometry behind or beside the camera still costs triangles
 static V3 s_cf, s_cr, s_cu;
 static float s_tx, s_ty, s_sx, s_sy, s_far;
+static float s_px;                 // height of one console pixel, per unit of distance
 
 static void frustum_setup(const GlView* v) {
     const Camera* c = &v->camera;
@@ -28,6 +29,7 @@ static void frustum_setup(const GlView* v) {
     s_sx = sqrtf(1.0f + s_tx * s_tx);
     s_sy = sqrtf(1.0f + s_ty * s_ty);
     s_far = c->zfar;
+    s_px = 2.0f * s_ty / v->h;
 }
 
 static bool visible(V3 p, float r) {
@@ -41,8 +43,8 @@ static const GXColor SAIL_WHITE = {243, 245, 248, 255};
 static const GXColor CARBON = {38, 42, 54, 255};
 static const GXColor ALLOY = {196, 202, 212, 255};
 static const GXColor GOLD = {255, 214, 110, 255};
-static const GXColor GOLD_GLOW = {255, 176, 48, 255};
-static const GXColor CYAN = {41, 182, 236, 255};
+static const GXColor GOLD_GLOW = {255, 222, 134, 255};
+static const GXColor GOLD_HAZE = {255, 246, 220, 255};
 
 // ---------------------------------------------------------------- mesh building
 
@@ -148,10 +150,11 @@ static Mesh* build_frame(void) {
 }
 
 // torus around the y axis built slice by slice so the finish hoop gets crisp checker blocks
-static Mesh* build_checker_torus(float R, float r, int su, int sv) {
+static Mesh* build_checker_torus(float R, float r, int blocks, int slices, int sv) {
     mb_begin(0);
+    int su = blocks * slices;
     for (int i = 0; i < su; i++) {
-        GXColor c = (i & 1) ? rgb(36, 40, 56) : rgb(248, 248, 250);
+        GXColor c = (i / slices & 1) ? rgb(36, 40, 56) : rgb(248, 248, 250);
         u16 base = mb_count();
         for (int k = 0; k < 2; k++) {
             float a = TAU_F * (i + k) / su;
@@ -170,6 +173,7 @@ static Mesh* build_checker_torus(float R, float r, int su, int sv) {
     return mb_end(0);
 }
 
+// a cut-metal star. the facets carry their own light and shade, so it reads as gold from any side
 static Mesh* build_star(void) {
     mb_begin(MB_FLAT);
     V3 rim[10];
@@ -177,35 +181,18 @@ static Mesh* build_star(void) {
         float a = TAU_F * i / 10, rr = (i & 1) ? 0.44f : 1.0f;
         rim[i] = v3(sinf(a) * rr, cosf(a) * rr, 0);
     }
-    GXColor gold = rgb(255, 204, 72);
-    V3 f = v3(0, 0, 0.3f), b = v3(0, 0, -0.3f);
-    for (int i = 0; i < 10; i++) {
-        V3 p = rim[i], q = rim[(i + 1) % 10];
-        u16 a0 = mb_vert(f, v3(0, 0, 1), gold), a1 = mb_vert(p, v3(0, 0, 1), gold), a2 = mb_vert(q, v3(0, 0, 1), gold);
-        if (v3_cross(v3_sub(p, f), v3_sub(q, f)).z > 0) mb_tri(a0, a1, a2); else mb_tri(a0, a2, a1);
-        u16 c0 = mb_vert(b, v3(0, 0, -1), gold), c1 = mb_vert(p, v3(0, 0, -1), gold), c2 = mb_vert(q, v3(0, 0, -1), gold);
-        if (v3_cross(v3_sub(p, b), v3_sub(q, b)).z < 0) mb_tri(c0, c1, c2); else mb_tri(c0, c2, c1);
+    for (int side = -1; side <= 1; side += 2) {
+        V3 f = v3(0, 0, 0.3f * side), n = v3(0, 0, (float)side);
+        for (int i = 0; i < 10; i++) {
+            V3 p = rim[i], q = rim[(i + 1) % 10], mid = v3_lerp(p, q, 0.5f);
+            // lit from the upper left on both faces
+            float key = saturate(0.5f + 0.5f * v3_dot(v3_norm(mid), v3_norm(v3(-0.5f * side, 1, 0)))) * 0.6f + ((i & 1) ? 0.4f : 0.0f);
+            GXColor c = color_lerp(rgb(224, 142, 22), rgb(255, 232, 132), key);
+            u16 a0 = mb_vert(f, n, c), a1 = mb_vert(p, n, c), a2 = mb_vert(q, n, c);
+            if (v3_cross(v3_sub(p, f), v3_sub(q, f)).z * side > 0) mb_tri(a0, a1, a2);
+            else mb_tri(a0, a2, a1);
+        }
     }
-    return mb_end(0);
-}
-
-// open cylinder whose alpha fades at both ends (updraft light column)
-static Mesh* build_column(void) {
-    mb_begin(0);
-    static const float H[4] = {0, 0.15f, 0.7f, 1.0f}, A[4] = {0, 1, 1, 0};
-    const int seg = 16;
-    u16 base = mb_count();
-    for (int k = 0; k < 4; k++)
-        for (int i = 0; i <= seg; i++) {
-            float a = TAU_F * i / seg;
-            V3 n = v3(sinf(a), 0, cosf(a));
-            mb_vert(v3(n.x, H[k], n.z), n, rgba(255, 255, 255, (u8)(A[k] * 255)));
-        }
-    for (int k = 0; k < 3; k++)
-        for (int i = 0; i < seg; i++) {
-            u16 a = base + k * (seg + 1) + i, b = a + seg + 1;
-            mb_quad(a, a + 1, b + 1, b);
-        }
     return mb_end(0);
 }
 
@@ -236,16 +223,16 @@ static void build_textures(void) {
             p[3] = 255;
         }
     tex_create(&s_tex_fabric, 64, 64, px, GX_TF_IA8, true, true);
-    for (int y = 0; y < 64; y++)
-        for (int x = 0; x < 64; x++) {
-            float dx = (x + 0.5f) / 32.0f - 1, dy = (y + 0.5f) / 32.0f - 1, r = sqrtf(dx * dx + dy * dy);
-            float edge = 1.0f - smoothstep(0.0f, 0.06f, fabsf(r - 0.9f));
-            float trail = smoothstep(0.55f, 0.9f, r) * (1.0f - smoothstep(0.9f, 0.93f, r)) * 0.35f;
-            u8* q = px + (y * 64 + x) * 4;
+    // across a strip: the top half is a soft glow, the bottom half cloth with a clean edge
+    for (int y = 0; y < 16; y++)
+        for (int x = 0; x < 32; x++) {
+            float d = fabsf((x + 0.5f) / 16.0f - 1);
+            float a = y < 8 ? (1 - d * d) * (1 - d * d) * (1 - d * d) : 1.0f - smoothstep(0.78f, 0.98f, d);
+            u8* q = px + (y * 32 + x) * 4;
             q[0] = q[1] = q[2] = 255;
-            q[3] = (u8)(saturate(maxf(edge, trail)) * 255);
+            q[3] = (u8)(a * 255);
         }
-    tex_create(&s_tex_shock, 64, 64, px, GX_TF_IA8, false, true);
+    tex_create(&s_tex_edge, 32, 16, px, GX_TF_IA8, false, true);
     s_tex_ok = true;
 }
 
@@ -255,22 +242,21 @@ void gl_render_init(void) {
         s_sail[i] = build_sail(PLAYER_COLORS[i], accent);
     }
     s_frame = build_frame();
-    mb_begin(0); mb_torus(NULL, 1.0f, 0.055f, 36, 8, WHITE); s_ring_hi = mb_end(0);
-    mb_begin(0); mb_torus(NULL, 1.0f, 0.055f, 16, 4, WHITE); s_ring_lo = mb_end(0);
-    mb_begin(0); mb_torus(NULL, 1.0f, 0.022f, 32, 4, WHITE); s_ring_thin = mb_end(0);
-    mb_begin(0); mb_torus(NULL, 1.0f, 0.17f, 24, 5, WHITE); s_ring_glow = mb_end(0);
-    s_ring_fin = build_checker_torus(1.0f, 0.07f, 40, 6);
+    static const u8 SEG[4][2] = {{72, 12}, {44, 8}, {28, 6}, {18, 4}};
+    for (int i = 0; i < 4; i++) { mb_begin(0); mb_torus(NULL, 1.0f, 0.055f, SEG[i][0], SEG[i][1], WHITE); s_ring[i] = mb_end(0); }
+    s_ring_fin[0] = build_checker_torus(1.0f, 0.07f, 36, 2, 10);
+    s_ring_fin[1] = build_checker_torus(1.0f, 0.07f, 36, 1, 6);
     s_star = build_star();
-    s_column = build_column();
     build_textures();
 }
 
 void gl_render_free(void) {
     for (int i = 0; i < MAX_PLAYERS; i++) { mesh_free(s_sail[i]); s_sail[i] = NULL; }
-    mesh_free(s_frame); mesh_free(s_ring_hi); mesh_free(s_ring_lo); mesh_free(s_ring_thin); mesh_free(s_ring_glow); mesh_free(s_ring_fin);
-    mesh_free(s_star); mesh_free(s_column);
-    s_frame = s_ring_hi = s_ring_lo = s_ring_thin = s_ring_glow = s_ring_fin = s_star = s_column = NULL;
-    if (s_tex_ok) { pi_free(s_tex_chev.data); pi_free(s_tex_fabric.data); pi_free(s_tex_shock.data); }
+    for (int i = 0; i < 4; i++) { mesh_free(s_ring[i]); s_ring[i] = NULL; }
+    for (int i = 0; i < 2; i++) { mesh_free(s_ring_fin[i]); s_ring_fin[i] = NULL; }
+    mesh_free(s_frame); mesh_free(s_star);
+    s_frame = s_star = NULL;
+    if (s_tex_ok) { tex_free(&s_tex_chev); tex_free(&s_tex_fabric); tex_free(&s_tex_edge); }
     s_tex_ok = false;
 }
 
@@ -414,190 +400,214 @@ static void bb_end(void) {
     direct_end();
 }
 
-// camera-facing ribbon through points, width and color lerp from head to tail
-static void ribbon(const V3* p, int n, float w0, float w1, GXColor c0, GXColor c1) {
+// camera-facing strip through n points, each with its own half width and color
+enum { LANE_GLOW, LANE_CLOTH };
+static void strip(const V3* p, const float* w, const GXColor* c, int n, int lane, bool closed) {
     if (n < 2) return;
-    gfx_count((u32)((n - 1) * 2), 0);
-    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (u16)(n * 2));
-    for (int k = 0; k < n; k++) {
-        V3 a = p[k > 0 ? k - 1 : 0], b = p[k < n - 1 ? k + 1 : n - 1];
-        V3 side = v3_cross(v3_sub(b, a), v3_sub(s_eye, p[k]));
-        float l = v3_len(side);
-        float t = (float)k / (n - 1);
-        side = l > 1e-5f ? v3_scale(side, lerpf(w0, w1, t) / l) : v3(0, 0, 0);
-        GXColor c = color_lerp(c0, c1, t);
-        dv(v3_add(p[k], side), c, 0.5f, 0.5f);
-        dv(v3_sub(p[k], side), c, 0.5f, 0.5f);
+    int m = closed ? n + 1 : n;
+    float tv = lane == LANE_GLOW ? 0.25f : 0.75f;
+    gfx_count((u32)((m - 1) * 2), 0);
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (u16)(m * 2));
+    for (int j = 0; j < m; j++) {
+        int k = j % n;
+        V3 a = p[closed ? (k + n - 1) % n : k > 0 ? k - 1 : 0], b = p[closed ? (k + 1) % n : k < n - 1 ? k + 1 : n - 1];
+        V3 along = v3_sub(b, a), view = v3_sub(s_eye, p[k]), side = v3_cross(along, view);
+        float l = v3_len(side), z = maxf(-v3_dot(view, s_cf), 0.0f);
+        // seen end on a strip has no width; closing it there keeps it from twisting over itself
+        float open = smoothstep(0.0f, 0.25f, l / maxf(v3_len(along) * v3_len(view), 1e-5f));
+        // a hairline fades instead of breaking up into dots
+        float half = w[k], thin = s_px * z;
+        GXColor col = c[k];
+        if (half < thin) { col.a = (u8)(col.a * half / thin); half = thin; }
+        side = l > 1e-5f ? v3_scale(side, half * open / l) : v3(0, 0, 0);
+        dv(v3_add(p[k], side), col, 0, tv);
+        dv(v3_sub(p[k], side), col, 1, tv);
     }
     GX_End();
 }
 
 // ---------------------------------------------------------------- rings
 
-typedef struct { GXColor core, glow; float scale, alpha, glow_a, drop; bool next, flash, hot; } RingLook;
+typedef struct { GXColor core, glow; float drop, fade; bool next, flash; } RingLook;
+
+#define FLASH_T 0.35f
+#define MISS_T  0.8f
 
 static RingLook ring_look(const GlRacer* r, int i) {
     const GlRing* k = &gC.ring[i];
-    RingLook L;
     int rel = (i - r->next_ring + gC.nrings) % gC.nrings;
     bool boost = k->kind == RK_BOOST, fin = k->kind == RK_FINISH;
-    GXColor base = boost ? rgb(110, 212, 250) : rgb(236, 243, 250);
-    L.core = base; L.glow = boost ? CYAN : rgb(150, 210, 255); L.scale = 1; L.alpha = 1; L.glow_a = 0; L.next = false; L.flash = false; L.hot = false; L.drop = 0;
-    if (r->finished || g.ladder_done) {
-        L.alpha = 0.4f;
-    } else if (rel == 0) {
-        float pulse = 0.5f + 0.5f * sinf(g.t * 5.0f);
+    RingLook L = {boost ? rgb(110, 212, 250) : fin ? WHITE : rgb(236, 243, 250), GOLD_GLOW, 0, 1, false, false};
+    if (!r->finished && rel == 0) {
         L.next = true;
-        L.core = boost ? rgb(150, 230, 255) : fin ? WHITE : GOLD;
-        L.glow = boost ? CYAN : GOLD_GLOW;
-        L.glow_a = 0.34f + 0.16f * pulse;
-    } else if (rel == 1) {
-        L.glow_a = 0.14f;
-    } else if (rel <= 3) {
-        L.alpha = 0.8f;
-        L.glow_a = 0.06f;
+        L.core = boost ? rgb(140, 226, 255) : fin ? WHITE : GOLD;
+        L.glow = boost ? rgb(150, 232, 255) : GOLD_GLOW;
     } else {
-        L.alpha = 0.42f;
+        // later gates step back into the haze, so the lit one always leads
+        L.core = color_lerp(L.core, world_sky_horizon(), r->finished ? 0.5f : rel == 1 ? 0.0f : rel <= 3 ? 0.3f : 0.55f);
     }
-    if (i == r->last_ring && r->pass_t < 0.35f) {
+    if (i == r->last_ring && r->pass_t < FLASH_T) {
         L.next = false;
         L.flash = true;
-        if (r->pass_t < 2.0f * DT) {
-            L.core = WHITE;
-            L.alpha = 1.0f;
-            L.glow = r->pass_perfect ? rgb(255, 240, 190) : WHITE;
-            L.glow_a = r->pass_perfect ? 0.95f : 0.7f;
-            L.hot = true;
-        } else {
-            float p = (r->pass_t - 2.0f * DT) / (0.35f - 2.0f * DT);
-            L.scale = 1.0f + 0.35f * ease_out_cubic(p);
-            L.alpha = 0;
-            L.glow = r->pass_perfect ? GOLD_GLOW : rgb(205, 232, 255);
-            L.glow_a = (r->pass_perfect ? 0.9f : 0.7f) * powf(1.0f - p, 1.5f);
-            L.hot = false;
-        }
+        L.core = WHITE;
+        L.glow = k->kind == RK_BOOST ? rgb(150, 232, 255) : r->pass_perfect ? GOLD_GLOW : rgb(226, 240, 255);
     }
-    if (i == r->miss_ring && r->miss_t < 0.8f && i != r->next_ring) {
+    if (i == r->miss_ring && r->miss_t < MISS_T && !L.next) {
         // a missed gate greys out and sinks away
         L.core = rgb(150, 156, 168);
-        L.alpha = 0.7f * (1.0f - r->miss_t / 0.8f);
-        L.glow_a = 0;
-        L.next = false;
+        L.fade = 0.8f * (1.0f - r->miss_t / MISS_T);
         L.drop = 6.0f * r->miss_t * r->miss_t;
     }
     return L;
 }
 
-static float s_drop;
-static void ring_mtx(Mtx m, const GlRing* k, float s) {
+static void ring_mtx(Mtx m, const GlRing* k, float drop) {
     V3 a = k->a, n = k->n, c = v3_cross(a, n);
+    float s = k->radius;
     m[0][0] = a.x * s; m[0][1] = n.x * s; m[0][2] = c.x * s; m[0][3] = k->pos.x;
-    m[1][0] = a.y * s; m[1][1] = n.y * s; m[1][2] = c.y * s; m[1][3] = k->pos.y - s_drop;
+    m[1][0] = a.y * s; m[1][1] = n.y * s; m[1][2] = c.y * s; m[1][3] = k->pos.y - drop;
     m[2][0] = a.z * s; m[2][1] = n.z * s; m[2][2] = c.z * s; m[2][3] = k->pos.z;
+}
+
+static bool ring_shown(const GlView* v, const GlRacer* r, int i, float* dist) {
+    const GlRing* k = &gC.ring[i];
+    *dist = v3_dist(s_eye, k->pos);
+    if (*dist > v->camera.zfar * 0.85f || !visible(k->pos, k->radius * 1.6f + 1.0f)) return false;
+    // quadrants only show the next few gates; the shared map shows the rest
+    return g.nviews <= 2 || (i - r->next_ring + gC.nrings) % gC.nrings <= 2 || (i == r->last_ring && r->pass_t < FLASH_T);
+}
+
+// enamelled hoops: mostly their own color, so one seen from its shaded side still reads as gold
+static void ring_light(bool on) {
+    static V3 dir;
+    static GXColor sun, amb;
+    if (on) {
+        gfx_sun_get(&dir, &sun, &amb);
+        gfx_sun(dir, color_scale(sun, 0.5f), rgb(172, 172, 178));
+    } else {
+        gfx_sun(dir, sun, amb);
+    }
+}
+
+static void ring_solid(const GlRing* k, const RingLook* L, float dist) {
+    // as many segments as it takes to look round at this size on screen
+    float px = k->radius / maxf(dist * s_px, 0.001f);
+    int lod = px > 90.0f ? 0 : px > 36.0f ? 1 : px > 12.0f ? 2 : 3;
+    Mtx m;
+    ring_mtx(m, k, L->drop);
+    gfx_gloss(0.4f * smoothstep(24.0f, 60.0f, px));
+    gfx_draw_soft(k->kind == RK_FINISH ? s_ring_fin[lod > 0] : s_ring[lod], m, with_alpha(L->core, L->fade));
+    gfx_gloss(0);
 }
 
 static void draw_rings(const GlView* v) {
     const GlRacer* r = &g.r[v->racer];
-    int order[GL_MAX_RINGS], n = 0;
-    float dist[GL_MAX_RINGS];
-    RingLook look[GL_MAX_RINGS];
+    ring_light(true);
     for (int i = 0; i < gC.nrings; i++) {
-        dist[i] = v3_dist(s_eye, gC.ring[i].pos);
-        look[i] = ring_look(r, i);
-        if (dist[i] > v->camera.zfar * 0.85f || (look[i].alpha <= 0.01f && !look[i].flash)) continue;
-        if (look[i].flash && dist[i] < 6.0f && !look[i].hot) continue;
-        if (!look[i].next && !look[i].flash && !visible(gC.ring[i].pos, gC.ring[i].radius * 1.2f + 1.0f)) continue;
-        // quadrants only show the next few gates; the shared map shows the rest
-        int rel = (i - r->next_ring + gC.nrings) % gC.nrings;
-        if (g.nviews > 2 && rel > 2 && !(i == r->last_ring && r->pass_t < 0.45f)) continue;
-        if (g.nviews > 2 && look[i].alpha < 0.5f && dist[i] > 90.0f) continue;
-        order[n++] = i;
+        float d;
+        if (!ring_shown(v, r, i, &d)) continue;
+        RingLook L = ring_look(r, i);
+        // the hoop itself flashes for two frames, then only its light is left
+        if (L.fade < 1.0f || (L.flash && r->pass_t >= 2.0f * DT)) continue;
+        ring_solid(&gC.ring[i], &L, d);
     }
-    for (int a = 1; a < n; a++)
-        for (int b = a; b > 0 && dist[order[b]] > dist[order[b - 1]]; b--) { int t = order[b]; order[b] = order[b - 1]; order[b - 1] = t; }
-    float lod = g.nviews > 2 ? 35.0f : g.nviews == 2 ? 50.0f : 70.0f;
-    for (int pass = 0; pass < 2; pass++) {
-        if (pass == 1) { gfx_blend(BLEND_ALPHA); gfx_depth(true, false); }
-        for (int q = 0; q < n; q++) {
-            int i = order[q];
-            const RingLook* L = &look[i];
-            bool opaque = L->alpha >= 0.99f;
-            if (opaque != (pass == 0) || (L->flash && !L->hot)) continue;
-            const GlRing* k = &gC.ring[i];
-            Mtx m;
-            s_drop = L->drop;
-            ring_mtx(m, k, k->radius * L->scale);
-            s_drop = 0;
-            const Mesh* mesh = k->kind == RK_FINISH ? s_ring_fin : (dist[i] > lod || g.nviews > 2) ? s_ring_lo : s_ring_hi;
-            GXColor tint = k->kind == RK_FINISH && !L->next ? WHITE : L->core;
-            gfx_draw_soft(mesh, m, with_alpha(tint, L->alpha));
+    ring_light(false);
+}
+
+// soft light all around a hoop. it runs along the tube and always turns to the camera, so it is a
+// complete halo from any side; sweep adds a brighter arc that travels round
+static void hoop_glow(const GlRing* k, float R, float half, GXColor c, float alpha, float sweep) {
+    enum { N = 48 };
+    int n = g.nviews > 2 ? 24 : N;
+    V3 p[N];
+    float w[N];
+    GXColor col[N];
+    for (int i = 0; i < n; i++) {
+        float a = TAU_F * i / n;
+        p[i] = v3_add(k->pos, v3_add(v3_scale(k->a, cosf(a) * R), v3_scale(k->b, sinf(a) * R)));
+        w[i] = half;
+        float s = 0.5f + 0.5f * cosf(a - g.t * 2.4f);
+        col[i] = with_alpha(c, alpha * (1.0f - sweep + sweep * s * s));
+    }
+    strip(p, w, col, n, LANE_GLOW, true);
+}
+
+// a pass knocks a crown of light off the hoop. it flies on with the glider that went through
+#define CROWN_T 0.5f
+static void draw_crowns(const GlView* v) {
+    direct_begin(&s_tex_edge, BLEND_ALPHA);
+    for (int i = 0; i < g.n; i++) {
+        const GlRacer* r = &g.r[i];
+        bool own = i == v->racer;
+        if (r->last_ring < 0 || r->pass_t >= CROWN_T || (g.nviews > 2 && !own)) continue;
+        const GlRing* k = &gC.ring[r->last_ring];
+        if (v3_dist(s_eye, k->pos) > 120.0f) continue;
+        int n = g.nviews > 1 ? 10 : r->pass_perfect ? 26 : 18;
+        float life = 1.0f - r->pass_t / CROWN_T;
+        GXColor c = k->kind == RK_BOOST ? rgb(150, 232, 255) : r->pass_perfect ? GOLD_GLOW : rgb(238, 246, 255);
+        for (int j = 0; j < n; j++) {
+            // a spread of speeds from the golden ratio, so the crown breaks up as it goes
+            float h = fmodf(j * 0.618f, 1.0f), a = TAU_F * (j + 0.4f * h) / n, along = 0.35f + 0.5f * h, outw = 2.0f + 6.0f * h;
+            V3 radial = v3_add(v3_scale(k->a, cosf(a)), v3_scale(k->b, sinf(a)));
+            V3 vel = v3_add(v3_scale(r->pass_vel, along), v3_scale(radial, outw)), at = v3_add(k->pos, v3_scale(radial, k->radius));
+            float t = r->pass_t, back = maxf(t - 0.05f, 0);
+            V3 p[2] = {v3_add(v3_add(at, v3_scale(vel, t)), v3(0, -5.0f * t * t, 0)), v3_add(v3_add(at, v3_scale(vel, back)), v3(0, -5.0f * back * back, 0))};
+            float near = smoothstep(1.5f, 5.0f, v3_dist(p[0], s_eye)), w[2] = {0.085f, 0.02f};
+            GXColor col[2] = {with_alpha(c, life * near), with_alpha(c, 0)};
+            strip(p, w, col, 2, LANE_GLOW, false);
         }
     }
-    gfx_blend(BLEND_ADD);
-    gfx_depth(true, false);
-    for (int q = 0; q < n; q++) {
-        int i = order[q];
-        if (look[i].glow_a <= 0.01f || dist[i] > 240.0f) continue;
-        if (g.nviews > 1 && look[i].glow_a < 0.3f && !look[i].flash) continue;
-        const GlRing* k = &gC.ring[i];
-        float ga = look[i].glow_a;
-        // pass effects play out ahead of the camera and are gone before it flies through the gate
-        if (look[i].flash) ga *= saturate((-v3_dot(v3_sub(s_eye, k->pos), k->n) - 1.5f) / 4.0f);
-        if (ga <= 0.01f) continue;
-        Mtx m;
-        ring_mtx(m, k, k->radius * look[i].scale);
-        gfx_draw_unlit(look[i].flash && !look[i].hot ? s_ring_thin : s_ring_glow, m, with_alpha(look[i].glow, ga));
-    }
-    gfx_depth(true, true);
-    gfx_blend(BLEND_OFF);
+    direct_end();
+}
 
-    if (r->last_ring >= 0 && r->pass_t < 0.3f) {
-        const GlRing* k = &gC.ring[r->last_ring];
-        float cam = saturate((-v3_dot(v3_sub(s_eye, k->pos), k->n) - 1.5f) / 4.0f);
-        float p = r->pass_t / 0.3f, sz = k->radius * (1.05f + 1.4f * ease_out_cubic(p));
-        GXColor sc = r->pass_perfect ? rgb(255, 226, 140) : rgb(215, 236, 255);
-        direct_begin(&s_tex_shock, BLEND_ADD);
-        oquad(k->pos, v3_scale(k->a, sz), v3_scale(k->b, sz), with_alpha(sc, 0.75f * cam * (1.0f - p) * (1.0f - p)), 0, 0, 1, 1);
-        direct_end();
-    }
-    for (int q = 0; q < n; q++) {
-        int i = order[q];
-        const RingLook* L = &look[i];
+// everything see-through about the hoops. drawn after the sea, or the water paints over it
+static void draw_ring_fx(const GlView* v) {
+    const GlRacer* r = &g.r[v->racer];
+    for (int i = 0; i < gC.nrings; i++) {
+        float d;
+        if (!ring_shown(v, r, i, &d)) continue;
         const GlRing* k = &gC.ring[i];
-        if (k->kind == RK_BOOST && dist[i] < 200.0f) {
-            direct_begin(&s_tex_chev, BLEND_ADD);
+        RingLook L = ring_look(r, i);
+        if (L.fade < 1.0f) {
+            gfx_blend(BLEND_ALPHA);
+            gfx_depth(true, false);
+            ring_light(true);
+            ring_solid(k, &L, d);
+            ring_light(false);
+            gfx_depth(true, true);
+            gfx_blend(BLEND_OFF);
+            continue;
+        }
+        if (k->kind == RK_BOOST && !L.flash && d < 200.0f) {
+            direct_begin(&s_tex_chev, BLEND_ALPHA);
             float scroll = fmodf(g.t * 1.5f, 1.0f);
-            GXColor cc = with_alpha(CYAN, (L->next ? 0.75f : 0.4f) * L->alpha);
-            oquad(k->pos, v3_scale(k->a, k->radius * 0.55f), v3_scale(k->b, k->radius * 0.55f), cc, 0, scroll, 1, scroll + 1);
+            oquad(k->pos, v3_scale(k->a, k->radius * 0.55f), v3_scale(k->b, k->radius * 0.55f), with_alpha(rgb(190, 240, 255), L.next ? 0.85f : 0.4f),
+                  0, scroll, 1, scroll + 1);
             direct_end();
         }
-        if (!L->next) continue;
-        // the next hoop: a faint veil across its opening and a beacon when it is far away
-        direct_begin(&g_tex_dot, BLEND_ADD);
-        oquad(k->pos, v3_scale(k->a, k->radius * 1.08f), v3_scale(k->b, k->radius * 1.08f), with_alpha(L->glow, 0.1f), 0, 0, 1, 1);
-        if (dist[i] > 60.0f) {
-            V3 side = v3_norm(v3_cross(v3(0, 1, 0), v3_sub(s_eye, k->pos)));
-            float bw = 0.5f + dist[i] * 0.006f;
-            V3 c0 = v3_add(k->pos, v3(0, k->radius, 0)), c1 = v3_add(c0, v3(0, 40, 0));
-            GXColor b0 = with_alpha(L->glow, 0.45f * saturate((dist[i] - 60.0f) / 40.0f)), b1 = with_alpha(L->glow, 0);
-            gfx_count(2, 0);
-            GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
-            dv(v3_sub(c0, v3_scale(side, bw)), b0, 0.5f, 0.5f);
-            dv(v3_add(c0, v3_scale(side, bw)), b0, 0.5f, 0.5f);
-            dv(v3_add(c1, v3_scale(side, bw * 0.2f)), b1, 0.5f, 0.5f);
-            dv(v3_sub(c1, v3_scale(side, bw * 0.2f)), b1, 0.5f, 0.5f);
-            GX_End();
+        if (!L.next && !L.flash) continue;
+        direct_begin(&s_tex_edge, BLEND_ALPHA);
+        if (L.flash) {
+            // the pass plays out ahead of the camera and is gone before it flies through the gate
+            float p = r->pass_t / FLASH_T, cam = saturate((-v3_dot(v3_sub(s_eye, k->pos), k->n) - 1.5f) / 4.0f);
+            float R = k->radius * (1.0f + 0.45f * ease_out_cubic(p)), out = (1.0f - p) * (1.0f - p) * cam;
+            hoop_glow(k, R, k->radius * (0.16f + 0.12f * p), L.glow, 0.9f * out, 0);
+            if (g.nviews == 1) hoop_glow(k, R, k->radius * 0.45f, WHITE, 0.35f * out, 0);
+        } else {
+            // far away the light keeps a few pixels of width, and a beam stands over the hoop
+            float pulse = 0.5f + 0.5f * sinf(g.t * 4.0f), wide = maxf(k->radius * 0.3f, d * 0.014f);
+            hoop_glow(k, k->radius, wide * 1.7f, GOLD_HAZE, 0.34f + 0.1f * pulse, 0);
+            hoop_glow(k, k->radius, wide, L.glow, 0.8f, 0.35f);
+            float far = saturate((d - 60.0f) / 40.0f);
+            if (far > 0) {
+                V3 top = v3_add(k->pos, v3(0, k->radius, 0));
+                V3 p[3] = {top, v3_add(top, v3(0, 14, 0)), v3_add(top, v3(0, 44, 0))};
+                float bw = 0.5f + d * 0.008f, w[3] = {bw, bw * 0.8f, bw * 0.3f};
+                GXColor c[3] = {with_alpha(L.glow, 0.7f * far), with_alpha(L.glow, 0.42f * far), with_alpha(L.glow, 0)};
+                strip(p, w, c, 3, LANE_GLOW, false);
+            }
         }
         direct_end();
-        if (dist[i] < 120.0f && g.nviews == 1) {
-            bb_begin(&g_tex_star, BLEND_ADD, 6);
-            for (int j = 0; j < 6; j++) {
-                float a = g.t * 0.9f + j * TAU_F / 6;
-                V3 p = v3_add(k->pos, v3_add(v3_scale(k->a, cosf(a) * k->radius), v3_scale(k->b, sinf(a) * k->radius)));
-                bb(p, 0.42f + 0.12f * sinf(g.t * 7.0f + j), with_alpha(L->glow, 0.8f));
-            }
-            bb_end();
-        }
     }
 }
 
@@ -631,27 +641,55 @@ static void draw_racers(const GlView* v) {
     }
 }
 
+// smooth curve through the scarf's chain, with folds of light and shade running down the cloth
+static void draw_scarf(const GlRacer* r, GXColor c) {
+    enum { SUB = 3, N = (GL_SCARF_N - 1) * SUB + 1 };
+    V3 p[N];
+    float w[N];
+    GXColor col[N];
+    for (int i = 0; i < N; i++) {
+        int k = i / SUB, last = GL_SCARF_N - 1;
+        float t = (float)(i % SUB) / SUB, u = (float)i / (N - 1);
+        V3 p0 = r->scarf[k > 0 ? k - 1 : 0], p1 = r->scarf[k], p2 = r->scarf[k < last ? k + 1 : last], p3 = r->scarf[k + 2 < last ? k + 2 : last];
+        V3 m1 = v3_scale(v3_sub(p2, p0), 0.5f), m2 = v3_scale(v3_sub(p3, p1), 0.5f);
+        float t2 = t * t, t3 = t2 * t;
+        p[i] = v3_add(v3_add(v3_scale(p1, 2 * t3 - 3 * t2 + 1), v3_scale(m1, t3 - 2 * t2 + t)), v3_add(v3_scale(p2, -2 * t3 + 3 * t2), v3_scale(m2, t3 - t2)));
+        float fold = sinf(u * 11.0f - r->flutter * 14.0f);
+        w[i] = (0.045f + 0.03f * u) * (0.86f + 0.14f * fold);
+        col[i] = color_scale(c, 0.86f + 0.2f * fold * (0.3f + 0.7f * u));
+    }
+    strip(p, w, col, N, LANE_CLOTH, false);
+}
+
 static void draw_racer_fx(const GlView* v) {
     bool split = g.nviews > 2;
-    direct_begin(&g_tex_white, BLEND_ALPHA);
+    direct_begin(&s_tex_edge, BLEND_ALPHA);
     for (int i = 0; i < g.n; i++) {
         GlRacer* r = &g.r[i];
+        bool own = i == v->racer;
         float d = v3_dist(s_eye, r->pos);
-        if (d > (split ? 45.0f : 100.0f) || (i != v->racer && d < 4.5f) || !visible(r->pos, 4.0f)) continue;
-        if (split && i != v->racer) continue;
+        if (d > (split ? 45.0f : 100.0f) || (!own && d < 4.5f) || !visible(r->pos, 4.0f)) continue;
+        if (split && !own) continue;
         GXColor sc = peb_favorite_color(&g.peb[i]);
         if (r->perfect_chain >= 3) sc = color_lerp(sc, GOLD, 0.5f + 0.5f * sinf(g.t * 6.0f));
-        ribbon(r->scarf, GL_SCARF_N, 0.085f, 0.03f, sc, color_lerp(sc, WHITE, 0.3f));
+        draw_scarf(r, sc);
         float flow = r->perfect_chain >= 3 ? 1.0f : 0.0f;
         float vis = saturate((r->speed - 23.0f) / 9.0f) * 0.55f + r->boost_vis * 0.5f + r->draft * 0.35f + flow * 0.4f;
-        if (vis > 0.02f && r->trail_count > 2 && (!split || i == v->racer)) {
-            GXColor tc = flow > 0 ? GOLD : WHITE;
-            for (int s = 0; s < 2; s++) {
-                V3 pts[GL_TRAIL_N];
-                int n = r->trail_count;
-                for (int k = 0; k < n; k++) pts[k] = r->trail[s][(r->trail_head - 1 - k + GL_TRAIL_N * 2) % GL_TRAIL_N];
-                ribbon(pts, n, 0.045f, 0.005f, with_alpha(tc, minf(vis, 1.0f) * 0.6f), with_alpha(tc, 0));
+        if (vis <= 0.02f || r->trail_count < 3) continue;
+        GXColor tc = flow > 0 ? GOLD : WHITE;
+        for (int s = 0; s < 2; s++) {
+            V3 p[GL_TRAIL_N];
+            float w[GL_TRAIL_N];
+            GXColor c[GL_TRAIL_N];
+            int n = r->trail_count;
+            for (int k = 0; k < n; k++) {
+                float u = (float)k / (n - 1);
+                p[k] = r->trail[s][(r->trail_head - 1 - k + GL_TRAIL_N * 2) % GL_TRAIL_N];
+                w[k] = 0.05f + 0.05f * u;
+                // thins out toward its end and never streaks across the lens
+                c[k] = with_alpha(tc, minf(vis, 1.0f) * 0.85f * (1.0f - u) * smoothstep(1.5f, 5.0f, v3_dist(p[k], s_eye)));
             }
+            strip(p, w, c, n, LANE_GLOW, false);
         }
     }
     direct_end();
@@ -671,58 +709,69 @@ static void draw_shadows(void) {
 
 // ---------------------------------------------------------------- course props
 
-static void draw_stars(void) {
+static V3 star_pos(const GlStar* st) { return v3_add(st->pos, v3(0, sinf(g.t * 2.0f + st->phase) * 0.25f, 0)); }
+
+// true if the star is there to be seen by this view; stars a pilot already banked stay taken
+static bool star_shown(const GlView* v, int s) {
+    const GlStar* st = &gC.star[s];
+    if (st->respawn > 0 || v3_dist(s_eye, st->pos) > 200.0f || !visible(st->pos, 4.0f)) return false;
+    return !(gl_star_hunt() && (g.r[v->racer].star_mask >> s) & 1);
+}
+
+static void draw_stars(const GlView* v) {
     if (g.nviews > 2) return;   // quadrants: stars stay on the shared map only
-    int live = 0;
+    gfx_gloss(0.5f);
     for (int s = 0; s < gC.nstar; s++) {
-        GlStar* st = &gC.star[s];
-        if (st->respawn > 0 || v3_dist(s_eye, st->pos) > 200.0f || !visible(st->pos, 4.0f)) continue;
-        live++;
-        float bob = sinf(g.t * 2.0f + st->phase) * 0.25f;
+        if (!star_shown(v, s)) continue;
         Mtx m;
-        mtx_trs(m, v3_add(st->pos, v3(0, bob, 0)), g.t * 2.0f + st->phase, v3(1.1f, 1.1f, 1.1f));
-        gfx_draw_soft(s_star, m, WHITE);
+        mtx_trs(m, star_pos(&gC.star[s]), g.t * 2.0f + gC.star[s].phase, v3(1.25f, 1.25f, 1.25f));
+        gfx_draw_unlit(s_star, m, WHITE);
     }
-    if (!live || g.nviews > 1) return;
-    bb_begin(NULL, BLEND_ADD, live);
+    gfx_gloss(0);
+}
+
+static void draw_star_glow(const GlView* v) {
+    if (g.nviews > 2) return;
+    int live = 0;
+    for (int s = 0; s < gC.nstar; s++) live += star_shown(v, s);
+    if (!live) return;
+    bb_begin(NULL, BLEND_ALPHA, live);
     for (int s = 0; s < gC.nstar; s++) {
-        GlStar* st = &gC.star[s];
-        if (st->respawn > 0 || v3_dist(s_eye, st->pos) > 200.0f || !visible(st->pos, 4.0f)) continue;
-        float pulse = 0.5f + 0.5f * sinf(g.t * 4.0f + st->phase);
-        bb(st->pos, 3.4f + 0.6f * pulse, rgba(255, 214, 110, (u8)(50 + 40 * pulse)));
+        if (!star_shown(v, s)) continue;
+        float pulse = 0.5f + 0.5f * sinf(g.t * 4.0f + gC.star[s].phase);
+        bb(star_pos(&gC.star[s]), 4.6f + 0.6f * pulse, rgba(255, 238, 186, (u8)(96 + 40 * pulse)));
     }
     bb_end();
 }
 
 static void draw_updrafts(void) {
-    bool split = g.nviews > 2;
-    if (split) return;   // quadrants: the course climbs without needing to see the thermal
+    if (g.nviews > 2) return;   // quadrants: the course climbs without needing to see the thermal
     for (int u = 0; u < gC.nup; u++) {
         const GlUpdraft* up = &gC.up[u];
-        if (v3_dist_xz(s_eye, up->base) > 260.0f) continue;
-        float H = up->top - up->base.y;
+        float dist = v3_dist_xz(s_eye, up->base), H = up->top - up->base.y;
+        if (dist > 260.0f || !visible(v3_add(up->base, v3(0, H * 0.5f, 0)), H * 0.5f + up->radius)) continue;
         // fade out as the camera flies into the thermal so it never smears across the view
-        float near = smoothstep(up->radius * 0.8f, up->radius * 2.6f, v3_dist_xz(s_eye, up->base));
+        float near = smoothstep(up->radius * 0.8f, up->radius * 2.6f, dist);
         if (near < 0.02f) continue;
-        gfx_cull(GX_CULL_NONE);
-        if (split) { gfx_depth(true, true); gfx_blend(BLEND_OFF); gfx_cull(GX_CULL_BACK); continue; }
-        // thin wisps spiralling up the thermal
-        direct_begin(&g_tex_white, BLEND_ADD);
-        int nh = 4;
-        for (int h = 0; h < nh; h++) {
-            V3 pts[14];
-            float ph = fmodf(g.t * 0.35f + h * 0.27f, 1.0f);
-            for (int k = 0; k < 14; k++) {
-                float y = up->base.y + H * (0.1f + 0.85f * fmodf(ph + k * 0.022f, 1.0f));
-                float a = g.t * 2.2f + h * TAU_F / nh + k * 0.32f;
-                float rr = up->radius * (0.45f + 0.15f * sinf(h * 1.7f + k * 0.2f));
-                pts[k] = v3(up->base.x + cosf(a) * rr, y, up->base.z + sinf(a) * rr);
+        // wisps climb out of nothing at the foot of the thermal and dissolve at its top
+        direct_begin(&s_tex_edge, BLEND_ALPHA);
+        enum { WISPS = 5, WN = 16 };
+        for (int h = 0; h < WISPS; h++) {
+            V3 p[WN];
+            float w[WN], ph = fmodf(g.t * 0.22f + h * (1.0f / WISPS), 1.0f) * 1.36f - 0.36f;
+            GXColor c[WN];
+            for (int k = 0; k < WN; k++) {
+                float q = (float)k / (WN - 1), y = ph + q * 0.36f, a = g.t * 1.7f + h * 2.4f + q * 4.6f;
+                float rr = up->radius * (0.4f + 0.14f * sinf(h * 1.7f + q * 3.0f));
+                p[k] = v3(up->base.x + cosf(a) * rr, up->base.y + H * y, up->base.z + sinf(a) * rr);
+                w[k] = 0.1f + 0.12f * sinf(PI_F * q);
+                c[k] = rgba(240, 249, 255, (u8)(150 * near * sinf(PI_F * q) * smoothstep(0.02f, 0.2f, y) * (1.0f - smoothstep(0.75f, 0.98f, y))));
             }
-            ribbon(pts, 14, 0.04f, 0.01f, rgba(235, 248, 255, (u8)(55 * near)), rgba(235, 248, 255, 0));
+            strip(p, w, c, WN, LANE_GLOW, false);
         }
         direct_end();
         int motes = 28;
-        bb_begin(NULL, BLEND_ADD, motes);
+        bb_begin(NULL, BLEND_ALPHA, motes);
         for (int j = 0; j < motes; j++) {
             float ph = j * 0.618f;
             float y = fmodf(g.t * 6.0f + ph * H * 1.7f, H);
@@ -730,10 +779,9 @@ static void draw_updrafts(void) {
             float rr = up->radius * (0.2f + 0.6f * fmodf(ph * 7.3f, 1.0f));
             float fade = smoothstep(0, 2.0f, y) * (1.0f - smoothstep(H - 4.0f, H, y));
             float tw = 0.6f + 0.4f * sinf(g.t * 9.0f + j * 2.3f);
-            bb(v3(up->base.x + cosf(a) * rr, up->base.y + y, up->base.z + sinf(a) * rr), 0.32f, rgba(235, 248, 255, (u8)(150 * fade * tw * (0.4f + 0.6f * near))));
+            bb(v3(up->base.x + cosf(a) * rr, up->base.y + y, up->base.z + sinf(a) * rr), 0.32f, rgba(240, 249, 255, (u8)(170 * fade * tw * near)));
         }
         bb_end();
-        gfx_cull(GX_CULL_BACK);
     }
 }
 
@@ -774,11 +822,15 @@ void gl_draw_view(int vi) {
     if (!noworld) world_draw_island();
     draw_crowd();
     draw_racers(v);
-    draw_stars();
+    draw_stars(v);
     draw_rings(v);
     world_draw_sea(0);
+    // everything soft or see-through comes after the sea, which would paint over it
     draw_shadows();
     draw_updrafts();
+    draw_star_glow(v);
+    draw_ring_fx(v);
+    draw_crowns(v);
     draw_racer_fx(v);
     fx_draw();
 

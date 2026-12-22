@@ -421,10 +421,6 @@ void gl_bot_drive(int i, bool racing) {
 
 // ---------------------------------------------------------------- race events
 
-static GXColor ring_color(const GlRing* k) {
-    return k->kind == RK_BOOST ? rgb(120, 214, 255) : rgb(255, 220, 130);
-}
-
 static void finish_racer(GlRacer* r, int i) {
     r->finished = true;
     r->finish_time = g.race_t;
@@ -433,7 +429,6 @@ static void finish_racer(GlRacer* r, int i) {
     const GlRing* fin = &gC.ring[gC.nrings - 1];
     bool win = r->finish_place == 1 && g.n > 1;
     if (win) fx_burst(FX_CONFETTI, fin->pos, gl_fxn(46), 9, WHITE, 0.3f);
-    fx_burst(FX_SPARK, fin->pos, gl_fxn(14), 7, rgb(255, 230, 150), 0.45f);
     if (win) sfx_play(SFX_FANFARE, 0.9f, 1, pan_for(i));
     if (win || g.setup.human[i]) sfx_play(SFX_CHEER, 0.6f, 1, pan_for(i));
     if (g.st && g.st->star_penalty > 0 && !r->cpu) {
@@ -489,20 +484,9 @@ static void pass_ring(GlRacer* r, int i, float dist) {
         shake_views(i, 0.15f);
         if (audible(i)) sfx_play(SFX_BOOST, 0.9f, 1.1f, pan_for(i));
     }
-    GXColor c = ring_color(k);
     int chain = r->perfect_chain;
     r->pass_perfect = perfect;
-    // the ring dissolves into sparks that keep the glider's momentum
-    {
-        int n = gl_fxn(perfect ? 16 : 12);
-        for (int j = 0; j < n; j++) {
-            float a = TAU_F * j / n;
-            V3 radial = v3_add(v3_scale(k->a, cosf(a)), v3_scale(k->b, sinf(a)));
-            V3 p0 = v3_add(k->pos, v3_scale(radial, k->radius));
-            V3 vel = v3_add(v3_scale(r->vel, 0.55f), v3_scale(radial, perfect ? 4.5f : 3.0f));
-            fx_spawn(FX_SPARK, p0, vel, perfect ? rgb(255, 232, 150) : color_lerp(c, WHITE, 0.5f), perfect ? 0.42f : 0.32f, 0.42f);
-        }
-    }
+    r->pass_vel = r->vel;
     // a small surge forward so the pass is felt, more for threading the center
     r->speed = minf(r->speed + (perfect ? 3.5f : 2.0f), GL_SPD_CAP);
     for (int v = 0; v < g.nviews; v++)
@@ -514,7 +498,6 @@ static void pass_ring(GlRacer* r, int i, float dist) {
         if (perfect) sfx_play(chain >= 3 ? SFX_COMBO : SFX_SPARKLE, 0.7f, 1.0f + 0.05f * minf((float)chain, 6.0f), pan_for(i));
     }
     if (perfect) {
-        fx_burst(FX_STAR, k->pos, gl_fxn(10), 6.0f, rgb(255, 236, 170), 0.32f);
         // the chain count lives on the hud badge; the callout stays one word
         gl_pop(r, "PERFECT", chain >= 3 ? rgb(255, 214, 110) : rgb(255, 236, 170), 0.78f + 0.04f * minf((float)chain, 5.0f));
         r->perfect_t = 0;
