@@ -164,15 +164,16 @@ void ai_reset_hand(int slot, V2 at);
 AiOut ai_update(int slot);
 
 // puck_scene.c: chalk scoreboard, deck lanterns, gulls and onlookers
-void scene_init(u32 seed, int sample_base);
+#define N_FANS 3
+void scene_init(u32 seed, const Peb* const* fans);
 void scene_free(void);
 void scene_update(bool tally);
 void scene_draw(const int* score, int nside, const GXColor* col);
 void scene_cheer(float secs);
 
 // ---- play camera (table-local). materials bake their view-dependent sheen against it
-#define CAM_TGT  v3(0.0f, -0.15f, -0.2f)
-#define CAM_OFF  v3(0.0f, 2.764f, 3.294f)  // 40 degrees down, 4.3 back: deck, rail and sea beyond
+#define CAM_TGT  v3(0.0f, 0.0f, -0.5f)
+#define CAM_OFF  v3(0.0f, 2.72f, 3.9f)     // 35 degrees down, 4.75 back: the crowd's heads clear the score plates
 #define CAM_FOV  38.0f
 extern float g_cam_k;                    // the square table stands the camera further back
 // pulls back on 4:3 so the players at the ends stay in frame

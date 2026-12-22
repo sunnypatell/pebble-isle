@@ -7,7 +7,6 @@
 #include "../../core/crowd.h"
 
 #define DECK_Y   (-TABLE_H)
-#define MAX_FANS 4
 #define N_FLY    2
 #define CHALK    rgb(236, 234, 224)
 
@@ -15,8 +14,7 @@ typedef struct { Peb peb; PebPose pose; V3 at; float yaw, ph; } Fan;
 typedef struct { float ang, speed, r, h, ph; V3 c; } Flyer;
 
 static Mesh *s_m_board, *s_m_stroke, *s_m_dot, *s_m_lantern, *s_m_gull, *s_m_wing, *s_m_legs;
-static Fan s_fan[MAX_FANS];
-static int s_nfans;
+static Fan s_fan[N_FANS];
 static Flyer s_fly[N_FLY];
 static float s_t, s_cheer, s_peck, s_head;
 static Rng s_rng;
@@ -102,7 +100,7 @@ static void build_gull(void) {
     s_m_legs = mb_end(0);
 }
 
-void scene_init(u32 seed, int sample_base) {
+void scene_init(u32 seed, const Peb* const* fans) {
     s_rng.s = seed * 1103515245u + 12345u;
     s_t = s_cheer = 0;
     s_peck = 2.0f;
@@ -117,15 +115,14 @@ void scene_init(u32 seed, int sample_base) {
     s_board_yaw = 0.42f;
     s_lamp_at[0] = v3(-(xo + 0.95f), DECK_Y, -(zo + 1.25f));
     s_lamp_at[1] = v3(xo + 0.95f, DECK_Y, -(zo + 1.25f));
-    s_gull_at = v3(xo + 0.6f, DECK_Y, -(zo + 1.15f));
-    // a few onlookers: one at the far corner, two leaning on the pier rail
-    static const float fp[MAX_FANS][3] = {{1.0f, 0.55f, 0.6f}, {-0.35f, 1.3f, 0.0f}, {0.5f, 1.38f, -0.2f}, {-1.0f, 1.2f, 0.4f}};
-    s_nfans = 3;
-    for (int i = 0; i < s_nfans; i++) {
+    s_gull_at = v3(0.05f, DECK_Y, -(zo + 1.1f));
+    // a few onlookers: one at the far corner, two at the pier rail either side of the players
+    static const float fp[N_FANS][3] = {{1.0f, 0.55f, 0.6f}, {-0.64f, 0.85f, -0.25f}, {0.66f, 0.9f, 0.2f}};
+    for (int i = 0; i < N_FANS; i++) {
         Fan* f = &s_fan[i];
         f->at = v3(fp[i][0] * (xo + 0.6f), DECK_Y, -(zo + fp[i][1]));
         f->yaw = fp[i][2] + rng_range(&s_rng, -0.15f, 0.15f);
-        f->peb = *peb_sample(sample_base + 3 + i * 5);
+        f->peb = *fans[i];
         pose_reset(&f->pose);
         f->ph = rng_range(&s_rng, 0, 3);
     }
@@ -151,7 +148,7 @@ void scene_cheer(float secs) { s_cheer = maxf(s_cheer, secs); }
 
 void scene_update(bool tally) {
     s_t += DT;
-    for (int i = 0; i < s_nfans; i++) {
+    for (int i = 0; i < N_FANS; i++) {
         Fan* f = &s_fan[i];
         f->ph += DT;
         bool cheer = (s_cheer > 0 && f->ph > 0.15f * i) || tally;
@@ -246,9 +243,9 @@ void scene_draw(const int* score, int nside, const GXColor* col) {
         draw_at(s_m_wing, base, v3(-0.03f, 0.02f, 0), v3(0, 0, -flap), v3(-1, 1, 1), WHITE);
     }
     gfx_cull(GX_CULL_BACK);
-    for (int i = 0; i < s_nfans; i++) {
+    for (int i = 0; i < N_FANS; i++) {
         Fan* f = &s_fan[i];
-        mtx_trs(l, f->at, f->yaw, v3(PEB_SCALE, PEB_SCALE, PEB_SCALE));
+        mtx_trs(l, f->at, f->yaw, v3(FAN_SCALE, FAN_SCALE, FAN_SCALE));
         mtx_mul(w, g_tbl, l);
         peb_draw_lod(&f->peb, &f->pose, w, peb_lod_for(tbl_w(f->at)));
         gfx_shadow_blob(tbl_w(v3(f->at.x, DECK_Y - 0.025f, f->at.z)), 0.4f, 0.4f);

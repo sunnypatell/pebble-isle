@@ -251,10 +251,11 @@ static void drop_frenzy(void) {
     for (int i = 0; i < s_nmal; i++) rumble(i, 8);
 }
 
-static bool is_sample(const Peb* p) {
-    for (int k = 0; k < peb_sample_count(); k++)
-        if (!memcmp(peb_sample(k), p, sizeof *p)) return true;
-    return false;
+// the cast member at k, or the next one along who is not already in one of the first n seats
+static const Peb* cast_pick(int k, int n) {
+    for (int i = 0; i < n; i++)
+        if (!strcmp(peb_of(i)->name, peb_sample(k)->name)) k++, i = -1;
+    return peb_sample(k);
 }
 
 static void zone_fix(Zone* z) {
@@ -352,8 +353,7 @@ static void build_match(int mode) {
         P->pad = i < s_n ? setup->pad[i] : 0;
         P->style = st && i == 1 ? st->style : (int)((setup->seed + i * 3) % ST_COUNT);
         P->skill = P->human ? bot_skill : st && i == 1 ? st->skill : setup->cpu_skill;
-        if (i >= s_n) s_cpu_peb[i] = *peb_sample(s_base + 11 + (st ? s_stage * 3 : 0));
-        else if (!P->human && !is_sample(&s_set.peb[i])) s_set.peb[i] = *peb_sample(s_base + i * 7);
+        if (i >= s_n) s_cpu_peb[i] = *cast_pick(s_base + 11 + (st ? s_stage * 3 : 0), s_n);
         cols[i] = color_scale(PLAYER_COLORS[i], 0.86f);
         Mallet* m = &g_ph.mal[i];
         memset(m, 0, sizeof *m);
@@ -384,7 +384,9 @@ static void build_match(int mode) {
     memset(g_hist, 0, sizeof g_hist);
     g_hist_head = 0;
     art_init(cols, s_nmal);
-    scene_init(setup->seed, s_base + 20);
+    const Peb* fans[N_FANS];
+    for (int i = 0; i < N_FANS; i++) fans[i] = cast_pick(s_base + 23 + i * 5, s_nmal);
+    scene_init(setup->seed, fans);
     view_make(&s_vplay, cam_eye(), CAM_TGT, CAM_FOV);
     s_vdraw = s_vplay;
     for (int i = 0; i < s_nmal; i++)
