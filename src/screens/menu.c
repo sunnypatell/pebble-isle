@@ -38,7 +38,6 @@ static void enter(void) {
     ui_ambience(AMB_MENU);
     layout();
     ui_nav_init(&s_nav, s_btn, M_COUNT, s_last_focus, -1);
-    s_nav.dpad = true;
     s_quit.open = false;
     s_info_shown = -1;
     stage_prebuild();
@@ -48,10 +47,12 @@ static void enter(void) {
     s_notice.open = false;
     if (!s_notice_done) {
         s_notice_done = true;
-        if (!save_available())
+        if (!flow_card())
             ui_confirm_open(&s_notice, "No SD card found", "You can play as usual, but Pebs, medals and records won't be saved this session.", "OK", NULL, false);
-        else if (save_restored_from_backup())
+        else if (flow_restored())
             ui_confirm_open(&s_notice, "Save restored from backup", "Your last save couldn't be read, so the previous copy was loaded.", "OK", NULL, false);
+    } else if (flow_save_failed()) {
+        ui_confirm_open(&s_notice, "Couldn't save", "The SD card is full, locked or was taken out. New Pebs, medals and records are kept only until you quit.", "OK", NULL, true);
     }
 }
 
@@ -68,7 +69,7 @@ static void update(void) {
         return;
     }
     if (input_any_down(BTN_HOME) >= 0) {
-        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", save_available() ? "Your Pebs, medals and records are saved." : "There is no SD card, so this session's progress will be lost.", "Quit", "Cancel", true);
+        ui_confirm_open(&s_quit, "Quit to the Homebrew Channel?", flow_card() ? "Your Pebs, medals and records are saved." : "There is no SD card, so this session's progress will be lost.", "Quit", "Cancel", true);
         return;
     }
     if (ui_back_pressed(-1)) {
@@ -82,6 +83,7 @@ static void update(void) {
     if (k < 0) return;
     life_cheer();
     int pad = s_nav.clicked_pad >= 0 ? s_nav.clicked_pad : 0;
+    flow_set_lead_pad(pad);
     switch (k) {
         case M_PARTY: flow_begin_session(true, pad); app_goto(&scene_players); break;
         case M_FREE: flow_begin_session(false, pad); app_goto(&scene_players); break;
@@ -113,7 +115,6 @@ static void draw_bar(int i) {
     UiBtn* b = &s_btn[i];
     UiXf xf = ui_btn_xf(b);
     if (xf.a <= 0.01f) return;
-    bool on = s_nav.focus == i;
     float k = b->hover;
     float h = b->h, w = b->w + 16 * k, x = b->x + xf.slide + 10 * k, y = b->y;
     float pc = b->press_t >= 0 ? saturate(1 - (app_time() - b->press_t) / 0.25f) : 0;
@@ -125,11 +126,11 @@ static void draw_bar(int i) {
         d2_skew_rect_grad(x, y, w * (0.35f + 0.65f * ease_out_cubic(k)), h, sk, ui_fade(UI_ACCENT_LT, xf.a * k), ui_fade(UI_ACCENT_DK, xf.a * k));
         d2_skew_rect(x + w + 8, y, 8, h, sk, ui_fade(WHITE, xf.a * k));
     }
-    d2_skew_rect(x + 2, y + 2, w - 4, h * 0.3f, sk * 0.3f, rgba(255, 255, 255, (u8)(20 * xf.a)));
-    GXColor ic = on ? WHITE : rgba(150, 214, 240, 255);
+    // light on the upper half, inside the bar's own slant
+    d2_skew_rect_grad(x + sk * 0.5f, y, w, h * 0.5f, sk * 0.5f, rgba(255, 255, 255, (u8)(34 * xf.a)), rgba(255, 255, 255, (u8)(8 * xf.a)));
+    GXColor ic = color_lerp(rgb(150, 214, 240), WHITE, k);
     icon(i, x + sk * 0.5f + 34, y + h * 0.5f, 26, ui_fade(ic, xf.a));
-    ui_display(TITLE[i], x + sk * 0.5f + 62, y + h * 0.5f + 1, 30, ALIGN_LEFT, ui_fade(WHITE, xf.a), NO_OUTLINE);
-    (void)on;
+    ui_display(TITLE[i], x + sk * 0.5f + 62, y + h * 0.5f, 30, ALIGN_LEFT, ui_fade(WHITE, xf.a), NO_OUTLINE);
 }
 
 static void draw(void) {
@@ -160,19 +161,20 @@ static void draw(void) {
     text_font(FONT_DISPLAY);
     float tw = text_width(buf, 26);
     text_font(FONT_UI);
-    float sw = tw + 64, sh = 40, sx = UI_W - m - sw + (1 - ease_out_cubic(a)) * 60, sy = 34;
-    d2_skew_rect(sx, sy, sw, sh, 10, rgba(20, 27, 40, (u8)(220 * a)));
+    float sw = tw + 66, sh = 40, sx = UI_W - m - sw - 10 + (1 - ease_out_cubic(a)) * 60, sy = 34;
+    ui_skew_shadow(sx, sy, sw, sh, 10, a);
+    d2_skew_rect_grad(sx, sy, sw, sh, 10, ui_fade(UI_DARK2, a), ui_fade(UI_DARK, a));
     d2_star(sx + 30, sy + sh * 0.5f, 11, 0, ui_fade(UI_GOLD, a));
-    ui_display(buf, sx + 48, sy + sh * 0.5f + 1, 26, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
-    ui_caps("Stars", sx + sw - 4, sy + sh + 13, 11, ALIGN_RIGHT, ui_fade(WHITE, a * 0.8f));
+    ui_display(buf, sx + 48, sy + sh * 0.5f, 26, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
 
     for (int i = 0; i < M_COUNT; i++) draw_bar(i);
     // description of the highlighted mode
     int f = s_last_focus;
     float ia = ui_appear(0.3f) * ease_out_cubic(saturate((app_time() - s_info_t) / 0.22f));
-    float iy = s_btn[M_COUNT - 1].y + s_btn[M_COUNT - 1].h + 20;
-    d2_rect(m, iy, 3, 42, ui_fade(UI_ACCENT, ia));
-    ui_wrap(SUB[f], m + 16 - (1 - ia) * 10, iy + 11, 16, UI_W > 700 ? 340 : 260, 20, ALIGN_LEFT, ui_fade(WHITE, ia), NO_OUTLINE);
+    float iy = UI_BOTTOM - 36, room = UI_W > 700 ? 340 : 244;
+    int lines = ui_wrap_count(SUB[f], 16, room);
+    d2_rect(m, iy, 3, 36, ui_fade(UI_ACCENT, ia));
+    ui_wrap(SUB[f], m + 16 - (1 - ia) * 10, iy + 18 - (lines - 1) * 10, 16, room, 20, ALIGN_LEFT, ui_fade(WHITE, ia), NO_OUTLINE);
     ui_footer("[A] Select   [B] Title   [HOME] Quit");
     ui_confirm_draw(&s_quit);
     ui_confirm_draw(&s_notice);
