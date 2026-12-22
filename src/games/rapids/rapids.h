@@ -207,6 +207,7 @@ float rn_noise2(float x, float y, u32 seed);
 float rn_fbm2(float x, float y, int oct, u32 seed);
 void  terrain_build(void);
 void  terrain_free(void);
+void  terrain_draw_hills(float alpha);
 void  terrain_draw_opaque(void);
 void  terrain_draw_water(void);
 void  terrain_draw_falls(void);

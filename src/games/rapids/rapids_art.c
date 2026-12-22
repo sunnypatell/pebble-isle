@@ -555,6 +555,7 @@ static void add_veg(int i, int side, float e, int kind, float scale) {
     if (s_nveg >= MAX_VEG || i < 0 || i >= g_crs.n) return;
     Veg* v = &s_veg[s_nveg++];
     v->p = terrain_bank_point(i, side, e);
+    if (g_crs.estuary && v->p.y < 0.55f) { s_nveg--; return; }   // nothing grows below the tide line
     v->p.y -= 0.08f;
     v->yaw = rng_range(&s_vrng, -PI_F, PI_F);
     v->scale = scale * rng_range(&s_vrng, 0.8f, 1.2f);

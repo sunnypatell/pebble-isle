@@ -25,8 +25,9 @@ typedef struct {
 
 static Chunk s_ch[MAX_CHUNK];
 static int s_nch;
-static Mesh *s_head, *s_fall, *s_fall_wide;
-static V3 s_head_c, s_fall_base;
+static Mesh *s_head, *s_fall, *s_fall_wide, *s_hills, *s_lagoon, *s_surf;
+static V3 s_head_c, s_fall_base, s_lagoon_c;
+#define LAGOON_Y 0.04f                       // a hair above the open sea
 #define FALL_H 22.5f
 static float s_reach[MAX_SAMPLES][2];
 static float s_thw[MAX_SAMPLES][TH_COUNT];   // smoothed theme weights
@@ -201,7 +202,10 @@ static V3 bank_pos(int i, int side, int k) {
         if (k >= BCOLS - 2) h += (k == BCOLS - 2 ? 9.0f : 24.0f) * (0.6f + 0.5f * rn_noise2(s * 0.02f, side * 7.0f + k, 21)) * lerpf(0.5f, 1.0f, st);
         // the lagoon: dunes fall away to the sea at the far columns
         float est = s_thw[i][TH_ESTUARY];
-        if (est > 0 && E_COL[k] >= 7.0f) h = lerpf(h, E_COL[k] < 12.0f ? 0.6f : E_COL[k] < 20.0f ? 0.1f : -1.2f, est);
+        if (est > 0 && E_COL[k] >= 7.0f)
+            h = lerpf(h, (E_COL[k] < 12.0f ? 0.7f : E_COL[k] < 20.0f ? 0.1f : -1.2f) + 0.35f * rn_noise2(s * 0.06f, side * 5.0f, 23), est);
+        // and both spits slip under the water at the river's mouth
+        if (g_crs.estuary) h = lerpf(h, -1.3f, smoothstep(g_crs.n - 36.0f, g_crs.n - 10.0f, (float)i));
     }
     // the wall face is never a clean sheet: boulders and buttresses at two scales
     float jit = 0.0f;
@@ -359,6 +363,8 @@ static void build_water(Chunk* ch) {
     for (int pass = 0; pass < 2; pass++) {
         int hint = ch->i0;
         for (int r = 0; r < nr; r++) {
+            // the river's last metres thin out over the open lagoon
+            float ends = g_crs.estuary ? 1.0f - smoothstep(g_crs.n - 24.0f, g_crs.n - 5.0f, rows[r].s) : 1.0f;
             CSample c;
             crs_sample(rows[r].s, &c);
             float back = minf(rows[r].s, 0.0f), half = rows[r].s <= 0 ? pool_half(rows[r].s) : c.hw + 0.7f;
@@ -393,17 +399,110 @@ static void build_water(Chunk* ch) {
                     col = shoulder(light_rgb(col, v3(0, 1, 0), 0.3f + 0.7f * vis), 2.1f);
                     // under the mountain the water goes dark, lit only where a shaft comes down
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light(si, p), c.cave));
-                    col.a = (u8)(a * 255);
+                    col.a = (u8)(a * ends * 255);
                 } else {
                     col = foam_light(0.35f + 0.65f * vis);
                     if (c.cave > 0.01f) col = color_scale(col, lerpf(1.0f, cave_light((int)(rows[r].s / CDS), p), c.cave));
-                    col.a = (u8)(fm * 255);
+                    col.a = (u8)(fm * ends * 255);
                 }
                 vert[r][j] = (WVert){p, col, d * 0.2f, (c.tau + back / 1.4f) * 0.5f};
             }
         }
         for (int far = 0; far < 2; far++) (pass == 0 ? ch->water : ch->foam)[far] = water_mesh(vert, rows, nr, far);
     }
+}
+
+// where a beach dips into the lagoon, found from the outside in
+static V3 shoreline(int i, int side) {
+    V3 out = bank_pos(i, side, BCOLS - 1);
+    for (int k = BCOLS - 1; k > 0; k--) {
+        V3 p = bank_pos(i, side, k);
+        if (p.y >= LAGOON_Y) return p.y - out.y > 1e-3f ? v3_lerp(p, out, (p.y - LAGOON_Y) / (p.y - out.y)) : p;
+        out = p;
+    }
+    return out;
+}
+
+// the lagoon: shallows that run out from both beaches and from the river's mouth and melt into the open sea
+static void build_lagoon(void) {
+    const Course* C = &g_crs;
+    if (!C->estuary) return;
+    enum { NK = 7, MOUTH = 12, STEP = 4 };
+    typedef struct { float out, deep, a, surf; } Ring;
+    static const Ring BEACH[NK] = {{-3, 0, 0.6f, 0.5f}, {0, 0, 0.6f, 1}, {2.2f, 0.12f, 0.72f, 0.4f}, {6, 0.35f, 0.88f, 0}, {17, 0.8f, 1, 0}, {46, 1, 1, 0}, {120, 1, 0, 0}},
+                      OPEN[NK] = {{-20, 1, 0, 0}, {-9, 1, 1, 0}, {0, 1, 1, 0}, {8, 1, 1, 0}, {20, 1, 1, 0}, {48, 1, 1, 0}, {120, 1, 0, 0}};
+    static V3 q[MAX_SAMPLES / 2 + MOUTH], o[MAX_SAMPLES / 2 + MOUTH];
+    static float open[MAX_SAMPLES / 2 + MOUTH];
+    int nr = 0, last = C->n - 1, first = last;
+    while (first > STEP && s_thw[first][TH_ESTUARY] > 0.4f) first -= STEP;
+    // one row after another down the left beach, round the mouth, and back up the right one
+    for (int i = first; i <= last; i += STEP, nr++) {
+        q[nr] = shoreline(i, 0);
+        o[nr] = v3(C->smp[i].tz, 0, -C->smp[i].tx);
+        open[nr] = 0;
+    }
+    const CSample* e = &C->smp[last];
+    V3 l = shoreline(last, 0), r = shoreline(last, 1);
+    for (int k = 1; k < MOUTH; k++, nr++) {
+        float t = (float)k / MOUTH, ca = cosf(PI_F * t), sa = sinf(PI_F * t);
+        q[nr] = v3_lerp(l, r, t);
+        o[nr] = v3(e->tz * ca + e->tx * sa, 0, -e->tx * ca + e->tz * sa);
+        open[nr] = smoothstep(0.0f, 0.3f, t) * smoothstep(1.0f, 0.7f, t);
+    }
+    for (int i = last - (last - first) % STEP; i >= first; i -= STEP, nr++) {
+        q[nr] = shoreline(i, 1);
+        o[nr] = v3(-C->smp[i].tz, 0, C->smp[i].tx);
+        open[nr] = 0;
+    }
+    GXColor deep = mixc(rgb(34, 164, 196), world_sky_horizon(), 0.14f), shal = rgb(130, 232, 218);
+    for (int pass = 0; pass < 2; pass++) {
+        int cols = pass ? 4 : NK;   // surf only runs along the sand
+        mb_begin(0);
+        for (int i = 0; i < nr; i++)
+            for (int k = 0; k < cols; k++) {
+                const Ring *b = &BEACH[k], *m = &OPEN[k];
+                V3 p = v3_add(q[i], v3_scale(o[i], lerpf(b->out, m->out, open[i])));
+                float a = lerpf(b->a, m->a, open[i]), surf = lerpf(b->surf, m->surf, open[i]);
+                if (pass) a = surf * (0.55f + 0.45f * rn_noise2(p.x * 0.11f, p.z * 0.11f, 67));
+                GXColor col = foam_light(1.0f);
+                if (!pass) col = shoulder(light_rgb(mixc(shal, deep, lerpf(b->deep, m->deep, open[i])), v3(0, 1, 0), 1.0f), 2.1f);
+                col.a = (u8)(saturate(a) * 255);
+                mb_vert_uv(v3(p.x, LAGOON_Y, p.z), v3(0, 1, 0), col, p.x * 0.2f, p.z * 0.2f);
+            }
+        for (int i = 0; i + 1 < nr; i++)
+            for (int k = 0; k + 1 < cols; k++) {
+                u16 a = (u16)(i * cols + k), b = (u16)(a + cols);
+                mb_quad(a, b, (u16)(b + 1), (u16)(a + 1));
+            }
+        *(pass ? &s_surf : &s_lagoon) = mb_end(0);
+    }
+    s_lagoon_c = v3(e->x, 0, e->z);
+}
+
+// hazy wooded hills on the skyline: past the edge of the banks there is always more land, never bare sky
+static void build_hills(void) {
+    enum { N = 60, NV = 4 };
+    static const float Y[NV] = {-0.5f, -0.16f, -0.03f, 0}, K[NV] = {0.62f, 0.48f, 0.32f, 0};
+    GXColor haze = world_sky_horizon(), wood = light_rgb(rgb(84, 112, 80), v3(0, 1, 0), 0.8f);
+    mb_begin(0);
+    for (int range = 0; range < 2; range++) {
+        int base = 0;
+        for (int i = 0; i <= N; i++) {
+            float a = i * TAU_F / N, x = sinf(a), z = cosf(a);
+            float top = (range ? 0.022f : 0.052f) + (range ? 0.03f : 0.05f) * rn_fbm2(x * 3.1f + 9.0f, z * 3.1f, 3, 131 + range);
+            for (int k = 0; k < NV; k++) {
+                float R = range ? 300.0f : 330.0f, ridge = range ? 0.42f : 0.26f;
+                int id = mb_vert(v3(x * R, R * (k == NV - 1 ? maxf(top, 0.004f) : Y[k]), z * R), v3(0, 1, 0), mixc(haze, wood, k == NV - 1 ? ridge : K[k]));
+                if (!i && !k) base = id;
+            }
+        }
+        for (int i = 0; i < N; i++)
+            for (int k = range ? 0 : NV - 2; k + 1 < NV; k++) {
+                u16 a = (u16)(base + i * NV + k), b = (u16)(a + NV);
+                mb_quad(a, b, (u16)(b + 1), (u16)(a + 1));
+            }
+    }
+    s_hills = mb_end(0);
 }
 
 static GXColor bed_color(int i) {
@@ -471,8 +570,10 @@ static void build_bank(Chunk* ch, int side) {
             if (v3_dot(n, v3_add(v3(0, 1.0f, 0), inward)) < 0) n = v3_scale(n, -1);
             float vis = terrain_sun_vis(v3_add(p, v3_scale(n, 0.3f)), &hint);
             K[r][k] = rock_light(bank_color(i, side, k, p, n), n, vis);
+            // alpha is how much of the rock's relief shows: sand lies smooth
+            K[r][k].a = (u8)(255 * (1.0f - 0.86f * s_thw[i][TH_ESTUARY]));
             // the texture runs along the river and up the face, so walls keep their grain
-            mb_vert_uv(p, n, K[r][k], i * CDS * 0.2f, p.y * 0.2f + E_COL[k] * 0.12f);
+            mb_vert_uv(p, n, K[r][k], i * CDS * 0.2f, p.y * 0.2f + E_COL[k] * 0.2f);
         }
     }
     for (int r = 0; r + 1 < nr; r++)
@@ -496,7 +597,7 @@ static void build_bank(Chunk* ch, int side) {
         int rr = rows[q], i = ch->i0 + rr;
         for (int k = 0; k < 7; k++) {
             V3 p = P[rr + 1][KC[k]];
-            mb_vert_uv(p, v3(0, 1, 0), K[rr][KC[k]], i * CDS * 0.2f, p.y * 0.2f + E_COL[KC[k]] * 0.12f);
+            mb_vert_uv(p, v3(0, 1, 0), K[rr][KC[k]], i * CDS * 0.2f, p.y * 0.2f + E_COL[KC[k]] * 0.2f);
         }
     }
     for (int q = 0; q + 1 < nlr; q++)
@@ -742,6 +843,8 @@ void terrain_build(void) {
         ch->wr = v3_dist(a, b) * 0.5f + hw + 2.0f;
     }
     build_head();
+    build_hills();
+    build_lagoon();
 }
 
 void terrain_free(void) {
@@ -754,10 +857,11 @@ void terrain_free(void) {
         memset(ch, 0, sizeof *ch);
     }
     s_nch = 0;
-    if (s_head) mesh_free(s_head);
-    if (s_fall) mesh_free(s_fall);
-    if (s_fall_wide) mesh_free(s_fall_wide);
-    s_head = s_fall = s_fall_wide = NULL;
+    Mesh** ms[] = {&s_head, &s_fall, &s_fall_wide, &s_hills, &s_lagoon, &s_surf};
+    for (int k = 0; k < ARRAY_LEN(ms); k++) {
+        if (*ms[k]) mesh_free(*ms[k]);
+        *ms[k] = NULL;
+    }
 }
 
 // ---------------------------------------------------------------- draw
@@ -769,6 +873,19 @@ static bool water_vis(const Chunk* ch) { return fr_visible(ch->c, ch->wr); }
 #define CLEAR_FAR  50.0f
 // far enough that its nearest point is well into the haze
 static bool chunk_far(const Chunk* ch) { return v3_dist(ch->c, g_fr.eye) - ch->r * 0.6f > 52.0f; }
+
+void terrain_draw_hills(float alpha) {
+    Mtx m;
+    mtx_trs(m, g_fr.eye, 0, v3(1, 1, 1));
+    gfx_fog_off();
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(false, false);
+    gfx_cull(GX_CULL_NONE);
+    gfx_draw_unlit(s_hills, m, rgba(255, 255, 255, (u8)(alpha * 255)));
+    gfx_cull(GX_CULL_BACK);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
 
 static void bind_arrays(const Mesh* m) {
     GX_ClearVtxDesc();
@@ -808,20 +925,48 @@ static void baked_light(void) {
     GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
 }
 
+// vertex colour x rock relief x grain; vertex alpha fades the relief into plain pale sand
+static void setup_bank(void) {
+    load_identity_model();
+    baked_light();
+    tex_mtx(GX_TEXMTX0, 5.0f, 5.0f, 0.0f, 0.0f);
+    GX_SetNumTexGens(2);
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0);
+    tex_bind(&g_tx_rock, GX_TEXMAP0);
+    tex_bind(&g_tx_grain, GX_TEXMAP1);
+    GX_SetTevKColor(GX_KCOLOR1, rgb(236, 236, 236));
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K1);
+    GX_SetNumTevStages(3);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_KONST, GX_CC_TEXC, GX_CC_RASA, GX_CC_ZERO);
+    GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_CPREV, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevOrder(GX_TEVSTAGE2, GX_TEXCOORD1, GX_TEXMAP1, GX_COLORNULL);
+    GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
+    for (int k = 0; k < 3; k++) {
+        u8 st = (u8)(GX_TEVSTAGE0 + k);
+        GX_SetTevSwapMode(st, GX_TEV_SWAP0, GX_TEV_SWAP0);
+        GX_SetTevColorOp(st, GX_TEV_ADD, GX_TB_ZERO, k == 2 ? GX_CS_SCALE_2 : GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+        GX_SetTevKAlphaSel(st, GX_TEV_KASEL_1);
+        GX_SetTevAlphaIn(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+        GX_SetTevAlphaOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    }
+}
+
 void terrain_draw_opaque(void) {
     Mtx id;
     mtx_identity(id);
+    setup_bank();
     for (int i = 0; i < s_nch; i++) {
         const Chunk* ch = &s_ch[i];
         if (!chunk_vis(ch, 34.0f)) continue;
         bool far = chunk_far(ch);
-        for (int k = 0; k < 2; k++) {
-            Mesh* m = far ? ch->bank_lo[k] : ch->bank[k];
-            if (far) gfx_cull(GX_CULL_BACK);
-            gfx_draw_tex2(m, id, &g_tx_rock, &g_tx_grain, 5.0f, WHITE, false);
-            g_cost[COST_BANK] += m->ntris;
-        }
-        if (!chunk_vis(ch, 0) || far) continue;
+        for (int k = 0; k < 2; k++) draw_mesh(far ? ch->bank_lo[k] : ch->bank[k], COST_BANK);
+    }
+    for (int i = 0; i < s_nch; i++) {
+        const Chunk* ch = &s_ch[i];
+        if (!chunk_vis(ch, 0) || chunk_far(ch)) continue;
         if (water_vis(ch) && v3_dist(ch->c, g_fr.eye) - ch->wr < CLEAR_FAR) {
             gfx_draw_tex(ch->bed, id, &g_tx_bed, WHITE, false);
             g_cost[COST_BED] += ch->bed->ntris;
@@ -913,6 +1058,15 @@ void terrain_draw_water(void) {
     gfx_blend(BLEND_ALPHA);
     gfx_cull(GX_CULL_NONE);
     gfx_depth(true, true);
+    if (s_lagoon && v3_dist(s_lagoon_c, g_fr.eye) < 200.0f) {
+        // the tide has none of the river's hurry
+        setup_body(t * 0.2f);
+        draw_mesh(s_lagoon, COST_WATER);
+        gfx_depth(true, false);
+        setup_foam(t * 0.2f);
+        draw_mesh(s_surf, COST_WATER);
+        gfx_depth(true, true);
+    }
     setup_body(t);
     for (int i = 0; i < s_nch; i++)
         if (water_vis(&s_ch[i])) draw_mesh(s_ch[i].water[chunk_far(&s_ch[i])], COST_WATER);

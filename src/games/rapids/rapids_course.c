@@ -567,7 +567,7 @@ void crs_build(int id) {
     for (int i = 0; i < n; i++) C->smp[i].y += shift;
     if (C->estuary) {
         // the last stretch eases down to the lagoon and stays there
-        for (int i = fi; i < n; i++) C->smp[i].y = maxf(0.32f - (i - fi) * 0.004f, 0.2f);
+        for (int i = fi; i < n; i++) C->smp[i].y = maxf(0.32f - (i - fi) * 0.004f, 0.05f);
     }
     // resolve features into world space
     for (int i = 0; i < C->nrock; i++) {

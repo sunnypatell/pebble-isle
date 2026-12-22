@@ -350,12 +350,14 @@ static void intro_camera(Camera* c) {
     c->fovy = lerpf(64.0f, c->fovy, e);
 }
 
+// 0 in the gorge to 1 on the lagoon, where the view opens to the sea
+static float open_water(void) {
+    return g_crs.estuary ? smoothstep(g_crs.finish_s - 100.0f, g_crs.finish_s - 60.0f, s_cam_s) : 0.0f;
+}
+
 void scene_fog(void) {
-    CSample c;
-    crs_sample(s_cam_s, &c);
-    GXColor h = world_sky_horizon();
-    if (c.cave > 0.3f) gfx_fog(color_scale(h, 0.25f), 18.0f, 70.0f);
-    else gfx_fog(h, 46.0f, 175.0f);
+    float open = open_water();
+    gfx_fog(world_sky_horizon(), lerpf(46.0f, 110.0f, open), lerpf(175.0f, 376.0f, open));
 }
 
 // ---------------------------------------------------------------- setup
@@ -1381,9 +1383,11 @@ static void draw(void) {
     make_frustum();
     art_shadow_pass();
     gfx_camera(&c);
-    scene_fog();
     world_draw_sky();
-    if (g_crs.estuary && s_cam_s > g_crs.finish_s - 100) world_draw_sea(0.0f);
+    float open = open_water();
+    if (open > 0) world_draw_sea(0.0f);
+    if (open < 1) terrain_draw_hills(1.0f - open);
+    scene_fog();   // after the sky and the sea, which bring their own haze
     art_draw_scene();
     fx_draw();
     art_draw_effects();
