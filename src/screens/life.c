@@ -1,28 +1,70 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
-// island life: sample-cast pebs hanging out in little groups around the island,
-// plus a few beach props. the title and main menu frame the beach group; the wide
-// backdrop of the other screens sees the island. they cheer when the player picks something.
+// the friends on the beach behind the title and the main menu, staged like a snapshot for both cameras
 #include "flow.h"
 
-typedef struct {
-    int     sample;
-    V3      pos;
-    float   yaw;
-    PebAnim anim;
-    float   phase;
-    int     face_to;     // -1 = toward the camera, -2 = keep yaw, else another member
-    bool    cheery;      // cheers every few seconds on its own
-} Hang;
+#include <stddef.h>
 
-#define MAX_HANG 24
-static Hang s_h[MAX_HANG];
-static int s_n;
+#define OWNER (-1)
+enum { TO_CAM = -1, TO_SEA = -2 };
+enum { ACT_TALK, ACT_DRINK, ACT_SUN, ACT_BALL, ACT_GAZE };
+
+typedef struct {
+    s8    sample;         // sample cast index, or OWNER
+    float u, v;           // metres right of and seaward from the beach centre, seen from the title camera
+    s8    to;             // the member they are turned to, or TO_CAM / TO_SEA
+    float open;           // 0 faces that fully, 1 faces the camera: how far the pose is cheated out to us
+    u8    act;
+    bool  sit;
+    u8    group;          // people of one group take turns talking
+} Member;
+
+static const Member CAST[] = {
+    // a towel at the front left: two sitting, a third who stopped by with a drink
+    {4,     -2.75f, -0.70f,  1,       0.42f, ACT_TALK,  true,  0},
+    {38,    -1.72f, -0.98f,  0,       0.48f, ACT_TALK,  true,  0},
+    {47,    -2.12f,  0.42f,  1,       0.30f, ACT_DRINK, false, 0},
+    // the middle: a story being told
+    {OWNER,  0.02f,  0.38f,  4,       0.55f, ACT_TALK,  false, 1},
+    {16,     0.92f,  0.62f,  3,       0.30f, ACT_TALK,  false, 1},
+    {41,     0.52f,  1.55f,  3,       0.25f, ACT_TALK,  false, 1},
+    {36,    -0.62f,  1.22f,  3,       0.18f, ACT_DRINK, false, 1},
+    // two with a beach ball on the right
+    {11,     2.18f,  0.95f,  8,       0.28f, ACT_BALL,  false, 2},
+    {14,     3.42f,  1.50f,  7,       0.34f, ACT_BALL,  false, 2},
+    // under the umbrella behind them
+    {23,     3.38f,  3.35f,  TO_CAM,  0.0f,  ACT_SUN,   true,  3},
+    // down by the water, a couple watching the bay
+    {2,     -3.05f,  5.45f,  TO_SEA,  0.0f,  ACT_GAZE,  false, 4},
+    {12,    -2.52f,  5.70f,  TO_SEA,  0.0f,  ACT_GAZE,  false, 4},
+};
+#define NCAST ARRAY_LEN(CAST)
+#define NGROUP 5
+#define BALL_A 7
+#define BALL_B 8
+
+typedef struct {
+    const Peb* peb;
+    Peb   own;            // a copy when the cast member wears something for the beach
+    V3    pos;
+    float yaw, hip;
+    float now_yaw;
+    PebPose pose;
+    int   shadow;
+} Person;
+
+static Person s_p[NCAST];
+static int s_gfirst[NGROUP], s_gcount[NGROUP];
 static bool s_ready;
-static Mesh *s_umbrella, *s_towel, *s_ball;
+static Mesh *s_umbrella, *s_towel, *s_ball, *s_cup;
 static V3 s_beach, s_sea, s_side;
-static V3 s_umb_pos, s_towel_pos, s_ball_pos;
+static V3 s_umb_pos, s_towel_pos;
+static int s_umb_shadow;
 static float s_cheer_t = -100;
+static float s_ball_clock, s_ball_last = -1, s_ball_spin;
+static V3 s_ball_pos;
+
+// ---------------------------------------------------------------- props
 
 static void ptri(V3 a, V3 b, V3 c, V3 na, V3 nb, V3 nc, GXColor col, V3 want) {
     V3 n = v3_cross(v3_sub(b, a), v3_sub(c, a));
@@ -32,165 +74,348 @@ static void ptri(V3 a, V3 b, V3 c, V3 na, V3 nb, V3 nc, GXColor col, V3 want) {
 }
 
 static void build_props(void) {
-    // striped beach umbrella
-    mb_begin(0);
     Mtx m;
-    mtx_trs(m, v3(0, 0, 0), 0, v3(0.035f, 2.0f, 0.035f));
-    mb_cylinder(m, 8, true, rgb(250, 250, 246));
-    int seg = 12;
-    V3 apex = v3(0, 2.28f, 0);
-    for (int i = 0; i < seg; i++) {
-        float a0 = TAU_F * i / seg, a1 = TAU_F * (i + 1) / seg;
-        V3 r0 = v3(sinf(a0) * 1.3f, 1.86f, cosf(a0) * 1.3f), r1 = v3(sinf(a1) * 1.3f, 1.86f, cosf(a1) * 1.3f);
-        GXColor c = (i & 1) ? rgb(250, 250, 246) : rgb(26, 120, 196);
-        V3 n = v3_norm(v3_cross(v3_sub(r0, apex), v3_sub(r1, apex)));
-        if (n.y < 0) n = v3_scale(n, -1);
-        ptri(apex, r0, r1, n, n, n, c, n);
-        V3 nd = v3_scale(n, -1);
-        ptri(apex, r0, r1, nd, nd, nd, color_scale(c, 0.8f), nd);
+    // beach umbrella: ten panels that curve from the crown to a rim dipping between the ribs
+    mb_begin(0);
+    mtx_trs(m, v3(0, -0.3f, 0), 0, v3(0.022f, 2.16f, 0.022f));
+    mb_cylinder(m, 8, true, rgb(238, 236, 230));
+    enum { SEG = 10 };
+    V3 apex = v3(0, 1.9f, 0);
+    for (int i = 0; i < SEG; i++) {
+        GXColor c = (i & 1) ? rgb(246, 243, 236) : rgb(46, 104, 156), in = color_scale(c, 0.72f);
+        V3 ring[2][3];
+        for (int k = 0; k < 3; k++) {
+            float a = TAU_F * (i + k * 0.5f) / SEG, dip = k == 1 ? 0.96f : 1.0f;
+            ring[0][k] = v3(sinf(a) * 0.62f, 1.76f, cosf(a) * 0.62f);
+            ring[1][k] = v3(sinf(a) * 1.12f * dip, 1.44f + (k == 1 ? 0.03f : 0), cosf(a) * 1.12f * dip);
+        }
+        for (int k = 0; k < 2; k++) {
+            V3 up = v3(ring[0][k].x * 0.6f, 1, ring[0][k].z * 0.6f), dn = v3(0, -1, 0);
+            V3 n0 = v3_norm(up), n1 = v3_norm(v3(ring[1][k].x * 0.8f, 1, ring[1][k].z * 0.8f)), top = v3(0, 1, 0);
+            ptri(apex, ring[0][k], ring[0][k + 1], top, n0, n0, c, up);
+            ptri(ring[0][k], ring[1][k], ring[1][k + 1], n0, n1, n1, c, up);
+            ptri(ring[0][k], ring[1][k + 1], ring[0][k + 1], n0, n1, n0, c, up);
+            ptri(apex, ring[1][k], ring[1][k + 1], dn, dn, dn, in, dn);
+        }
     }
     s_umbrella = mb_end(0);
 
-    // towel with a stripe
+    // a woven towel, two broad stripes near its ends
     mb_begin(0);
-    mb_rounded_box(NULL, v3(1.0f, 0.04f, 1.7f), 0.02f, 2, rgb(232, 96, 70));
-    mtx_trs(m, v3(0, 0.012f, 0.45f), 0, v3(1, 1, 1));
-    mb_rounded_box(m, v3(1.01f, 0.04f, 0.22f), 0.02f, 2, rgb(255, 255, 255));
-    mtx_trs(m, v3(0, 0.012f, -0.45f), 0, v3(1, 1, 1));
-    mb_rounded_box(m, v3(1.01f, 0.04f, 0.22f), 0.02f, 2, rgb(250, 250, 246));
+    mb_rounded_box(NULL, v3(1.75f, 0.022f, 0.92f), 0.01f, 2, rgb(206, 92, 72));
+    for (int s = -1; s <= 1; s += 2) {
+        mtx_trs(m, v3(s * 0.6f, 0.003f, 0), 0, v3(1, 1, 1));
+        mb_rounded_box(m, v3(0.16f, 0.022f, 0.921f), 0.01f, 2, rgb(248, 243, 232));
+        mtx_trs(m, v3(s * 0.42f, 0.003f, 0), 0, v3(1, 1, 1));
+        mb_rounded_box(m, v3(0.05f, 0.022f, 0.921f), 0.01f, 2, rgb(248, 243, 232));
+    }
     s_towel = mb_end(0);
 
     // beach ball with colored gores
     mb_begin(0);
-    static const u32 gores[6] = {0xffffff, 0x1f7fd0, 0xffffff, 0xf5c22e, 0xffffff, 0x1f7fd0};
-    int lon = 18, lat = 10;
-    for (int j = 0; j < lat; j++)
-        for (int i = 0; i < lon; i++) {
-            float t0 = PI_F * j / lat, t1 = PI_F * (j + 1) / lat;
-            float p0 = TAU_F * i / lon, p1 = TAU_F * (i + 1) / lon;
-            V3 a = v3(sinf(t0) * cosf(p0), cosf(t0), sinf(t0) * sinf(p0));
-            V3 b = v3(sinf(t1) * cosf(p0), cosf(t1), sinf(t1) * sinf(p0));
-            V3 c = v3(sinf(t1) * cosf(p1), cosf(t1), sinf(t1) * sinf(p1));
-            V3 d = v3(sinf(t0) * cosf(p1), cosf(t0), sinf(t0) * sinf(p1));
-            GXColor col = hexc(gores[(i / 3) % 6]);
-            if (j == 0 || j == lat - 1) col = rgb(255, 255, 255);
+    static const u32 gores[6] = {0xf7f6f2, 0x2f7fc4, 0xf7f6f2, 0xefbf3c, 0xf7f6f2, 0xd9574a};
+    enum { LON = 24, LAT = 14 };
+    for (int j = 0; j < LAT; j++)
+        for (int i = 0; i < LON; i++) {
+            float t0 = PI_F * j / LAT, t1 = PI_F * (j + 1) / LAT, p0 = TAU_F * i / LON, p1 = TAU_F * (i + 1) / LON;
+            V3 a = v3(sinf(t0) * cosf(p0), cosf(t0), sinf(t0) * sinf(p0)), b = v3(sinf(t1) * cosf(p0), cosf(t1), sinf(t1) * sinf(p0));
+            V3 c = v3(sinf(t1) * cosf(p1), cosf(t1), sinf(t1) * sinf(p1)), d = v3(sinf(t0) * cosf(p1), cosf(t0), sinf(t0) * sinf(p1));
+            GXColor col = j == 0 || j == LAT - 1 ? hexc(gores[0]) : hexc(gores[(i / 4) % 6]);
             V3 mid = v3_norm(v3_add(v3_add(a, b), v3_add(c, d)));
-            if (j > 0) ptri(a, b, c, a, b, c, col, mid);
-            if (j < lat - 1) ptri(a, c, d, a, c, d, col, mid);
+            if (j < LAT - 1) ptri(a, b, c, a, b, c, col, mid);
+            if (j > 0) ptri(a, c, d, a, c, d, col, mid);
         }
     s_ball = mb_end(0);
+
+    // a tall drink with a straw
+    mb_begin(0);
+    mtx_trs(m, v3(0, -0.045f, 0), 0, v3(0.026f, 0.085f, 0.026f));
+    mb_cylinder(m, 12, true, rgb(236, 142, 62));
+    mtx_trs(m, v3(0, 0.03f, 0), 0, v3(0.0275f, 0.018f, 0.0275f));
+    mb_cylinder(m, 12, true, rgb(250, 246, 238));
+    mtx_trs_local(m, v3(0.004f, 0.03f, 0.006f), v3(0.2f, 0.6f, 0), v3(0.0042f, 0.075f, 0.0042f));
+    mb_cylinder(m, 6, true, rgb(206, 72, 66));
+    s_cup = mb_end(0);
 }
 
-static V3 ground_at(float x, float z, float floor_y) {
-    return v3(x, maxf(floor_y, world_island_height(x, z)), z);
-}
-
-static void add(int sample, V3 p, float yaw, PebAnim anim, int face_to, bool cheery) {
-    if (s_n >= MAX_HANG) return;
-    Hang* h = &s_h[s_n];
-    h->sample = sample;
-    h->pos = p;
-    h->yaw = yaw;
-    h->anim = anim;
-    h->phase = s_n * 0.73f;
-    h->face_to = face_to;
-    h->cheery = cheery;
-    s_n++;
-}
+// ---------------------------------------------------------------- staging
 
 static V3 beach_at(float u, float v) {
     V3 p = v3_add(s_beach, v3_add(v3_scale(s_side, u), v3_scale(s_sea, v)));
-    return ground_at(p.x, p.z, s_beach.y);
+    p.y = world_island_height(p.x, p.z);
+    return p;
 }
 
-static void group_ring(int first_sample, int count, int spot, float radius, PebAnim anim, float floor_bias) {
-    V3 c = world_spot(spot);
-    for (int i = 0; i < count; i++) {
-        float a = TAU_F * i / count + spot * 0.7f;
-        V3 p = ground_at(c.x + sinf(a) * radius, c.z + cosf(a) * radius, c.y + floor_bias);
-        // face the middle of the group, like friends chatting
-        float yaw = atan2f(c.x - p.x, c.z - p.z);
-        add(first_sample + i, p, yaw, i == 0 ? PEB_WAVE : anim, -2, i == count - 1);
-    }
-}
+static float yaw_to(V3 from, V3 to) { return atan2f(to.x - from.x, to.z - from.z); }
 
 static void init(void) {
     if (s_ready) return;
     s_ready = true;
     s_beach = world_spot(SPOT_BEACH);
-    // the gang faces a camera on the beach looking across the lagoon to the waterfall and
-    // the lighthouse headland: a quarter turn left of the clearing's facing (the bay)
+    // the camera looks across the lagoon: a quarter turn left of the clearing's facing (the bay)
     float yaw = world_spot_yaw(SPOT_BEACH) + 1.3f;
     s_sea = v3(sinf(yaw), 0, cosf(yaw));
     s_side = v3(-s_sea.z, 0, s_sea.x);
     build_props();
-    // beach gang, framed by the title and menu cameras from the land side
-    add(0, beach_at(-2.3f, 0.7f), 0, PEB_SIT, 1, false);
-    add(1, beach_at(-1.1f, 1.5f), 0, PEB_IDLE, 0, false);
-    add(2, beach_at(0.15f, 0.35f), 0, PEB_WAVE, -1, false);
-    add(3, beach_at(1.35f, 1.25f), 0, PEB_IDLE, -1, true);
-    add(4, beach_at(2.45f, 0.15f), 0, PEB_SIT, 2, false);
-    add(5, beach_at(3.5f, 1.5f), 0, PEB_IDLE, 6, false);
-    add(6, beach_at(4.4f, 0.95f), 0, PEB_IDLE, 5, false);
-    add(7, beach_at(-3.5f, 1.9f), 0, PEB_IDLE, -1, false);
-    // other hangouts seen in the wide menu shots
-    group_ring(8, 4, SPOT_PLAZA, 1.6f, PEB_IDLE, 0);
-    group_ring(12, 2, SPOT_HILLTOP, 0.9f, PEB_SIT, 0);
-    group_ring(14, 3, SPOT_LIGHTHOUSE, 1.3f, PEB_IDLE, 0);
-    V3 pier = world_spot(SPOT_PIER_END);
-    add(17, v3(pier.x - 0.7f, pier.y, pier.z), atan2f(pier.x, pier.z), PEB_SIT, -2, false);
-    add(18, v3(pier.x + 0.7f, pier.y, pier.z), atan2f(pier.x, pier.z), PEB_SIT, -2, false);
+    V3 cam = beach_at(0.5f, -6.4f);
+    for (int i = 0; i < NCAST; i++) s_p[i].pos = beach_at(CAST[i].u, CAST[i].v);
+    for (int i = 0; i < NCAST; i++) {
+        const Member* c = &CAST[i];
+        Person* p = &s_p[i];
+        p->own = c->sample == OWNER ? *peb_owner() : *peb_sample(c->sample);
+        if (c->act == ACT_SUN) p->own.glasses = PEB_GLASSES - 1;
+        p->peb = &p->own;
+        p->hip = peb_hip_height(p->peb);
+        float to_cam = yaw_to(p->pos, cam), y = c->to == TO_CAM ? to_cam : c->to == TO_SEA ? yaw : yaw_to(p->pos, s_p[c->to].pos);
+        p->yaw = y + wrap_pi(to_cam - y) * c->open;
+        if (s_gcount[c->group]++ == 0) s_gfirst[c->group] = i;
+    }
+    s_umb_pos = beach_at(3.82f, 3.75f);
+    s_towel_pos = beach_at(-2.25f, -0.86f);
 }
 
 V3 life_beach_center(void) { init(); return s_beach; }
 V3 life_sea_dir(void) { init(); return s_sea; }
 void life_cheer(void) { s_cheer_t = app_time(); }
 
+static float hash_f(u32 a, u32 b) {
+    u32 h = a * 0x9e3779b1u ^ (b * 0x85ebca6bu + 0x7f4a7c15u);
+    h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 12;
+    return (h & 0xffff) / 65535.0f;
+}
+
+// smooth noise in -1..1, so no gesture ever repeats on a beat
+static float drift(u32 seed, float t) {
+    int k = (int)floorf(t);
+    float f = t - k;
+    return lerpf(hash_f(seed, k), hash_f(seed, k + 1), f * f * (3 - 2 * f)) * 2 - 1;
+}
+
+// up between a and b, down between c and d
+static float window(float x, float a, float b, float c, float d) { return smoothstep(a, b, x) * (1 - smoothstep(c, d, x)); }
+
+static void look_at(const Person* p, V3 at, PebPose* o) {
+    float a = wrap_pi(yaw_to(p->pos, at) - p->now_yaw), d = v3_dist_xz(p->pos, at);
+    o->look_x = clampf(a / 0.9f, -1, 1);
+    o->look_y = clampf((at.y - p->pos.y - (p->hip + 0.45f)) / maxf(d, 0.5f), -0.7f, 0.7f);
+    if (o->look_x == 0 && o->look_y == 0) o->look_x = 0.01f;
+}
+
+static V3 head_of(int i) { return v3_add(s_p[i].pos, v3(0, CAST[i].sit ? 0.55f : s_p[i].hip + 0.45f, 0)); }
+
+static void hands(PebPose* o, int i, V3 at, float w) { o->hand_at[i] = at; o->hand_w[i] = saturate(w); }
+
+// whoever has the word talks with their hands, the others watch, and every few turns ends in a laugh
+static void converse(int i, float t, PebPose* o) {
+    int g = CAST[i].group, n = s_gcount[g];
+    float len = 3.4f + 0.45f * g, x = t / len + g * 0.37f;
+    int turn = (int)floorf(x);
+    float ph = x - turn;
+    int who = s_gfirst[g] + (int)(hash_f(turn, 7 + g) * 0.999f * n);
+    float laugh = hash_f(turn, 31 + g) < 0.45f ? window(ph, 0.70f + 0.05f * hash_f(i, turn), 0.76f + 0.05f * hash_f(i, turn), 0.94f, 1.0f) : 0;
+    if (who == i) {
+        float w = window(ph, 0.04f, 0.14f, 0.66f, 0.8f), b = t * (1.7f + 0.3f * hash_f(i, 3));
+        float style = hash_f(turn, 57 + g);
+        // sitting people keep one hand down and talk with the other
+        float up = CAST[i].sit ? 0.1f : 0.0f;
+        V3 r = v3(-0.15f + 0.05f * drift(i * 7 + 1, b), 0.15f + up + 0.05f * drift(i * 7 + 2, b * 1.3f), 0.2f + 0.03f * drift(i * 7 + 3, b));
+        V3 l = v3(0.15f + 0.05f * drift(i * 7 + 4, b), 0.14f + up + 0.05f * drift(i * 7 + 5, b * 1.2f), 0.2f + 0.03f * drift(i * 7 + 6, b));
+        bool cup = CAST[i].act == ACT_DRINK;
+        if (!cup && (style < 0.7f || CAST[i].sit)) hands(o, 0, r, w);
+        if (!CAST[i].sit && (style > 0.35f || cup)) hands(o, 1, l, w);
+        o->face = ph > 0.16f && ph < 0.42f ? FACE_HAPPY : FACE_AUTO;
+        int near = s_gfirst[g] + (who - s_gfirst[g] + 1 + (int)(ph * 1.99f)) % n;
+        look_at(&s_p[i], head_of(near), o);
+    } else {
+        look_at(&s_p[i], head_of(who), o);
+        o->face = ph > 0.3f + 0.3f * hash_f(i, 11) ? FACE_HAPPY : FACE_AUTO;
+    }
+    if (laugh > 0.05f) {
+        o->face = FACE_GRIN;
+        o->lean = -0.07f * laugh;
+        o->squash = 0.012f * laugh * sinf(t * (17 + 3 * hash_f(i, 5)));
+    }
+}
+
+// one toss: caught at 0, held, thrown at HOLD, in the air for FLY; the partner runs half a cycle later
+#define HOLD 1.7f
+#define FLY 1.05f
+#define CYCLE (2 * (HOLD + FLY))
+
+static V3 toss_hands(float s) {
+    const V3 reach = v3(0, 0.25f, 0.25f), chest = v3(0, 0.12f, 0.19f), low = v3(0, -0.02f, 0.17f), give = v3(0, 0.33f, 0.23f), idle = v3(0, 0.0f, 0.1f);
+    if (s < 0.28f) return v3_lerp(reach, v3(0, 0.05f, 0.17f), ease_out_cubic(s / 0.28f));
+    if (s < 0.8f) return v3_lerp(v3(0, 0.05f, 0.17f), chest, ease_in_out((s - 0.28f) / 0.52f));
+    if (s < HOLD - 0.4f) return chest;
+    if (s < HOLD - 0.12f) return v3_lerp(chest, low, ease_in_out((s - HOLD + 0.4f) / 0.28f));
+    if (s < HOLD) return v3_lerp(low, give, ease_in_cubic((s - HOLD + 0.12f) / 0.12f));
+    if (s < HOLD + 0.6f) return v3_lerp(give, idle, ease_in_out((s - HOLD) / 0.6f));
+    if (s < CYCLE - 0.55f) return idle;
+    return v3_lerp(idle, reach, ease_in_out((s - CYCLE + 0.55f) / 0.4f));
+}
+
+static V3 body_point(const Person* p, V3 l) {
+    float c = cosf(p->now_yaw), s = sinf(p->now_yaw);
+    return v3(p->pos.x + l.x * c + l.z * s, p->pos.y + p->hip + l.y, p->pos.z - l.x * s + l.z * c);
+}
+
+#define BALL_R 0.14f
+static float toss_s(int who) { return fmodf(s_ball_clock + (who == BALL_B ? HOLD + FLY : 0), CYCLE); }
+static V3 ball_in(int who, float s) { return body_point(&s_p[who], v3_add(toss_hands(s), v3(0, 0.0f, BALL_R * 0.55f))); }
+static bool has_ball(int who) { return toss_s(who) < HOLD; }
+
+static void ball_player(int i, float cheer, PebPose* o) {
+    float s = toss_s(i), spread = has_ball(i) ? BALL_R * 0.82f : lerpf(0.21f, 0.15f, smoothstep(CYCLE - 0.55f, CYCLE - 0.1f, s));
+    V3 h = toss_hands(s);
+    if (has_ball(i)) h = v3_lerp(h, v3(0, 0.4f, 0.09f), cheer);
+    for (int k = 0; k < 2; k++) hands(o, k, v3((k ? spread : -spread), h.y, h.z), 1);
+    o->squash = -0.05f * window(s, HOLD - 0.4f, HOLD - 0.15f, HOLD - 0.08f, HOLD) - 0.05f * window(s, 0.0f, 0.1f, 0.14f, 0.4f);
+    o->face = window(s, 0, 0.1f, 0.9f, 1.0f) > 0.5f || s > CYCLE - 0.4f ? FACE_HAPPY : FACE_AUTO;
+    look_at(&s_p[i], has_ball(i) ? head_of(i == BALL_A ? BALL_B : BALL_A) : s_ball_pos, o);
+}
+
+static void move_ball(float t) {
+    float dt = s_ball_last < 0 ? 0 : clampf(t - s_ball_last, 0, 0.1f);
+    s_ball_last = t;
+    // whoever holds it while everyone cheers keeps it over their head
+    float since = t - s_cheer_t;
+    bool held = has_ball(BALL_A) || has_ball(BALL_B);
+    if (!(since > 0 && since < 1.9f && held)) s_ball_clock += dt;
+    int from = has_ball(BALL_A) || (!has_ball(BALL_B) && toss_s(BALL_A) < HOLD + FLY) ? BALL_A : BALL_B;
+    float s = toss_s(from);
+    if (s < HOLD) {
+        V3 p = ball_in(from, s), up = body_point(&s_p[from], v3(0, 0.4f, 0.09f + BALL_R * 0.3f));
+        s_ball_pos = v3_lerp(p, up, window(since, 0.05f, 0.25f, 1.55f, 1.85f));
+        return;
+    }
+    float k = (s - HOLD) / FLY, arc = 0.5f + 0.4f * hash_f((u32)(s_ball_clock / (HOLD + FLY)), 91);
+    V3 a = ball_in(from, HOLD), b = ball_in(from == BALL_A ? BALL_B : BALL_A, 0);
+    s_ball_pos = v3_lerp(a, b, k);
+    s_ball_pos.y += arc * 4 * k * (1 - k);
+    s_ball_spin += dt * 4.0f;
+}
+
+static void pose_all(void) {
+    float t = app_time();
+    V3 cam = beach_at(0.5f, -6.4f);
+    for (int i = 0; i < NCAST; i++) {
+        const Member* c = &CAST[i];
+        Person* p = &s_p[i];
+        PebPose* o = &p->pose;
+        pose_reset(o);
+        o->anim = c->sit ? PEB_SIT : PEB_IDLE;
+        o->t = t * (0.92f + 0.16f * hash_f(i, 1)) + i * 1.73f;
+        // the same moment for everyone, each a breath apart
+        float since = t - s_cheer_t - 0.16f * hash_f(i, 2), dur = 1.55f + 0.5f * hash_f(i, 4);
+        float cheer = window(since, 0, 0.18f, dur - 0.3f, dur);
+        p->now_yaw = p->yaw + 0.05f * drift(i * 13 + 5, t * 0.3f);
+        if (!c->sit) p->now_yaw += wrap_pi(yaw_to(p->pos, cam) - p->yaw) * cheer * (c->act == ACT_BALL ? 0.4f : 0.9f);
+        switch (c->act) {
+            case ACT_TALK: converse(i, t, o); break;
+            case ACT_DRINK: {
+                converse(i, t, o);
+                float sip = fmodf(t + i * 3.1f, 8.3f + i * 0.4f), w = window(sip, 0.0f, 0.45f, 1.15f, 1.6f);
+                hands(o, 0, v3_lerp(v3(-0.12f, 0.11f + 0.008f * drift(i, t), 0.17f), v3(-0.045f, 0.33f, 0.165f), w), 1);
+                if (w > 0.5f) o->face = FACE_AUTO;
+                break;
+            }
+            case ACT_SUN:
+                // leaning back on both hands, face to the sun
+                o->lean = -0.52f + 0.012f * sinf(t * 1.1f);
+                hands(o, 0, v3(-0.2f, 0.06f, -0.235f), 1);
+                hands(o, 1, v3(0.2f, 0.06f, -0.235f), 1);
+                o->face = FACE_HAPPY;
+                break;
+            case ACT_BALL: ball_player(i, cheer, o); break;
+            case ACT_GAZE:
+                if (i == NCAST - 2) {
+                    // points something out to her now and then
+                    float w = window(fmodf(t, 11.7f), 2.0f, 2.6f, 4.9f, 5.5f);
+                    hands(o, 0, v3(-0.17f + 0.01f * drift(3, t * 2), 0.27f, 0.25f), w);
+                }
+                break;
+        }
+        if (cheer <= 0.02f) continue;
+        o->face = FACE_GRIN;
+        if (c->act == ACT_BALL && has_ball(i)) { o->squash = 0.05f * cheer * fabsf(sinf(since * 6)); continue; }
+        o->look_x = o->look_y = 0;
+        bool cup = c->act == ACT_DRINK;
+        if (c->sit || cup) {
+            // arms up from where they are; a drink goes up like a toast
+            float bob = 0.03f * sinf(since * 11 + i);
+            o->lean *= 1 - cheer;
+            hands(o, 0, v3_lerp(o->hand_w[0] > 0 ? o->hand_at[0] : v3(-0.16f, 0.12f, 0.16f), v3(-0.25f, 0.46f + bob, 0.04f), cheer), maxf(o->hand_w[0], cheer));
+            hands(o, 1, v3_lerp(o->hand_w[1] > 0 ? o->hand_at[1] : v3(0.16f, 0.12f, 0.16f), v3(0.26f, 0.45f - bob, 0.03f), cheer), maxf(o->hand_w[1], cheer));
+            o->squash = 0.04f * cheer * fabsf(sinf(since * 6 + i));
+        } else {
+            // hopping with both arms thrown up in a wide v, each at their own beat
+            o->anim = PEB_CHEER;
+            o->t = since * (0.92f + 0.2f * hash_f(i, 6)) + hash_f(i, 8) * 0.3f;
+            float pump = 0.025f * sinf(since * 12 + i * 1.9f);
+            for (int k = 0; k < 2; k++) hands(o, k, v3((k ? 0.26f : -0.26f) + pump, 0.46f + (k ? pump : -pump), 0.02f), cheer);
+            o->lean = 0;
+        }
+    }
+    move_ball(t);
+}
+
+static void place(const Person* p, Mtx m) { mtx_trs(m, p->pos, p->now_yaw, v3(1, 1, 1)); }
+
+// true shadows for the people nearest the camera and the umbrella. call before the scene's camera is set
+void life_cast_shadows(void) {
+    init();
+    pose_all();
+    for (int i = 0; i < NCAST; i++) s_p[i].shadow = -1;
+    Mtx m;
+    for (int i = 0; i < NCAST && i < GFX_SHADOW_SLOTS - 1; i++) {
+        Person* p = &s_p[i];
+        place(p, m);
+        p->shadow = gfx_shadow_begin(v3_add(p->pos, v3(0, CAST[i].sit ? 0.36f : 0.6f, 0)), CAST[i].sit ? 0.62f : 0.8f);
+        if (p->shadow < 0) break;
+        peb_draw_lod(p->peb, &p->pose, m, 2);   // an outline needs no faces or fingers
+        gfx_shadow_end();
+    }
+    s_umb_shadow = gfx_shadow_begin(v3_add(s_umb_pos, v3(0, 1.1f, 0)), 1.65f);
+    if (s_umb_shadow >= 0) {
+        mtx_trs_local(m, s_umb_pos, v3(0.1f, 0.4f, 0.12f), v3(1, 1, 1));
+        gfx_draw(s_umbrella, m, WHITE);
+        gfx_shadow_end();
+    }
+}
+
 void life_draw(void) {
     init();
-    float t = app_time();
     const Camera* cam = gfx_current_camera();
     Mtx m;
-    // props
-    mtx_trs(m, s_umb_pos, 0.3f, v3(1, 1, 1));
-    gfx_draw(s_umbrella, m, WHITE);
-    mtx_trs(m, v3(s_towel_pos.x, s_towel_pos.y + 0.02f, s_towel_pos.z), atan2f(s_sea.x, s_sea.z) + 0.25f, v3(1, 1, 1));
+    mtx_trs(m, v3_add(s_towel_pos, v3(0, 0.02f, 0)), atan2f(s_side.x, s_side.z) + PI_F * 0.5f - 0.22f, v3(1, 1, 1));
     gfx_draw(s_towel, m, WHITE);
-    mtx_trs(m, v3(s_ball_pos.x, s_ball_pos.y + 0.25f, s_ball_pos.z), 0.6f, v3(0.25f, 0.25f, 0.25f));
-    gfx_draw(s_ball, m, WHITE);
-    gfx_shadow_blob(s_ball_pos, 0.28f, 0.45f);
+    mtx_trs_local(m, s_umb_pos, v3(0.1f, 0.4f, 0.12f), v3(1, 1, 1));
+    gfx_draw(s_umbrella, m, WHITE);
+    gfx_shadow_cast(s_umb_shadow, s_umb_pos.y, 0.42f);
 
-    for (int i = 0; i < s_n; i++) {
-        Hang* h = &s_h[i];
-        // skip pebs that would be specks or off screen: they cost triangles for nothing
-        float sx, sy;
-        if (v3_dist(h->pos, cam->eye) > 42) continue;
-        if (!gfx_project(v3_add(h->pos, v3(0, 0.5f, 0)), &sx, &sy) || sx < -80 || sx > UI_W + 80 || sy < -80 || sy > UI_H + 120) continue;
-        const Peb* p = peb_sample(h->sample);
-        float yaw = h->yaw;
-        if (h->face_to == -1) yaw = atan2f(cam->eye.x - h->pos.x, cam->eye.z - h->pos.z);
-        else if (h->face_to >= 0) yaw = atan2f(s_h[h->face_to].pos.x - h->pos.x, s_h[h->face_to].pos.z - h->pos.z);
-        PebPose pose;
-        pose_reset(&pose);
-        pose.anim = h->anim;
-        pose.t = t + h->phase;
-        float since = t - s_cheer_t - h->phase * 0.15f;
-        bool cheer = (since > 0 && since < 1.8f) || (h->cheery && fmodf(t + h->phase, 7.0f) < 1.8f);
-        if (cheer && h->anim != PEB_SIT) {
-            pose.anim = PEB_CHEER;
-            pose.t = since > 0 && since < 1.8f ? since : fmodf(t + h->phase, 7.0f);
-            pose.face = FACE_HAPPY;
-            if (h->face_to != -2) yaw = atan2f(cam->eye.x - h->pos.x, cam->eye.z - h->pos.z);
-        }
-        if (h->face_to >= 0 && !cheer) {
-            // glance at the camera now and then
-            float gl = sinf(t * 0.45f + h->phase * 2.0f);
-            pose.look_x = gl > 0.6f ? 0.6f : 0;
-        }
-        mtx_trs(m, h->pos, yaw, v3(1, 1, 1));
-        gfx_shadow_blob(h->pos, 0.42f, 0.5f);
-        peb_draw_lod(p, &pose, m, peb_lod_for(h->pos));
+    for (int i = 0; i < NCAST; i++) {
+        Person* p = &s_p[i];
+        float gy = p->pos.y + (CAST[i].sit && CAST[i].group == 0 ? 0.03f : 0);
+        if (p->shadow >= 0) gfx_shadow_cast(p->shadow, gy, 0.46f);
+        gfx_shadow_blob(v3(p->pos.x, gy, p->pos.z), CAST[i].sit ? 0.34f : 0.27f, p->shadow >= 0 ? 0.34f : 0.5f);
     }
+    for (int i = 0; i < NCAST; i++) {
+        Person* p = &s_p[i];
+        float sx, sy;
+        if (!gfx_project(v3_add(p->pos, v3(0, 0.5f, 0)), &sx, &sy) || sx < -120 || sx > UI_W + 120) continue;
+        place(p, m);
+        // the picture every player sees first: full detail for everyone standing near
+        peb_draw_lod(p->peb, &p->pose, m, v3_dist(p->pos, cam->eye) < (UI_W > 700 ? 7.9f : 10.1f) ? 0 : 1);
+        V3 h;
+        if (CAST[i].act == ACT_DRINK && peb_hand_world(p->peb, p->pos, 0, &h)) {
+            mtx_trs(m, v3(h.x, h.y + 0.02f, h.z), p->now_yaw, v3(1, 1, 1));
+            gfx_draw(s_cup, m, WHITE);
+        }
+    }
+    mtx_trs_local(m, s_ball_pos, v3(s_ball_spin, 0.6f, s_ball_spin * 0.7f), v3(BALL_R, BALL_R, BALL_R));
+    gfx_draw(s_ball, m, WHITE);
+    float up = s_ball_pos.y - s_beach.y;
+    gfx_shadow_blob(v3(s_ball_pos.x, s_beach.y, s_ball_pos.z), 0.13f + 0.05f * up, 0.4f * saturate(1.3f - 0.5f * up));
 }
 
 // ---------------------------------------------------------------- menu backdrop
@@ -200,9 +425,10 @@ void life_menu_camera(Camera* c, float t) {
     init();
     float sway = 0.12f * sinf(t * 0.05f);
     V3 back = v3(-(s_sea.x * cosf(sway) - s_side.x * sinf(sway)), 0, -(s_sea.z * cosf(sway) - s_side.z * sinf(sway)));
+    // everyone stays clear of the bars and inside the frame; 4:3 has less room, so it steps back
     V3 focus = v3_add(s_beach, v3_add(v3_scale(s_side, 0.9f), v3_scale(s_sea, 0.9f)));
-    c->eye = v3_add(focus, v3_add(v3_scale(back, 8.6f), v3(0, 2.3f, 0)));
-    c->target = v3_add(focus, v3_add(v3_scale(s_side, -3.1f), v3(0, 1.45f, 0)));
+    c->eye = v3_add(focus, v3_add(v3_scale(back, UI_W > 700 ? 8.8f : 11.5f), v3(0, 2.4f, 0)));
+    c->target = v3_add(focus, v3_add(v3_scale(s_side, -2.45f), v3(0, 1.5f, 0)));
     c->eye.y = maxf(c->eye.y, world_island_height(c->eye.x, c->eye.z) + 1.4f);
     c->up = v3(0, 1, 0);
     c->fovy = 42;
@@ -233,13 +459,11 @@ static void backdrop_camera(Camera* c, float t) {
 }
 
 void ui_backdrop(float shade) {
-    init();
     Camera c;
     backdrop_camera(&c, app_time());
     gfx_camera(&c);
     world_draw_sky();
     world_draw_island();
-    life_draw();
     world_draw_sea(0);
     fx_draw();
     d2_begin();

@@ -119,6 +119,7 @@ static void draw(void) {
     float t = app_scene_time();
     Camera c;
     title_camera(&c, t);
+    life_cast_shadows();
     gfx_camera(&c);
     world_draw_sky();
     world_draw_island();

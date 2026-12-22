@@ -64,7 +64,8 @@ bool flow_save_failed(void);
 // one-line goal toward the next medal ("Beat Hard CPUs for Gold")
 void flow_medal_goal(const GameDef* g, char* out, int n);
 
-// island life: sample pebs hanging out around the island
+// the friends on the beach behind the title and the main menu
+void life_cast_shadows(void);       // poses everyone; before the scene's first gfx_camera
 void life_draw(void);
 V3   life_beach_center(void);
 V3   life_sea_dir(void);
