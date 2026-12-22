@@ -325,27 +325,38 @@ static V3 sand_n(float x, float z) {
     return v3_norm(v3(-gx, 1, -gz));
 }
 
-// grid over [x0,x1]x[z0,z1]; skip cells inside the bed when `hole` (the margin mesh)
-static Mesh* build_sand(float x0, float z0, float x1, float z1, float step, bool hole, float tile) {
-    int nx = (int)((x1 - x0) / step + 0.5f), nz = (int)((z1 - z0) / step + 0.5f);
-    mb_begin(0);
-    u16* row = pi_alloc(sizeof(u16) * (nx + 1) * (nz + 1), 4, "bocce sand idx");
+// a grid of sand over [x0,x1]x[z0,z1], added to the mesh being built. feathered: the outer margin
+// fades into the beach
+static void sand_patch(float x0, float z0, float x1, float z1, int nx, int nz, bool feathered) {
+    const float tile = 1.6f;
+    u16 base = mb_count();
     for (int j = 0; j <= nz; j++)
         for (int i = 0; i <= nx; i++) {
             float x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz;
             float edge = minf(minf(x - FIELD_X0, FIELD_X1 - x), minf(z - FIELD_Z0, FIELD_Z1 - z));
-            float alpha = hole ? smoothstep(0.0f, 0.75f, edge) : 1.0f;
-            row[j * (nx + 1) + i] = mb_vert_uv(v3(x, court_h(x, z), z), sand_n(x, z), sand_col(x, z, alpha), x / tile, z / tile);
+            float alpha = feathered ? smoothstep(0.0f, 0.75f, edge) : 1.0f;
+            mb_vert_uv(v3(x, court_h(x, z), z), sand_n(x, z), sand_col(x, z, alpha), x / tile, z / tile);
         }
     for (int j = 0; j < nz; j++)
         for (int i = 0; i < nx; i++) {
-            float cx = x0 + (x1 - x0) * (i + 0.5f) / nx, cz = z0 + (z1 - z0) * (j + 0.5f) / nz;
-            if (hole && fabsf(cx) < COURT_HW && cz > FOUL_Z && cz < LOG_Z) continue;
-            u16 a = row[j * (nx + 1) + i], b = row[j * (nx + 1) + i + 1], c = row[(j + 1) * (nx + 1) + i + 1], d = row[(j + 1) * (nx + 1) + i];
-            mb_quad(a, d, c, b);
+            u16 a = base + j * (nx + 1) + i, d = a + nx + 1;
+            mb_quad(a, d, d + 1, a + 1);
         }
-    pi_free(row);
-    return mb_end(0);
+}
+
+// the raked bed, and the rippled margin round it: eight patches that share every edge vertex with
+// the bed, so no beach shows through between them
+static void build_sand(void) {
+    static const float X[4] = {FIELD_X0, -COURT_HW, COURT_HW, FIELD_X1}, Z[4] = {FIELD_Z0, FOUL_Z, LOG_Z, FIELD_Z1};
+    static const int NX[3] = {4, 15, 4}, NZ[3] = {10, 61, 6};
+    mb_begin(0);
+    sand_patch(X[1], Z[1], X[2], Z[2], NX[1], NZ[1], false);
+    s_m_bed = mb_end(0);
+    mb_begin(0);
+    for (int j = 0; j < 3; j++)
+        for (int i = 0; i < 3; i++)
+            if (i != 1 || j != 1) sand_patch(X[i], Z[j], X[i + 1], Z[j + 1], NX[i], NZ[j], true);
+    s_m_margin = mb_end(0);
 }
 
 // a flat textured quad lying on the sand, rotated by yaw, slightly lifted to clear it
@@ -719,8 +730,7 @@ void art_init(void) {
     make_tex(&s_tx_canvas, 32, 32, TX_CANVAS, px);
     for (int k = 0; k < 5; k++) make_tex(&s_tx_ball[k], 128, 64, TX_BALL0 + k, px);
     pi_free(px);
-    s_m_bed = build_sand(-COURT_HW, FOUL_Z, COURT_HW, LOG_Z, 0.24f, false, 1.6f);
-    s_m_margin = build_sand(FIELD_X0, FIELD_Z0, FIELD_X1, FIELD_Z1, 0.3f, true, 1.6f);
+    build_sand();
     build_footprints();
     s_m_scatter = NULL;
     build_props();
