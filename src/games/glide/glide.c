@@ -588,6 +588,7 @@ static bool update_inner(void) {
         return false;
     }
     if (g.crowd_cheer > 0) g.crowd_cheer -= DT;
+    g.intro_fade = maxf(0.0f, g.intro_fade - DT / 0.35f);
     float intro_k = 0;
     switch (g.phase) {
         case PH_INTRO:
@@ -727,10 +728,7 @@ static void draw(void) {
         }
     }
     medal_panel();
-    if (g.intro_fade > 0) {
-        d2_rect(0, 0, UI_W, UI_H, rgba(8, 12, 22, (u8)(255 * g.intro_fade)));
-        g.intro_fade = maxf(0.0f, g.intro_fade - DT / 0.35f);
-    }
+    if (g.intro_fade > 0) d2_rect(0, 0, UI_W, UI_H, rgba(8, 12, 22, (u8)(255 * g.intro_fade)));
 }
 
 static void results(MatchResult* out) {
