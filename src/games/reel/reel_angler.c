@@ -581,6 +581,8 @@ static void fight_step(int i, bool reel_in, float steer) {
     A->tension = approach(A->tension, tgt, reel_in ? 4.2f : 5.0f);
     A->tension += 0.012f * sinf(f->age * 23.0f) * F;
     A->tension = clampf(A->tension, 0, 1.4f);
+    // the drag gives at first: a press held on from the strike is no reason to snap
+    if (A->fight_t < 0.8f) A->tension = minf(A->tension, 1.0f);
     A->reel = approach(A->reel, reel_in ? 1.0f : 0.0f, 12.0f);
     A->give = (!reel_in && away_v > 0.2f) ? approach(A->give, 1, 10) : approach(A->give, 0, 6);
     A->steer_in = steer;
