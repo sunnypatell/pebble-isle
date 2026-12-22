@@ -649,7 +649,7 @@ void art_raft_pose(int i, int crew, PebPose* p) {
         // dig in at the catch, lay back through the pull, come forward on the recovery
         lean = ph < 0.15f ? 0.28f * (ph / 0.15f) : ph < 0.55f ? lerpf(0.28f, -0.2f, (ph - 0.15f) / 0.4f) : lerpf(-0.2f, 0.12f, (ph - 0.55f) / 0.45f);
         if (r->cadence > 0.55f) face = FACE_DETERMINED;
-    } else lean = 0.08f + 0.03f * sinf(g_time * 2.0f + crew);
+    } else lean = 0.08f + 0.03f * sinf(g_anim * 2.0f + crew);
     if (crew == 0 && ph >= 1.0f) lean = 0.0f;
     if (r->branch_t > 0) { lean = 0.62f; face = FACE_SHOUT; }
     if (r->bump_t < 0.4f) { lean = -0.32f * (1 - r->bump_t / 0.4f); face = FACE_SURPRISED; squash = -0.15f * (1 - r->bump_t / 0.4f); }
@@ -710,7 +710,7 @@ static void paddle_points(const Raft* r, int crew, const PebPose* pose, V3* grip
         else if (crew == 0) {
             // the guide holds the blade behind as a rudder, angled into the turn
             bz = -0.55f; by = -0.05f;
-        } else { bz = 0.42f; by = 0.2f + 0.03f * sinf(g_time * 2.0f); }
+        } else { bz = 0.42f; by = 0.2f + 0.03f * sinf(g_anim * 2.0f); }
         float lean = pose->lean;
         grip = v3(seat_x - side * 0.08f, 0.88f - lean * 0.18f, seat_z + 0.28f + lean * 0.3f);
         blade = v3(side * 0.95f, by, seat_z + bz);
@@ -903,7 +903,7 @@ static void draw_gates(void) {
         V3 p = crs_point(crs_start_s(d) + 1.6f, d);
         if (!fr_visible(p, 1)) continue;
         Mtx m;
-        mtx_trs(m, v3(p.x, p.y + 0.03f * sinf(g_time * 2 + k), p.z), 0, v3(1, 1, 1));
+        mtx_trs(m, v3(p.x, p.y + 0.03f * sinf(g_anim * 2 + k), p.z), 0, v3(1, 1, 1));
         gfx_draw_soft(s_buoy, m, WHITE);
     }
     // the finish: posts on both banks and a chequered banner high across the river
@@ -974,7 +974,7 @@ static void draw_scenery(void) {
                 if (palms >= 5 || dist > 80.0f) break;
                 palms++;
                 g_cost[COST_VEG] += 700;
-                world_draw_palm(m, 0.05f * sinf(g_time * 0.9f + i));
+                world_draw_palm(m, 0.05f * sinf(g_anim * 0.9f + i));
                 break;
             case V_BUSH:
                 if (dist > 58.0f) break;
@@ -1010,7 +1010,7 @@ static void draw_fans(void) {
         PebPose pose;
         pose_reset(&pose);
         pose.anim = finished > 0 ? (k & 1 ? PEB_CHEER : PEB_WAVE) : PEB_IDLE;
-        pose.t = g_time + k * 0.37f;
+        pose.t = g_anim + k * 0.37f;
         Mtx m;
         mtx_trs(m, f->p, f->yaw, v3(1, 1, 1));
         peb_draw_lod(pb, &pose, m, peb_lod_for(f->p));
@@ -1135,7 +1135,7 @@ static void draw_shafts(void) {
         V3 p = v3(sh->x, sh->y, sh->z);
         if (!fr_visible(p, 8)) continue;
         Mtx m;
-        mtx_trs_local(m, p, v3(0, g_time * 0.05f + k, 0), v3(sh->r * 0.55f, 6.2f, sh->r * 0.55f));
+        mtx_trs_local(m, p, v3(0, g_anim * 0.05f + k, 0), v3(sh->r * 0.55f, 6.2f, sh->r * 0.55f));
         gfx_draw_tex(s_beam, m, &g_tx_beam, rgba(150, 140, 110, 255), false);
     }
     gfx_quads_begin(&g_tx_puff, C->nshaft);

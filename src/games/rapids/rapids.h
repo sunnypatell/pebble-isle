@@ -156,6 +156,7 @@ extern Raft g_raft[MAX_RAFTS];
 extern float g_catchup[MAX_RAFTS];  // stroke power for crews trailing the leader (1 = none)
 extern int g_nraft;
 extern float g_time;                 // seconds of play (the race clock)
+extern float g_anim;                 // seconds of scenery: water, trees and crowds also move before the start
 
 void phys_reset_raft(Raft* r, float s, float d, float yaw_off);
 void phys_step(float dt);

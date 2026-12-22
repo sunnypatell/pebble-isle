@@ -49,7 +49,8 @@ typedef struct {
 static MatchSetup s_set;
 static Player s_pl[MAX_RAFTS];
 static int s_n, s_phase;
-static float s_pt, s_total;
+static float s_pt;
+float g_anim;
 static bool s_solo;
 static int s_course;
 static TimeOfDay s_prev_time;
@@ -404,10 +405,10 @@ static void init(const MatchSetup* setup) {
     art_init();
     g_nraft = s_n;
     g_time = 0;
+    g_anim = 0;
     g_nev = 0;
     s_phase = PH_INTRO;
     s_pt = 0;
-    s_total = 0;
     s_leader = -1;
     s_lead_changes = 0;
     s_win_t = -1;
@@ -909,7 +910,7 @@ static bool update(void) {
         test_log("rapids pause: resumed at clock %.2f", g_time);
         s_paused_seen = false;
     }
-    s_total += DT;
+    g_anim += DT;
     s_pt += DT;
     g_shake = maxf(0, g_shake - DT * 1.8f);
     for (int i = 0; i < s_n; i++) control(i);
@@ -974,7 +975,7 @@ static bool update(void) {
                 r->heave += r->heave_v * DT;
                 Flow f;
                 crs_flow(r->p.x, r->p.z, &r->hint, &f);
-                r->p.y = f.y + r->heave + 0.02f * sinf(s_total * 1.7f + i);
+                r->p.y = f.y + r->heave + 0.02f * sinf(g_anim * 1.7f + i);
                 r->stroke_t += DT;
             }
     }
@@ -1401,7 +1402,7 @@ static void draw(void) {
     Camera c = g_cam;
     intro_camera(&c);
     float sh = g_shake * 0.22f;
-    c.eye = v3_add(c.eye, v3(sinf(s_total * 71) * sh, cosf(s_total * 63) * sh, 0));
+    c.eye = v3_add(c.eye, v3(sinf(g_anim * 71) * sh, cosf(g_anim * 63) * sh, 0));
     Camera keep = g_cam;
     g_cam = c;
     make_frustum();

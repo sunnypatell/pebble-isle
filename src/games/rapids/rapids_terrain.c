@@ -814,7 +814,7 @@ static void setup_foam(float t) {
 }
 
 void terrain_draw_water(void) {
-    float t = g_time + 100.0f;
+    float t = g_anim;
     load_identity_model();
     gfx_blend(BLEND_ALPHA);
     gfx_cull(GX_CULL_NONE);
@@ -896,7 +896,7 @@ void terrain_draw_water(void) {
 
 void terrain_draw_falls(void) {
     if (!s_fall || !fr_visible(s_head_c, 34.0f)) return;
-    float t = g_time + 100.0f;
+    float t = g_anim;
     load_identity_model();
     gfx_blend(BLEND_ALPHA);
     gfx_cull(GX_CULL_NONE);
