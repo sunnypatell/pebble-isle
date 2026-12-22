@@ -1411,15 +1411,13 @@ static void camera_for_frame(void) {
     }
     float intro_end = beat_intro_end();
     if (B.phase == PH_STAGE || B.phase == PH_CALIB || B.phase == PH_WAIT || (B.phase == PH_PLAY && B.beat < intro_end)) {
-        // the intro: low over the sand from the sea side, swinging round behind the circle
+        // the intro: down by the stones, looking through the flames at the far drummers and the sea,
+        // then up and back until all four are in the picture
         float u = B.phase == PH_PLAY ? ease_in_out(saturate(B.beat / intro_end)) : 0;
         if (B.phase == PH_CALIB) u = 0.15f;
-        float a = lerpf(-1.25f, 0, u);
-        float r = lerpf(4.6f, 1, u), hh = lerpf(1.5f, 1, u);
-        V3 e0 = v3(sinf(a) * r, 1.0f * hh, cosf(a) * r);
-        eye = v3_lerp(e0, eye, u * u);
-        tgt = v3_lerp(v3(0, 0.55f, 0), tgt, u);
-        fov = lerpf(42, fov, u);
+        eye = v3_lerp(v3(0.5f + 0.1f * sinf(B.time * 0.3f), 0.85f, 3.0f), eye, u);
+        tgt = v3_lerp(v3(0, 0.66f, 0), tgt, u);
+        fov = lerpf(44, fov, u);
     }
     if (B.phase == PH_OUTRO || B.phase == PH_STAGE_END) {
         // the song rings out: down low behind the circle, looking up past the fire to the sea and
