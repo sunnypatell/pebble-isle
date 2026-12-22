@@ -254,6 +254,16 @@ static void build_grid_lines(void) {
     for (int k = 0; k < NRING; k++) s_gz[s_nz++] = DZ1 + RING_OUT[k];
 }
 
+// the island's sea bed is only modelled out to x and z 84, so the bottom drops out of sight before that
+#define BED_END 84.0f
+static float look_depth(float x, float z) {
+    if (fabsf(x) > 190 || fabsf(z) > 190) return 30.0f;
+    // over the deck the height query answers with the planks: take the bed just off them
+    bool deck = fabsf(x - PIER_CX) < 8.0f && z > 40.0f && z < 46.3f;
+    float d = water_depth(x, deck ? 46.3f : z);
+    return d > 0 ? d + 6.0f * maxf(smoothstep(73.0f, BED_END - 1.0f, x), smoothstep(73.0f, BED_END - 1.0f, z)) : 0;
+}
+
 static void build_surface(void) {
     build_grid_lines();
     int nv = s_nx * s_nz;
@@ -268,10 +278,7 @@ static void build_surface(void) {
             int k = j * s_nx + i;
             float far = maxf(maxf(DX0 - x, x - DX1), maxf(DZ0 - z, z - DZ1));
             s_wmask[k] = 1.0f - smoothstep(0.0f, 18.0f, far);
-            // past the island's terrain grid there is only open ocean
-            float d = (fabsf(x) > 190 || fabsf(z) > 190) ? 30.0f : water_depth(x, z);
-            if (world_island_height(x, z) > 0.4f) d = 0;
-            s_depth[k] = d;
+            s_depth[k] = look_depth(x, z);
             s_shade[k] = (u8)(clampf(world_shade(x, z), 0, 1) * 255);
             mb_vert(v3(x, 0, z), v3(0, 1, 0), rgba(30, 90, 120, 200));
         }
@@ -555,7 +562,7 @@ static void shade_surface(void) {
         s_far_t = 0;
         s_last_eye = E;
     }
-    const float bs[3] = {22, 112, 128}, bd[3] = {10, 44, 82};
+    const float bs[3] = {22, 112, 128}, bd[3] = {12, 56, 98};
     const float foam[3] = {244, 244, 236};
     f32* pos = s_surf->pos;
     u8* clr = s_surf->clr;
@@ -610,7 +617,7 @@ static void shade_surface(void) {
             sp *= sp;
             sp = sp * sp * 1.6f * sh * m;
             // transparency: how much of the sand shows through on the way down and back
-            float T = fexp(-d * 0.27f / maxf(c, 0.3f));
+            float T = fexp(-d * 0.27f / maxf(c, 0.24f));
             T *= 1.0f - smoothstep(3.7f, 4.7f, d);
             float dk = saturate(d / 5.0f);
             float br = lerpf(bs[0], bd[0], dk), bg = lerpf(bs[1], bd[1], dk), bb = lerpf(bs[2], bd[2], dk);
