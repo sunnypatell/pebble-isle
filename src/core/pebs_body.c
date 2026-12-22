@@ -482,8 +482,9 @@ static void shoe(int side, int lod, float sock) {
     // {in from the sole line toward the ankle opening, height} at the toe and at the heel
     static const float TOE[6][2] = {{0, 0.0160f}, {0.09f, 0.0300f}, {0.36f, 0.0390f}, {0.70f, 0.0490f}, {1, 0.0610f}, {1, 0.0610f}};
     static const float HEEL[6][2] = {{0, 0.0160f}, {0.05f, 0.0320f}, {0.26f, 0.0450f}, {0.62f, 0.0560f}, {1, 0.0650f}, {1, 0.0650f}};
-    static const u8 ROW_LOD[6] = {PL_FULL, PL_FAR, PL_HERO, PL_FULL, PL_FAR, PL_MED};
+    static const u8 LODS[6] = {15, 3, 5, 3, 15, 7};   // bit = level
     int B = BL_FOOT_R + side, seg = SEG_SHOE[lod];
+    float turn = lod == PL_MED ? 0.5f : 0;   // a blunt toe rather than a point
     int prev = -1;
     for (int j = 0; j < 4; j++) {
         // the sole: tread, side wall, and the groove above it
@@ -492,25 +493,26 @@ static void shoe(int side, int lod, float sock) {
         if (L[j] < lod) continue;
         int b = pb_count();
         for (int i = 0; i < seg; i++) {
-            float th = TAU_F * i / seg;
+            float th = TAU_F * (i + turn) / seg;
             V3 p = sole_line(th, K[j]);
             p.y = Y[j] + 0.0045f * powf(maxf(0, cosf(th)), 3);
             bb_v(p, B, INK_ALT, SH[j]);
         }
         if (prev >= 0) pb_rows(prev, b, seg, true);
-        else if (lod < PL_MED) {
-            int c = bb_v(v3(0, 0, 0.0265f), B, INK_ALT, 0.7f);
-            for (int i = 0; i < seg; i++) pb_tri(c, b + (i + 1) % seg, b + i);
+        else {
+            int u = pb_count();
+            for (int i = 0; i < seg; i++) pb_copy(b + i, 0.97f);
+            for (int i = 1; i < seg - 1; i++) pb_tri(u, u + i + 1, u + i);
         }
         prev = b;
     }
     prev = -1;
     for (int j = 0; j < 6; j++) {
-        if (ROW_LOD[j] < lod) continue;
+        if (!(LODS[j] >> lod & 1)) continue;
         int b = pb_count();
         bool opening = j == 5;
         for (int i = 0; i < seg; i++) {
-            float th = TAU_F * i / seg, w = smoothstep(0.1f, 0.9f, cosf(th));
+            float th = TAU_F * (i + turn) / seg, w = smoothstep(0.1f, 0.9f, cosf(th));
             V3 o = sole_line(th, 0.955f), a = v3(sinf(th) * 0.0235f, 0, -0.006f + cosf(th) * 0.0270f);
             float in = lerpf(HEEL[j][0], TOE[j][0], w), y = lerpf(HEEL[j][1], TOE[j][1], w);
             V3 p = v3(lerpf(o.x, a.x, in), y, lerpf(o.z, a.z, in));
@@ -552,7 +554,7 @@ static void trousers(int side, int seg, int lod, bool stripe) {
         {T, 0, PL_MED, 0, 0.1660f, 0.0424f, 0.0448f, 0, 0, 1}, {K, 0, PL_FULL, 0, 0, 0.0418f, 0.0442f, 0, 0, 0.99f},
         {S, 0, PL_FAR, 0, 0.0270f, 0.0412f, 0.0426f, 0, 0, 1}, {S, 0, PL_HERO, 0, 0.0850f, 0.0384f, 0.0400f, 0, -0.001f, 1},
         {S, 0, PL_HERO, 0, 0.1350f, 0.0368f, 0.0386f, 0, 0, 1}, {S, 0, PL_FAR, 0, 0.1680f, 0.0374f, 0.0402f, 0, 0.002f, 0.97f},
-        {S, 0, PL_FULL, 1, 0.1680f, 0.0374f, 0.0402f, 0, 0.002f, 0.6f}, {S, 0, PL_FULL, 0, 0.1630f, 0.0240f, 0.0260f, 0, 0, 0.3f},
+        {S, 0, PL_MED, 1, 0.1680f, 0.0374f, 0.0402f, 0, 0.002f, 0.6f}, {S, 0, PL_MED, 0, 0.1630f, 0.0240f, 0.0260f, 0, 0, 0.3f},
         {S, 0, PL_FULL, 0, 0.1770f, 0.0225f, 0.0250f, 0, 0, 0.4f},
     };
     int out = side ? -1 : 1;
