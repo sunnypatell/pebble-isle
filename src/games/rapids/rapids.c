@@ -663,7 +663,7 @@ static void handle_events(void) {
                 break;
             case EV_DROP_AIR:
                 if (vol > 0.1f) sfx_play(r->boofed ? SFX_VOICE_YAY : SFX_VOICE_HUH, 0.5f * maxf(vol, me ? 0.6f : 0), 1.0f + 0.08f * (e->raft & 3), pan);
-                if (r->boofed) popup(e->raft, "BOOF!", rgb(255, 214, 90));
+                if (r->boofed) popup(e->raft, "CLEAN JUMP!", rgb(255, 214, 90));
                 if (!s_shot_air_done && test_active()) { s_shot_air = 0.18f; s_shot_air_done = true; }
                 break;
             case EV_SPLASHDOWN:
@@ -683,7 +683,7 @@ static void handle_events(void) {
                 break;
             case EV_PEEL:
                 sfx_play(SFX_BOOST, 0.45f * maxf(vol, me ? 0.6f : 0.2f), 1.1f, pan);
-                popup(e->raft, "PEEL OUT!", rgb(120, 220, 255));
+                popup(e->raft, "SLINGSHOT!", rgb(120, 220, 255));
                 fx_burst(FX_SPLASH, e->at, 10, 2.0f, rgba(236, 246, 250, 230), 0.15f);
                 break;
             case EV_BRANCH:
@@ -1250,7 +1250,7 @@ static void draw_solo_panel(void) {
     if (b->best_cs[s_course]) {
         fmt_time(b->best_cs[s_course] / 100.0f, tb, sizeof tb);
         snprintf(buf, sizeof buf, "Best %s", tb);
-    } else snprintf(buf, sizeof buf, "Ghost: a hard crew's pace");
+    } else snprintf(buf, sizeof buf, "Racing the pace crew");
     text_draw(buf, x + 12, y + h - 12, 13, ALIGN_LEFT, rgb(106, 114, 128), NO_OUTLINE);
 }
 
