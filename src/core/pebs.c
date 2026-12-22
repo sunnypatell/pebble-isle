@@ -228,7 +228,7 @@ void peb_random(Peb* p, u32 seed) {
 
 // two-bone ik: joint a, target t, bone lengths, pole hint. returns the middle joint, and the
 // normal of the plane the limb bends in
-static V3 ik2(V3 a, V3* t, float l1, float l2, V3 pole, V3* plane) {
+V3 limb_ik(V3 a, V3* t, float l1, float l2, V3 pole, V3* plane) {
     V3 d = v3_sub(*t, a);
     float len = v3_len(d);
     float maxl = (l1 + l2) * 0.998f, minl = fabsf(l1 - l2) + 0.002f;
@@ -255,16 +255,48 @@ static void bone_mtx(Mtx out, V3 x, V3 a, V3 b, float len0, float k) {
     mtx_basis(out, v3_scale(x, k), v3_scale(y, len / len0), v3_scale(v3_cross(x, y), k), a);
 }
 
-// where a raised thigh (pointing along dir, r thick) comes through the front of the shirt, the hem
-// rides up over it: most above the thigh, a third of that in the middle, nothing at the side seam
-static void hem_mtx(Mtx out, float side, V3 dir, float r, const Build* b) {
-    float fwd = maxf(dir.z, 0.05f), reach = (0.085f * b->torso_wz + r * dir.y) / fwd;
-    float top = -0.004f + dir.y * reach + r * fwd, lift = clampf(top + 0.10f * b->torso_len + 0.007f, 0, 0.050f);
+static V3 mtx_unrotate(Mtx m, V3 v) {
+    return v3(m[0][0] * v.x + m[1][0] * v.y + m[2][0] * v.z, m[0][1] * v.x + m[1][1] * v.y + m[2][1] * v.z,
+              m[0][2] * v.x + m[1][2] * v.y + m[2][2] * v.z);
+}
+
+// how far the hem has to rise at one of five spots, middle to side seam, to clear a thigh r thick
+static float hem_need(float side, int spot, V3 dir, V3 n, float r, float low, const Build* b) {
+    static const float SX[] = {0.150f, 0.500f, 0.758f, 0.927f, 0.998f}, CZ[] = {0.995f, 0.914f, 0.736f, 0.470f, 0.107f};
+    V3 m = v3_cross(dir, n);
+    float irx = 1.11f / r, irz = 1 / r;
+    // a vertical line on the shirt's wall, against the thigh as an endless cylinder
+    float x = side * (0.1135f * b->torso_wx * SX[spot] - b->hip_x), z = 0.0835f * b->torso_wz * CZ[spot];
+    float an = (x * n.x + z * n.z) * irx, am = (x * m.x + z * m.z) * irz, bn = n.y * irx, bm = m.y * irz;
+    float qa = bn * bn + bm * bm, qb = an * bn + am * bm, qc = an * an + am * am - 1;
+    if (qa < 1e-3f) return 0;
+    float depth = qb * qb / qa - qc;   // 0 where the line grazes the thigh, 1 through its middle
+    if (depth <= 0) return 0;
+    float top = (-qb + sqrtf(depth * qa)) / qa;
+    return maxf(0, top - low + 0.002f) * smoothstep(0, 0.15f, depth);
+}
+
+// the lifts at 0, 45 and 90 degrees round the front; between them a lift is linear in x and z
+static void hem_lifts(float out[3], float side, V3 dir, V3 n, float r, float low, const Build* b) {
+    float need[5] = {0}, fwd = smoothstep(-0.02f, 0.12f, dir.z);
+    for (int k = 0; k < 5 && fwd > 0; k++) need[k] = fwd * hem_need(side, k, dir, n, k < 4 ? r : r * 0.94f, low, b);
+    float mid = maxf(need[0], 0.33f * maxf(need[1], need[2])), seam = maxf(need[4], 0.2f * maxf(need[2], need[3]));
+    out[0] = minf(mid, 0.070f);
+    out[2] = minf(seam, 0.045f);   // no slack at the side seam: a lift there shows as a notch
+    out[1] = minf(maxf(need[2], maxf(need[1] - 0.36f * out[0] + 0.13f * out[2], need[3] - 0.36f * out[2] + 0.13f * out[0]) / 0.77f), 0.075f);
+}
+
+static void hem_mtx(Mtx out, float side, const float lift[3], float low, const Build* b) {
+    float a = (0.747f * (lift[0] + lift[2]) - lift[1]) / 0.494f, squash = 6.0f * lift[1];
     mtx_identity(out);
-    out[1][0] = 14.9f * lift * side / b->torso_wx;
-    out[1][2] = 24.4f * lift / b->torso_wz;
-    out[1][3] = -1.72f * lift;
-    for (int i = 0; i < 4; i++) out[2][i] += 0.12f * out[1][i] * (i == 1 ? 0 : 1);
+    out[1][0] = side * (lift[2] - a) / (0.1160f * b->torso_wx);
+    out[1][2] = (lift[0] - a) / (0.0850f * b->torso_wz);
+    out[1][3] = a;
+    out[0][0] += 1.3f * lift[1];
+    for (int i = 0; i < 4; i++) if (i != 1) out[2][i] += 0.12f * out[1][i];
+    // cloth above the hem rises less, so it never folds over the chest
+    out[1][1] -= squash;
+    out[1][3] += squash * low;
 }
 
 // the ring around a joint faces halfway between its bones
@@ -525,7 +557,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         V3 sh = mtx_apply(bl, v3(s * b.shoulder_x, sy, 0));
         V3 hand = mtx_apply(bl, r.hand[i]);
         V3 pole = mtx_apply_dir(bl, r.elbow_pole[i]), plane;
-        V3 el = ik2(sh, &hand, b.upper_arm, b.forearm, pole, &plane);
+        V3 el = limb_ik(sh, &hand, b.upper_arm, b.forearm, pole, &plane);
         if (inst) inst->hand_w[i] = mtx_apply(c.root, hand);
         Mtx m;
         bone_mtx(m, plane, sh, el, LIMB_LEN_UPPER_ARM, ka);
@@ -547,6 +579,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     if (inst) inst->hand_frame = gfx_frame_count();
 
     guMtxCopy(up[BU_TORSO], low[BL_HIPS]);
+    float lift[2][3], hem_low = (body < 2 ? -0.100f : -0.120f) * b.torso_len;
     float kl = b.limb_w * sqrtf(b.thigh / LIMB_LEN_THIGH);
     for (int i = 0; i < 2; i++) {
         float s = i ? 1.0f : -1.0f;
@@ -554,15 +587,11 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         // grounded feet cancel the root drop so crouching and sitting bend the knees instead
         V3 ank = v3_add(r.foot[i], v3(0, b.ankle_h - (r.feet_free > 0.5f ? 0 : r.root.y), 0));
         V3 pole = v3(sinf(r.yaw) * r.knee_pole.z + s * 0.08f, r.knee_pole.y, cosf(r.yaw) * r.knee_pole.z);
-        V3 knee = ik2(hip, &ank, b.thigh, b.shin, pole, &plane);
+        V3 knee = limb_ik(hip, &ank, b.thigh, b.shin, pole, &plane);
         Mtx m;
-        // the thigh's direction, seen from the body
-        V3 td = v3_norm(v3_sub(knee, hip));
-        td = v3(bl[0][0] * td.x + bl[1][0] * td.y + bl[2][0] * td.z, bl[0][1] * td.x + bl[1][1] * td.y + bl[2][1] * td.z,
-                bl[0][2] * td.x + bl[1][2] * td.y + bl[2][2] * td.z);
-        hem_mtx(m, s, td, 0.0562f * kl, &b);
-        mtx_mul(m, c.body, m);
-        mtx_mul(up[BU_HEM_R + i], m, ts);
+        // the thigh seen from the body
+        V3 dir = mtx_unrotate(bl, v3_norm(v3_sub(knee, hip))), across = mtx_unrotate(bl, plane);
+        hem_lifts(lift[i], s, dir, across, (body ? 0.0580f : 0.0610f) * kl, hem_low, &b);
         bone_mtx(m, plane, hip, knee, LIMB_LEN_THIGH, kl);
         mtx_mul(low[BL_THIGH_R + i], c.root, m);
         joint_mtx(m, plane, hip, knee, ank, kl);
@@ -577,6 +606,13 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         mtx_mul(m, ft, fr);
         mtx_mul(m, m, down);
         mtx_mul(low[BL_FOOT_R + i], c.root, m);
+    }
+    lift[0][0] = lift[1][0] = maxf(lift[0][0], lift[1][0]);   // no step in the middle
+    for (int i = 0; i < 2; i++) {
+        Mtx m;
+        hem_mtx(m, i ? 1.0f : -1.0f, lift[i], hem_low, &b);
+        mtx_mul(m, c.body, m);
+        mtx_mul(up[BU_HEM_R + i], m, ts);
     }
 
     // cloth, skin, trim (stripes, buttons, the tee under a jacket), metal

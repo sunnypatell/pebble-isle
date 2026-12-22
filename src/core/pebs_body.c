@@ -64,7 +64,7 @@ static void side_stripe(const Ring* r, int n, int seg, int lod, int dir, float h
 
 typedef struct { float y, wx, wz, zo; u8 lod; } TRow;
 static const TRow TORSO[] = {
-    {-0.10f, 0.1160f, 0.0850f, 0.000f, PL_FAR}, {0.08f, 0.1150f, 0.0840f, 0.001f, PL_FULL}, {0.30f, 0.1145f, 0.0840f, 0.004f, PL_HERO},
+    {-0.10f, 0.1165f, 0.0885f, -0.0035f, PL_FAR}, {0.08f, 0.1150f, 0.0850f, 0.000f, PL_FULL}, {0.30f, 0.1145f, 0.0840f, 0.004f, PL_HERO},
     {0.46f, 0.1190f, 0.0865f, 0.007f, PL_MED}, {0.72f, 0.1335f, 0.0888f, 0.008f, PL_FULL}, {0.84f, 0.1400f, 0.0860f, 0.006f, PL_HERO},
     {0.95f, 0.1475f, 0.0780f, 0.003f, PL_FAR}, {1.035f, 0.1520f, 0.0660f, 0.000f, PL_FULL}, {1.090f, 0.1340f, 0.0575f, -0.002f, PL_MED},
     {1.135f, 0.1010f, 0.0520f, -0.004f, PL_HERO}, {1.165f, 0.0780f, 0.0495f, -0.005f, PL_HERO}, {1.190f, 0.0590f, 0.0480f, -0.006f, PL_FAR},
@@ -131,12 +131,14 @@ static void torso_shell(int seg, int lod, float grow, float dip, int ink) {
 static void torso_hem(int seg, float grow, float band, float gap, float dark) {
     float y0 = TORSO[0].y, low = band > 0 ? y0 - 0.02f : y0, g = grow + (band > 0 ? 0.0018f : 0);
     // {height, layer, shade}
-    float row[4][3] = {{y0 + band, grow + 0.0024f, dark}, {low, g, dark * 0.96f}, {low, g, dark * 0.62f}, {low + 0.035f, g - 0.013f, 0.38f}};
+    float row[4][3] = {{y0 + band, grow + 0.0024f, dark}, {low, g, dark * 0.96f}, {low, g, dark * 0.62f}, {low + 0.090f, g - 0.014f, 0.38f}};
     int nu = gap > 0 ? seg + 1 : seg, b = pb_count();
     for (int j = 0; j < 4; j++)
         for (int i = 0; i < nu; i++) {
             float t = (float)i / (gap > 0 ? nu - 1 : nu), phi = gap > 0 ? lerpf(gap, TAU_F - gap, t) : TAU_F * t;
-            bb_v(torso_at(phi, row[j][0], row[j][1], 0), hem_bone(phi, row[j][0]), INK_CLOTH, row[j][2]);
+            V3 p = torso_at(phi, row[j][0], row[j][1], 0);
+            if (j == 3) p.x *= 0.90f, p.y += 0.010f * fabsf(sinf(phi));   // closes on the outside of a raised thigh
+            bb_v(p, hem_bone(phi, row[j][0]), INK_CLOTH, row[j][2]);
         }
     for (int j = band > 0 ? 0 : 2; j < 3; j += 2)
         for (int i = 0; i + (gap > 0 ? 1 : 0) < nu; i++) {
@@ -358,7 +360,7 @@ static void tee_front(int lod) {
     for (int j = 0; j < TROWS; j++) {
         if (TORSO[j].lod < lod) continue;
         bool far = lod == PL_FAR;
-        float y = TORSO[j].y, a = jacket_gap(y) + (far ? 0 : 0.14f);
+        float y = j || far ? TORSO[j].y : -0.055f, a = jacket_gap(y) + (far ? 0 : 0.14f);   // never longer than the jacket
         int b = pb_count();
         for (int i = 0; i <= nu; i++) {
             float phi = lerpf(-a, a, (float)i / nu);
@@ -390,11 +392,12 @@ static void open_jacket(int seg, int lod, float dip) {
         prev = -1;
         for (int j = 0; j < TROWS; j++) {
             if (TORSO[j].lod < lod) continue;
-            float y = TORSO[j].y, a = jacket_gap(y);
+            // down to the bottom edge, over the waistband
+            float y = j ? TORSO[j].y : -0.12f, a = jacket_gap(y), g = y < 0.1f ? 0.0092f : 0.0070f;
             int b = pb_count();
             int hb = hem_bone(sd * a, y);
-            bb_v(torso_at(sd * (a + 0.045f), y, 0.0070f, dip), hb, INK_ALT, 0.95f);
-            bb_v(torso_at(sd * a, y, 0.0070f, dip), hb, INK_ALT, 0.8f);
+            bb_v(torso_at(sd * (a + 0.045f), y, g, dip), hb, INK_ALT, 0.95f);
+            bb_v(torso_at(sd * a, y, g, dip), hb, INK_ALT, 0.8f);
             bb_v(torso_at(sd * (a - 0.01f), y, -0.010f, dip), hb, INK_CLOTH, 0.4f);
             if (prev >= 0)
                 for (int k = 0; k < 2; k++) {
@@ -428,7 +431,7 @@ static Mesh* upper_body(int body, int lod) {
         tee_front(lod);
         if (lod < PL_FAR) open_jacket(seg, lod, dip);
         else torso_shell(seg, lod, 0.004f, dip, INK_CLOTH);
-        if (lod < PL_FAR) torso_hem(seg + 1, 0.0055f, 0.10f, jacket_gap(-0.1f), 0.84f);
+        if (lod < PL_FAR) torso_hem(seg + 1, 0.0055f, 0.10f, jacket_gap(-0.1f) + 0.015f, 0.84f);
     } else {
         torso_shell(seg, lod, body == 2 ? 0.003f : 0, dip, INK_CLOTH);
         if (lod < PL_FAR) torso_hem(seg, body == 2 ? 0.003f : 0, body == 2 ? 0.09f : 0, 0, body == 2 ? 0.84f : 1);
@@ -572,13 +575,13 @@ static void shorts(int side, int seg, int lod) {
         {S, INK_ALT, PL_FAR, 0, 0.1720f, 0.0262f, 0.0290f, 0, 0, 0.93f},
     };
     // below full detail the bare knee starts right at the hem
-    if (lod > PL_FULL) r[10].cut = 1, r[10].lod = PL_FAR, r[10].bone = (u8)T, r[10].y = 0.1450f;
+    if (lod > PL_FULL) r[10].cut = 1, r[10].lod = PL_FAR, r[10].bone = (u8)T, r[10].y = 0.1380f, r[7].rx = 0.0365f, r[7].rz = 0.0390f;
     loft(r, ARRAY_LEN(r), seg, lod);
 }
 
 static Mesh* lower_body(int body, int lod) {
     static const V3 REST[BL_COUNT] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, LT, 0}, {0, LT, 0}, {0, LT, 0}, {0, LT, 0}, {0, 0, 0}, {0, 0, 0}};
-    static const TRow HIPS[] = {{0.06f, 0.1070f, 0.0770f, 0, PL_FAR}, {-0.05f, 0.1085f, 0.0790f, -0.001f, PL_HERO}, {-0.13f, 0.1040f, 0.0770f, -0.003f, PL_MED},
+    static const TRow HIPS[] = {{0.32f, 0.1050f, 0.0760f, 0, PL_FAR}, {-0.05f, 0.1085f, 0.0790f, -0.001f, PL_HERO}, {-0.13f, 0.1040f, 0.0770f, -0.003f, PL_MED},
                                 {-0.185f, 0.0600f, 0.0600f, -0.003f, PL_FULL}, {-0.225f, 0.0300f, 0.0420f, -0.003f, PL_HERO}};
     int seg = SEG_TORSO[lod] * 2 / 3;
     pb_begin(REST);

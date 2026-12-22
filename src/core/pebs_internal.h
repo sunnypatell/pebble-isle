@@ -206,6 +206,7 @@ enum { DRAW_STATELESS = 1, DRAW_BUST = 2, DRAW_SILHOUETTE = 4 };
 void peb_draw_ex(const Peb* p, const PebPose* pose, Mtx world, int lod, int face_lod, int flags);
 // every part transform a stateless draw would submit, without drawing. returns the count
 int  peb_solve(const Peb* p, const PebPose* pose, Mtx world, int lod, Mtx* out, int max);
+V3 limb_ik(V3 a, V3* t, float l1, float l2, V3 pole, V3* plane);   // the middle joint of a limb
 
 // ---- lean part drawing (pebs_draw.c)
 void lean_begin(void);
