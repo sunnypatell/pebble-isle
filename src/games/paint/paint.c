@@ -33,6 +33,10 @@ void prof_add(int k, u64 t0) { g_prof[k] += ticks_to_microsecs(gettime() - t0) /
 #define CORAL        rgb(255, 94, 87)
 
 static inline V3 W(float x, float y, float z) { return arena_to_world(G.org, x, y, z); }
+// effects are written in arena units. gravity stays the world's, so speeds shrink with the root
+#define FX_V 0.775f
+static void fxs(FxKind k, V3 at, V3 vel, GXColor c, float size, float life) { fx_spawn(k, at, v3_scale(vel, FX_V), c, size * ARENA_S, life); }
+static void fxb(FxKind k, V3 at, int n, float speed, GXColor c, float size) { fx_burst(k, at, n, speed * FX_V, c, size * ARENA_S); }
 static inline float dist2(float ax, float az, float bx, float bz) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz); }
 
 static int s_fail_logs;
@@ -174,12 +178,11 @@ static void layout(int which) {
 // ---------------------------------------------------------------- cameras
 
 static void play_camera(Camera* c) {
-    float k = UI_W / UI_H < 1.5f ? 1.18f : 1.0f;
-    // solved so the far curb sits just under the timer and the near curb just above the score chips
-    c->target = W(0, 0, 2.5f);
-    c->eye = W(0, 30.0f * k, 2.5f + 16.0f * k);
+    // solved so the far curb sits just under the clock and the near one just above the chips, on both aspects
+    c->target = W(0, 0, 1.86f);
+    c->eye = W(0, 30.57f, 27.51f);
     c->up = v3(0, 1, 0);
-    c->fovy = 42;
+    c->fovy = 32;
     c->znear = 0.5f;
     c->zfar = 400;
 }
@@ -192,7 +195,8 @@ static void current_camera(Camera* out) {
         c.target = W(0, 0.5f, 0);
     } else if (G.phase == PH_COUNT) {
         float u = ease_in_out(saturate((G.count_t + 0.5f) / 3.2f));
-        V3 eye0 = W(-11.5f, 6.5f, 17.5f), tgt0 = W(0, 0.8f, 1.0f);
+        // every start corner stays above the score chips for the whole sweep, on 4:3 too
+        V3 eye0 = W(-13, 13, 27), tgt0 = W(0, -0.6f, 2.4f);
         c.eye = v3_lerp(eye0, c.eye, u);
         c.target = v3_lerp(tgt0, c.target, u);
     } else if (G.phase == PH_TALLY || G.phase == PH_RESULT) {
@@ -208,7 +212,7 @@ static void current_camera(Camera* out) {
     }
     if (G.shake > 0.001f) {
         float a = G.shake, t = G.phase_t;
-        V3 o = v3(sinf(t * 41) * a, sinf(t * 37 + 1) * a * 0.6f, cosf(t * 43) * a);
+        V3 o = v3_scale(v3(sinf(t * 41) * a, sinf(t * 37 + 1) * a * 0.6f, cosf(t * 43) * a), ARENA_S);
         c.eye = v3_add(c.eye, o);
         c.target = v3_add(c.target, v3_scale(o, 0.6f));
     }
@@ -307,7 +311,7 @@ static void init(const MatchSetup* s) {
     g_arena_s = sinf(g_arena_yaw);
     world_set_time(TIME_DAY);
     // the plaza's regulars gather round the square to watch
-    world_life_focus(G.org, ARENA_HALF * 1.45f);
+    world_life_focus(G.org, ARENA_HALF * ARENA_S * 1.45f);
     G.rng.s = s->seed * 747796405u + 2891336453u;
     art_init();
     play_camera(&G.cam_play);
@@ -415,7 +419,7 @@ static void credit(int i, const PaintResult* r, float x, float z, bool show) {
     bool was = p->super >= 1;
     p->super = minf(1, p->super + units / CHARGE_CELLS * catchup);
     if (!was && p->super >= 1) {
-        fx_spawn(FX_RING, W(p->x, 0.05f, p->z), v3(0, 0, 0), paint_color(i), 1.6f, 0.45f);
+        fxs(FX_RING, W(p->x, 0.05f, p->z), v3(0, 0, 0), paint_color(i), 1.6f, 0.45f);
         sfx_play(SFX_SPARKLE, 0.5f, 1.2f, pan_of(p->x, p->z));
         rumble(i, 6);
     }
@@ -453,8 +457,8 @@ static void stun(int v, int by, float t) {
     float pan = pan_of(p->x, p->z);
     sfx_play(SFX_HIT, 0.9f, t > 1.2f ? 0.85f : 1.0f, pan);
     sfx_play(SFX_VOICE_OOF, 0.7f, voice_pitch(v), pan);
-    fx_burst(FX_DROP, W(p->x, PEB_SCALE * 0.9f, p->z), 12, 3.5f, paint_color(by), 0.2f);
-    fx_burst(FX_SPARK, W(p->x, PEB_SCALE * 1.1f, p->z), 6, 3.0f, rgb(255, 250, 230), 0.22f);
+    fxb(FX_DROP, W(p->x, PEB_SCALE * 0.9f, p->z), 12, 3.5f, paint_color(by), 0.2f);
+    fxb(FX_SPARK, W(p->x, PEB_SCALE * 1.1f, p->z), 6, 3.0f, rgb(255, 250, 230), 0.22f);
     popup_event(by, p->x, p->z, "Direct hit");
     rumble(v, 16);
     rumble(by, 6);
@@ -480,9 +484,9 @@ static void land(Bomb* b) {
     }
     V3 at = W(b->x1, 0.08f, b->z1);
     GXColor c = paint_color(o);
-    fx_burst(FX_DROP, at, b->mega ? 20 : 10, b->mega ? 7.5f : 5.0f, c, b->mega ? 0.34f : 0.24f);
-    fx_burst(FX_PUFF, at, b->mega ? 6 : 3, 1.6f, color_lerp(c, WHITE, 0.5f), b->mega ? 0.9f : 0.5f);
-    if (b->mega) fx_spawn(FX_RING, at, v3(0, 0, 0), WHITE, MEGA_R * 1.6f, 0.5f);
+    fxb(FX_DROP, at, b->mega ? 20 : 10, b->mega ? 7.5f : 5.0f, c, b->mega ? 0.34f : 0.24f);
+    fxb(FX_PUFF, at, b->mega ? 6 : 3, 1.6f, color_lerp(c, WHITE, 0.5f), b->mega ? 0.9f : 0.5f);
+    if (b->mega) fxs(FX_RING, at, v3(0, 0, 0), WHITE, MEGA_R * 1.6f, 0.5f);
     G.shake = maxf(G.shake, b->mega ? 0.32f : 0.07f);
     sfx_play(SFX_SPLAT, b->mega ? 1.0f : 0.75f, b->mega ? 0.72f : rng_range(&G.rng, 0.9f, 1.12f), pan_of(b->x1, b->z1));
     if (b->mega) sfx_play(SFX_SPLASH, 0.7f, 0.9f, pan_of(b->x1, b->z1));
@@ -535,7 +539,7 @@ static void start_dash(int i) {
     p->yaw = atan2f(dx, dz);
     p->squash_v = 4.0f;
     sfx_play(SFX_DASH, 0.6f, rng_range(&G.rng, 0.95f, 1.1f), pan_of(p->x, p->z));
-    fx_burst(FX_PUFF, W(p->x, 0.15f, p->z), 5, 1.6f, rgba(255, 255, 255, 200), 0.45f);
+    fxb(FX_PUFF, W(p->x, 0.15f, p->z), 5, 1.6f, rgba(255, 255, 255, 200), 0.45f);
     rumble(i, 4);
 }
 
@@ -568,7 +572,7 @@ static void bump(int i, int j) {
         face(p, FACE_GRIN, 0.8f);
     }
     sfx_play(SFX_BUMP, 0.8f, 1.0f, pan_of(o->x, o->z));
-    fx_burst(FX_SPARK, W(o->x, PEB_SCALE * 0.8f, o->z), 6, 2.5f, rgb(255, 250, 230), 0.22f);
+    fxb(FX_SPARK, W(o->x, PEB_SCALE * 0.8f, o->z), 6, 2.5f, rgb(255, 250, 230), 0.22f);
     G.shake = maxf(G.shake, 0.12f);
     G.hitpause = 3;
     rumble(i, 6);
@@ -610,10 +614,10 @@ static void burst(int i) {
     }
     V3 at = W(p->x, 0.1f, p->z);
     GXColor c = paint_color(i);
-    fx_spawn(FX_RING, at, v3(0, 0, 0), WHITE, r + 1.2f, 0.55f);
-    fx_spawn(FX_RING, at, v3(0, 0, 0), c, r + 0.4f, 0.7f);
-    fx_burst(FX_DROP, W(p->x, 0.5f, p->z), 24, 8.5f, c, 0.36f);
-    fx_burst(FX_PUFF, at, 8, 3.0f, color_lerp(c, WHITE, 0.6f), 1.0f);
+    fxs(FX_RING, at, v3(0, 0, 0), WHITE, r + 1.2f, 0.55f);
+    fxs(FX_RING, at, v3(0, 0, 0), c, r + 0.4f, 0.7f);
+    fxb(FX_DROP, W(p->x, 0.5f, p->z), 24, 8.5f, c, 0.36f);
+    fxb(FX_PUFF, at, 8, 3.0f, color_lerp(c, WHITE, 0.6f), 1.0f);
     G.hitpause = 5;
     G.shake = maxf(G.shake, 0.45f);
     G.flash_t = 0.22f;
@@ -657,8 +661,8 @@ static void process_loops(void) {
             snprintf(buf, sizeof buf, "Encircled +%.1f%%", 100.0f * got / grid_paintable());
             popup_event(i, cx, cz, buf);
             world_life_react(LIFE_CHEER);
-            fx_spawn(FX_RING, W(cx, 0.05f, cz), v3(0, 0, 0), paint_color(i), sqrtf(got) * CELL * 0.9f + 0.8f, 0.5f);
-            fx_burst(FX_DROP, W(cx, 0.1f, cz), 10, 3.0f, paint_color(i), 0.2f);
+            fxs(FX_RING, W(cx, 0.05f, cz), v3(0, 0, 0), paint_color(i), sqrtf(got) * CELL * 0.9f + 0.8f, 0.5f);
+            fxb(FX_DROP, W(cx, 0.1f, cz), 10, 3.0f, paint_color(i), 0.2f);
             sfx_play(SFX_COMBO, 0.7f, 1.0f, pan_of(cx, cz));
             face(p, FACE_GRIN, 0.9f);
             rumble(i, 8);
@@ -717,12 +721,12 @@ static void step_pickups(void) {
         float prev = pk->t;
         pk->t += DT;
         if (prev < 0.42f && pk->t >= 0.42f) {
-            fx_spawn(FX_RING, W(pk->x, 0.05f, pk->z), v3(0, 0, 0), WHITE, 1.6f, 0.45f);
+            fxs(FX_RING, W(pk->x, 0.05f, pk->z), v3(0, 0, 0), WHITE, 1.6f, 0.45f);
             sfx_play(SFX_LAND, 0.5f, 1.2f, pan_of(pk->x, pk->z));
         }
         if (pk->t > pk->life) {
             pk->alive = false;
-            fx_burst(FX_PUFF, W(pk->x, 0.5f, pk->z), 5, 1.5f, WHITE, 0.6f);
+            fxb(FX_PUFF, W(pk->x, 0.5f, pk->z), 5, 1.5f, WHITE, 0.6f);
             continue;
         }
         if (pk->t < 0.42f || G.phase != PH_PLAY) continue;
@@ -734,7 +738,7 @@ static void step_pickups(void) {
             if (pk->kind == PK_ROLLER) p->roller_t = PICKUP_TIME;
             else if (pk->kind == PK_MEGA) p->mega = 1;
             else p->sneak_t = PICKUP_TIME;
-            fx_burst(FX_SPARK, W(pk->x, 0.7f, pk->z), 10, 4.0f, rgb(255, 246, 210), 0.3f);
+            fxb(FX_SPARK, W(pk->x, 0.7f, pk->z), 10, 4.0f, rgb(255, 246, 210), 0.3f);
             float pan = pan_of(pk->x, pk->z);
             sfx_play(SFX_COIN, 0.8f, 1.0f, pan);
             popup_event(i, pk->x, pk->z, PK_NAME[pk->kind]);
@@ -881,12 +885,12 @@ static void step_player(int i, bool act, bool rb, bool rd, bool rs) {
         p->fleck_t -= DT;
         if (p->fleck_t <= 0) {
             p->fleck_t = p->roller_t > 0 ? 0.09f : 0.2f;
-            fx_spawn(FX_DROP, W(p->x + fx, 0.12f, p->z + fz),
+            fxs(FX_DROP, W(p->x + fx, 0.12f, p->z + fz),
                      v3(rng_range(&G.rng, -0.8f, 0.8f), rng_range(&G.rng, 1.2f, 2.2f), rng_range(&G.rng, -0.8f, 0.8f)), paint_color(i),
                      0.1f, 0.4f);
         }
         if (p->sneak_t > 0 && ((G.play_frames + i) % 6) == 0)
-            fx_spawn(FX_PUFF, W(p->x, 0.15f, p->z), v3(0, 0.3f, 0), rgba(255, 255, 255, 160), 0.35f, 0.5f);
+            fxs(FX_PUFF, W(p->x, 0.15f, p->z), v3(0, 0.3f, 0), rgba(255, 255, 255, 160), 0.35f, 0.5f);
     }
 }
 
@@ -1043,7 +1047,7 @@ static void step_bombs(void) {
         if (!b->alive) continue;
         b->t += DT;
         b->spin += DT * 9;
-        if ((G.play_frames + k) % 6 == 0) fx_spawn(FX_DROP, bomb_pos(b), v3(0, -0.5f, 0), paint_color(b->owner), b->mega ? 0.15f : 0.09f, 0.3f);
+        if ((G.play_frames + k) % 6 == 0) fxs(FX_DROP, bomb_pos(b), v3(0, -0.5f, 0), paint_color(b->owner), b->mega ? 0.15f : 0.09f, 0.3f);
         if (b->t >= b->dur) land(b);
     }
     prof_add(PF_BOMBS, t0);
@@ -1207,7 +1211,7 @@ static void end_of_play(void) {
         G.stage_won = G.pct[0] >= st->target && (!st->must_win || G.pct[0] > rival);
         G.phase = PH_RESULT;
         sfx_play(G.stage_won ? SFX_FANFARE : SFX_AWW, 0.8f, 1.0f, 0);
-        if (G.stage_won) fx_burst(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 50, 6.0f, WHITE, 0.28f);
+        if (G.stage_won) fxb(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 50, 6.0f, WHITE, 0.28f);
         if (test_active())
             test_log("ladder: stage %d '%s' %s pct %.1f target %.0f best_rival %.1f", G.stage + 1, st->name, G.stage_won ? "CLEARED" : "missed",
                      G.pct[0], st->target, rival);
@@ -1312,7 +1316,7 @@ static bool update(void) {
                 for (int i = 0; i < G.n; i++) {
                     if (!((G.winner_mask >> i) & 1)) continue;
                     Player* p = &G.pl[i];
-                    fx_burst(FX_CONFETTI, W(p->x, PEB_SCALE * 1.6f, p->z), 70, 7.0f, WHITE, 0.3f);
+                    fxb(FX_CONFETTI, W(p->x, PEB_SCALE * 1.6f, p->z), 70, 7.0f, WHITE, 0.3f);
                     p->pose.squash = 0.3f;
                     sfx_play(SFX_VOICE_YAY, 0.8f, voice_pitch(i), 0);
                     rumble(i, 20);
@@ -1321,7 +1325,7 @@ static bool update(void) {
             if (G.revealed && ((int)(t * 60) % 20) == 0)
                 for (int i = 0; i < G.n; i++)
                     if ((G.winner_mask >> i) & 1)
-                        fx_burst(FX_CONFETTI, W(G.pl[i].x + rng_range(&G.rng, -2, 2), 6.0f, G.pl[i].z + rng_range(&G.rng, -2, 2)), 8, 2.0f, WHITE, 0.26f);
+                        fxb(FX_CONFETTI, W(G.pl[i].x + rng_range(&G.rng, -2, 2), 6.0f, G.pl[i].z + rng_range(&G.rng, -2, 2)), 8, 2.0f, WHITE, 0.26f);
             if (test_active() && t >= TALLY_RISE + TALLY_BARS * 0.55f && t < TALLY_RISE + TALLY_BARS * 0.55f + DT) test_shot("tally");
             if (test_active() && t >= rv + 0.6f && t < rv + 0.6f + DT) test_shot("winner");
             if (t >= rv + 1.0f || (t > 0.3f && skip_pressed())) G.finished = true;
@@ -1359,7 +1363,7 @@ static bool update(void) {
             if (G.phase_t < DT * 1.5f) {
                 bool all = G.best_stage >= LADDER_LEN;
                 sfx_play(all ? SFX_FANFARE : SFX_WHISTLE, 0.8f, 1.0f, 0);
-                if (all) fx_burst(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 80, 7.0f, WHITE, 0.3f);
+                if (all) fxb(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 80, 7.0f, WHITE, 0.3f);
                 if (test_active()) test_log("ladder: finished, stages cleared %d (best stage %d of %d), tries left %d", G.cleared, G.best_stage, LADDER_LEN, G.lives);
             }
             if (test_active() && G.phase_t >= 1.2f && G.phase_t < 1.2f + DT) test_shot("ladder_end");
@@ -1410,7 +1414,7 @@ static void draw_decals(void) {
         Player* p = &G.pl[i];
         V3 c = W(p->x, 0.03f, p->z);
         GXColor col = PLAYER_COLORS[i];
-        float r0 = 0.72f, r1 = 0.86f;
+        float r0 = 0.66f, r1 = 0.79f;
         // a crisp white ring keeps each peb readable on its own color; it fills as the burst charges
         art_ground_ring(c, r0, r1, 0, TAU_F, rgba(255, 255, 255, 235));
         if (p->super >= 1) {
@@ -1470,11 +1474,10 @@ static void draw_world(void) {
         Player* p = &G.pl[i];
         float s = PEB_SCALE;
         if (G.phase == PH_TALLY && G.revealed && ((G.winner_mask >> i) & 1)) s *= 1 + 0.3f * ease_out_cubic((G.phase_t - tally_reveal_time()) * 2.5f);
-        mtx_trs(pm[i], W(p->x, 0, p->z), p->yaw + g_arena_yaw, v3(s, s, s));
-        sh[i] = gfx_shadow_begin(W(p->x, s * 0.55f, p->z), s * 0.7f);
+        mtx_trs(pm[i], W(p->x, 0, p->z), p->yaw + g_arena_yaw, v3_scale(v3(s, s, s), ARENA_S));
+        sh[i] = gfx_shadow_begin(W(p->x, s * 0.55f, p->z), s * 0.7f * ARENA_S);
         if (sh[i] >= 0) {
-            // a silhouette needs no detail: the far lod keeps the triangle budget
-            peb_draw_lod(&G.setup.peb[i], &p->pose, pm[i], 2);
+            peb_draw_lod(&G.setup.peb[i], &p->pose, pm[i], 1);
             gfx_shadow_end();
         }
     }
@@ -1488,22 +1491,24 @@ static void draw_world(void) {
     art_prop_shadows(G.org, G.obs, G.nobs);
     art_draw_obstacles(G.org, G.obs, G.nobs, G.phase_t, G.water_col);
     for (int i = 0; i < G.n; i++) {
-        if (sh[i] >= 0) gfx_shadow_cast(sh[i], G.org.y + 0.016f, 0.5f);
-        gfx_shadow_blob(W(G.pl[i].x, 0.02f, G.pl[i].z), 0.3f * PEB_SCALE, 0.45f);
+        // both calls lift the shadow 3 cm themselves; keep it just clear of the paint
+        if (sh[i] >= 0) gfx_shadow_cast(sh[i], G.org.y - 0.016f, 0.5f);
+        gfx_shadow_blob(W(G.pl[i].x, -0.028f, G.pl[i].z), 0.3f * PEB_SCALE * ARENA_S, 0.45f);
     }
     for (int k = 0; k < MAX_BOMBS; k++) {
         const Bomb* b = &G.bombs[k];
         if (!b->alive) continue;
         V3 bp = bomb_pos(b);
-        float h = bp.y - G.org.y;
-        gfx_shadow_blob(v3(bp.x, G.org.y + 0.02f, bp.z), (b->mega ? 0.55f : 0.32f) * (1 - 0.1f * minf(h, 5)), 0.55f - 0.06f * minf(h, 5));
+        float h = (bp.y - G.org.y) / ARENA_S;
+        gfx_shadow_blob(v3(bp.x, G.org.y - 0.016f, bp.z), (b->mega ? 0.55f : 0.32f) * (1 - 0.1f * minf(h, 5)) * ARENA_S, 0.55f - 0.06f * minf(h, 5));
     }
     for (int k = 0; k < MAX_PICKUPS; k++)
-        if (G.pk[k].alive) gfx_shadow_blob(W(G.pk[k].x, 0.02f, G.pk[k].z), 0.42f, 0.4f * saturate(G.pk[k].t / 0.42f));
+        if (G.pk[k].alive) gfx_shadow_blob(W(G.pk[k].x, -0.026f, G.pk[k].z), 0.42f * ARENA_S, 0.4f * saturate(G.pk[k].t / 0.42f));
 
     for (int i = 0; i < G.n; i++) {
         Player* p = &G.pl[i];
-        peb_draw(&G.setup.peb[i], &p->pose, pm[i]);
+        // four people are all there is to look at: full detail whatever their size on screen
+        peb_draw_lod(&G.setup.peb[i], &p->pose, pm[i], 0);
         if (p->roller_t > 0 && G.phase == PH_PLAY) art_draw_roller(W(p->x, 0, p->z), p->yaw + g_arena_yaw, i, 0);
         if (p->mega > 0) {
             float bob = sinf(G.phase_t * 5 + i) * 0.06f;
@@ -1704,7 +1709,7 @@ static void draw_hud(void) {
         for (int i = 0; i < G.n; i++) {
             Player* p = &G.pl[i];
             float ux, uy;
-            if (!gfx_project(W(p->x, PEB_SCALE * 1.3f + 0.45f, p->z), &ux, &uy)) continue;
+            if (!gfx_project(W(p->x, PEB_SCALE * 1.1f + 0.2f, p->z), &ux, &uy)) continue;
             char tag[24];
             if (is_human(i)) snprintf(tag, sizeof tag, p->super >= 1 && G.phase == PH_PLAY ? "P%d  Burst ready" : "P%d", i + 1);
             else snprintf(tag, sizeof tag, "%s", G.setup.peb[i].name);

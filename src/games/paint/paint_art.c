@@ -407,6 +407,7 @@ void art_free(void) {
 }
 
 static void at(Mtx m, V3 org, float x, float y, float z, float yaw, float s) {
+    s *= ARENA_S;
     mtx_trs(m, arena_to_world(org, x, y, z), yaw + g_arena_yaw, v3(s, s, s));
 }
 
@@ -441,7 +442,7 @@ void art_draw_arena(V3 org, float t) {
         float yaw = atan2f(-dz, dx);
         float sway = 0.1f * sinf(t * 1.3f + k * 1.7f);
         mtx_trs_euler(m, arena_to_world(org, spans[k][0], 2.6f, spans[k][1]), v3(sway, yaw + g_arena_yaw, 0),
-                      v3(sqrtf(dx * dx + dz * dz) / SPAN_L, 1, 1));
+                      v3(ARENA_S, ARENA_S, ARENA_S));
         gfx_draw(s_m[M_BUNTING], m, WHITE);
     }
     gfx_cull(GX_CULL_BACK);
@@ -480,7 +481,7 @@ void art_draw_obstacles(V3 org, const Obstacle* obs, int n, float t, GXColor wat
                 gfx_draw(s_m[M_CRATE], m, WHITE);
                 at(m, org, o->x + 0.18f, 1.12f, o->z + 0.1f, o->yaw + 0.5f, 1);
                 gfx_draw(s_m[M_CAN0 + (o->variant & 3)], m, WHITE);
-                mtx_trs_euler(m, arena_to_world(org, o->x - 0.22f, 1.16f, o->z - 0.15f), v3(1.45f, o->yaw + 0.8f + g_arena_yaw, 0), v3(1, 1, 1));
+                mtx_trs_euler(m, arena_to_world(org, o->x - 0.22f, 1.16f, o->z - 0.15f), v3(1.45f, o->yaw + 0.8f + g_arena_yaw, 0), v3(ARENA_S, ARENA_S, ARENA_S));
                 gfx_draw(s_m[M_BRUSH], m, WHITE);
                 break;
             case OB_BENCH:
@@ -493,6 +494,7 @@ void art_draw_obstacles(V3 org, const Obstacle* obs, int n, float t, GXColor wat
 
 void art_draw_bomb(V3 pos, int slot, float spin, float scale, float stretch, bool mega) {
     Mtx m;
+    scale *= ARENA_S;
     float sy = scale * (1 + stretch), sxz = scale / sqrtf(1 + maxf(stretch, -0.5f));
     mtx_trs_euler(m, pos, v3(spin * 0.3f, spin, 0), v3(sxz, sy, sxz));
     gfx_draw(s_m[M_BOMB], m, paint_color(slot));
@@ -509,6 +511,7 @@ void art_draw_bomb(V3 pos, int slot, float spin, float scale, float stretch, boo
 void art_draw_pickup(V3 pos, int kind, float t, float scale) {
     Mtx m;
     float yaw = t * 2.2f;
+    scale *= ARENA_S;
     switch (kind) {
         case PK_ROLLER:
             mtx_trs_euler(m, pos, v3(0, yaw, 0.35f), v3(scale, scale, scale));
@@ -528,7 +531,7 @@ void art_draw_pickup(V3 pos, int kind, float t, float scale) {
 
 void art_draw_roller(V3 pos, float yaw, int slot, float spin) {
     Mtx m;
-    mtx_trs(m, pos, yaw, v3(1, 1, 1));
+    mtx_trs(m, pos, yaw, v3(ARENA_S, ARENA_S, ARENA_S));
     gfx_draw(s_m[M_ROLLER_BODY], m, paint_color(slot));
     gfx_draw(s_m[M_ROLLER_HANDLE], m, WHITE);
 }
@@ -580,6 +583,7 @@ static inline void dv(V3 p, GXColor c) {
 }
 
 static void band(V3 c, float r0, float r1, float a0, float a1, GXColor c0, GXColor c1, int seg) {
+    r0 *= ARENA_S; r1 *= ARENA_S;
     GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (seg + 1) * 2);
     for (int s = 0; s <= seg; s++) {
         float a = a0 + (a1 - a0) * s / seg - g_arena_yaw, sx = sinf(a), sz = -cosf(a);
@@ -602,6 +606,7 @@ void art_ground_ring(V3 c, float r0, float r1, float a0, float a1, GXColor col) 
 
 void art_ground_disc(V3 c, float r, GXColor col) {
     int seg = 28;
+    r *= ARENA_S;
     GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT1, seg + 2);
     dv(c, col);
     GXColor e = with_alpha(col, 0);

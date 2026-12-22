@@ -10,6 +10,8 @@
 #include "../../core/pebs.h"
 
 // ---- arena and paint grid (local coords: arena center is the origin, y up) ----
+// one arena unit is this many world units: the players stand as tall as the townsfolk watching them
+#define ARENA_S       0.6f
 #define ARENA_HALF    10.0f
 #define ARENA_CORNER  3.0f
 #define GRID          96
@@ -25,7 +27,7 @@
 
 // ---- tuning ----
 #define PEB_R         0.42f
-#define PEB_SCALE     1.7f
+#define PEB_SCALE     2.0f
 #define RUN_SPEED     4.6f
 #define BOMB_RANGE    7.0f
 #define BOMB_COST     0.34f
@@ -46,10 +48,11 @@
 // the arena frame sits in the plaza at world_spot and turns with the clearing's natural facing
 extern float g_arena_yaw, g_arena_c, g_arena_s;
 static inline V3 arena_to_world(V3 org, float x, float y, float z) {
-    return v3(org.x + g_arena_c * x + g_arena_s * z, org.y + y, org.z - g_arena_s * x + g_arena_c * z);
+    x *= ARENA_S; z *= ARENA_S;
+    return v3(org.x + g_arena_c * x + g_arena_s * z, org.y + y * ARENA_S, org.z - g_arena_s * x + g_arena_c * z);
 }
 static inline void world_to_arena(V3 org, V3 w, float* x, float* z) {
-    float dx = w.x - org.x, dz = w.z - org.z;
+    float dx = (w.x - org.x) / ARENA_S, dz = (w.z - org.z) / ARENA_S;
     *x = g_arena_c * dx - g_arena_s * dz;
     *z = g_arena_s * dx + g_arena_c * dz;
 }
