@@ -197,12 +197,13 @@ static void collar(const CRow* r, int n, int seg, int lod, float gap, float dip,
     for (int j = 0; j < n; j++) {
         if (r[j].lod < lod) continue;
         int b = pb_count();
+        float sink = lod == PL_MED && n > 4 && prev < 0 ? 0.008f : 0;   // a standing collar's foot, under the coarse shoulders
         for (int i = 0; i <= seg; i++) {
             float t = (float)i / seg, phi = gap > 0 ? lerpf(gap, TAU_F - gap, t) : TAU_F * t;
             // the falling edge draws down into a point either side of the opening
             float d = gap > 0 ? minf(phi, TAU_F - phi) - gap : 9;
             float pt = point * smoothstep(0.75f, 0.0f, d) * smoothstep(0.004f, 0.02f, r[j].out);
-            V3 p = neckline(phi, r[j].out + pt * 0.12f + (lod == PL_MED && j < 2 ? 0.003f : 0), r[j].up - pt, dip);
+            V3 p = neckline(phi, r[j].out + pt * 0.12f + (lod == PL_MED && j < 2 ? 0.003f : 0), r[j].up - pt - sink, dip);
             bb_v(p, BU_TORSO, ink, r[j].sh);
         }
         if (prev >= 0 && !r[j].cut)
@@ -340,10 +341,10 @@ static const int SEG_LEG[PL_COUNT] = {16, 9, 5, 4};
 static const int SEG_SHOE[PL_COUNT] = {20, 10, 6, 4};
 
 static void neck(int seg, int lod) {
-    // from inside the collar up into the skull, so a turning head keeps it joined
+    // from inside the collar up into the skull. it bends above the collar, not through it
     Ring r[] = {
         {BU_TORSO, INK_SKIN, PL_FAR, 0, 1.03f * TL, 0.0530f, 0.0470f, 0, -0.004f, 0.8f}, {BU_TORSO, INK_SKIN, PL_FULL, 0, 1.165f * TL, 0.0452f, 0.0420f, 0, -0.005f, 0.92f},
-        {BU_TORSO, INK_SKIN, PL_HERO, 0, 1.25f * TL, 0.0428f, 0.0405f, 0, -0.005f, 0.9f}, {BU_HEAD, INK_SKIN, PL_FAR, 0, -0.098f, 0.0430f, 0.0420f, 0, -0.018f, 0.74f},
+        {BU_TORSO, INK_SKIN, PL_MED, 0, 1.25f * TL, 0.0428f, 0.0405f, 0, -0.005f, 0.9f}, {BU_HEAD, INK_SKIN, PL_FAR, 0, -0.098f, 0.0430f, 0.0420f, 0, -0.018f, 0.74f},
     };
     if (lod == PL_FAR) r[0].rx = 0.0450f, r[0].rz = 0.0400f;
     loft(r, ARRAY_LEN(r), seg, lod);
