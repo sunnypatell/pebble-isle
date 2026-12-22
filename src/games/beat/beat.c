@@ -460,9 +460,7 @@ static u32 plan_button(int i) {
 }
 
 // how long a planned press is held: through a roll, a couple of frames otherwise
-static int plan_hold(int i) {
-    Player* P = &B.pl[i];
-    const Note* n = &B.note[i][P->plan_note];
+static int plan_hold(const Note* n) {
     if (n->kind != NT_ROLL) return 2;
     return (int)((n->end - n->beat) * beat_spb() * 60.0f) + 4;
 }
@@ -513,7 +511,7 @@ static void cpu_play(int i) {
         int t = n->kind == NT_ROLL ? HIT_CENTER : n->type;
         if (P->plan_wrong) t = 1 - t;
         press(i, t);
-        P->hold_frames = n->kind == NT_ROLL ? plan_hold(i) : 0;
+        P->hold_frames = n->kind == NT_ROLL ? plan_hold(n) : 0;
     }
 }
 
@@ -529,7 +527,7 @@ static void bot_play(int i) {
     } else if (due) {
         if (!P->plan_skip) {
             btn = P->hold_btn = plan_button(i);
-            P->hold_frames = plan_hold(i) - 1;
+            P->hold_frames = plan_hold(&B.note[i][P->plan_note]) - 1;
         }
         P->plan_note = -1;
     } else if (P->hold_frames > 0) {
