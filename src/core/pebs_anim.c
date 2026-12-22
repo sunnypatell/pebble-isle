@@ -269,13 +269,15 @@ static void anim_throw(const Build* b, float charge, float release_t, bool have_
         r->head_yaw = -r->yaw * 0.6f;
         r->face = (have_t && release_t < 0.35f) ? FACE_SHOUT : FACE_DETERMINED;
         if (f < 0.4f) r->face = FACE_AUTO;
-        r->hand[1] = v3_lerp(r->hand[1], v3(sx * 0.4f, sy - 0.12f, -0.06f), f * k);
+        // the lead arm swings back past the hip
+        r->hand[1] = v3_lerp(r->hand[1], v3(sx + 0.05f, sy - 0.2f, -0.1f), f * k);
         r->foot_pitch[0] = 0.5f * k * f;
         r->foot[0].y = sole_lift(r->foot_pitch[0]);
     }
     // elbow trails the hand during the wind-up (bent), extends on release
     float reach = arm * (charge >= 0 ? lerpf(0.9f, 0.72f, c) : lerpf(0.72f, 1.0f, saturate(rel)));
-    V3 dir = v3(0.25f * sinf(th) * (th > 1.2f ? 1.6f : 0.4f), cosf(th), sinf(th));
+    // the hand passes outside the head, then crosses to the other hip
+    V3 dir = v3(lerpf(0.1f, 0.4f, smoothstep(0.9f, 1.6f, th)) * sinf(th) - 0.34f * maxf(0, cosf(th)), cosf(th), sinf(th));
     hand_at(r, 0, v3_add(sh, v3_scale(v3_norm(dir), reach)));
     r->thumb[0] = v3(0.6f, 0.2f, -0.4f);
     r->elbow_pole[0] = v3(-0.8f, -0.6f, -0.4f);
