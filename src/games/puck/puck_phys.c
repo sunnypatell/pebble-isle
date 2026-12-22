@@ -193,7 +193,8 @@ V2 zone_centroid(const Zone* z) {
 // ---------------------------------------------------------------- helpers
 
 static void ev_push(int kind, int puck, int slot, int goal, V2 at, V2 n, float speed) {
-    if (g_ph.nev >= MAX_EVENTS) {
+    // room is kept for goals: a rattling puck may flood the list, a score must get through
+    if (g_ph.nev >= (kind == EV_GOAL ? MAX_EVENTS : MAX_EVENTS - MAX_PUCKS)) {
         g_ph.ev_dropped++;
         return;
     }
@@ -318,7 +319,13 @@ void puck_place(int i, V2 p, V2 v) {
     P->live = true;
     P->p = p;
     P->v = v;
-    P->last_touch = -1;
+    P->last_touch = P->rival_touch = -1;
+}
+
+static void touch(Puck* P, int mi) {
+    if (P->last_touch == mi) return;
+    P->rival_touch = P->last_touch;
+    P->last_touch = mi;
 }
 
 void phys_reset(void) {
@@ -391,7 +398,7 @@ static void resolve_mallet(Puck* P, int pi, int mi, float t) {
         if (fabsf(v2_dot(tan, n)) < 0.05f && v2_dot(tan, mv) < 0) tan = v2_scale(tan, -1);
         float sp = clampf(v2_len(mv) * 1.1f + 0.3f, 0.4f, 5.0f);
         P->v = v2_add(v2_scale(tan, sp), v2_scale(v2_norm(wn), 0.25f));
-        P->last_touch = mi;
+        touch(P, mi);
         ev_push(EV_SQUEEZE, pi, mi, -1, P->p, n, sp);
         return;
     }
@@ -403,7 +410,7 @@ static void resolve_mallet(Puck* P, int pi, int mi, float t) {
     float boost = m->heavy ? 0.38f : (m->lunge_t > 0 ? 0.2f : 0);
     P->v = v2_add(v2_add(mv, w), v2_scale(n, boost * push));
     cap_speed(&P->v, PUCK_MAX);
-    P->last_touch = mi;
+    touch(P, mi);
     P->spin += v2_cross(n, mv) * 6;
     ev_push(EV_MALLET, pi, mi, -1, v2_add(mp, v2_scale(n, m->r)), n, -vn);
 }

@@ -24,15 +24,16 @@
 #define PLAY_TIME   120.0f
 #define FRENZY_AT   25.0f          // seconds left when the extra pucks drop
 #define INTRO_TIME  3.0f
-#define GOAL_TIME   1.7f
+#define GOAL_TIME   1.75f
 #define SERVE_TIME  0.7f
 #define FINISH_TIME 2.4f
 #define TALLY_TIME  3.6f
 #define SHOT_CLOCK  8.0f
 #define TRAIL       10
 #define REC_N       96
-#define REPLAY_FR   72             // frames of play the match-point replay shows
-#define REPLAY_TIME 2.4f
+#define WIN_HOLD    0.5f           // the winning goal drops in full view before the replay cuts in
+#define REPLAY_FR   78             // frames the replay shows, that half second included
+#define REPLAY_RATE 30.0f          // recorded frames a second: half speed
 #define LADDER_TIME 75.0f
 
 // ---------------------------------------------------------------- the solo ladder
@@ -115,7 +116,8 @@ static char s_ann[48];
 static float s_ann_t;
 static float s_rail_snd_t;
 static Rec s_rec[REC_N];
-static int s_rec_head, s_rec_count, s_rep_goal, s_rep_end;
+static int s_rec_head, s_rec_count, s_rep_end, s_rep_n, s_goal_at;
+static bool s_won, s_own_goal;
 static Puck s_saved_puck[MAX_PUCKS];
 static Mallet s_saved_mal[MAX_MALLETS];
 
@@ -394,7 +396,7 @@ static void build_match(int mode) {
         }
     memset(s_score, 0, sizeof s_score);
     s_clock = 0;
-    s_frenzy = s_overtime = s_time_up = false;
+    s_frenzy = s_overtime = s_time_up = s_won = s_own_goal = false;
     s_rec_count = s_rec_head = 0;
     s_last_scorer = -1;
     s_serve_side = (int)((setup->seed + (st ? s_stage : 0)) % (u32)s_nside);
@@ -648,28 +650,33 @@ static int leader_side(void) {
 
 static void after_match(void);
 
-static void start_replay(int goal) {
+// the winning goal again at half speed: the run-up, the drop and the first of the celebration
+static void start_replay(void) {
     memcpy(s_saved_puck, g_ph.puck, sizeof s_saved_puck);
     memcpy(s_saved_mal, g_ph.mal, sizeof s_saved_mal);
-    s_rep_goal = goal;
     s_rep_end = s_rec_head;
+    s_rep_n = s_rec_count < REPLAY_FR ? s_rec_count : REPLAY_FR;
     s_pt = 0;
-    sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
-    if (s_rec_count >= REPLAY_FR) s_phase = PH_REPLAY;
+    if (s_rep_n >= REPLAY_FR / 2) s_phase = PH_REPLAY;
     else after_match();
 }
 
+// a goal belongs to the last rival who played the puck, even when the guard helps it in; -1 if none did
+static int shooter(const Puck* P, int conceder) {
+    if (P->last_touch >= 0 && s_pl[P->last_touch].side != conceder) return P->last_touch;
+    if (P->rival_touch >= 0 && s_pl[P->rival_touch].side != conceder) return P->rival_touch;
+    return -1;
+}
+
 static void goal_scored(const Event* e) {
-    if (s_phase != PH_PLAY) return;
-    int conceder = g_ph.t.goal[(int)e->goal].side, scorer = -1;
-    int slot = e->slot;
-    if (g_mode != MODE_FFA) scorer = 1 - conceder;
-    else if (slot >= 0 && s_pl[slot].side != conceder) scorer = s_pl[slot].side;
-    if (slot >= 0) {
-        if (s_pl[slot].side == conceder) s_pl[slot].own_goals++;
-        else s_pl[slot].goals++;
-    }
+    int conceder = g_ph.t.goal[(int)e->goal].side;
+    int slot = shooter(&g_ph.puck[(int)e->puck], conceder);
+    int scorer = g_mode != MODE_FFA ? 1 - conceder : slot >= 0 ? s_pl[slot].side : -1;
+    if (slot >= 0) s_pl[slot].goals++;
+    else if (e->slot >= 0) s_pl[(int)e->slot].own_goals++;
     if (scorer >= 0) s_score[scorer]++;
+    s_own_goal = slot < 0;
+    s_goal_at = e->goal;
     s_ngoals++;
     s_last_scorer = scorer;
     s_serve_side = conceder;
@@ -682,7 +689,6 @@ static void goal_scored(const Event* e) {
     s_flash = 0.5f;
     scene_cheer(2.2f);
     world_life_react(scorer >= 0 ? LIFE_CHEER : LIFE_GASP);
-    if (scorer < 0) announce("Own goal");
     for (int i = 0; i < s_nmal; i++) {
         Player* P = &s_pl[i];
         bool win = P->side == scorer, lose = P->side == conceder;
@@ -700,14 +706,29 @@ static void goal_scored(const Event* e) {
     test_log("puck goal: side %d concedes, side %d scores (%d %d %d %d) at %.1fs, shot by slot %d, speed %.2f", conceder, scorer, s_score[0],
              s_score[1], s_score[2], s_score[3], s_clock, slot, e->speed);
     if (s_shot_first_goal < 0) s_shot_first_goal = 20;
-    int live = 0;
-    for (int i = 0; i < MAX_PUCKS; i++) live += g_ph.puck[i].live;
-    bool won = scorer >= 0 && (s_score[scorer] >= s_win || s_overtime);
-    if (won) start_replay(e->goal);
-    else if (live == 0) {
-        s_phase = PH_GOAL;
-        s_pt = 0;
+}
+
+static int pucks_live(void) {
+    int n = 0;
+    for (int i = 0; i < MAX_PUCKS; i++) n += g_ph.puck[i].live;
+    return n;
+}
+
+// counts every goal of this step before deciding what they mean: two pucks can drop together
+static void count_goals(void) {
+    if (s_phase != PH_PLAY && s_phase != PH_SERVE) return;
+    int n = s_ngoals;
+    for (int k = 0; k < g_ph.nev; k++)
+        if (g_ph.ev[k].kind == EV_GOAL) goal_scored(&g_ph.ev[k]);
+    if (s_ngoals == n) return;
+    int lead = leader_side();
+    s_won = lead >= 0 && (s_score[lead] >= s_win || s_overtime);
+    if (!s_won && pucks_live()) {
+        if (s_last_scorer < 0) announce("Own goal. No point.");
+        return;
     }
+    s_phase = PH_GOAL;
+    s_pt = 0;
 }
 
 static void update_pucks_visual(void) {
@@ -767,6 +788,46 @@ static void shot_clock(void) {
     }
 }
 
+// ---------------------------------------------------------------- replay
+
+static void record(void) {
+    Rec* r = &s_rec[s_rec_head];
+    r->live = r->sink = 0;
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        Puck* P = &g_ph.puck[i];
+        r->pp[i] = P->p;
+        r->py[i] = P->y;
+        r->pa[i] = P->ang;
+        if (P->live) r->live |= (u8)(1 << i);
+        if (P->sinking) r->sink |= (u8)(1 << i);
+    }
+    for (int i = 0; i < s_nmal; i++) r->mp[i] = g_ph.mal[i].p;
+    s_rec_head = (s_rec_head + 1) % REC_N;
+    if (s_rec_count < REC_N) s_rec_count++;
+}
+
+static float replay_time(void) { return s_rep_n / REPLAY_RATE; }
+static bool replay_scored(void) { return s_pt >= replay_time() - WIN_HOLD * 60 / REPLAY_RATE; }
+static const Rec* rec_at(int f) { return &s_rec[(s_rep_end - s_rep_n + clampi(f, 0, s_rep_n - 1) + REC_N * 2) % REC_N]; }
+
+static void replay_apply(void) {
+    float f = s_pt * REPLAY_RATE;
+    int k = (int)f;
+    const Rec *a = rec_at(k), *b = rec_at(k + 1);
+    f -= k;
+    for (int i = 0; i < MAX_PUCKS; i++) {
+        Puck* P = &g_ph.puck[i];
+        P->live = (a->live >> i) & 1;
+        P->sinking = (a->sink >> i) & 1;
+        // half speed falls between recorded frames, except across a puck appearing
+        float u = ((a->live | a->sink) & (b->live | b->sink)) >> i & 1 ? f : 0;
+        P->p = v2_lerp(a->pp[i], b->pp[i], u);
+        P->y = lerpf(a->py[i], b->py[i], u);
+        P->ang = lerpf(a->pa[i], b->pa[i], u);
+    }
+    for (int i = 0; i < s_nmal; i++) g_ph.mal[i].p = v2_lerp(a->mp[i], b->mp[i], f);
+}
+
 // ---------------------------------------------------------------- pebs
 
 // where a player stands: along their side of the table, following their mallet within limits
@@ -809,8 +870,10 @@ static void pebs_update(void) {
         P->at = v3_lerp(P->at, goal, 1 - expf(-6.0f * DT));
         PebAnim a = moved > 0.06f ? PEB_WALK : PEB_IDLE;
         PebFace face = FACE_DETERMINED;
-        P->mood_t -= DT;
-        if (P->mood_t > 0) {
+        // nobody reacts to a goal the replay has not shown yet
+        bool mood = P->mood_t > 0 && (s_phase != PH_REPLAY || replay_scored());
+        if (s_phase != PH_REPLAY || mood) P->mood_t -= DT;
+        if (mood) {
             a = P->mood;
             face = P->face;
         }
@@ -831,38 +894,6 @@ static void pebs_update(void) {
         P->yaw = approach_angle(P->yaw, base_yaw + clampf(wrap_pi(look - base_yaw), -0.6f, 0.6f), 8.0f);
     }
     scene_update(s_phase == PH_TALLY);
-}
-
-// ---------------------------------------------------------------- replay
-
-static void record(void) {
-    Rec* r = &s_rec[s_rec_head];
-    r->live = r->sink = 0;
-    for (int i = 0; i < MAX_PUCKS; i++) {
-        Puck* P = &g_ph.puck[i];
-        r->pp[i] = P->p;
-        r->py[i] = P->y;
-        r->pa[i] = P->ang;
-        if (P->live) r->live |= (u8)(1 << i);
-        if (P->sinking) r->sink |= (u8)(1 << i);
-    }
-    for (int i = 0; i < s_nmal; i++) r->mp[i] = g_ph.mal[i].p;
-    s_rec_head = (s_rec_head + 1) % REC_N;
-    if (s_rec_count < REC_N) s_rec_count++;
-}
-
-static void replay_apply(void) {
-    int f = clampi((int)(s_pt / REPLAY_TIME * REPLAY_FR), 0, REPLAY_FR - 1);
-    const Rec* r = &s_rec[(s_rep_end - REPLAY_FR + f + REC_N * 2) % REC_N];
-    for (int i = 0; i < MAX_PUCKS; i++) {
-        Puck* P = &g_ph.puck[i];
-        P->p = r->pp[i];
-        P->y = r->py[i];
-        P->ang = r->pa[i];
-        P->live = (r->live >> i) & 1;
-        P->sinking = (r->sink >> i) & 1;
-    }
-    for (int i = 0; i < s_nmal; i++) g_ph.mal[i].p = r->mp[i];
 }
 
 // ---------------------------------------------------------------- autotest
@@ -1039,13 +1070,12 @@ static bool update(void) {
             for (int i = 0; i < s_nmal; i++) g_ph.mal[i].target = g_ph.mal[i].p;
         phys_step();
         handle_events();
-        for (int k = 0; k < g_ph.nev; k++)
-            if (g_ph.ev[k].kind == EV_GOAL) goal_scored(&g_ph.ev[k]);
+        count_goals();
     }
     if (replay) replay_apply();
     else {
         update_pucks_visual();
-        if (s_phase == PH_PLAY) record();
+        if (s_phase == PH_PLAY || s_phase == PH_SERVE || s_phase == PH_GOAL) record();
     }
     // snapshot for the cpus' delayed view
     g_hist_head = (g_hist_head + 1) % HIST;
@@ -1075,11 +1105,6 @@ static bool update(void) {
                 s_frenzy = true;
                 drop_frenzy();
             }
-            if (s_frenzy && !s_overtime) {
-                int live = 0;
-                for (int i = 0; i < MAX_PUCKS; i++) live += g_ph.puck[i].live;
-                if (live == 0) serve(s_serve_side);
-            }
             if (s_clock >= limit && !s_overtime) {
                 s_clock = limit;
                 if (leader_side() < 0 && (s_n > 1 || s_ladder)) {
@@ -1096,7 +1121,9 @@ static bool update(void) {
             }
             break;
         case PH_GOAL:
-            if (s_pt >= GOAL_TIME) {
+            if (s_won && s_pt >= WIN_HOLD) {
+                start_replay();
+            } else if (!s_won && s_pt >= GOAL_TIME) {
                 s_phase = PH_SERVE;
                 s_pt = 0;
                 serve(s_serve_side);
@@ -1109,7 +1136,7 @@ static bool update(void) {
             }
             break;
         case PH_REPLAY:
-            if (s_pt >= REPLAY_TIME) {
+            if (s_pt >= replay_time()) {
                 memcpy(g_ph.puck, s_saved_puck, sizeof s_saved_puck);
                 memcpy(g_ph.mal, s_saved_mal, sizeof s_saved_mal);
                 sfx_play(SFX_CHEER, 0.7f, 1.0f, 0);
@@ -1163,7 +1190,7 @@ static void camera_for_frame(void) {
         fov = lerpf(40, fov, u);
     } else if (s_phase == PH_REPLAY) {
         // low behind the shot, looking into the mouth it went through
-        const Goal* G = &g_ph.t.goal[s_rep_goal];
+        const Goal* G = &g_ph.t.goal[s_goal_at];
         V2 in = v2_scale(G->out, -1), side = v2_perp(G->out);
         V2 e = v2_add(v2_add(G->c, v2_scale(in, 1.85f)), v2_scale(side, 0.7f)), t = v2_add(G->c, v2_scale(in, 0.45f));
         eye = v3(e.x, 0.62f, e.z);
@@ -1399,7 +1426,7 @@ static void draw_hud(void) {
     d2_begin();
     if (s_phase == PH_REPLAY) {
         // letterbox and a replay plate: the cut reads as a broadcast replay
-        float k = ease_out_cubic(saturate(s_pt / 0.25f)) * (1 - smoothstep(REPLAY_TIME - 0.25f, REPLAY_TIME, s_pt));
+        float len = replay_time(), k = ease_out_cubic(saturate(s_pt / 0.25f)) * (1 - smoothstep(len - 0.25f, len, s_pt));
         d2_rect(0, 0, UI_W, 46 * k, rgb(8, 10, 16));
         d2_rect(0, UI_H - 46 * k, UI_W, 46 * k, rgb(8, 10, 16));
         float x = UI_SAFE_X + 8, y = 60;

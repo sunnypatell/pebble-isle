@@ -97,6 +97,7 @@ typedef struct {
     float y, vy;               // drop animation height
     int goal;                  // goal it went into
     int last_touch;            // slot, -1 = nobody
+    int rival_touch;           // the slot that touched it before last_touch
     float slow_t;              // seconds below the keep-alive speed
     float trail_t;
 } Puck;
