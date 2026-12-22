@@ -400,15 +400,13 @@ static void bb_end(void) {
 
 // camera-facing strip through n points, each with its own half width and color
 enum { LANE_GLOW, LANE_CLOTH };
-static void strip(const V3* p, const float* w, const GXColor* c, int n, int lane, bool closed) {
+static void strip(const V3* p, const float* w, const GXColor* c, int n, int lane) {
     if (n < 2) return;
-    int m = closed ? n + 1 : n;
     float tv = lane == LANE_GLOW ? 0.25f : 0.75f;
-    gfx_count((u32)((m - 1) * 2), 0);
-    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (u16)(m * 2));
-    for (int j = 0; j < m; j++) {
-        int k = j % n;
-        V3 a = p[closed ? (k + n - 1) % n : k > 0 ? k - 1 : 0], b = p[closed ? (k + 1) % n : k < n - 1 ? k + 1 : n - 1];
+    gfx_count((u32)((n - 1) * 2), 0);
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (u16)(n * 2));
+    for (int k = 0; k < n; k++) {
+        V3 a = p[k > 0 ? k - 1 : 0], b = p[k < n - 1 ? k + 1 : n - 1];
         V3 along = v3_sub(b, a), view = v3_sub(s_eye, p[k]), side = v3_cross(along, view);
         float l = v3_len(side), z = maxf(-v3_dot(view, s_cf), 0.0f);
         // seen end on a strip has no width; closing it there keeps it from twisting over itself
@@ -428,7 +426,7 @@ static void line3(V3 a, V3 b, float half, GXColor c) {
     V3 p[2] = {a, b};
     float w[2] = {half, half};
     GXColor col[2] = {c, c};
-    strip(p, w, col, 2, LANE_CLOTH, false);
+    strip(p, w, col, 2, LANE_CLOTH);
 }
 
 // ---------------------------------------------------------------- rings
@@ -519,22 +517,54 @@ static void draw_rings(const GlView* v) {
     ring_light(false);
 }
 
-// soft light all around a hoop. it runs along the tube and always turns to the camera, so it is a
-// complete halo from any side; sweep adds a brighter arc that travels round
+// soft light all around a hoop. it is laid out on the ellipse the hoop makes on screen: one band runs
+// outward from the tube and one inward, scaled along its two axes, so it is whole from any side and
+// never folds over itself. sweep adds a brighter arc that travels round
 static void hoop_glow(const GlRing* k, float R, float half, GXColor c, float alpha, float sweep) {
     enum { N = 48 };
     int n = g.nviews > 2 ? 24 : N;
-    V3 p[N];
-    float w[N];
-    GXColor col[N];
+    float x[N], y[N], d[N], mx = 0, my = 0, near = 1e9f;
     for (int i = 0; i < n; i++) {
         float a = TAU_F * i / n;
-        p[i] = v3_add(k->pos, v3_add(v3_scale(k->a, cosf(a) * R), v3_scale(k->b, sinf(a) * R)));
-        w[i] = half;
-        float s = 0.5f + 0.5f * cosf(a - g.t * 2.4f);
-        col[i] = with_alpha(c, alpha * (1.0f - sweep + sweep * s * s));
+        V3 p = v3_add(k->pos, v3_add(v3_scale(k->a, cosf(a) * R), v3_scale(k->b, sinf(a) * R)));
+        guVector o;
+        guVecMultiply(s_view, &p, &o);
+        d[i] = -o.z;
+        near = minf(near, d[i]);
+        if (near < 1.0f) return;
+        mx += x[i] = o.x / d[i];
+        my += y[i] = o.y / d[i];
     }
-    strip(p, w, col, n, LANE_GLOW, true);
+    alpha *= smoothstep(1.0f, 4.0f, near);
+    mx /= n;
+    my /= n;
+    float xx = 0, xy = 0, yy = 0;
+    for (int i = 0; i < n; i++) {
+        float u = x[i] - mx, v = y[i] - my;
+        xx += u * u; xy += u * v; yy += v * v;
+    }
+    float mid = (xx + yy) / n, dif = (xx - yy) / n, off = 2.0f * xy / n, root = sqrtf(dif * dif + off * off);
+    float ra = maxf(sqrtf(mid + root), 1e-4f), rb = maxf(sqrtf(maxf(mid - root, 0)), 1e-4f);
+    float th = 0.5f * atan2f(off, dif), ct = cosf(th), st = sinf(th);
+    for (int in = 0; in < 2; in++) {
+        gfx_count((u32)(n * 2), 0);
+        GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (u16)((n + 1) * 2));
+        for (int j = 0; j <= n; j++) {
+            int i = j % n;
+            float w = half / d[i], wb = in ? minf(w, rb) : w, s = in ? -1.0f : 1.0f, t = 0.5f + 0.5f * cosf(TAU_F * i / n - g.t * 2.4f);
+            float u = x[i] - mx, v = y[i] - my, pa = (u * ct + v * st) * (1.0f + s * minf(w, in ? ra : w) / ra), pb = (v * ct - u * st) * (1.0f + s * wb / rb);
+            GXColor col = with_alpha(c, alpha * (1.0f - sweep + sweep * t * t));
+            // a tube's width further back, so the light never cuts into the hoop itself
+            float z = d[i] + k->radius * 0.06f;
+            GX_Position3f32(x[i] * z, y[i] * z, -z);
+            GX_Color4u8(col.r, col.g, col.b, col.a);
+            GX_TexCoord2f32(0.5f, 0.25f);
+            GX_Position3f32((mx + pa * ct - pb * st) * z, (my + pa * st + pb * ct) * z, -z);
+            GX_Color4u8(col.r, col.g, col.b, col.a);
+            GX_TexCoord2f32(0.5f - 0.5f * wb / w, 0.25f);
+        }
+        GX_End();
+    }
 }
 
 // a pass knocks a crown of light off the hoop. it flies on with the glider that went through
@@ -559,7 +589,7 @@ static void draw_crowns(const GlView* v) {
             V3 p[2] = {v3_add(v3_add(at, v3_scale(vel, t)), v3(0, -5.0f * t * t, 0)), v3_add(v3_add(at, v3_scale(vel, back)), v3(0, -5.0f * back * back, 0))};
             float near = smoothstep(1.5f, 5.0f, v3_dist(p[0], s_eye)), w[2] = {0.085f, 0.02f};
             GXColor col[2] = {with_alpha(c, life * near), with_alpha(c, 0)};
-            strip(p, w, col, 2, LANE_GLOW, false);
+            strip(p, w, col, 2, LANE_GLOW);
         }
     }
     direct_end();
@@ -609,7 +639,7 @@ static void draw_ring_fx(const GlView* v) {
                 V3 p[3] = {top, v3_add(top, v3(0, 14, 0)), v3_add(top, v3(0, 44, 0))};
                 float bw = 0.5f + d * 0.008f, w[3] = {bw, bw * 0.8f, bw * 0.3f};
                 GXColor c[3] = {with_alpha(L.glow, 0.7f * far), with_alpha(L.glow, 0.42f * far), with_alpha(L.glow, 0)};
-                strip(p, w, c, 3, LANE_GLOW, false);
+                strip(p, w, c, 3, LANE_GLOW);
             }
         }
         direct_end();
@@ -662,7 +692,7 @@ static void draw_scarf(const GlRacer* r, GXColor c) {
         w[i] = (0.045f + 0.03f * u) * (0.86f + 0.14f * fold);
         col[i] = color_scale(c, 0.86f + 0.2f * fold * (0.3f + 0.7f * u));
     }
-    strip(p, w, col, N, LANE_CLOTH, false);
+    strip(p, w, col, N, LANE_CLOTH);
 }
 
 // harness straps and the rigging wires: hairlines that stay smooth at any size
@@ -719,7 +749,7 @@ static void draw_racer_fx(const GlView* v) {
                 // thins out toward its end and never streaks across the lens
                 c[k] = with_alpha(tc, minf(vis, 1.0f) * 0.85f * (1.0f - u) * smoothstep(1.5f, 5.0f, v3_dist(p[k], s_eye)));
             }
-            strip(p, w, c, n, LANE_GLOW, false);
+            strip(p, w, c, n, LANE_GLOW);
         }
     }
     direct_end();
@@ -797,7 +827,7 @@ static void draw_updrafts(void) {
                 w[k] = 0.1f + 0.12f * sinf(PI_F * q);
                 c[k] = rgba(240, 249, 255, (u8)(150 * near * sinf(PI_F * q) * smoothstep(0.02f, 0.2f, y) * (1.0f - smoothstep(0.75f, 0.98f, y))));
             }
-            strip(p, w, c, WN, LANE_GLOW, false);
+            strip(p, w, c, WN, LANE_GLOW);
         }
         direct_end();
         int motes = 28;
