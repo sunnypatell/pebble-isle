@@ -66,7 +66,6 @@ static void update(void) {
         if (k == 0) {
             s_nudge = false;
             studio_open(-1, &scene_menu);
-            if (bot_on()) app_goto(studio_probe(&scene_menu));
         } else if (k == 1) {
             s_nudge = false;
             app_goto(&scene_menu);

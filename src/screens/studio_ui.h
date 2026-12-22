@@ -6,37 +6,42 @@
 #include "../core/common.h"
 
 // immediate-mode widgets for peb studio: pointer first, d-pad navigable. widgets register
-// every frame; d-pad moves focus spatially between last frame's widgets
+// every frame; the d-pad moves the focus spatially between them
 
 typedef struct {
     bool hover, focus, clicked, held;
+    bool fired;     // the click, then repeats while the button stays down (steppers)
     float hot;      // smoothed hover/focus 0..1
     float press;    // smoothed press 0..1
 } SuState;
 
+// the remote that drives the studio, as of this drawn frame
+typedef struct {
+    int  chan;              // -1 with no remote connected
+    u32  down, held;
+    bool valid;             // pointer on screen
+    float x, y, vx;
+} SuPad;
+
+void su_reset(int chan);                 // a new visit: this remote drives until another one is picked up
+void su_update(void);                    // every simulation step: gathers presses for the next drawn frame
+const SuPad* su_pad(void);
+bool su_pressed(u32 mask);
 void su_begin(bool input_enabled);
 void su_end(void);
 SuState su_item(int id, float x, float y, float w, float h);
+SuState su_zone(int id, float x, float y, float w, float h);   // answers the pointer only
 // drag widgets: x in 0..1 across the rect while held or nudged with left/right
 SuState su_slider(int id, float x, float y, float w, float h, float* value);
-bool su_find(int id, float* cx, float* cy);
 bool su_rect(int id, float* x, float* y, float* w, float* h);
-// while blocked, widgets draw but neither react nor join navigation (under a dialog)
-void su_block(bool on);
-void su_focus(int id);
+void su_focus(int id);                   // where the d-pad's focus is, or starts from after pointing
 int  su_focused(void);
-bool su_pointer_active(void);
+bool su_by_pointer(void);
 
-// look
-#define SU_INK    rgb(44, 50, 62)
-#define SU_SUB    rgb(112, 120, 136)
-#define SU_RULE   rgb(218, 223, 230)
-#define SU_PANEL  rgb(250, 251, 252)
-#define SU_ACCENT rgb(41, 182, 236)
-void su_panel(float x, float y, float w, float h);
-void su_card(float x, float y, float w, float h, const SuState* s, bool selected);
-void su_button(float x, float y, float w, float h, const SuState* s, const char* label, int style);   // 0 plain, 1 primary, 2 quiet
-void su_lock_badge(float cx, float cy, float s);
-void su_star_cost(float x, float y, int stars, float size, GXColor c);
+// a tile is a framed well, its art drawn between the two calls: soft ring hovered, solid ring chosen
+void su_tile_begin(float* x, float* y, float* w, float* h, const SuState* s, GXColor top, GXColor bottom);
+void su_tile_end(float x, float y, float w, float h, const SuState* s, bool chosen, int stars);   // stars > 0: locked, and its cost
+void su_button(float x, float y, float w, float h, const SuState* s, const char* label, int style, int glyph);   // ui_button styles
+void su_chip(float x, float y, float w, float h, const SuState* s, bool on, const char* label, float size);
 
 #endif

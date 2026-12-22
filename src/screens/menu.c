@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 // main menu: a stack of angled bars on the left, the beach gang live on the right
 #include "stage.h"
+#include "studio.h"
 #include "../core/version.h"
 
 #include <stdio.h>
@@ -84,7 +85,7 @@ static void update(void) {
     switch (k) {
         case M_PARTY: flow_begin_session(true, pad); app_goto(&scene_players); break;
         case M_FREE: flow_begin_session(false, pad); app_goto(&scene_players); break;
-        case M_STUDIO: app_goto(&scene_roster); break;
+        case M_STUDIO: studio_open_roster(&scene_menu); break;
         case M_RECORDS: app_goto(&scene_records); break;
         case M_OPTIONS: app_goto(&scene_options); break;
     }

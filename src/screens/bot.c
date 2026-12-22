@@ -5,9 +5,10 @@
 // each state and checks the flow's invariants. matches are played by each game's
 // own test bot; this one stays hands-off until the results screen.
 #include "flow.h"
-#include "studio.h"
+#include "studio_ui.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 typedef enum { B_WAIT_SCENE, B_WAIT, B_SHOT, B_CLICK, B_MOVE, B_PRESS, B_WAIT_COND, B_FP_PICK, B_DRAG, B_CALL, B_LOOP, B_FINISH } BKind;
 typedef bool (*BFn)(void);
@@ -37,6 +38,7 @@ static u32 s_hold;
 static int s_hold_frames;
 static bool s_release_pending;
 static u32 s_plays_before;
+static int s_who;                 // remote the script drives
 
 bool bot_on(void) {
     if (s_on < 0) s_on = test_active() && !strcmp(test_get("mode", ""), "flow");
@@ -219,15 +221,12 @@ static void build(void) {
         wait_s(0.9f); shot("records");
         press(BTN_RIGHT); wait_s(0.5f); shot("records_page2");
         press(BTN_B); wait_scene("menu", 5);
-        // studio, last: the creator owns its own autotest hooks
-        click("menu.studio"); wait_scene("roster", 5);
+        // studio: open the first peb, look, back out
+        click("menu.studio"); wait_scene("studio", 5);
         wait_s(0.8f); shot("roster");
-        click("roster.0");
-        wait_scene("studio", 6);
-        wait_s(1.5f); shot("studio");
-        press(BTN_B);
-        wait_scene("roster", 14);
-        wait_s(0.5f); shot("roster_back");
+        click("su.800"); wait_s(0.4f); click("confirm.yes");
+        wait_s(1.0f); shot("studio");
+        press(BTN_B); wait_s(0.7f); shot("roster_back");
         press(BTN_B); wait_scene("menu", 5);
         wait_s(0.4f);
         add(B_FINISH, NULL, 0, 0, NULL, 5);
@@ -300,11 +299,15 @@ static void expand(char* out, int n, const char* fmt) {
 }
 
 // a click: glide to the target, settle, tap A. returns true when finished
+static bool find_target(const char* id, float* x, float* y, float* w, float* h) {
+    return strncmp(id, "su.", 3) ? ui_target_find(id, x, y, w, h) : su_rect(atoi(id + 3), x, y, w, h);
+}
+
 static bool run_click(const char* id, bool press_it) {
     float x, y, w, h;
     switch (s_sub) {
         case 0:
-            if (!ui_target_find(id, &x, &y, &w, &h)) return false;
+            if (!find_target(id, &x, &y, &w, &h)) return false;
             // aim a little off-center, the way a hand would
             begin_move(x + w * (0.5f + 0.12f * sinf(s_pc * 1.7f)), y + h * (0.5f + 0.1f * cosf(s_pc * 2.3f)));
             s_sub = 1; s_sub_t = 0;
@@ -328,7 +331,7 @@ static bool run_step(BStep* st) {
     switch (st->kind) {
         case B_WAIT_SCENE:
             if (strcmp(sc, st->s) || app_transitioning() || app_scene_time() < 0.35f) return false;
-            if (strcmp(st->s, "match") && strcmp(st->s, "studio")) sim_hold(0, 0);
+            if (strcmp(st->s, "match")) sim_hold(s_who, 0);
             return true;
         case B_WAIT: return s_step_t >= st->f;
         case B_SHOT: {
@@ -428,29 +431,4 @@ void bot_tick(void) {
         sim_hold(0, 0);
         s_release_pending = false;
     }
-}
-
-// ---------------------------------------------------------------- studio probe
-
-// wraps the creator so the bot keeps ticking while it is open (it is not our scene)
-static const Scene* s_probe_ret;
-static float s_probe_t;
-static void probe_enter(void) { s_probe_t = 0; if (scene_studio.enter) scene_studio.enter(); }
-static void probe_update(void) {
-    s_probe_t += DT;
-    if (scene_studio.update) scene_studio.update();
-    bot_tick();
-    if (s_probe_t > 9 && !app_transitioning()) {
-        test_log("WARN: studio did not return after B; forcing back");
-        s_probe_t = -100;
-        app_goto(s_probe_ret);
-    }
-}
-static void probe_draw(void) { if (scene_studio.draw) scene_studio.draw(); }
-static void probe_leave(void) { if (scene_studio.leave) scene_studio.leave(); }
-static const Scene s_probe = {"studio", probe_enter, probe_update, probe_draw, probe_leave};
-
-const Scene* studio_probe(const Scene* return_to) {
-    s_probe_ret = return_to;
-    return &s_probe;
 }

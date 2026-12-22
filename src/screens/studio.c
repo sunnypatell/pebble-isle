@@ -3,29 +3,19 @@
 // peb studio: the character creator. a roster of saved pebs, an editor with a live 3d
 // preview and rendered part pickers, and import from the console's own miis
 #include "studio.h"
-#include "studio_roster.h"
+#include "flow.h"
 #include "studio_ui.h"
-#include "ui.h"
-#include "../core/audio.h"
-#include "../core/crowd.h"
-#include "../core/draw2d.h"
-#include "../core/input.h"
 #include "../core/mii_import.h"
 #include "../core/pebs_internal.h"
-#include "../core/progress.h"
-#include "../core/save.h"
-#include "../core/test.h"
 
 #include <stdio.h>
 #include <ogc/lwp_watchdog.h>
 
-extern const Scene scene_title;
-
 typedef enum { V_ROSTER, V_EDIT, V_IMPORT, V_CAST } View;
-typedef enum { DLG_NONE, DLG_CARD, DLG_DELETE, DLG_DISCARD } Dlg;
-enum { T_BODY, T_FACE, T_EYES, T_BROWS, T_MOUTH, T_HAIR, T_HAT, T_COLORS, T_SIZE, T_NAME, T_COUNT };
-static const char* TAB_NAMES[T_COUNT] = {"Body", "Face", "Eyes", "Brows", "Mouth", "Hair", "Hat", "Colors", "Size", "Name"};
-enum { G_BODY, G_SKIN, G_TOGGLE, G_EYES, G_BROWS, G_MOUTH, G_HAIR, G_HAIRC, G_HAT, G_OUTFIT, G_SHAPE, G_NOSE, G_EYEC };
+enum { DLG_CARD, DLG_DELETE, DLG_DISCARD };
+enum { T_BODY, T_SIZE, T_FACE, T_EYES, T_BROWS, T_MOUTH, T_HAIR, T_EXTRAS, T_HAT, T_NAME, T_COUNT };
+static const char* TAB_NAMES[T_COUNT] = {"Body", "Size", "Face", "Eyes", "Brows", "Mouth", "Hair", "Extras", "Hat", "Name"};
+enum { G_BODY, G_SKIN, G_TOGGLE, G_EYES, G_BROWS, G_MOUTH, G_HAIR, G_HAIRC, G_HAT, G_OUTFIT, G_SHAPE, G_NOSE, G_EYEC, G_GLASSES, G_BEARD };
 
 // widget ids
 #define ID_TAB 100
@@ -43,40 +33,42 @@ enum { G_BODY, G_SKIN, G_TOGGLE, G_EYES, G_BROWS, G_MOUTH, G_HAIR, G_HAIRC, G_HA
 #define ID_CARD 800
 #define ID_NEW 830
 #define ID_IMPORT 831
-#define ID_DONE 832
 #define ID_BACK 833
 #define ID_CAST_BTN 834
 #define ID_PAGE_PREV 835
 #define ID_PAGE_NEXT 836
-#define ID_FOUND 850
-#define ID_CAST_CARD 870
 #define ID_HAIR_PREV 837
 #define ID_HAIR_NEXT 838
+#define ID_FOUND 850
+#define ID_CAST_CARD 870
 #define ID_ADJ 3000
-#define ID_DLG 900
 
-static View s_view;
+static View s_view, s_next_view;
+static int s_next_focus;
+static float s_veil;               // a quick dip through dark between views
+static int s_veil_dir;             // 1 covering, -1 clearing
 static int s_index = -1;
 static bool s_direct, s_pending;
 static const Scene* s_return;
 static Peb s_edit, s_orig;
 static int s_tab;
-static float s_yaw, s_t;
+static float s_tab_t, s_yaw, s_zoom, s_t;
 static float s_react_t;
 static PebAnim s_react_anim;
 static PebFace s_react_face;
 static PebPose s_pose;
-static Dlg s_dlg;
-static int s_dlg_card;
+static UiConfirm s_conf;
+static int s_dlg, s_dlg_card;
+static char s_dlg_title[32];
 static char s_toast[64];
 static float s_toast_t = 9;
 static bool s_shift = true;
-static Peb s_found[ROSTER_MAX];
-static int s_nfound;
-static bool s_added[ROSTER_MAX];
+static Peb s_found[MII_DB_MAX];
+static int s_nfound, s_page;
 static Mesh* s_stage;
-static int s_cast_page;
-static int s_grid_off, s_hair_page;   // option grids can show one page of a longer list
+static int s_hair_page;
+
+static bool wide(void) { return UI_W > 700; }
 
 // ------------------------------------------------------------------ helpers
 
@@ -92,6 +84,11 @@ static void toast(const char* s) {
     s_toast_t = 0;
 }
 
+static void refuse(const char* why) {
+    toast(why);
+    sfx_play(SFX_UI_ERROR, 0.6f, 1, 0);
+}
+
 static void react(PebAnim a, PebFace f, float dur) {
     s_react_anim = a;
     s_react_face = f;
@@ -99,37 +96,63 @@ static void react(PebAnim a, PebFace f, float dur) {
     s_pose.t = 0;
 }
 
+static void go(View v, int focus) {
+    s_next_view = v;
+    s_next_focus = focus;
+    s_veil_dir = 1;
+}
+
+static void ask(int dlg, const char* title, const char* body, const char* yes, const char* no, const char* alt, bool danger) {
+    s_dlg = dlg;
+    snprintf(s_dlg_title, sizeof s_dlg_title, "%s", title);
+    ui_confirm_open(&s_conf, s_dlg_title, body, yes, no, danger);
+    s_conf.alt = alt;
+}
+
+static bool roster_full(void) { return g_save.roster_count >= ROSTER_MAX; }
+
+// what the card did with it: never claim a save that only lives until the console is switched off
+static void saved_toast(const char* what) {
+    char b[64];
+    bool ok = flow_save();
+    if (ok) snprintf(b, sizeof b, "%s", what);
+    else snprintf(b, sizeof b, save_available() ? "Couldn't write to the SD card" : "Kept until you quit: no SD card");
+    toast(b);
+    if (!ok) sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
+}
+
+// swaps unlockable parts that have not been earned for free ones; true if anything changed
+static bool free_parts(Peb* p) {
+    bool swapped = false;
+    if (locked(UNLOCK_HAT, p->hat)) { p->hat = 0; swapped = true; }
+    if (locked(UNLOCK_HAIR, p->hair)) { p->hair = 1; swapped = true; }
+    if (locked(UNLOCK_OUTFIT, p->outfit)) { p->outfit = 4; swapped = true; }
+    if (locked(UNLOCK_EYES, p->eyes)) { p->eyes = 0; swapped = true; }
+    if (locked(UNLOCK_MOUTH, p->mouth)) { p->mouth = 0; swapped = true; }
+    return swapped;
+}
+
 static void leave_editor(void) {
-    s_dlg = DLG_NONE;
-    if (s_direct) {
-        app_goto(s_return ? s_return : &scene_title);
-    } else {
-        s_view = V_ROSTER;
-        su_focus(ID_CARD + (s_index >= 0 ? s_index : 0));
-    }
+    if (s_direct) app_goto(s_return);
+    else go(V_ROSTER, ID_CARD + (s_index >= 0 ? s_index : 0));
 }
 
 static void open_editor(int index) {
-    s_index = index;
-    if (index >= 0 && index < g_save.roster_count) {
+    s_index = index >= 0 && index < g_save.roster_count ? index : -1;
+    if (s_index >= 0) {
         s_edit = g_save.roster[index];
     } else {
-        s_index = -1;
         peb_random(&s_edit, (u32)(app_time() * 1000) + g_save.roster_count * 77);
-        // fresh pebs start on free parts
-        if (locked(UNLOCK_HAT, s_edit.hat)) s_edit.hat = 0;
-        if (locked(UNLOCK_HAIR, s_edit.hair)) s_edit.hair = 1;
-        if (locked(UNLOCK_OUTFIT, s_edit.outfit)) s_edit.outfit = 4;
-        if (locked(UNLOCK_EYES, s_edit.eyes)) s_edit.eyes = 0;
-        if (locked(UNLOCK_MOUTH, s_edit.mouth)) s_edit.mouth = 0;
+        free_parts(&s_edit);
     }
     s_orig = s_edit;
-    s_view = V_EDIT;
     s_tab = T_BODY;
-    s_yaw = 0;
+    s_tab_t = -10;
+    s_yaw = s_zoom = 0;
+    s_hair_page = s_edit.hair / 12;
     s_shift = s_edit.name[0] == 0;
     react(PEB_WAVE, FACE_HAPPY, 1.4f);
-    su_focus(ID_TAB);
+    go(V_EDIT, ID_TAB);
 }
 
 // a new peb that starts from one of the sample cast. their unlockable gear stays on display
@@ -137,28 +160,24 @@ static void open_editor(int index) {
 static void open_editor_from(const Peb* src) {
     open_editor(-1);
     s_edit = *src;
-    bool swapped = false;
-    if (locked(UNLOCK_HAT, s_edit.hat)) { s_edit.hat = 0; swapped = true; }
-    if (locked(UNLOCK_HAIR, s_edit.hair)) { s_edit.hair = 1; swapped = true; }
-    if (locked(UNLOCK_OUTFIT, s_edit.outfit)) { s_edit.outfit = 4; swapped = true; }
-    if (locked(UNLOCK_EYES, s_edit.eyes)) { s_edit.eyes = 0; swapped = true; }
-    if (locked(UNLOCK_MOUTH, s_edit.mouth)) { s_edit.mouth = 0; swapped = true; }
+    if (free_parts(&s_edit)) toast("Locked items swapped for free ones");
     s_orig = s_edit;
+    s_hair_page = s_edit.hair / 12;
     s_shift = false;
-    if (swapped) toast("Locked items swapped for free ones");
 }
 
 static void save_edit(void) {
     if (s_index < 0) {
-        if (g_save.roster_count >= ROSTER_MAX) { toast("The roster is full"); sfx_play(SFX_UI_ERROR, 0.7f, 1, 0); return; }
+        if (roster_full()) { refuse("The roster is full"); return; }
         s_index = g_save.roster_count++;
+        g_save.trophies[s_index] = 0;
     }
+    for (int n = (int)strlen(s_edit.name); n > 0 && s_edit.name[n - 1] == ' ';) s_edit.name[--n] = 0;
     if (!s_edit.name[0]) snprintf(s_edit.name, sizeof s_edit.name, "%s", peb_random_name(s_index * 13 + 5));
     g_save.roster[s_index] = s_edit;
-    save_commit();
-    sfx_play(SFX_UI_SELECT, 0.8f, 1.1f, 0);
+    sfx_play(SFX_UI_CONFIRM, 0.8f, 1, 0);
     test_log("studio: saved slot %d (%s)", s_index, s_edit.name);
-    toast("Saved");
+    saved_toast("Saved");
     leave_editor();
 }
 
@@ -168,9 +187,10 @@ static void delete_card(int i) {
         g_save.roster[k] = g_save.roster[k + 1];
         g_save.trophies[k] = g_save.trophies[k + 1];
     }
-    g_save.roster_count--;
-    save_commit();
-    toast("Deleted");
+    // the next peb made in this slot starts without somebody else's trophies
+    g_save.trophies[--g_save.roster_count] = 0;
+    saved_toast("Deleted");
+    su_focus(g_save.roster_count ? ID_CARD + clampi(i, 0, g_save.roster_count - 1) : ID_NEW);
 }
 
 // ------------------------------------------------------------------ 3d bits
@@ -181,703 +201,748 @@ static void light(void) {
     gfx_fog_off();
 }
 
-static void full_body(const Peb* p, const PebPose* pose, float x, float y, float w, float h, float yaw, int flags, bool stage) {
+static void full_body(const Peb* p, float x, float y, float w, float h, float t) {
     gfx_inset_begin(x, y, w, h);
-    float aspect = w / maxf(h, 1);
-    float span = 0.62f / minf(1.0f, aspect * 1.1f);
-    float dist = span / tanf(15 * PI_F / 180.0f);
-    Camera c = {{0, 0.72f, dist}, {0, 0.53f, 0}, {0, 1, 0}, 30, 0.1f, 30};
+    float span = 0.6f / minf(1.0f, w / maxf(h, 1) * 1.35f);
+    Camera c = {{0, 0.66f, span / tanf(13 * PI_F / 180.0f)}, {0, 0.53f, 0}, {0, 1, 0}, 26, 0.1f, 30};
     gfx_camera(&c);
     light();
-    if (stage) {
-        Mtx m;
-        mtx_trs(m, v3(0, -0.02f, 0), 0, v3(0.5f, 0.02f, 0.5f));
-        gfx_draw_soft(s_stage, m, rgb(236, 240, 246));
-    }
     gfx_shadow_blob(v3(0, 0, 0), 0.26f, 0.45f);
-    Mtx m;
-    mtx_trs(m, v3(0, 0, 0), yaw, v3(1, 1, 1));
-    peb_draw_ex(p, pose, m, h > 200 ? PL_HERO : PL_FULL, PL_FULL, flags);
-    gfx_inset_end();
-}
-
-static void bust(const Peb* p, float x, float y, float w, float h, float t, int flags) {
-    gfx_inset_begin(x, y, w, h);
-    Build b;
-    peb_build(p, &b);
-    float hy = b.head_y + 0.025f;
-    float span = 0.245f;
-    float dist = span / tanf(12 * PI_F / 180.0f);
-    Camera c = {{dist * 0.15f, hy + 0.04f, dist}, {0, hy, 0}, {0, 1, 0}, 24, 0.05f, 20};
-    gfx_camera(&c);
-    light();
     PebPose pose;
     pose_reset(&pose);
     pose.t = t;
     Mtx m;
-    mtx_trs(m, v3(0, 0, 0), 0.2f, v3(1, 1, 1));
+    mtx_trs(m, v3(0, 0, 0), 0.35f, v3(1, 1, 1));
+    peb_draw_ex(p, &pose, m, PL_FULL, PL_FULL, DRAW_STATELESS);
+    gfx_inset_end();
+}
+
+// a head from a little to one side: aim is measured from its middle, span is half the height shown
+static void head_shot(const Peb* p, float x, float y, float w, float h, V3 aim, float span, float yaw, int flags) {
+    gfx_inset_begin(x, y, w, h);
+    Build b;
+    peb_build(p, &b);
+    // sitting is the one pose everybody shares. it drops the hips to the floor: lift them back up
+    float drop = b.hip_y - 0.075f, hy = b.head_y - drop + aim.y, dist = span / minf(1.0f, w / maxf(h, 1) * 1.2f) / tanf(12 * PI_F / 180.0f);
+    Camera c = {{aim.x + dist * 0.15f, hy + 0.04f, aim.z + dist}, {aim.x, hy, aim.z}, {0, 1, 0}, 24, 0.05f, 20};
+    gfx_camera(&c);
+    light();
+    PebPose pose;
+    pose_reset(&pose);
+    pose.anim = PEB_SIT;
+    pose.look_x = 0.01f;
+    Mtx m;
+    mtx_trs(m, v3(0, 0, 0), yaw, v3(1, 1, 1));
     peb_draw_ex(p, &pose, m, PL_FULL, PL_FULL, DRAW_STATELESS | DRAW_BUST | flags);
     gfx_inset_end();
 }
 
 // ------------------------------------------------------------------ chrome
 
-// the shared menu look: the island behind, an angled title bar
+// the editor and the cast cover nearly all of the island: they spend its triangles on people
 static void backdrop(const char* title, const char* sub) {
-    // the editor and the cast grid hide almost everything, so they skip the 3d island
-    if (s_view == V_EDIT || s_view == V_CAST) {
-        d2_begin();
-        d2_rect_grad(0, 0, UI_W, UI_H, rgb(34, 66, 92), rgb(70, 118, 132));
+    if (s_view == V_ROSTER || s_view == V_IMPORT) {
+        ui_backdrop(0.95f);
     } else {
-        ui_backdrop(0.45f);
         d2_begin();
+        d2_rect_grad(0, 0, UI_W, UI_H, rgb(34, 50, 78), rgb(12, 18, 32));
+        d2_skew_rect_grad(UI_W * 0.30f, 0, 210, UI_H, 150, rgba(110, 180, 230, 20), rgba(110, 180, 230, 0));
+        d2_skew_rect_grad(UI_W * 0.62f, 0, 70, UI_H, 150, rgba(110, 180, 230, 16), rgba(110, 180, 230, 0));
     }
     ui_header(title, sub);
 }
 
 static void draw_toast(void) {
-    if (s_toast_t > 2.0f) return;
-    float a = saturate(s_toast_t * 6) * (1 - smoothstep(1.6f, 2.0f, s_toast_t));
-    text_font(FONT_UI);
-    float w = text_width(s_toast, 19) + 48;
-    float x = UI_W * 0.5f - w * 0.5f, y = 66 - 8 * (1 - ease_out_cubic(s_toast_t * 5));
-    d2_shadow(x, y + 3, w, 38, 5, 10, rgba(10, 24, 50, (u8)(60 * a)));
-    d2_rrect(x, y, w, 38, 5, rgba(44, 50, 62, (u8)(235 * a)));
-    d2_rect(x, y, 4, 38, with_alpha(SU_ACCENT, a));
-    text_draw(s_toast, UI_W * 0.5f + 2, y + 19, 19, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+    if (s_toast_t > 2.2f) return;
+    float e = ease_out_cubic(s_toast_t * 5), a = saturate(s_toast_t * 7) * (1 - smoothstep(1.9f, 2.2f, s_toast_t));
+    float w = ui_display_width(s_toast, 21) + 52, h = 38, x = UI_W - UI_MX - w - 9 + (1 - e) * 30, y = UI_SAFE_Y + 4;
+    ui_skew_shadow(x, y, w, h, 9, a);
+    d2_skew_rect(x, y, w, h, 9, ui_fade(UI_DARK, a));
+    d2_skew_rect(x - 10, y, 6, h, 9, ui_fade(UI_ACCENT, a));
+    ui_display(s_toast, x + w * 0.5f + 4, y + h * 0.5f, 21, ALIGN_CENTER, ui_fade(WHITE, a), NO_OUTLINE);
 }
 
-static void pointer(void) {
-    const Pad* p = &g_pad[0];
-    if (p->ptr_valid && su_pointer_active()) d2_pointer(p->px, p->py, 0, (p->held & BTN_A) ? 1 : 0, 1);
+static bool plate(int id, float x, float y, float w, float h, int icon, bool light_plate, bool on) {
+    SuState st = su_item(id, x, y, w, h);
+    ui_plate(x, y + st.press, w, h, icon, light_plate, on, st.hot, 1);
+    if (st.clicked && !on) sfx_play(SFX_UI_ERROR, 0.35f, 1, 0);
+    return st.fired && on;
 }
 
-// returns the clicked button (0..n-1) or -1
-static int dialog(const char* title, const char* body, const char* const* labels, int n) {
-    su_block(false);
-    d2_begin();
-    d2_rect(0, 0, UI_W, UI_H, rgba(20, 26, 40, 130));
-    float w = 420, h = 190, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f;
-    su_panel(x, y, w, h);
-    d2_rect(x, y, 4, h, SU_ACCENT);
-    text_font(FONT_DISPLAY);
-    text_draw(title, x + 28, y + 36, 26, ALIGN_LEFT, SU_INK, NO_OUTLINE);
-    text_font(FONT_UI);
-    if (body) text_draw(body, x + 28, y + 74, 17, ALIGN_LEFT, SU_SUB, NO_OUTLINE);
-    int hit = -1;
-    float bw = (w - 56 - (n - 1) * 12) / n;
-    for (int i = 0; i < n; i++) {
-        float bx = x + 28 + i * (bw + 12), by = y + h - 64;
-        SuState st = su_item(ID_DLG + i, bx, by, bw, 42);
-        su_button(bx, by, bw, 42, &st, labels[i], i == 0 ? 1 : 0);
-        if (st.clicked) hit = i;
-    }
-    return hit;
+static bool button(int id, float x, float y, float w, const char* label, int style, int glyph) {
+    SuState st = su_item(id, x, y, w, UI_BTN_H);
+    su_button(x, y, w, UI_BTN_H, &st, label, style, glyph);
+    return st.clicked;
 }
 
-// ------------------------------------------------------------------ editor pieces
+// ------------------------------------------------------------------ editor forms
 
-typedef void (*Thumb)(int i, float x, float y, float w, float h, bool locked);
+// one tab's controls stack from the top of the panel, each group under a small caption
+typedef struct { float x, y, w; } Form;
+#define GROUP_GAP 13.0f
+#define CAPTION_H 19.0f
 
-static int option_grid(int group, int n, int cols, float x, float y, float w, float h, int selected, Thumb thumb,
-                       int kind, float gap) {
-    int rows = (n + cols - 1) / cols;
-    float cw = (w - gap * (cols - 1)) / cols, ch = (h - gap * (rows - 1)) / rows;
-    int picked = -1;
+static void caption(Form* f, const char* s) {
+    ui_caps(s, f->x, f->y + 5, 12, ALIGN_LEFT, UI_INK_SOFT);
+    f->y += CAPTION_H;
+}
+
+static int choose(int i, bool lk, float pitch) {
+    if (lk) { refuse("Earn medals to unlock"); return -1; }
+    sfx_play(SFX_UI_SELECT, 0.6f, pitch, 0);
+    return i;
+}
+
+typedef void (*Art)(int i, float x, float y, float w, float h, bool lk);
+static const GXColor LOCK_TINT = {74, 82, 100, 255};
+
+// a grid of rendered options first..first+n-1; returns the picked index or -1
+static int tiles(Form* f, int group, int first, int n, int cols, float h, int chosen, Art art, int unlock, GXColor top, GXColor bottom) {
+    float gap = 6, w = (f->w - gap * (cols - 1)) / cols;
+    int picked = -1, rows = (n + cols - 1) / cols;
     for (int k = 0; k < n; k++) {
-        int i = s_grid_off + k;
-        float cx = x + (k % cols) * (cw + gap), cy = y + (k / cols) * (ch + gap);
-        bool lk = kind >= 0 && locked((UnlockKind)kind, i);
-        SuState st = su_item(OPT(group, i), cx, cy, cw, ch);
-        su_card(cx, cy, cw, ch, &st, i == selected);
-        if (!test_get_int("studio_nothumbs", 0)) thumb(i, cx + 3, cy + 3, cw - 6, ch - 6, lk);
-        if (lk) {
-            su_lock_badge(cx + cw - 15, cy + 15, 20);
-            d2_rrect(cx + 6, cy + ch - 24, 44, 18, 4, rgba(44, 50, 62, 220));
-            su_star_cost(cx + 9, cy + ch - 15, progress_unlock_cost((UnlockKind)kind, i), 13, WHITE);
-        }
-        if (st.clicked) {
-            if (lk) {
-                toast("Earn medals to unlock!");
-                sfx_play(SFX_UI_ERROR, 0.6f, 1, 0);
-            } else {
-                picked = i;
-                sfx_play(SFX_UI_SELECT, 0.6f, 1.0f + 0.03f * (i % 5), 0);
-            }
-        }
+        int i = first + k;
+        float x = f->x + (k % cols) * (w + gap), y = f->y + (k / cols) * (h + gap), tw = w, th = h;
+        bool lk = unlock >= 0 && locked((UnlockKind)unlock, i);
+        SuState st = su_item(OPT(group, i), x, y, w, h);
+        GXColor t0 = lk ? UI_DARK2 : top, t1 = lk ? UI_DARK : bottom;
+        su_tile_begin(&x, &y, &tw, &th, &st, t0, t1);
+        if (!test_get_int("studio_nothumbs", 0)) art(i, x, y, tw, th, lk);
+        su_tile_end(x, y, tw, th, &st, i == chosen, lk ? progress_unlock_cost((UnlockKind)unlock, i) : 0);
+        if (st.clicked) picked = choose(i, lk, 1.0f + 0.03f * (i % 5));
     }
+    f->y += rows * (h + gap) - gap + GROUP_GAP;
     return picked;
 }
 
-static void th_body(int i, float x, float y, float w, float h, bool lk) {
-    static const char* n[PEB_BODIES] = {"Tee & shorts", "Polo & chinos", "Track suit", "Zip jacket"};
+#define STUDIO_TOP rgb(240, 244, 249)
+#define STUDIO_BOTTOM rgb(205, 216, 230)
+
+static void art_body(int i, float x, float y, float w, float h, bool lk) {
+    static const char* one[PEB_BODIES] = {"Tee & shorts", "Polo & chinos", "Track suit", "Zip jacket"};
+    static const char* two[PEB_BODIES] = {"Tee &\nshorts", "Polo &\nchinos", "Track\nsuit", "Zip\njacket"};
     Peb p = s_edit;
     p.body = i;
-    PebPose pose;
-    pose_reset(&pose);
-    pose.t = s_t + i;
-    full_body(&p, &pose, x, y, w, h - 22, 0.35f, DRAW_STATELESS, false);
-    text_font(FONT_UI);
-    text_draw(n[i], x + w * 0.5f, y + h - 11, 16, ALIGN_CENTER, SU_INK, NO_OUTLINE);
+    float foot = wide() ? 26 : 38;
+    full_body(&p, x + 2, y + 4, w - 4, h - foot - 4, s_t + i);
+    d2_rrect(x, y + h - foot, w, foot, 5, rgba(255, 255, 255, 215));
+    text_draw(wide() ? one[i] : two[i], x + w * 0.5f, y + h - foot * 0.5f - (wide() ? 0 : 7), 13, ALIGN_CENTER, UI_INK, NO_OUTLINE);
 }
 
-static void th_hair(int i, float x, float y, float w, float h, bool lk) {
+static void art_hair(int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     p.hair = i;
     p.hat = 0;
-    bust(&p, x, y, w, h, s_t, lk ? DRAW_SILHOUETTE : 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.02f, 0), 0.215f, 0.2f, lk ? DRAW_SILHOUETTE : 0);
 }
 
-static void th_hat(int i, float x, float y, float w, float h, bool lk) {
+static void art_hat(int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     p.hat = i;
-    bust(&p, x, y, w, h, s_t, lk ? DRAW_SILHOUETTE : 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.05f, 0), 0.235f, 0.2f, lk ? DRAW_SILHOUETTE : 0);
 }
 
-static void icon_thumb(int kind, int i, float x, float y, float w, float h, bool lk) {
+static void art_glasses(int i, float x, float y, float w, float h, bool lk) {
+    Peb p = s_edit;
+    p.glasses = i;
+    p.extra &= ~PEB_EXTRA_GLASSES;
+    p.hat = 0;
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.005f, 0), 0.165f, 0.2f, 0);
+}
+
+static void art_beard(int i, float x, float y, float w, float h, bool lk) {
+    Peb p = s_edit;
+    p.facial_hair = i;
+    p.extra &= ~(PEB_EXTRA_MUSTACHE | PEB_EXTRA_BEARD | PEB_EXTRA_STUBBLE);
+    p.hat = 0;
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0.01f, -0.055f, 0), 0.125f, 0.2f, 0);
+}
+
+// the bare middle of the face, turned so the bridge and tip read against the cheek
+static void art_nose(int i, float x, float y, float w, float h, bool lk) {
+    Peb p = s_edit;
+    p.nose = i;
+    p.nose_y = 0;
+    p.hair = p.hat = p.glasses = p.facial_hair = 0;
+    p.extra &= PEB_EXTRA_FRECKLES | PEB_EXTRA_BLUSH;
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0.066f, -0.022f, 0.09f), 0.066f, 0.62f, 0);
+}
+
+// eyes, brows and mouths on the peb's own skin, edge to edge and without the player's placement
+static void art_part(int kind, int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     if (kind == 0) p.eyes = i;
     else if (kind == 1) p.brows = i;
     else p.mouth = i;
-    float iw = minf(w - 8, (h - 8) * 2), ih = iw * 0.5f;
-    face_icon_draw(kind, &p, x + w * 0.5f - iw * 0.5f, y + h * 0.5f - ih * 0.5f, iw, ih, lk ? rgb(70, 78, 94) : WHITE);
+    p.eye_y = p.eye_tilt = p.eye_size = p.brow_y = p.brow_tilt = p.brow_size = 0;
+    p.eye_gap = p.brow_gap = -7;   // the pair moves together so it can be shown larger
+    p.mouth_y = p.mouth_size = 0;
+    GXColor tint = lk ? LOCK_TINT : WHITE, skin = peb_skin(&p);
+    GXColor ground = rgb((u8)(skin.r * tint.r / 255), (u8)(skin.g * tint.g / 255), (u8)(skin.b * tint.b / 255));
+    d2_rrect(x, y, w, h, 5, ground);
+    // the art is twice as wide as tall: fit its features to the width and crop above and below
+    float iw = kind == 2 ? maxf(w * 1.1f, h * 1.7f) : maxf(w, h * 1.3f), ih = iw * 0.5f;
+    float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
+    GX_SetScissor((u32)((x + 4) * sx), (u32)((y + 1) * sy), (u32)((w - 8) * sx), (u32)((h - 2) * sy));
+    face_icon_draw(kind, &p, x + (w - iw) * 0.5f, y + (h - ih) * 0.5f, iw, ih, tint);
+    GX_SetScissor(0, 0, g_rmode->fbWidth, g_rmode->efbHeight);
+    // a little light from above gives the flat skin a surface
+    d2_rrect_grad(x, y, w, h, 5, rgba(255, 255, 255, lk ? 10 : 34), rgba(40, 16, 8, 26));
 }
-static void th_eyes(int i, float x, float y, float w, float h, bool lk) { icon_thumb(0, i, x, y, w, h, lk); }
-static void th_brows(int i, float x, float y, float w, float h, bool lk) { icon_thumb(1, i, x, y, w, h, lk); }
-static void th_mouth(int i, float x, float y, float w, float h, bool lk) { icon_thumb(2, i, x, y, w, h, lk); }
+static void art_eyes(int i, float x, float y, float w, float h, bool lk) { art_part(0, i, x, y, w, h, lk); }
+static void art_brows(int i, float x, float y, float w, float h, bool lk) { art_part(1, i, x, y, w, h, lk); }
+static void art_mouth(int i, float x, float y, float w, float h, bool lk) { art_part(2, i, x, y, w, h, lk); }
 
-// a row of color swatches for items off..off+n-1 of a palette; returns the picked index
-static int swatches(int group, const GXColor* pal, int off, int n, float x, float y, float w, int selected, int kind) {
-    float d = minf(40, (w - (n - 1) * 8) / n);
-    int picked = -1;
-    for (int k = 0; k < n; k++) {
-        int i = off + k;
-        const GXColor* cols = pal;
-        float cx = x + k * (d + 8) + d * 0.5f, cy = y + d * 0.5f;
-        SuState st = su_item(OPT(group, i), cx - d * 0.5f, cy - d * 0.5f, d, d);
-        bool lk = kind >= 0 && locked((UnlockKind)kind, i);
-        float r = d * 0.42f * (1 + 0.06f * st.hot - 0.06f * st.press);
-        d2_circle(cx, cy + 2, r + 2, rgba(10, 24, 50, 40));
-        if (i == selected) d2_circle(cx, cy, r + 5, SU_ACCENT);
-        else if (st.hot > 0.02f) d2_circle(cx, cy, r + 4, with_alpha(SU_ACCENT, st.hot * 0.7f));
-        d2_circle(cx, cy, r + 2, WHITE);
-        d2_circle_grad_at(cx, cy, r, cx, cy - r * 0.35f, color_scale(cols[i], 1.08f), cols[i]);
-        if (lk) {
-            d2_circle(cx, cy, r, rgba(44, 50, 62, 150));
-            su_lock_badge(cx, cy - 2, d * 0.42f);
-            su_star_cost(cx - 9, cy + r + 10, progress_unlock_cost((UnlockKind)kind, i), 12, SU_INK);
-        }
-        if (st.clicked) {
-            if (lk) { toast("Earn medals to unlock!"); sfx_play(SFX_UI_ERROR, 0.6f, 1, 0); }
-            else { picked = i; sfx_play(SFX_UI_SELECT, 0.55f, 1.0f + 0.02f * i, 0); }
-        }
-    }
-    return picked;
-}
-
-static void chip_draw(float x, float y, float w, float h, const SuState* st, bool on, const char* label) {
-    float sk = h * 0.24f;
-    if (st->hot > 0.02f) d2_skew_rect(x - 3, y - 3, w + 6, h + 6, sk, with_alpha(SU_ACCENT, st->hot * 0.8f));
-    if (on) d2_skew_rect_grad(x, y, w, h, sk, UI_ACCENT_LT, UI_ACCENT_DK);
-    else d2_skew_rect_grad(x, y, w, h, sk, rgb(255, 255, 255), rgb(234, 238, 243));
-    ui_display(label, x + w * 0.5f, y + h * 0.52f, ui_display_fit(label, 15, w - sk * 2 - 6), ALIGN_CENTER, on ? WHITE : SU_INK, NO_OUTLINE);
-}
-
-// a row of choice chips; returns the picked index or -1
-static int chips(int group, const char* const* labels, int n, float x, float y, float w, float h, int selected) {
-    float gap = 6, cw = (w - gap * (n - 1)) / n;
-    int picked = -1;
+// rows of color swatches on one even pitch; returns the picked index
+static int swatches(Form* f, int group, const GXColor* pal, int n, int cols, float d, int chosen, int unlock) {
+    float pitch = cols > 1 ? (f->w - d) / (cols - 1) : 0, gap = 9;
+    int picked = -1, rows = (n + cols - 1) / cols;
     for (int i = 0; i < n; i++) {
-        float cx = x + i * (cw + gap);
-        SuState st = su_item(OPT(group, i), cx, y, cw, h);
-        chip_draw(cx, y, cw, h, &st, i == selected, labels[i]);
-        if (st.clicked) { picked = i; sfx_play(SFX_UI_SELECT, 0.55f, 1.0f + 0.02f * i, 0); }
+        float x = f->x + (i % cols) * pitch, y = f->y + (i / cols) * (d + gap), cx = x + d * 0.5f, cy = y + d * 0.5f;
+        bool lk = unlock >= 0 && locked((UnlockKind)unlock, i);
+        SuState st = su_item(OPT(group, i), x - 2, y - 2, d + 4, d + 4);
+        float r = d * 0.5f - 2 - st.press;
+        d2_circle(cx, cy + 1.5f, r + 2, rgba(10, 24, 50, 44));
+        if (i == chosen) d2_circle(cx, cy, r + 4.5f, UI_ACCENT);
+        else if (st.hot > 0.02f) d2_circle(cx, cy, r + 4.5f, with_alpha(UI_ACCENT, st.hot * 0.6f));
+        d2_circle(cx, cy, r + 2, WHITE);
+        d2_circle_grad_at(cx, cy, r, cx, cy - r * 0.35f, color_scale(pal[i], 1.08f), pal[i]);
+        if (i == chosen && st.hot > 0.02f) d2_ring(cx, cy, r + 7, 2, 0, TAU_F, with_alpha(UI_ACCENT, st.hot * 0.6f));
+        if (lk) {
+            // the star cost stands in for the colour until it is earned
+            char c[12];
+            snprintf(c, sizeof c, "%d", progress_unlock_cost((UnlockKind)unlock, i));
+            d2_circle(cx, cy, r, rgba(12, 18, 32, 190));
+            d2_star(cx, cy - r * 0.32f, r * 0.42f, 0, UI_GOLD);
+            ui_display(c, cx, cy + r * 0.42f, r * 0.9f, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        }
+        if (st.clicked) picked = choose(i, lk, 1.0f + 0.02f * i);
     }
+    f->y += rows * (d + gap) - gap + GROUP_GAP;
     return picked;
 }
 
-// placement: a pair of nudge buttons per value (down/up, closer/wider, smaller/bigger, tilt)
-static void adjust_row(int id, float x, float y, float w, s8** v, int n) {
-    static const char* L[4][2] = {{"Down", "Up"}, {"Closer", "Wider"}, {"Smaller", "Bigger"}, {"Tilt -", "Tilt +"}};
-    static const char* LM[2][2] = {{"Down", "Up"}, {"Smaller", "Bigger"}};
-    float gap = 6, bw = (w - gap * (2 * n - 1)) / (2 * n), bh = 28;
-    for (int k = 0; k < n; k++)
-        for (int d = 0; d < 2; d++) {
-            float bx = x + (k * 2 + d) * (bw + gap);
-            SuState st = su_item(id + k * 2 + d, bx, y, bw, bh);
-            su_button(bx, y, bw, bh, &st, n == 2 ? LM[k][d] : L[k][d], 0);
-            if (st.clicked) {
-                int nv = *v[k] + (d ? 1 : -1);
-                if (nv >= PEB_ADJ_MIN && nv <= PEB_ADJ_MAX) { *v[k] = (s8)nv; sfx_play(SFX_UI_MOVE, 0.5f, d ? 1.1f : 0.9f, 0); }
-                else sfx_play(SFX_UI_ERROR, 0.4f, 1, 0);
-            }
-        }
+// choice chips, cols to a row, all in one text size. on is a bit per chip; returns the pressed one
+static int chips(Form* f, int group, const char* const* labels, int n, int cols, u32 on) {
+    float gap = 7, h = 28, w = (f->w - gap * (cols - 1)) / cols, size = ui_row_display_fit(labels, n, 17, w - h * 0.24f - 12);
+    int pressed = -1, rows = (n + cols - 1) / cols;
+    for (int i = 0; i < n; i++) {
+        float x = f->x + (i % cols) * (w + gap), y = f->y + (i / cols) * (h + gap);
+        SuState st = su_item(OPT(group, i), x, y, w, h);
+        su_chip(x, y, w, h, &st, on & (1u << i), labels[i], size);
+        if (st.clicked) pressed = i;
+    }
+    f->y += rows * (h + gap) - gap + GROUP_GAP;
+    return pressed;
 }
 
-static void section(const char* s, float x, float y) {
-    ui_caps(s, x, y, 13, ALIGN_LEFT, SU_SUB);
+// a labelled value between a minus and a plus, one step a press and more while held
+typedef struct { const char* label; s8* v; } Step;
+static void steppers(Form* f, int id, const Step* s, int n, int cols) {
+    bool track = wide();
+    float gap = track ? 18 : 14, h = 26, w = (f->w - gap * (cols - 1)) / cols, lw = 0;
+    int rows = (n + cols - 1) / cols;
+    for (int i = 0; i < n; i++) lw = maxf(lw, ui_caps_width(s[i].label, 12));
+    for (int i = 0; i < n; i++) {
+        float x = f->x + (i % cols) * (w + gap), y = f->y + (i / cols) * (h + 9), cy = y + h * 0.5f;
+        ui_caps(s[i].label, x, cy, 12, ALIGN_LEFT, UI_INK_SOFT);
+        float bw = track ? 28 : 25, x0 = x + lw + (track ? 10 : 7), x1 = x + w - bw;
+        int nv = *s[i].v;
+        if (plate(id + i * 2, x0, y, bw, h, UI_MINUS, false, nv > PEB_ADJ_MIN)) nv--;
+        if (plate(id + i * 2 + 1, x1, y, bw, h, UI_PLUS, false, nv < PEB_ADJ_MAX)) nv++;
+        if (nv != *s[i].v) {
+            sfx_play(SFX_UI_SLIDE, 0.5f, 1.0f + 0.025f * nv, 0);
+            *s[i].v = (s8)nv;
+        }
+        if (!track) {
+            // too narrow for a track that says anything: the number does
+            char n[8];
+            snprintf(n, sizeof n, nv > 0 ? "+%d" : "%d", nv);
+            text_draw(n, (x0 + bw + x1) * 0.5f, cy, 15, ALIGN_CENTER, UI_INK, NO_OUTLINE);
+            continue;
+        }
+        float t0 = x0 + bw + 9, t1 = x1 - 9, k = (float)(nv - PEB_ADJ_MIN) / (PEB_ADJ_MAX - PEB_ADJ_MIN), mid = (t0 + t1) * 0.5f, mx = lerpf(t0, t1, k);
+        d2_rrect(t0, cy - 1.5f, t1 - t0, 3, 1.5f, UI_BORDER);
+        d2_rect(mid - 1, cy - 4.5f, 2, 9, UI_BORDER);
+        if (fabsf(mx - mid) > 1) d2_rect(minf(mx, mid), cy - 1.5f, fabsf(mx - mid), 3, UI_ACCENT);
+        d2_circle(mx, cy, 5.5f, UI_ACCENT);
+        d2_circle(mx, cy, 2.5f, WHITE);
+    }
+    f->y += rows * (h + 9) - 9 + GROUP_GAP;
+}
+
+static void slider(Form* f, int id, const char* name, const char* lo, const char* hi, u8* v) {
+    caption(f, name);
+    float val = *v / 255.0f, x = f->x + 12, w = f->w - 24, y = f->y + 6, cy = y + 16;
+    SuState st = su_slider(id, x, y, w, 32, &val);
+    u8 nv = (u8)(val * 255 + 0.5f);
+    if (nv != *v) {
+        // a tick for every sixteenth of the way
+        if (nv >> 4 != *v >> 4) sfx_play(SFX_UI_SLIDE, 0.4f, 0.9f + 0.3f * val, 0);
+        if (s_react_t <= 0) react(PEB_IDLE, FACE_HAPPY, 0.5f);
+        *v = nv;
+    }
+    d2_rrect(x, cy - 3, w, 6, 3, UI_BORDER);
+    d2_rrect(x, cy - 3, maxf(6, w * val), 6, 3, UI_ACCENT);
+    d2_rect(x + w * 0.5f - 1, cy + 7, 2, 6, UI_BORDER);
+    float kx = x + w * val, r = 12 + 1.5f * st.hot;
+    if (st.hot > 0.02f) d2_circle(kx, cy, r + 5, with_alpha(UI_ACCENT, 0.35f * st.hot));
+    d2_circle(kx, cy + 2, r + 1, rgba(10, 24, 50, 60));
+    d2_circle(kx, cy, r, WHITE);
+    d2_ring(kx, cy, r - 1.5f, 3, 0, TAU_F, UI_ACCENT);
+    text_draw(lo, f->x, cy + 26, 14, ALIGN_LEFT, UI_INK_SOFT, NO_OUTLINE);
+    text_draw(hi, f->x + f->w, cy + 26, 14, ALIGN_RIGHT, UI_INK_SOFT, NO_OUTLINE);
+    f->y = cy + 26 + 12 + GROUP_GAP;
+}
+
+static void type(char c) {
+    int n = (int)strlen(s_edit.name);
+    if (n >= 10 || (c == ' ' && (n == 0 || s_edit.name[n - 1] == ' '))) { sfx_play(SFX_UI_ERROR, 0.4f, 1, 0); return; }
+    s_edit.name[n] = c;
+    s_edit.name[n + 1] = 0;
+    s_shift = c == ' ';
+    sfx_play(SFX_UI_MOVE, 0.5f, 1.2f, 0);
+}
+
+static void erase(void) {
+    int n = (int)strlen(s_edit.name);
+    if (!n) { sfx_play(SFX_UI_ERROR, 0.4f, 1, 0); return; }
+    s_edit.name[n - 1] = 0;
+    s_shift = n == 1;
+    sfx_play(SFX_UI_BACK, 0.4f, 1.2f, 0);
+}
+
+static void key_cap(float x, float y, float w, float h, const SuState* st, const char* label, float size, bool on) {
+    float dy = st->press * 1.5f;
+    d2_rrect(x, y + 2, w, h, 4, rgba(0, 16, 40, 60));
+    d2_rrect_grad(x, y + dy, w, h, 4, on ? UI_ACCENT_LT : WHITE, on ? UI_ACCENT_DK : rgb(232, 236, 242));
+    ui_outline(x, y + dy, w, h, 4, 1, UI_BORDER);
+    if (st->hot > 0.02f) ui_outline(x - 2.5f, y + dy - 2.5f, w + 5, h + 5, 6, 3, with_alpha(UI_ACCENT, st->hot));
+    ui_display(label, x + w * 0.5f, y + dy + h * 0.5f, size, ALIGN_CENTER, on ? WHITE : UI_INK, NO_OUTLINE);
+}
+
+static void form_name(Form* f, float bottom) {
+    float h = 42;
+    d2_rrect(f->x, f->y, f->w, h, 5, WHITE);
+    ui_outline(f->x, f->y, f->w, h, 5, 2, UI_ACCENT);
+    text_draw(s_edit.name, f->x + 14, f->y + h * 0.5f, 25, ALIGN_LEFT, UI_INK, NO_OUTLINE);
+    if (fmodf(s_t, 1.0f) < 0.6f) d2_rect(f->x + 16 + text_width(s_edit.name, 25), f->y + 9, 2, h - 18, UI_ACCENT);
+    char cnt[16];
+    snprintf(cnt, sizeof cnt, "%d / 10", (int)strlen(s_edit.name));
+    text_draw(cnt, f->x + f->w - 12, f->y + h * 0.5f, 14, ALIGN_RIGHT, UI_INK_SOFT, NO_OUTLINE);
+    static const char* rows[3] = {"QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-"};
+    float gap = 5, top = f->y + h + 12, kw = (f->w - 9 * gap) / 10, kh = (bottom - top - 3 * gap) / 4, size = minf(22, kw * 0.75f);
+    for (int r = 0; r < 3; r++) {
+        int n = (int)strlen(rows[r]);
+        float rx = f->x + (10 - n) * (kw + gap) * 0.5f, ky = top + r * (kh + gap);
+        for (int k = 0; k < n; k++) {
+            char ch = rows[r][k], lab[2] = {ch, 0};
+            float kx = rx + k * (kw + gap);
+            SuState st = su_item(ID_KEY + ch, kx, ky, kw, kh);
+            key_cap(kx, ky, kw, kh, &st, lab, size, false);
+            if (st.clicked) type(ch >= 'A' && ch <= 'Z' && !s_shift ? (char)(ch + 'a' - 'A') : ch);
+        }
+    }
+    static const char* names[3] = {"Shift", "Space", "Delete"};
+    static const int ids[3] = {ID_KEY_SHIFT, ID_KEY_SPACE, ID_KEY_DEL};
+    float ky = top + 3 * (kh + gap), side = kw * 2.4f + gap, mid = f->w - 2 * side - 2 * gap, kx = f->x;
+    for (int k = 0; k < 3; k++) {
+        float w = k == 1 ? mid : side;
+        SuState st = su_item(ids[k], kx, ky, w, kh);
+        key_cap(kx, ky, w, kh, &st, names[k], minf(18, size), k == 0 && s_shift);
+        if (k == 0 && st.clicked) { s_shift = !s_shift; sfx_play(SFX_UI_TOGGLE, 0.5f, 1, 0); }
+        if (k == 1 && st.clicked) type(' ');
+        if (k == 2 && st.fired) erase();
+        kx += w + gap;
+    }
 }
 
 static void tab_content(float x, float y, float w, float h) {
+    Form f = {x, y, w};
+    bool ws = wide();
     int pk;
     switch (s_tab) {
         case T_BODY:
-            pk = option_grid(G_BODY, PEB_BODIES, 4, x, y, w, h, s_edit.body, th_body, -1, 8);
+            caption(&f, "Outfit");
+            pk = tiles(&f, G_BODY, 0, PEB_BODIES, 4, h - 2 * CAPTION_H - GROUP_GAP - (ws ? 28 : 69), s_edit.body, art_body, -1, STUDIO_TOP, STUDIO_BOTTOM);
             if (pk >= 0) { s_edit.body = pk; react(PEB_IDLE, FACE_HAPPY, 0.9f); }
+            caption(&f, "Favorite color");
+            pk = swatches(&f, G_OUTFIT, PEB_OUTFIT, PEB_OUTFITS, ws ? PEB_OUTFITS : 7, ws ? 26 : 30, s_edit.outfit, UNLOCK_OUTFIT);
+            if (pk >= 0) { s_edit.outfit = pk; react(PEB_IDLE, FACE_HAPPY, 0.8f); }
+            break;
+        case T_SIZE:
+            f.y += 24;
+            slider(&f, ID_SLIDER_H, "Height", "Short", "Tall", &s_edit.height);
+            f.y += 24;
+            slider(&f, ID_SLIDER_W, "Build", "Slim", "Broad", &s_edit.width);
             break;
         case T_FACE: {
-            section("Skin tone", x, y + 6);
-            pk = swatches(G_SKIN, PEB_SKIN, 0, PEB_SKINS, x, y + 16, w, s_edit.skin, -1);
+            caption(&f, "Skin tone");
+            pk = swatches(&f, G_SKIN, PEB_SKIN, PEB_SKINS, PEB_SKINS, ws ? 34 : 28, s_edit.skin, -1);
             if (pk >= 0) { s_edit.skin = pk; react(PEB_IDLE, FACE_HAPPY, 0.8f); }
             static const char* shapes[PEB_FACES] = {"Oval", "Round", "Long", "Square"};
-            static const char* noses[PEB_NOSES] = {"1", "2", "3", "4", "5", "6", "7", "8"};
-            section("Face shape", x, y + 66);
-            pk = chips(G_SHAPE, shapes, PEB_FACES, x + 96, y + 56, w - 96, 26, s_edit.face);
-            if (pk >= 0) { s_edit.face = pk; react(PEB_IDLE, FACE_HAPPY, 0.6f); }
-            section("Nose", x, y + 98);
-            pk = chips(G_NOSE, noses, PEB_NOSES, x + 96, y + 88, w - 96, 26, s_edit.nose);
+            caption(&f, "Face shape");
+            pk = chips(&f, G_SHAPE, shapes, PEB_FACES, PEB_FACES, 1u << peb_face_shape(&s_edit));
+            if (pk >= 0) { s_edit.face = choose(pk, false, 1.0f + 0.02f * pk); react(PEB_IDLE, FACE_HAPPY, 0.6f); }
+            caption(&f, "Nose");
+            pk = tiles(&f, G_NOSE, 0, PEB_NOSES, ws ? 8 : 4, ws ? h - 184 : (h - 184) * 0.5f, peb_nose_style(&s_edit), art_nose, -1, STUDIO_TOP, STUDIO_BOTTOM);
             if (pk >= 0) { s_edit.nose = pk; react(PEB_IDLE, FACE_AUTO, 0.5f); }
-            // two cycling choices and five toggles
-            static const char* gl[PEB_GLASSES] = {"No glasses", "Round", "Square", "Thin", "Browline", "Shades"};
-            static const char* fh[PEB_FACIAL_HAIRS] = {"Clean shaven", "Mustache", "Full beard", "Stubble", "Goatee",
-                                                       "Chin strap", "Goatee + shadow", "Short beard"};
+            Step v[2] = {{"Height", &s_edit.nose_y}, {"Size", &s_edit.nose_size}};
+            steppers(&f, ID_ADJ + 24, v, 2, 2);
+            break;
+        }
+        case T_EYES: {
+            pk = tiles(&f, G_EYES, 0, PEB_EYES, 4, (h - 134) * 0.25f, s_edit.eyes, art_eyes, UNLOCK_EYES, WHITE, WHITE);
+            if (pk >= 0) { s_edit.eyes = pk; react(PEB_IDLE, FACE_SURPRISED, 0.6f); }
+            static const GXColor IRIS[PEB_EYE_COLORS] = {{146, 98, 66, 255}, {104, 70, 50, 255}, {156, 126, 72, 255}, {112, 138, 90, 255},
+                                                         {104, 138, 170, 255}, {134, 142, 150, 255}, {178, 124, 58, 255}, {66, 50, 44, 255}};
+            pk = swatches(&f, G_EYEC, IRIS, PEB_EYE_COLORS, PEB_EYE_COLORS, 26, s_edit.eye_color, -1);
+            if (pk >= 0) { s_edit.eye_color = (u8)pk; react(PEB_IDLE, FACE_SURPRISED, 0.5f); }
+            Step v[4] = {{"Height", &s_edit.eye_y}, {"Gap", &s_edit.eye_gap}, {"Size", &s_edit.eye_size}, {"Tilt", &s_edit.eye_tilt}};
+            f.y += 3;
+            steppers(&f, ID_ADJ, v, 4, 2);
+            break;
+        }
+        case T_BROWS: {
+            pk = tiles(&f, G_BROWS, 0, PEB_BROWS, 4, (h - 92) / 3, s_edit.brows, art_brows, -1, WHITE, WHITE);
+            if (pk >= 0) { s_edit.brows = pk; react(PEB_IDLE, FACE_DETERMINED, 0.7f); }
+            Step v[4] = {{"Height", &s_edit.brow_y}, {"Gap", &s_edit.brow_gap}, {"Size", &s_edit.brow_size}, {"Tilt", &s_edit.brow_tilt}};
+            f.y += 6;
+            steppers(&f, ID_ADJ + 8, v, 4, 2);
+            break;
+        }
+        case T_MOUTH: {
+            pk = tiles(&f, G_MOUTH, 0, PEB_MOUTHS, 4, (h - 57) / 3, s_edit.mouth, art_mouth, UNLOCK_MOUTH, WHITE, WHITE);
+            if (pk >= 0) { s_edit.mouth = pk; react(PEB_IDLE, FACE_AUTO, 0.6f); }
+            Step v[2] = {{"Height", &s_edit.mouth_y}, {"Size", &s_edit.mouth_size}};
+            f.y += 6;
+            steppers(&f, ID_ADJ + 16, v, 2, 2);
+            break;
+        }
+        case T_HAIR: {
+            // twelve styles a page, the pager on the caption's line
+            int pages = (PEB_HAIRS + 11) / 12, first = s_hair_page * 12, n = PEB_HAIRS - first < 12 ? PEB_HAIRS - first : 12;
+            char pg[16];
+            snprintf(pg, sizeof pg, "%d / %d", s_hair_page + 1, pages);
+            ui_caps("Style", f.x, f.y + 12, 12, ALIGN_LEFT, UI_INK_SOFT);
+            text_draw(pg, f.x + f.w - 58, f.y + 12, 15, ALIGN_CENTER, UI_INK, NO_OUTLINE);
+            if (plate(ID_HAIR_PREV, f.x + f.w - 116, f.y, 30, 24, UI_PREV, false, true)) { s_hair_page = (s_hair_page + pages - 1) % pages; sfx_play(SFX_UI_CAROUSEL, 0.5f, 0.96f, 0); }
+            if (plate(ID_HAIR_NEXT, f.x + f.w - 30, f.y, 30, 24, UI_NEXT, false, true)) { s_hair_page = (s_hair_page + 1) % pages; sfx_play(SFX_UI_CAROUSEL, 0.5f, 1.04f, 0); }
+            f.y += 32;
+            pk = tiles(&f, G_HAIR, first, n, ws ? 6 : 4, ws ? (h - 85) * 0.5f : (h - 83) / 3, s_edit.hair, art_hair, UNLOCK_HAIR, STUDIO_TOP, STUDIO_BOTTOM);
+            if (pk >= 0) { s_edit.hair = pk; react(PEB_WAVE, FACE_HAPPY, 1.2f); }
+            pk = swatches(&f, G_HAIRC, PEB_HAIR_RGB, PEB_HAIR_COLORS, PEB_HAIR_COLORS, ws ? 32 : 24, s_edit.hair_color, -1);
+            if (pk >= 0) { s_edit.hair_color = pk; react(PEB_IDLE, FACE_HAPPY, 0.8f); }
+            break;
+        }
+        case T_EXTRAS: {
+            int beard = peb_facial_hair(&s_edit);
+            if (!beard && (s_edit.extra & PEB_EXTRA_STUBBLE)) beard = 3;
+            caption(&f, "Glasses");
+            pk = tiles(&f, G_GLASSES, 0, PEB_GLASSES, 6, ws ? (h - 113) * 0.5f : 52, peb_glasses(&s_edit), art_glasses, -1, STUDIO_TOP, STUDIO_BOTTOM);
+            if (pk >= 0) { s_edit.glasses = (u8)pk; s_edit.extra &= ~PEB_EXTRA_GLASSES; react(PEB_IDLE, FACE_WINK, 0.8f); }
+            caption(&f, "Facial hair");
+            pk = tiles(&f, G_BEARD, 0, PEB_FACIAL_HAIRS, ws ? 8 : 4, ws ? (h - 113) * 0.5f : (h - 188) * 0.5f, beard, art_beard, -1, STUDIO_TOP, STUDIO_BOTTOM);
+            if (pk >= 0) {
+                s_edit.facial_hair = (u8)pk;
+                s_edit.extra &= ~(PEB_EXTRA_MUSTACHE | PEB_EXTRA_BEARD | PEB_EXTRA_STUBBLE);
+                react(PEB_IDLE, FACE_WINK, 0.8f);
+            }
             static const char* tn[5] = {"Blush", "Freckles", "Age lines", "Mole", "Earrings"};
-            float cw = (w - 3 * 8) / 4, chh = 30, ty = y + 124;
-            for (int i = 0; i < 7; i++) {
-                float cx = x + (i % 4) * (cw + 8), cy = ty + (i / 4) * (chh + 8);
-                bool on;
-                const char* label;
-                if (i == 0) { on = peb_glasses(&s_edit) > 0; label = gl[peb_glasses(&s_edit)]; }
-                else if (i == 1) { on = peb_facial_hair(&s_edit) > 0; label = fh[peb_facial_hair(&s_edit)]; }
-                else {
-                    label = tn[i - 2];
-                    on = i == 2 ? (s_edit.extra & PEB_EXTRA_BLUSH) : i == 3 ? (s_edit.extra & PEB_EXTRA_FRECKLES)
-                       : i == 4 ? (s_edit.extra & PEB_EXTRA_LINES) : i == 5 ? (s_edit.flags & PEB_FLAG_MOLE) : (s_edit.flags & PEB_FLAG_EARRINGS);
-                }
-                SuState st = su_item(OPT(G_TOGGLE, i), cx, cy, cw, chh);
-                chip_draw(cx, cy, cw, chh, &st, on, label);
-                if (st.clicked) {
-                    if (i == 0) { s_edit.glasses = (u8)((peb_glasses(&s_edit) + 1) % PEB_GLASSES); s_edit.extra &= ~PEB_EXTRA_GLASSES; }
-                    else if (i == 1) {
-                        s_edit.facial_hair = (u8)((peb_facial_hair(&s_edit) + 1) % PEB_FACIAL_HAIRS);
-                        s_edit.extra &= ~(PEB_EXTRA_MUSTACHE | PEB_EXTRA_BEARD | PEB_EXTRA_STUBBLE);
-                    }
-                    else if (i == 2) s_edit.extra ^= PEB_EXTRA_BLUSH;
-                    else if (i == 3) s_edit.extra ^= PEB_EXTRA_FRECKLES;
-                    else if (i == 4) s_edit.extra ^= PEB_EXTRA_LINES;
-                    else if (i == 5) s_edit.flags ^= PEB_FLAG_MOLE;
-                    else s_edit.flags ^= PEB_FLAG_EARRINGS;
-                    sfx_play(SFX_UI_TOGGLE, 0.6f, on ? 0.9f : 1.1f, 0);
-                    react(PEB_IDLE, FACE_WINK, 0.8f);
-                }
+            static const u8 bit[5] = {PEB_EXTRA_BLUSH, PEB_EXTRA_FRECKLES, PEB_EXTRA_LINES, PEB_FLAG_MOLE, PEB_FLAG_EARRINGS};
+            u32 on = 0;
+            for (int i = 0; i < 5; i++) if ((i < 3 ? s_edit.extra : s_edit.flags) & bit[i]) on |= 1u << i;
+            if (ws) caption(&f, "Details");
+            pk = chips(&f, G_TOGGLE, tn, 5, ws ? 5 : 3, on);
+            if (pk >= 0) {
+                if (pk < 3) s_edit.extra ^= bit[pk];
+                else s_edit.flags ^= bit[pk];
+                sfx_play(SFX_UI_TOGGLE, 0.6f, on & (1u << pk) ? 0.9f : 1.1f, 0);
+                react(PEB_IDLE, FACE_WINK, 0.8f);
             }
             break;
         }
-        case T_EYES:
-            pk = option_grid(G_EYES, PEB_EYES, 8, x, y, w, h * 0.62f, s_edit.eyes, th_eyes, UNLOCK_EYES, 8);
-            if (pk >= 0) { s_edit.eyes = pk; react(PEB_IDLE, FACE_SURPRISED, 0.6f); }
-            {
-                s8* v[4] = {&s_edit.eye_y, &s_edit.eye_gap, &s_edit.eye_size, &s_edit.eye_tilt};
-                adjust_row(ID_ADJ, x, y + h * 0.62f + 10, w, v, 4);
-                section("Eye color", x, y + h - 22);
-                static const GXColor IRIS[PEB_EYE_COLORS] = {{146, 98, 66, 255}, {104, 70, 50, 255}, {156, 126, 72, 255}, {112, 138, 90, 255},
-                                                             {104, 138, 170, 255}, {134, 142, 150, 255}, {178, 124, 58, 255}, {66, 50, 44, 255}};
-                int c = swatches(G_EYEC, IRIS, 0, PEB_EYE_COLORS, x + 110, y + h - 40, w - 110, s_edit.eye_color, -1);
-                if (c >= 0) s_edit.eye_color = (u8)c;
-            }
-            break;
-        case T_BROWS:
-            pk = option_grid(G_BROWS, PEB_BROWS, 6, x, y, w, h * 0.62f, s_edit.brows, th_brows, -1, 8);
-            if (pk >= 0) { s_edit.brows = pk; react(PEB_IDLE, FACE_DETERMINED, 0.7f); }
-            {
-                s8* v[4] = {&s_edit.brow_y, &s_edit.brow_gap, &s_edit.brow_size, &s_edit.brow_tilt};
-                adjust_row(ID_ADJ + 8, x, y + h * 0.62f + 10, w, v, 4);
-            }
-            break;
-        case T_MOUTH:
-            pk = option_grid(G_MOUTH, PEB_MOUTHS, 6, x, y, w, h * 0.62f, s_edit.mouth, th_mouth, UNLOCK_MOUTH, 8);
-            if (pk >= 0) { s_edit.mouth = pk; react(PEB_IDLE, FACE_AUTO, 0.6f); }
-            {
-                s8* v[2] = {&s_edit.mouth_y, &s_edit.mouth_size};
-                adjust_row(ID_ADJ + 16, x, y + h * 0.62f + 10, w, v, 2);
-                s8* nv[2] = {&s_edit.nose_y, &s_edit.nose_size};
-                section("Nose", x, y + h - 22);
-                adjust_row(ID_ADJ + 24, x + 60, y + h - 40, w - 60, nv, 2);
-            }
-            break;
-        case T_HAIR:
-            // twelve styles a page; the page arrows sit beside the colour label
-            s_grid_off = s_hair_page * 12;
-            pk = option_grid(G_HAIR, minf(12, PEB_HAIRS - s_grid_off), 6, x, y, w, h - 70, s_edit.hair, th_hair, UNLOCK_HAIR, 8);
-            s_grid_off = 0;
-            {
-                SuState pp = su_item(ID_HAIR_PREV, x + w - 92, y + h - 40, 42, 30);
-                su_button(x + w - 92, y + h - 40, 42, 30, &pp, "<", 0);
-                SuState pn = su_item(ID_HAIR_NEXT, x + w - 44, y + h - 40, 42, 30);
-                su_button(x + w - 44, y + h - 40, 42, 30, &pn, ">", 0);
-                int pages = (PEB_HAIRS + 11) / 12;
-                if (pp.clicked) s_hair_page = (s_hair_page + pages - 1) % pages;
-                if (pn.clicked) s_hair_page = (s_hair_page + 1) % pages;
-            }
-            if (pk >= 0) { s_edit.hair = pk; react(PEB_WAVE, FACE_HAPPY, 1.2f); }
-            section("Hair color", x, y + h - 60);
-            pk = swatches(G_HAIRC, PEB_HAIR_RGB, 0, PEB_HAIR_COLORS, x, y + h - 44, w - 104, s_edit.hair_color, -1);
-            if (pk >= 0) { s_edit.hair_color = pk; react(PEB_IDLE, FACE_HAPPY, 0.8f); }
-            break;
         case T_HAT:
-            pk = option_grid(G_HAT, PEB_HATS, 5, x, y, w, h, s_edit.hat, th_hat, UNLOCK_HAT, 8);
+            pk = ws ? tiles(&f, G_HAT, 0, PEB_HATS, 5, (h - 6) / 2, s_edit.hat, art_hat, UNLOCK_HAT, STUDIO_TOP, STUDIO_BOTTOM)
+                    : tiles(&f, G_HAT, 0, PEB_HATS, 4, (h - 12) / 3, s_edit.hat, art_hat, UNLOCK_HAT, STUDIO_TOP, STUDIO_BOTTOM);
             if (pk >= 0) { s_edit.hat = pk; react(PEB_WAVE, FACE_HAPPY, 1.2f); }
             break;
-        case T_COLORS:
-            section("Favorite color", x, y + 8);
-            pk = swatches(G_OUTFIT, PEB_OUTFIT, 0, 6, x, y + 24, w, s_edit.outfit, UNLOCK_OUTFIT);
-            if (pk < 0) pk = swatches(G_OUTFIT, PEB_OUTFIT, 6, 6, x, y + 90, w, s_edit.outfit, UNLOCK_OUTFIT);
-            if (pk >= 0) { s_edit.outfit = pk; react(PEB_IDLE, FACE_HAPPY, 0.8f); }
-            section("Hair color", x, y + 168);
-            pk = swatches(G_HAIRC, PEB_HAIR_RGB, 0, PEB_HAIR_COLORS, x, y + 184, w, s_edit.hair_color, -1);
-            if (pk >= 0) { s_edit.hair_color = pk; react(PEB_IDLE, FACE_HAPPY, 0.8f); }
-            break;
-        case T_SIZE: {
-            float hv = s_edit.height / 255.0f, wv = s_edit.width / 255.0f;
-            const char* names[2] = {"Height", "Build"};
-            float* vals[2] = {&hv, &wv};
-            for (int k = 0; k < 2; k++) {
-                float sy = y + 30 + k * 96;
-                section(names[k], x, sy - 12);
-                float bx = x + 10, bw = w - 20;
-                SuState st = su_slider(ID_SLIDER_H + k, bx - 10, sy, bw + 20, 44, vals[k]);
-                d2_rrect(bx, sy + 18, bw, 8, 4, rgb(222, 227, 234));
-                d2_rrect(bx, sy + 18, bw * *vals[k], 8, 4, SU_ACCENT);
-                float kx = bx + bw * *vals[k];
-                float kr = 14 + 2 * st.hot;
-                d2_circle(kx, sy + 24, kr + 2, rgba(10, 24, 50, 50));
-                d2_circle(kx, sy + 22, kr, WHITE);
-                d2_ring(kx, sy + 22, kr, 2, 0, TAU_F, st.hot > 0.02f ? SU_ACCENT : SU_RULE);
-                text_draw(k ? "slim" : "short", bx, sy + 50, 14, ALIGN_LEFT, SU_SUB, NO_OUTLINE);
-                text_draw(k ? "broad" : "tall", bx + bw, sy + 50, 14, ALIGN_RIGHT, SU_SUB, NO_OUTLINE);
-            }
-            u8 nh = (u8)(hv * 255 + 0.5f), nw = (u8)(wv * 255 + 0.5f);
-            if (nh != s_edit.height || nw != s_edit.width) {
-                if (s_react_t <= 0) react(PEB_IDLE, FACE_HAPPY, 0.5f);
-                s_edit.height = nh;
-                s_edit.width = nw;
-            }
-            break;
+        case T_NAME: form_name(&f, y + h); break;
+    }
+}
+
+// ------------------------------------------------------------------ the editor
+
+static void preview(float x, float y, float w, float h) {
+    // drag to turn; the eyes follow the pointer
+    SuState st = su_zone(ID_PREVIEW, x, y, w, h);
+    const SuPad* in = su_pad();
+    if (st.held) s_yaw += in->vx * 0.012f;
+    ui_panel(x, y, w, h, UI_R, 1);
+    d2_rrect_grad(x + 1, y + 1, w - 2, h - 2, UI_R - 1, rgb(244, 247, 251), rgb(204, 216, 231));
+    // the tabs above the shoulders bring the camera in to the face
+    s_zoom = approach(s_zoom, s_tab >= T_FACE && s_tab <= T_HAT ? 1 : 0, 6);
+    Build b;
+    peb_build(&s_edit, &b);
+    float half = tanf(14 * PI_F / 180.0f), aspect = minf(1, w / h);
+    float near = (s_tab == T_HAT ? 0.29f : 0.225f) / (half * aspect), far = maxf(3.05f, 0.42f / (half * aspect));
+    static float s_near;
+    s_near = s_zoom < 0.02f ? near : approach(s_near, near, 6);
+    s_pose.anim = s_react_t > 0 ? s_react_anim : PEB_IDLE;
+    s_pose.face = s_react_t > 0 ? s_react_face : FACE_AUTO;
+    s_pose.look_x = s_pose.look_y = 0;
+    if (in->valid && su_by_pointer()) {
+        s_pose.look_x = clampf((in->x - x - w * 0.5f) / 260.0f, -1, 1);
+        s_pose.look_y = clampf((y + h * lerpf(0.25f, 0.45f, s_zoom) - in->y) / 200.0f, -1, 1);
+        if (s_pose.look_x == 0 && s_pose.look_y == 0) s_pose.look_x = 0.01f;
+    }
+    if (!test_get_int("studio_nopreview", 0)) {
+        gfx_inset_begin(x + 2, y + 2, w - 4, h - 4);
+        float dist = lerpf(far, s_near, s_zoom), ty = lerpf(0.53f, b.head_y - 0.015f, s_zoom);
+        Camera c = {{0, ty + lerpf(0.17f, 0.02f, s_zoom), dist}, {0, ty, 0}, {0, 1, 0}, 28, 0.1f, 30};
+        gfx_camera(&c);
+        light();
+        Mtx m;
+        mtx_trs(m, v3(0, -0.012f, 0), 0, v3(0.5f, 0.012f, 0.5f));
+        gfx_draw_soft(s_stage, m, rgb(250, 251, 253));
+        gfx_shadow_blob(v3(0, 0, 0), 0.3f, 0.5f);
+        mtx_trs(m, v3(0, 0, 0), s_yaw + 0.05f * sinf(s_t * 0.6f), v3(1, 1, 1));
+        peb_draw_ex(&s_edit, &s_pose, m, PL_HERO, PL_HERO, 0);
+        gfx_inset_end();
+    }
+    const char* hint = su_by_pointer() ? "Drag to turn" : "[1] [2] Turn";
+    float hw = hud_glyph_text_width(hint, 14);
+    d2_rrect(x + (w - hw) * 0.5f - 10, y + h - 30, hw + 20, 22, 4, rgba(255, 255, 255, 170));
+    hud_glyph_text(hint, x + w * 0.5f, y + h - 19, 14, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
+}
+
+// the tabs run down the left of the form as angled bars, the open one points at it
+static void rail(float x, float y, float w, float h) {
+    float gap = 3, th = (h - (T_COUNT - 1) * gap) / T_COUNT, sk = th * 0.24f, bw = w - sk, size = ui_row_display_fit(TAB_NAMES, T_COUNT, 18, bw - 14);
+    for (int i = 0; i < T_COUNT; i++) {
+        float ty = y + i * (th + gap);
+        SuState st = su_item(ID_TAB + i, x, ty, w, th);
+        bool on = i == s_tab;
+        ui_slab_focus(x, ty, bw, th, sk, st.hot);
+        if (on) {
+            d2_skew_rect_grad(x, ty, bw, th, sk, UI_ACCENT_LT, UI_ACCENT_DK);
+            d2_tri(x + w + 1, ty + th * 0.5f - 5, x + w + 7, ty + th * 0.5f, x + w + 1, ty + th * 0.5f + 5, UI_ACCENT);
+        } else {
+            d2_skew_rect_grad(x, ty, bw, th, sk, rgb(56, 70, 96), rgb(38, 49, 70));
         }
-        case T_NAME: {
-            // name field
-            float fy = y;
-            d2_rrect(x, fy, w, 36, 5, WHITE);
-            d2_rrect_outline(x, fy, w, 36, 5, 2, SU_ACCENT);
-            text_font(FONT_UI);
-            float tw = text_width(s_edit.name, 24);
-            text_draw(s_edit.name, x + 16, fy + 18, 24, ALIGN_LEFT, SU_INK, NO_OUTLINE);
-            if (fmodf(s_t, 1.0f) < 0.6f) d2_rect(x + 18 + tw, fy + 6, 2, 24, SU_ACCENT);
-            char cnt[16];
-            snprintf(cnt, sizeof cnt, "%d/10", (int)strlen(s_edit.name));
-            text_draw(cnt, x + w - 12, fy + 18, 14, ALIGN_RIGHT, SU_SUB, NO_OUTLINE);
-            static const char* rows[3] = {"QWERTYUIOP", "ASDFGHJKL'", "ZXCVBNM-"};
-            float kw = (w - 9 * 5) / 10, kh = minf(38, (h - 44 - 3 * 5) / 4);
-            for (int r = 0; r < 3; r++) {
-                int n = (int)strlen(rows[r]);
-                float rx = x + (10 - n) * (kw + 5) * 0.5f;
-                for (int k = 0; k < n; k++) {
-                    char ch = rows[r][k];
-                    float kx = rx + k * (kw + 5), ky = fy + 44 + r * (kh + 5);
-                    SuState st = su_item(ID_KEY + ch, kx, ky, kw, kh);
-                    char lab[2] = {ch >= 'A' && ch <= 'Z' && !s_shift ? (char)(ch - 'A' + 'a') : ch, 0};
-                    su_button(kx, ky, kw, kh, &st, lab, 0);
-                    if (st.clicked) {
-                        int len = (int)strlen(s_edit.name);
-                        if (len < 10) {
-                            s_edit.name[len] = lab[0];
-                            s_edit.name[len + 1] = 0;
-                            s_shift = false;
-                            sfx_play(SFX_UI_MOVE, 0.5f, 1.2f, 0);
-                        } else {
-                            sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
-                        }
-                    }
-                }
-            }
-            float ky = fy + 44 + 3 * (kh + 5);
-            float bw3 = (w - 20) / 3;
-            SuState s1 = su_item(ID_KEY_SHIFT, x, ky, bw3, kh);
-            su_button(x, ky, bw3, kh, &s1, s_shift ? "ABC" : "abc", s_shift ? 1 : 0);
-            if (s1.clicked) { s_shift = !s_shift; sfx_play(SFX_UI_TOGGLE, 0.5f, 1, 0); }
-            SuState s2 = su_item(ID_KEY_SPACE, x + bw3 + 10, ky, bw3, kh);
-            su_button(x + bw3 + 10, ky, bw3, kh, &s2, "Space", 0);
-            if (s2.clicked) {
-                int len = (int)strlen(s_edit.name);
-                if (len > 0 && len < 10 && s_edit.name[len - 1] != ' ') { s_edit.name[len] = ' '; s_edit.name[len + 1] = 0; s_shift = true; }
-            }
-            SuState s3 = su_item(ID_KEY_DEL, x + 2 * (bw3 + 10), ky, bw3, kh);
-            su_button(x + 2 * (bw3 + 10), ky, bw3, kh, &s3, "Delete", 0);
-            if (s3.clicked) {
-                int len = (int)strlen(s_edit.name);
-                if (len > 0) { s_edit.name[len - 1] = 0; sfx_play(SFX_UI_BACK, 0.4f, 1.2f, 0); }
-                if (len <= 1) s_shift = true;
-            }
-            break;
+        ui_display(TAB_NAMES[i], x + sk + 9, ty + th * 0.5f, size, ALIGN_LEFT, on ? WHITE : rgb(214, 224, 238), NO_OUTLINE);
+        if (st.clicked && !on) {
+            s_tab = i;
+            s_tab_t = s_t;
+            sfx_play(SFX_UI_SELECT, 0.5f, 1.15f, 0);
         }
     }
 }
 
-// ------------------------------------------------------------------ views
-
 static void draw_editor(void) {
-    char sub[48];
-    snprintf(sub, sizeof sub, "%s", s_edit.name[0] ? s_edit.name : "New Peb");
-    backdrop("Peb Studio", sub);
-    float px = UI_SAFE_X, py = 76, pw = floorf(UI_W * 0.33f), ph = 300;
-    // live preview: drag to turn, eyes follow the pointer
-    SuState sp = su_item(ID_PREVIEW, px, py, pw, ph);
-    const Pad* pad = &g_pad[0];
-    if (sp.held && pad->ptr_valid) s_yaw += pad->pvx * 0.012f;
-    su_panel(px, py, pw, ph);
-    d2_rrect_grad(px + 1, py + 1, pw - 2, ph - 2, 6, rgb(242, 246, 250), rgb(218, 226, 236));
-    s_pose.anim = s_react_t > 0 ? s_react_anim : PEB_IDLE;
-    s_pose.face = s_react_t > 0 ? s_react_face : FACE_AUTO;
-    float hx = px + pw * 0.5f, hy = py + ph * 0.22f;
-    s_pose.look_x = pad->ptr_valid ? clampf((pad->px - hx) / 260.0f, -1, 1) : 0;
-    s_pose.look_y = pad->ptr_valid ? clampf(-(pad->py - hy) / 200.0f, -1, 1) : 0;
-    if (s_pose.look_x == 0 && s_pose.look_y == 0) s_pose.look_x = 0.01f;
-    if (!test_get_int("studio_nopreview", 0)) {
-    gfx_inset_begin(px + 2, py + 2, pw - 4, ph - 4);
-        Camera c = {{0, 0.7f, 3.05f}, {0, 0.53f, 0}, {0, 1, 0}, 28, 0.1f, 30};
-        gfx_camera(&c);
-        light();
-        Mtx m;
-        mtx_trs(m, v3(0, -0.012f, 0), 0, v3(0.55f, 0.012f, 0.55f));
-        gfx_draw_soft(s_stage, m, rgb(250, 251, 253));
-        gfx_shadow_blob(v3(0, 0, 0), 0.3f, 0.5f);
-        mtx_trs(m, v3(0, 0, 0), s_yaw + 0.05f * sinf(s_t * 0.6f), v3(1, 1, 1));
-        peb_draw(&s_edit, &s_pose, m);
-    gfx_inset_end();
-    }
-    text_font(FONT_UI);
-    text_draw("Drag to turn", px + pw * 0.5f, py + ph - 16, 14, ALIGN_CENTER, with_alpha(SU_SUB, 0.8f), NO_OUTLINE);
+    backdrop("Peb Studio", s_edit.name[0] ? s_edit.name : "New Peb");
+    bool ws = wide();
+    float by = UI_BOTTOM - UI_BTN_H, y = UI_TOP, h = by - 12 - y, gap = ws ? 12 : 9;
+    float pw = ws ? 236 : 168, rx = UI_MX + pw + gap, rw = ws ? 94 : 76, cx = rx + rw + gap + 2, cw = UI_W - UI_MX - cx, pad = ws ? 16 : 13;
+    preview(UI_MX, y, pw, h);
+    rail(rx, y, rw, h);
+    ui_panel(cx, y, cw, h, UI_R, 1);
+    tab_content(cx + pad, y + pad, cw - 2 * pad, h - 2 * pad);
+    // a new tab dissolves in over the bare panel
+    float k = 1 - ease_out_cubic(saturate((s_t - s_tab_t) / 0.16f));
+    if (k > 0.01f) d2_rrect(cx + 1, y + 1, cw - 2, h - 2, UI_R - 1, rgba(250, 251, 252, (u8)(255 * k)));
 
-    // randomize under the preview
-    SuState sr = su_item(ID_RANDOM, px, py + ph + 10, pw, 40);
-    su_button(px, py + ph + 10, pw, 40, &sr, "Randomize", 2);
-    if (sr.clicked) {
-        char keep[11];
+    if (button(ID_RANDOM, UI_MX, by, pw, "Randomize", UI_SECONDARY, -1)) {
+        char keep[sizeof s_edit.name];
         memcpy(keep, s_edit.name, sizeof keep);
         peb_random(&s_edit, (u32)(app_time() * 977) + 31);
         memcpy(s_edit.name, keep, sizeof keep);
-        if (locked(UNLOCK_HAT, s_edit.hat)) s_edit.hat = 0;
-        if (locked(UNLOCK_HAIR, s_edit.hair)) s_edit.hair = 1;
-        if (locked(UNLOCK_OUTFIT, s_edit.outfit)) s_edit.outfit = 3;
-        if (locked(UNLOCK_EYES, s_edit.eyes)) s_edit.eyes = 0;
-        if (locked(UNLOCK_MOUTH, s_edit.mouth)) s_edit.mouth = 0;
+        free_parts(&s_edit);
         sfx_play(SFX_UI_SELECT, 0.7f, 1.2f, 0);
         react(PEB_CHEER, FACE_GRIN, 1.1f);
     }
-
-    // tabs: two rows of five
-    float rx = px + pw + 16, rw = UI_W - UI_SAFE_X - rx;
-    float tw = (rw - 4 * 6) / 5, th = 34;
-    for (int i = 0; i < T_COUNT; i++) {
-        float tx = rx + (i % 5) * (tw + 6), ty = py + (i / 5) * (th + 6);
-        SuState st = su_item(ID_TAB + i, tx, ty, tw, th);
-        bool sel = i == s_tab;
-        float sk = th * 0.24f;
-        if (st.hot > 0.02f && !sel) d2_skew_rect(tx - 3, ty - 3, tw + 6, th + 6, sk, with_alpha(SU_ACCENT, st.hot * 0.8f));
-        if (sel) d2_skew_rect_grad(tx, ty, tw, th, sk, UI_ACCENT_LT, UI_ACCENT_DK);
-        else d2_skew_rect_grad(tx, ty, tw, th, sk, rgb(255, 255, 255), rgb(234, 238, 243));
-        ui_display(TAB_NAMES[i], tx + tw * 0.5f, ty + th * 0.52f, ui_display_fit(TAB_NAMES[i], 17, tw - sk * 2 - 6), ALIGN_CENTER,
-                   sel ? WHITE : SU_INK, NO_OUTLINE);
-        if (st.clicked && !sel) {
-            s_tab = i;
-            sfx_play(SFX_UI_SELECT, 0.5f, 1.15f, 0);
+    float bw = (UI_W - UI_MX - rx - gap) * 0.5f;
+    bool cancel = button(ID_CANCEL, rx, by, bw, "Cancel", UI_SECONDARY, BTN_GLYPH_B);
+    if (button(ID_SAVE, rx + bw + gap, by, bw, "Save", UI_PRIMARY, -1)) { save_edit(); return; }
+    if (cancel || su_pressed(BTN_B | BTN_HOME)) {
+        if (memcmp(&s_edit, &s_orig, sizeof s_edit)) {
+            ask(DLG_DISCARD, "Discard your changes?", "Everything you changed on this Peb will be lost.", "Discard", "Keep Editing", NULL, true);
+        } else {
+            sfx_play(SFX_UI_BACK, 0.6f, 1, 0);
+            leave_editor();
         }
     }
-    float cy = py + 2 * (th + 6) + 4, ch = ph - (cy - py);
-    su_panel(rx, cy, rw, ch);
-    tab_content(rx + 14, cy + 12, rw - 28, ch - 24);
+}
 
-    // footer
-    float by = py + ph + 10, bw = (rw - 12) / 2;
-    SuState sc = su_item(ID_CANCEL, rx, by, bw, 42);
-    su_button(rx, by, bw, 42, &sc, "Cancel", 0);
-    SuState ss = su_item(ID_SAVE, rx + bw + 12, by, bw, 42);
-    su_button(rx + bw + 12, by, bw, 42, &ss, "Save", 1);
-    if (ss.clicked) save_edit();
-    if (sc.clicked || (!s_dlg && su_focused() != ID_PREVIEW && (pad->down & BTN_B))) {
-        sfx_play(SFX_UI_BACK, 0.6f, 1, 0);
-        if (memcmp(&s_edit, &s_orig, sizeof s_edit)) { s_dlg = DLG_DISCARD; su_focus(ID_DLG + 1); }
-        else leave_editor();
-    }
+// ------------------------------------------------------------------ people: roster, cast, import
+
+typedef struct { int cols, rows; float w, h; } Grid;
+#define GRID_GAP 12.0f
+
+static Grid grid_of(int cols, int rows) {
+    Grid g = {cols, rows, (UI_W - 2 * UI_MX - GRID_GAP * (cols - 1)) / cols, 0};
+    g.h = minf(151, (UI_BOTTOM - UI_BTN_H - 12 - UI_TOP - GRID_GAP * (rows - 1)) / rows);
+    return g;
+}
+static float grid_x(const Grid* g, int k) { return UI_MX + (k % g->cols) * (g->w + GRID_GAP); }
+static float grid_y(const Grid* g, int k) { return UI_TOP + (k / g->cols) * (g->h + GRID_GAP); }
+
+// one person on a card: portrait on their favorite color, name, and a line about them if there is one
+static bool person(int id, const Grid* g, int k, const Peb* p, const char* name, const char* line, float size, bool chosen) {
+    float x = grid_x(g, k), y = grid_y(g, k), w = g->w, h = g->h;
+    SuState st = su_item(id, x, y, w, h);
+    su_tile_begin(&x, &y, &w, &h, &st, WHITE, rgb(238, 241, 246));
+    float foot = line ? 44 : 28, pw = w - 8, ph = h - foot - 4, side = minf(pw, ph);
+    GXColor fav = peb_favorite_color(p);
+    d2_rrect_grad(x + 4, y + 4, pw, ph, 3, color_lerp(ui_lighten(fav, 0.35f), rgb(170, 184, 204), 0.15f), color_lerp(ui_darken(fav, 0.12f), rgb(120, 136, 160), 0.2f));
+    peb_portrait(p, st.hot > 0.5f ? FACE_HAPPY : FACE_AUTO, x + 4 + (pw - side) * 0.5f, y + 4 + ph - side, side, side, s_t + k * 0.7f);
+    ui_display(name, x + w * 0.5f, y + h - (line ? 31 : 14), size, ALIGN_CENTER, UI_INK, NO_OUTLINE);
+    if (line) text_draw(line, x + w * 0.5f, y + h - 13, 13, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
+    su_tile_end(x, y, w, h, &st, chosen, 0);
+    return st.clicked;
 }
 
 static void draw_roster(void) {
     char sub[32];
     snprintf(sub, sizeof sub, "%d of %d Pebs", g_save.roster_count, ROSTER_MAX);
     backdrop("Peb Studio", sub);
-    int n = g_save.roster_count + (g_save.roster_count < ROSTER_MAX ? 1 : 0);
-    int cols = UI_W > 700 ? 6 : 4;
-    float gap = 12, x0 = UI_SAFE_X, y0 = 76;
-    float cw = (UI_W - 2 * x0 - gap * (cols - 1)) / cols;
-    int rows = (n + cols - 1) / cols;
-    float chh = minf(158, (UI_H - UI_SAFE_Y - 52 - y0 - gap * rows) / rows);
-    for (int i = 0; i < n; i++) {
-        float x = x0 + (i % cols) * (cw + gap), y = y0 + (i / cols) * (chh + gap);
-        bool is_new = i == g_save.roster_count;
-        SuState st = su_item(is_new ? ID_NEW : ID_CARD + i, x, y, cw, chh);
-        su_card(x, y, cw, chh, &st, false);
-        text_font(FONT_UI);
-        if (is_new) {
-            float cx = x + cw * 0.5f, cy = y + chh * 0.42f;
-            d2_circle(cx, cy, 24, rgb(232, 238, 244));
-            d2_rect(cx - 11, cy - 2, 22, 4, SU_ACCENT);
-            d2_rect(cx - 2, cy - 11, 4, 22, SU_ACCENT);
-            text_draw("New Peb", cx, y + chh - 18, 17, ALIGN_CENTER, SU_INK, NO_OUTLINE);
-            if (st.clicked) { sfx_play(SFX_UI_SELECT, 0.6f, 1, 0); open_editor(-1); }
-        } else {
-            const Peb* p = &g_save.roster[i];
-            peb_portrait(p, st.hot > 0.5f ? FACE_HAPPY : FACE_AUTO, x + 4, y + 4, cw - 8, chh - 34, s_t + i * 0.7f);
-            d2_rect(x + 10, y + chh - 31, cw - 20, 1, SU_RULE);
-            text_draw(p->name, x + cw * 0.5f, y + chh - 15, 17, ALIGN_CENTER, SU_INK, NO_OUTLINE);
-            if (st.clicked) {
-                sfx_play(SFX_UI_SELECT, 0.6f, 1, 0);
-                s_dlg = DLG_CARD;
-                s_dlg_card = i;
-                su_focus(ID_DLG);
-            }
+    int have = g_save.roster_count, n = have + !roster_full(), cols = wide() ? 6 : 4;
+    Grid g = grid_of(cols, n > cols * 2 ? 3 : 2);
+    const char* names[ROSTER_MAX];
+    for (int i = 0; i < have; i++) names[i] = g_save.roster[i].name;
+    float size = ui_row_display_fit(names, have, 20, g.w - 16);
+    for (int i = 0; i < have; i++) {
+        if (person(ID_CARD + i, &g, i, &g_save.roster[i], names[i], NULL, size, false)) {
+            s_dlg_card = i;
+            ask(DLG_CARD, names[i], "What would you like to do with this Peb?", "Edit", "Cancel", "Delete", false);
+        }
+        if (g_save.trophies[i]) {
+            char tr[12];
+            snprintf(tr, sizeof tr, "%d", g_save.trophies[i]);
+            float tw = ui_display_width(tr, 16) + 32, tx = grid_x(&g, i) + g.w - tw - 5, ty = grid_y(&g, i) + 9;
+            d2_skew_rect(tx, ty, tw, 21, 5, rgba(14, 22, 36, 215));
+            ui_trophy(tx + 15, ty + 10.5f, 17, 1);
+            ui_display(tr, tx + 26, ty + 10.5f, 16, ALIGN_LEFT, WHITE, NO_OUTLINE);
         }
     }
-    float by = UI_H - UI_SAFE_Y - 44, bw = UI_W > 700 ? 210 : 176;
-    SuState sc = su_item(ID_CAST_BTN, UI_SAFE_X + bw + 12, by, bw, 40);
-    su_button(UI_SAFE_X + bw + 12, by, bw, 40, &sc, "Sample cast", 0);
-    if (sc.clicked) {
-        sfx_play(SFX_UI_SELECT, 0.6f, 1, 0);
-        s_view = V_CAST;
-        s_cast_page = 0;
-        su_focus(ID_CAST_CARD);
+    if (!roster_full()) {
+        float x = grid_x(&g, have), y = grid_y(&g, have), w = g.w, h = g.h, cx = x + w * 0.5f, cy = y + (h - 28) * 0.5f + 4;
+        SuState st = su_item(ID_NEW, x, y, w, h);
+        d2_rrect(x, y, w, h, 5, color_lerp(rgba(14, 22, 36, 200), UI_ACCENT, st.hot));
+        ui_outline(x, y, w, h, 5, 1.5f, rgba(255, 255, 255, 130));
+        ui_focus_ring(x, y, w, h, 5, st.hot);
+        d2_rect(cx - 13, cy - 2, 26, 4, WHITE);
+        d2_rect(cx - 2, cy - 13, 4, 26, WHITE);
+        ui_display("New Peb", cx, y + h - 14, 20, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        if (st.clicked) { sfx_play(SFX_UI_SELECT, 0.6f, 1, 0); open_editor(-1); }
     }
-    SuState si = su_item(ID_IMPORT, UI_SAFE_X, by, bw, 40);
-    su_button(UI_SAFE_X, by, bw, 40, &si, "Import from Wii", 0);
-    if (si.clicked) {
+    float by = UI_BOTTOM - UI_BTN_H, bw = wide() ? 220 : 204;
+    bool back = button(ID_BACK, UI_MX, by, 134, "Back", UI_SECONDARY, BTN_GLYPH_B);
+    if (button(ID_CAST_BTN, UI_W - UI_MX - 2 * bw - 13, by, bw, "Sample Cast", UI_SECONDARY, -1)) {
         sfx_play(SFX_UI_SELECT, 0.6f, 1, 0);
-        memset(s_added, 0, sizeof s_added);
-        s_nfound = mii_import_from_wii(s_found, ROSTER_MAX);
-        s_view = V_IMPORT;
-        su_focus(s_nfound ? ID_FOUND : ID_BACK);
+        s_page = 0;
+        go(V_CAST, ID_CAST_CARD);
     }
-    SuState sd = su_item(ID_DONE, UI_W - UI_SAFE_X - 150, by, 150, 40);
-    su_button(UI_W - UI_SAFE_X - 150, by, 150, 40, &sd, "Done", 1);
-    if (sd.clicked || (!s_dlg && (g_pad[0].down & BTN_B))) {
+    if (button(ID_IMPORT, UI_W - UI_MX - bw, by, bw, "Import from Wii", UI_SECONDARY, -1)) {
+        sfx_play(SFX_UI_SELECT, 0.6f, 1, 0);
+        s_nfound = mii_import_from_wii(s_found, ARRAY_LEN(s_found));
+        s_page = 0;
+        go(V_IMPORT, s_nfound ? ID_FOUND : ID_BACK);
+    }
+    if (back || su_pressed(BTN_B | BTN_HOME)) {
         sfx_play(SFX_UI_BACK, 0.6f, 1, 0);
-        app_goto(s_return ? s_return : &scene_title);
+        app_goto(s_return);
     }
+}
+
+// the bottom row of a paged list: back on the left, the pager on the right. true to go back
+static bool list_footer(int pages, int first_id) {
+    float by = UI_BOTTOM - UI_BTN_H, w = 46, mid = 126, x1 = UI_W - UI_MX - w, x0 = x1 - mid - w;
+    bool back = button(ID_BACK, UI_MX, by, 134, "Back", UI_SECONDARY, BTN_GLYPH_B);
+    if (pages > 1) {
+        char pg[32];
+        snprintf(pg, sizeof pg, "Page %d of %d", s_page + 1, pages);
+        d2_skew_rect(x0 + w + 5, by + 6, mid - 16, UI_BTN_H - 12, 6, rgba(14, 22, 36, 205));
+        text_draw(pg, x0 + w + mid * 0.5f, by + UI_BTN_H * 0.5f, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        int d = 0;
+        if (plate(ID_PAGE_PREV, x0, by, w, UI_BTN_H, UI_PREV, true, s_page > 0)) d = -1;
+        if (plate(ID_PAGE_NEXT, x1, by, w, UI_BTN_H, UI_NEXT, true, s_page < pages - 1)) d = 1;
+        if (su_pressed(BTN_MINUS) && s_page > 0) d = -1;
+        if (su_pressed(BTN_PLUS) && s_page < pages - 1) d = 1;
+        if (d) {
+            s_page += d;
+            sfx_play(SFX_UI_CAROUSEL, 0.6f, d > 0 ? 1.05f : 0.95f, 0);
+            // the last page may be shorter than the card the d-pad was on
+            if (!su_by_pointer() && su_focused() >= first_id && su_focused() < first_id + 20) su_focus(first_id);
+        }
+    }
+    if (back || su_pressed(BTN_B | BTN_HOME)) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); return true; }
+    return false;
 }
 
 static void draw_cast(void) {
-    int n = peb_sample_count();
-    int cols = UI_W > 700 ? 6 : 4, per = cols * 2, pages = (n + per - 1) / per;
-    s_cast_page = clampi(s_cast_page, 0, pages - 1);
+    int n = peb_sample_count(), cols = wide() ? 6 : 4, per = cols * 2, pages = (n + per - 1) / per;
     char sub[40];
     snprintf(sub, sizeof sub, "%d everyday people", n);
     backdrop("Sample Cast", sub);
-    float gap = 12, x0 = UI_SAFE_X, y0 = 76;
-    float cw = (UI_W - 2 * x0 - gap * (cols - 1)) / cols, chh = 150;
-    for (int k = 0; k < per; k++) {
-        int i = s_cast_page * per + k;
-        if (i >= n) break;
-        float x = x0 + (k % cols) * (cw + gap), y = y0 + (k / cols) * (chh + gap);
-        SuState st = su_item(ID_CAST_CARD + k, x, y, cw, chh);
-        su_card(x, y, cw, chh, &st, false);
+    Grid g = grid_of(cols, 2);
+    for (int k = 0; k < per && s_page * per + k < n; k++) {
+        int i = s_page * per + k;
         const Peb* p = peb_sample(i);
-        peb_portrait(p, st.hot > 0.5f ? FACE_HAPPY : FACE_AUTO, x + 4, y + 4, cw - 8, chh - 46, s_t + i * 0.7f);
-        text_font(FONT_UI);
-        text_draw(p->name, x + cw * 0.5f, y + chh - 30, 17, ALIGN_CENTER, SU_INK, NO_OUTLINE);
-        text_draw(peb_sample_role(i), x + cw * 0.5f, y + chh - 12, 13, ALIGN_CENTER, SU_SUB, NO_OUTLINE);
-        if (st.clicked) {
-            if (g_save.roster_count >= ROSTER_MAX) {
-                toast("The roster is full");
-                sfx_play(SFX_UI_ERROR, 0.6f, 1, 0);
-            } else {
-                sfx_play(SFX_UI_SELECT, 0.7f, 1.05f, 0);
-                open_editor_from(p);
-                return;
-            }
-        }
+        if (!person(ID_CAST_CARD + k, &g, k, p, p->name, peb_sample_role(i), 20, false)) continue;
+        if (roster_full()) refuse("The roster is full");
+        else { sfx_play(SFX_UI_SELECT, 0.7f, 1.05f, 0); open_editor_from(p); }
     }
-    float by = UI_H - UI_SAFE_Y - 44;
-    SuState sp = su_item(ID_PAGE_PREV, UI_SAFE_X, by, 56, 40);
-    su_button(UI_SAFE_X, by, 56, 40, &sp, "<", s_cast_page > 0 ? 0 : 2);
-    SuState sn = su_item(ID_PAGE_NEXT, UI_SAFE_X + 56 + 10 + 120, by, 56, 40);
-    su_button(UI_SAFE_X + 56 + 10 + 120, by, 56, 40, &sn, ">", s_cast_page < pages - 1 ? 0 : 2);
-    char pg[40];
-    snprintf(pg, sizeof pg, "Page %d of %d", s_cast_page + 1, pages);
-    text_font(FONT_UI);
-    ui_caps(pg, UI_SAFE_X + 56 + 5 + 60, by + 20, 14, ALIGN_CENTER, WHITE);
-    if (sp.clicked && s_cast_page > 0) { s_cast_page--; sfx_play(SFX_UI_MOVE, 0.6f, 0.95f, 0); }
-    if (sn.clicked && s_cast_page < pages - 1) { s_cast_page++; sfx_play(SFX_UI_MOVE, 0.6f, 1.05f, 0); }
-    if (g_pad[0].down & BTN_MINUS && s_cast_page > 0) s_cast_page--;
-    if (g_pad[0].down & BTN_PLUS && s_cast_page < pages - 1) s_cast_page++;
-    SuState sb = su_item(ID_BACK, UI_W - UI_SAFE_X - 150, by, 150, 40);
-    su_button(UI_W - UI_SAFE_X - 150, by, 150, 40, &sb, "Back", 1);
-    if (sb.clicked || (g_pad[0].down & BTN_B)) {
-        sfx_play(SFX_UI_BACK, 0.6f, 1, 0);
-        s_view = V_ROSTER;
-        su_focus(ID_CAST_BTN);
-    }
+    if (list_footer(pages, ID_CAST_CARD)) go(V_ROSTER, ID_CAST_BTN);
+}
+
+static bool in_roster(const Peb* p) {
+    for (int i = 0; i < g_save.roster_count; i++) if (!memcmp(&g_save.roster[i], p, sizeof *p)) return true;
+    return false;
 }
 
 static void draw_import(void) {
-    backdrop("Import from Wii", "Miis on this console");
-    if (s_nfound == 0) {
-        float w = 460, h = 170, x = UI_W * 0.5f - w * 0.5f, y = 150;
-        su_panel(x, y, w, h);
-        d2_rect(x, y, 4, h, SU_ACCENT);
-        text_font(FONT_DISPLAY);
-        text_draw("No Miis found on this Wii", x + w * 0.5f, y + 56, 26, ALIGN_CENTER, SU_INK, NO_OUTLINE);
-        text_font(FONT_UI);
-        text_draw("Make some in the Mii Channel, then come back.", x + w * 0.5f, y + 96, 17, ALIGN_CENTER, SU_SUB, NO_OUTLINE);
-    } else {
-        int cols = UI_W > 700 ? 6 : 4;
-        float gap = 12, x0 = UI_SAFE_X, y0 = 76, cw = (UI_W - 2 * x0 - gap * (cols - 1)) / cols, chh = 150;
-        for (int i = 0; i < s_nfound; i++) {
-            float x = x0 + (i % cols) * (cw + gap), y = y0 + (i / cols) * (chh + gap);
-            SuState st = su_item(ID_FOUND + i, x, y, cw, chh);
-            su_card(x, y, cw, chh, &st, s_added[i]);
-            peb_portrait(&s_found[i], FACE_AUTO, x + 4, y + 4, cw - 8, chh - 34, s_t + i);
-            text_font(FONT_UI);
-            text_draw(s_added[i] ? "Added" : s_found[i].name, x + cw * 0.5f, y + chh - 15, 17, ALIGN_CENTER,
-                      s_added[i] ? SU_ACCENT : SU_INK, NO_OUTLINE);
-            if (st.clicked && !s_added[i]) {
-                if (g_save.roster_count >= ROSTER_MAX) {
-                    toast("The roster is full");
-                    sfx_play(SFX_UI_ERROR, 0.6f, 1, 0);
-                } else {
-                    g_save.roster[g_save.roster_count++] = s_found[i];
-                    s_added[i] = true;
-                    save_commit();
-                    char nm[11], b[24];
-                    memcpy(nm, s_found[i].name, sizeof nm);
-                    nm[10] = 0;
-                    snprintf(b, sizeof b, "Added %s", nm);
-                    toast(b);
-                    sfx_play(SFX_UI_SELECT, 0.7f, 1.1f, 0);
-                }
-            }
+    int cols = wide() ? 6 : 4, per = cols * 2, pages = (s_nfound + per - 1) / per;
+    char sub[40];
+    if (s_nfound) snprintf(sub, sizeof sub, "%d Mii%s on this console", s_nfound, s_nfound == 1 ? "" : "s");
+    else snprintf(sub, sizeof sub, "Miis on this console");
+    backdrop("Import from Wii", sub);
+    if (!s_nfound) {
+        float w = 460, h = 132, x = UI_W * 0.5f - w * 0.5f, y = 170;
+        ui_panel(x, y, w, h, UI_R, 1);
+        d2_rect(x, y, 5, h, UI_ACCENT);
+        ui_display("No Miis on this Wii yet", x + w * 0.5f + 2, y + 48, 30, ALIGN_CENTER, UI_INK, NO_OUTLINE);
+        text_draw("Make some in the Mii Channel, then come back.", x + w * 0.5f + 2, y + 88, 17, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
+    }
+    Grid g = grid_of(cols, 2);
+    const char* names[12];
+    int first = s_page * per, shown = s_nfound - first < per ? s_nfound - first : per;
+    for (int k = 0; k < shown; k++) names[k] = s_found[first + k].name;
+    float size = ui_row_display_fit(names, shown, 20, g.w - 16);
+    for (int k = 0; k < shown; k++) {
+        const Peb* p = &s_found[first + k];
+        bool added = in_roster(p);
+        if (!person(ID_FOUND + k, &g, k, p, names[k], NULL, size, added)) continue;
+        if (added) {
+            refuse("Already in your roster");
+        } else if (roster_full()) {
+            refuse("The roster is full");
+        } else {
+            g_save.trophies[g_save.roster_count] = 0;
+            g_save.roster[g_save.roster_count++] = *p;
+            char b[24];
+            snprintf(b, sizeof b, "Added %.10s", p->name);
+            sfx_play(SFX_UI_SELECT, 0.7f, 1.1f, 0);
+            saved_toast(b);
         }
     }
-    SuState sb = su_item(ID_BACK, UI_W * 0.5f - 90, UI_H - UI_SAFE_Y - 44, 180, 40);
-    su_button(UI_W * 0.5f - 90, UI_H - UI_SAFE_Y - 44, 180, 40, &sb, "Back", 1);
-    if (sb.clicked || (g_pad[0].down & BTN_B)) {
-        sfx_play(SFX_UI_BACK, 0.6f, 1, 0);
-        s_view = V_ROSTER;
-        su_focus(ID_IMPORT);
-    }
+    if (list_footer(pages, ID_FOUND)) go(V_ROSTER, ID_IMPORT);
 }
 
 // ------------------------------------------------------------------ autotest bot
 
 typedef enum { B_WAIT, B_CLICK, B_SHOT, B_DRAG, B_FN, B_DPAD, B_CLICKDYN } BotOp;
-typedef struct { BotOp op; int id; float a; const char* s; } Step;
+typedef struct { BotOp op; int id; float a; const char* s; } StepOp;
 
 static int s_step;
 static float s_bt;
@@ -888,19 +953,24 @@ static Peb s_saved1;
 
 static void fn_check(int which);
 
-static const Step BOT_MAIN[] = {
+// dialog answers, by the shared dialog's own targets
+enum { DLG_YES = -1, DLG_NO = -2, DLG_ALT = -3 };
+
+static const StepOp BOT_MAIN[] = {
     {B_WAIT, 0, 0.9f, 0}, {B_SHOT, 0, 0, "roster"},
     {B_FN, 0, 12, 0}, {B_DPAD, BTN_RIGHT, 0, 0}, {B_FN, 0, 0, 0},
-    {B_CLICK, ID_CARD + 0, 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_SHOT, 0, 0, "card_menu"}, {B_CLICK, ID_DLG + 0, 0, 0},
-    {B_WAIT, 0, 0.6f, 0}, {B_SHOT, 0, 0, "tab_body"}, {B_CLICK, OPT(G_BODY, 2), 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "body_changed"},
-    {B_CLICK, ID_TAB + T_FACE, 0, 0}, {B_CLICK, OPT(G_SKIN, 5), 0, 0}, {B_CLICK, OPT(G_TOGGLE, 0), 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_SHOT, 0, 0, "tab_face"},
+    {B_CLICK, ID_CARD + 0, 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_SHOT, 0, 0, "card_menu"}, {B_CLICK, DLG_YES, 0, 0},
+    {B_WAIT, 0, 0.6f, 0}, {B_SHOT, 0, 0, "tab_body"}, {B_CLICK, OPT(G_BODY, 2), 0, 0}, {B_CLICK, OPT(G_OUTFIT, 5), 0, 0},
+    {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "body_changed"},
+    {B_CLICK, ID_TAB + T_SIZE, 0, 0}, {B_DRAG, ID_SLIDER_H, 0.85f, 0}, {B_DRAG, ID_SLIDER_W, 0.25f, 0}, {B_WAIT, 0, 0.4f, 0}, {B_SHOT, 0, 0, "tab_size"},
+    {B_CLICK, ID_TAB + T_FACE, 0, 0}, {B_CLICK, OPT(G_SKIN, 5), 0, 0}, {B_CLICK, ID_ADJ + 25, 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "tab_face"},
     {B_CLICK, ID_TAB + T_EYES, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_CLICK, OPT(G_EYES, 3), 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_SHOT, 0, 0, "tab_eyes"},
     {B_CLICK, ID_TAB + T_BROWS, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_CLICK, OPT(G_BROWS, 4), 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_SHOT, 0, 0, "tab_brows"},
     {B_CLICK, ID_TAB + T_MOUTH, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_CLICK, OPT(G_MOUTH, 1), 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_SHOT, 0, 0, "tab_mouth"},
-    {B_CLICK, ID_TAB + T_HAIR, 0, 0}, {B_CLICK, OPT(G_HAIR, 3), 0, 0}, {B_CLICK, OPT(G_HAIRC, 4), 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "tab_hair"},
+    {B_CLICK, ID_TAB + T_HAIR, 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_FN, 0, 17, 0}, {B_CLICK, OPT(G_HAIR, 3), 0, 0}, {B_CLICK, OPT(G_HAIRC, 4), 0, 0},
+    {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "tab_hair"},
+    {B_CLICK, ID_TAB + T_EXTRAS, 0, 0}, {B_CLICK, OPT(G_GLASSES, 2), 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "tab_extras"},
     {B_CLICK, ID_TAB + T_HAT, 0, 0}, {B_CLICK, OPT(G_HAT, 2), 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "tab_hat"},
-    {B_CLICK, ID_TAB + T_COLORS, 0, 0}, {B_CLICK, OPT(G_OUTFIT, 5), 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_SHOT, 0, 0, "tab_colors"},
-    {B_CLICK, ID_TAB + T_SIZE, 0, 0}, {B_DRAG, ID_SLIDER_H, 0.85f, 0}, {B_DRAG, ID_SLIDER_W, 0.25f, 0}, {B_WAIT, 0, 0.4f, 0}, {B_SHOT, 0, 0, "tab_size"},
     {B_CLICK, ID_TAB + T_NAME, 0, 0},
     {B_CLICK, ID_KEY_DEL, 0, 0}, {B_CLICK, ID_KEY_DEL, 0, 0}, {B_CLICK, ID_KEY_DEL, 0, 0}, {B_CLICK, ID_KEY_DEL, 0, 0},
     {B_CLICK, ID_KEY_DEL, 0, 0}, {B_CLICK, ID_KEY_DEL, 0, 0}, {B_CLICK, ID_KEY_DEL, 0, 0}, {B_CLICK, ID_KEY_DEL, 0, 0},
@@ -910,41 +980,40 @@ static const Step BOT_MAIN[] = {
     {B_DRAG, ID_PREVIEW, 0.9f, 0}, {B_WAIT, 0, 0.4f, 0}, {B_SHOT, 0, 0, "turned"},
     {B_CLICK, ID_SAVE, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_FN, 0, 1, 0}, {B_SHOT, 0, 0, "roster_saved"},
     // unsaved changes ask before they're thrown away
-    {B_CLICK, ID_CARD + 1, 0, 0}, {B_CLICK, ID_DLG + 0, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_FN, 0, 2, 0},
-    {B_CLICK, ID_TAB + T_HAIR, 0, 0}, {B_CLICK, OPT(G_HAIR, 0), 0, 0}, {B_CLICK, ID_CANCEL, 0, 0}, {B_WAIT, 0, 0.3f, 0},
-    {B_SHOT, 0, 0, "discard_dialog"}, {B_CLICK, ID_DLG + 0, 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_FN, 0, 3, 0},
+    {B_CLICK, ID_CARD + 1, 0, 0}, {B_CLICK, DLG_YES, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_FN, 0, 2, 0},
+    {B_CLICK, ID_TAB + T_HAT, 0, 0}, {B_FN, 0, 18, 0}, {B_CLICKDYN, 0, 0, 0}, {B_CLICK, ID_CANCEL, 0, 0}, {B_WAIT, 0, 0.3f, 0},
+    {B_SHOT, 0, 0, "discard_dialog"}, {B_CLICK, DLG_YES, 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_FN, 0, 3, 0},
     // a brand new random peb
-    {B_FN, 0, 4, 0}, {B_CLICK, ID_NEW, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, ID_RANDOM, 0, 0}, {B_WAIT, 0, 0.5f, 0},
+    {B_FN, 0, 4, 0}, {B_CLICK, ID_NEW, 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_CLICK, ID_RANDOM, 0, 0}, {B_WAIT, 0, 0.5f, 0},
     {B_SHOT, 0, 0, "new_random"}, {B_CLICK, ID_SAVE, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_FN, 0, 5, 0},
     // import finds nothing in dolphin
     {B_CLICK, ID_IMPORT, 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "import_none"}, {B_FN, 0, 6, 0}, {B_CLICK, ID_BACK, 0, 0},
     // the sample cast: browse two pages, start a new peb from one of them, back out
-    {B_WAIT, 0, 0.3f, 0}, {B_CLICK, ID_CAST_BTN, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_SHOT, 0, 0, "cast_page1"},
+    {B_WAIT, 0, 0.5f, 0}, {B_CLICK, ID_CAST_BTN, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_SHOT, 0, 0, "cast_page1"},
     {B_CLICK, ID_PAGE_NEXT, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_SHOT, 0, 0, "cast_page2"},
     {B_CLICK, ID_CAST_CARD + 2, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_FN, 0, 15, 0}, {B_SHOT, 0, 0, "cast_start"},
-    {B_CLICK, ID_CANCEL, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_FN, 0, 16, 0},
+    {B_CLICK, ID_CANCEL, 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_FN, 0, 16, 0},
     // delete the new one again
-    {B_WAIT, 0, 0.4f, 0}, {B_FN, 0, 7, 0}, {B_CLICKDYN, 0, 0, 0}, {B_CLICK, ID_DLG + 1, 0, 0}, {B_WAIT, 0, 0.3f, 0},
-    {B_SHOT, 0, 0, "delete_confirm"}, {B_CLICK, ID_DLG + 0, 0, 0},
+    {B_WAIT, 0, 0.4f, 0}, {B_FN, 0, 7, 0}, {B_CLICKDYN, 0, 0, 0}, {B_CLICK, DLG_ALT, 0, 0}, {B_WAIT, 0, 0.3f, 0},
+    {B_SHOT, 0, 0, "delete_confirm"}, {B_CLICK, DLG_YES, 0, 0},
     {B_WAIT, 0, 0.5f, 0}, {B_FN, 0, 8, 0}, {B_SHOT, 0, 0, "roster_final"}, {B_FN, 0, 99, 0},
 };
 
 // footage: the owner made from scratch at a watchable pace (studio_demo=1)
-static const Step BOT_DEMO[] = {
+static const StepOp BOT_DEMO[] = {
     {B_FN, 0, 20, 0}, {B_WAIT, 0, 1.4f, 0},
     {B_CLICK, ID_NEW, 0, 0}, {B_WAIT, 0, 0.1f, 0}, {B_FN, 0, 21, 0}, {B_WAIT, 0, 1.1f, 0},
     {B_CLICK, OPT(G_BODY, 3), 0, 0}, {B_WAIT, 0, 0.8f, 0},
-    {B_CLICK, ID_TAB + T_FACE, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_SKIN, 3), 0, 0}, {B_WAIT, 0, 0.6f, 0},
-    {B_CLICK, OPT(G_TOGGLE, 1), 1, 0}, {B_CLICK, OPT(G_TOGGLE, 1), 1, 0}, {B_CLICK, OPT(G_TOGGLE, 1), 1, 0},
-    {B_CLICK, OPT(G_TOGGLE, 1), 1, 0}, {B_CLICK, OPT(G_TOGGLE, 1), 1, 0}, {B_CLICK, OPT(G_TOGGLE, 1), 1, 0},
-    {B_WAIT, 0, 0.3f, 0}, {B_CLICK, OPT(G_TOGGLE, 6), 0, 0}, {B_WAIT, 0, 0.6f, 0},
+    {B_CLICK, ID_TAB + T_SIZE, 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_DRAG, ID_SLIDER_H, 0.63f, 0}, {B_DRAG, ID_SLIDER_W, 0.47f, 0},
+    {B_FN, 0, 22, 0}, {B_WAIT, 0, 0.5f, 0},
+    {B_CLICK, ID_TAB + T_FACE, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_CLICK, OPT(G_SKIN, 3), 0, 0}, {B_WAIT, 0, 0.8f, 0},
     {B_CLICK, ID_TAB + T_EYES, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_EYES, 4), 0, 0}, {B_WAIT, 0, 0.6f, 0},
     {B_CLICK, ID_TAB + T_BROWS, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_BROWS, 6), 0, 0}, {B_WAIT, 0, 0.6f, 0},
     {B_CLICK, ID_TAB + T_MOUTH, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_MOUTH, 6), 0, 0}, {B_WAIT, 0, 0.6f, 0},
     {B_CLICK, ID_TAB + T_HAIR, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, ID_HAIR_NEXT, 0, 0}, {B_WAIT, 0, 0.3f, 0},
     {B_CLICK, OPT(G_HAIR, 12), 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_CLICK, OPT(G_HAIRC, 0), 0, 0}, {B_WAIT, 0, 0.8f, 0},
-    {B_CLICK, ID_TAB + T_SIZE, 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_DRAG, ID_SLIDER_H, 0.63f, 0}, {B_DRAG, ID_SLIDER_W, 0.47f, 0},
-    {B_FN, 0, 22, 0}, {B_WAIT, 0, 0.5f, 0},
+    {B_CLICK, ID_TAB + T_EXTRAS, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_CLICK, OPT(G_BEARD, 6), 0, 0}, {B_WAIT, 0, 0.6f, 0},
+    {B_CLICK, OPT(G_TOGGLE, 4), 0, 0}, {B_WAIT, 0, 0.8f, 0},
     {B_CLICK, ID_TAB + T_NAME, 0, 0}, {B_WAIT, 0, 0.4f, 0},
     {B_CLICK, ID_KEY + 'S', 0, 0}, {B_CLICK, ID_KEY + 'U', 0, 0}, {B_CLICK, ID_KEY + 'N', 0, 0},
     {B_CLICK, ID_KEY + 'N', 0, 0}, {B_CLICK, ID_KEY + 'Y', 0, 0}, {B_WAIT, 0, 0.7f, 0},
@@ -952,15 +1021,14 @@ static const Step BOT_DEMO[] = {
     {B_CLICK, ID_SAVE, 0, 0}, {B_WAIT, 0, 2.5f, 0}, {B_FN, 0, 99, 0},
 };
 
-static const Step BOT_LOCKED[] = {
-    {B_WAIT, 0, 0.9f, 0}, {B_CLICK, ID_CARD + 0, 0, 0}, {B_CLICK, ID_DLG + 0, 0, 0}, {B_WAIT, 0, 0.4f, 0},
+static const StepOp BOT_LOCKED[] = {
+    {B_WAIT, 0, 0.9f, 0}, {B_CLICK, ID_CARD + 0, 0, 0}, {B_CLICK, DLG_YES, 0, 0}, {B_WAIT, 0, 0.5f, 0}, {B_SHOT, 0, 0, "locked_colors"},
     {B_CLICK, ID_TAB + T_HAT, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_SHOT, 0, 0, "locked_hats"},
-    {B_FN, 0, 10, 0}, {B_CLICK, OPT(G_HAT, 9), 0, 0}, {B_WAIT, 0, 0.15f, 0}, {B_SHOT, 0, 0, "locked_toast"}, {B_FN, 0, 11, 0},
+    {B_FN, 0, 10, 0}, {B_CLICK, OPT(G_HAT, 9), 0, 0}, {B_WAIT, 0, 0.3f, 0}, {B_SHOT, 0, 0, "locked_toast"}, {B_FN, 0, 11, 0},
     {B_FN, 0, 13, 0}, {B_CLICK, OPT(G_HAT, 6), 0, 0}, {B_WAIT, 0, 0.15f, 0}, {B_FN, 0, 14, 0},
-    {B_CLICK, ID_TAB + T_HAIR, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_SHOT, 0, 0, "locked_hair"},
+    {B_CLICK, ID_TAB + T_HAIR, 0, 0}, {B_WAIT, 0, 0.6f, 0}, {B_FN, 0, 17, 0}, {B_WAIT, 0, 0.2f, 0}, {B_SHOT, 0, 0, "locked_hair"},
     {B_CLICK, ID_TAB + T_EYES, 0, 0}, {B_WAIT, 0, 0.7f, 0}, {B_SHOT, 0, 0, "locked_eyes"},
-    {B_CLICK, ID_TAB + T_MOUTH, 0, 0}, {B_WAIT, 0, 0.7f, 0}, {B_SHOT, 0, 0, "locked_mouth"},
-    {B_CLICK, ID_TAB + T_COLORS, 0, 0}, {B_WAIT, 0, 0.4f, 0}, {B_SHOT, 0, 0, "locked_colors"}, {B_FN, 0, 99, 0},
+    {B_CLICK, ID_TAB + T_MOUTH, 0, 0}, {B_WAIT, 0, 0.7f, 0}, {B_SHOT, 0, 0, "locked_mouth"}, {B_FN, 0, 99, 0},
 };
 
 static int s_lock_hat;
@@ -969,7 +1037,7 @@ static void fn_check(int which) {
     switch (which) {
         case 12: s_focus_before = su_focused(); break;
         case 0:
-            test_expect(su_focused() != s_focus_before && su_focused() >= ID_CARD && su_focused() <= ID_DONE,
+            test_expect(su_focused() != s_focus_before && su_focused() >= ID_CARD && su_focused() <= ID_CAST_BTN,
                         "studio: d-pad moved the roster focus (%d -> %d)", s_focus_before, su_focused());
             break;
         case 1: {
@@ -982,7 +1050,8 @@ static void fn_check(int which) {
                         "studio: face/body parts saved");
             test_expect(p->hair == 3 && p->hair_color == 4 && p->hat == 2 && p->outfit == 5, "studio: hair/hat/color saved");
             test_expect(p->height > 190 && p->width < 90, "studio: sliders saved (h=%d w=%d)", p->height, p->width);
-            test_expect(peb_glasses(p) > 0, "studio: glasses picked (%d)", p->glasses);
+            test_expect(peb_glasses(p) == 2, "studio: glasses picked (%d)", p->glasses);
+            test_expect(p->nose_y == s_orig.nose_y + 1, "studio: one press nudged the nose once (%d from %d)", p->nose_y, s_orig.nose_y);
             test_expect(s_view == V_ROSTER, "studio: save returns to the roster");
             break;
         }
@@ -1001,7 +1070,7 @@ static void fn_check(int which) {
             bool lk = locked(UNLOCK_HAT, 9);
             test_expect(lk ? s_edit.hat == s_lock_hat : s_edit.hat == 9, "studio: crown pick with %s (hat %d)",
                         lk ? "the crown locked" : "the crown earned", s_edit.hat);
-            if (lk) test_expect(s_toast_t < 1.0f && !strcmp(s_toast, "Earn medals to unlock!"), "studio: locked pick shows the hint");
+            if (lk) test_expect(s_toast_t < 1.0f && !strcmp(s_toast, "Earn medals to unlock"), "studio: locked pick shows the hint");
             break;
         }
         case 13: s_lock_hat = s_edit.hat; break;
@@ -1014,13 +1083,15 @@ static void fn_check(int which) {
             break;
         }
         case 15: {
-            int per = (UI_W > 700 ? 6 : 4) * 2;
+            int per = (wide() ? 6 : 4) * 2;
             const Peb* c = peb_sample(per + 2);
             test_expect(s_view == V_EDIT && s_index == -1 && !strcmp(s_edit.name, c->name),
                         "studio: picking a cast member starts a new peb from them (%s)", s_edit.name);
             break;
         }
         case 16: test_expect(s_view == V_ROSTER, "studio: cancelling an untouched cast copy returns to the roster"); break;
+        case 17: s_hair_page = 0; break;
+        case 18: s_dyn_id = OPT(G_HAT, s_edit.hat == 1 ? 2 : 1); break;
         case 20:
             // the demo builds the owner, so the roster starts without them
             peb_random(&g_save.roster[0], 97);
@@ -1033,6 +1104,7 @@ static void fn_check(int which) {
             b.facial_hair = 0; b.flags = 0; b.height = 128; b.width = 128;
             s_edit = b;
             s_shift = true;
+            s_hair_page = 0;
             break;
         }
         case 22: s_edit.height = peb_owner()->height; s_edit.width = peb_owner()->width; break;
@@ -1040,15 +1112,19 @@ static void fn_check(int which) {
     }
 }
 
+static bool bot_target(int id, float* x, float* y, float* w, float* h) {
+    static const char* dlg[3] = {"confirm.yes", "confirm.no", "confirm.alt"};
+    return id < 0 ? ui_target_find(dlg[-1 - id], x, y, w, h) : su_rect(id, x, y, w, h);
+}
+
 static void bot(void) {
     bool demo = test_get_int("studio_demo", 0);
-    const Step* steps = demo ? BOT_DEMO : test_get_int("studio_locked", 0) ? BOT_LOCKED : BOT_MAIN;
+    const StepOp* steps = demo ? BOT_DEMO : test_get_int("studio_locked", 0) ? BOT_LOCKED : BOT_MAIN;
     int n = demo ? ARRAY_LEN(BOT_DEMO) : test_get_int("studio_locked", 0) ? ARRAY_LEN(BOT_LOCKED) : ARRAY_LEN(BOT_MAIN);
     sim_connect(0, true);
     if (s_step >= n) { sim_hold(0, 0); return; }
-    const Step* st = &steps[s_step];
-    // the demo moves like a person; a click step's a > 0 marks a quick repeat
-    float pace = demo ? (st->op == B_CLICK && st->a > 0 ? 1.4f : 2.4f) : 1.0f;
+    const StepOp* st = &steps[s_step];
+    float pace = demo ? 2.4f : 1.0f;   // the demo moves like a person
     s_bt += DT;
     u32 hold = 0;
     switch (st->op) {
@@ -1075,10 +1151,8 @@ static void bot(void) {
             int id = st->op == B_CLICKDYN ? s_dyn_id : st->id;
             if (s_bphase == 0) {
                 float x, y, w, h;
-                if (!su_rect(id, &x, &y, &w, &h)) {
+                if (s_veil_dir > 0 || !bot_target(id, &x, &y, &w, &h)) {
                     if (s_bt > 2.0f) {
-                        void su_debug_dump(void);
-                        su_debug_dump();
                         test_expect(false, "studio bot: widget %d never appeared", id);
                         s_step++; s_bt = 0;
                     }
@@ -1115,34 +1189,54 @@ static void bot(void) {
 // ------------------------------------------------------------------ scene
 
 static void enter(void) {
-    music_play(MUS_MENU);
+    ui_whoosh();
+    ui_music(MUS_MENU);
+    ui_ambience(AMB_MENU);
+    if (!s_return) s_return = &scene_title;
     if (!s_stage) {
         mb_begin(0);
         mb_cylinder(NULL, 40, true, WHITE);
         s_stage = mb_end(0);
     }
-    if (s_pending) {
-        s_pending = false;
-        if (s_index < 0 && g_save.roster_count >= ROSTER_MAX) {
-            s_view = V_ROSTER;
-            s_direct = false;
-            toast("The roster is full");
-        } else {
-            open_editor(s_index);
-        }
-    } else {
-        s_view = V_ROSTER;
-        s_direct = false;
-        su_focus(ID_CARD);
-    }
-    s_dlg = DLG_NONE;
+    su_reset(flow_lead_pad());
+    s_conf.open = false;
+    s_toast_t = 9;
     s_step = 0; s_bt = 0; s_bphase = 0;
     pose_reset(&s_pose);
+    if (s_pending && (s_index >= 0 || !roster_full())) {
+        open_editor(s_index);
+    } else {
+        s_direct = false;
+        go(V_ROSTER, g_save.roster_count ? ID_CARD : ID_NEW);
+        if (s_pending) toast("The roster is full");
+    }
+    // the scene's own fade covers the first view
+    s_pending = false;
+    s_view = s_next_view;
+    su_focus(s_next_focus);
+    s_veil = 0;
+    s_veil_dir = 0;
     test_log("studio: %s view, %d pebs on the roster%s", s_view == V_EDIT ? "editor" : "roster", g_save.roster_count,
              test_get_int("studio_locked", 0) ? " (real unlock costs)" : "");
 }
 
+static void answer(int k) {
+    if (s_dlg == DLG_CARD) {
+        if (k == 1) open_editor(s_dlg_card);
+        if (k == 2) {
+            char t[32];
+            snprintf(t, sizeof t, "Delete %.10s?", g_save.roster[clampi(s_dlg_card, 0, ROSTER_MAX - 1)].name);
+            ask(DLG_DELETE, t, "This can't be undone.", "Delete", "Keep", NULL, true);
+        }
+    } else if (s_dlg == DLG_DELETE) {
+        if (k == 1) delete_card(s_dlg_card);
+    } else if (k == 1) {
+        leave_editor();
+    }
+}
+
 static void update(void) {
+    if (bot_on()) bot_tick();
     s_t += DT;
     s_pose.t += DT;
     s_toast_t += DT;
@@ -1150,54 +1244,45 @@ static void update(void) {
         s_react_t -= DT;
         if (s_react_t <= 0) s_pose.t = 0;
     }
-    s_yaw = approach_angle(s_yaw, 0, g_pad[0].held & BTN_A ? 0 : 0.6f);
-    // 1 and 2 turn the preview for d-pad players
-    if (g_pad[0].held & BTN_1) s_yaw -= 2.4f * DT;
-    if (g_pad[0].held & BTN_2) s_yaw += 2.4f * DT;
+    su_update();
+    // it swings back to the front by itself, slowly; 1 and 2 turn it for d-pad players
+    const SuPad* in = su_pad();
+    bool turning = in->held & (BTN_A | BTN_1 | BTN_2);
+    s_yaw = approach_angle(s_yaw, 0, turning ? 0 : 0.6f);
+    if (in->held & BTN_1) s_yaw -= 2.4f * DT;
+    if (in->held & BTN_2) s_yaw += 2.4f * DT;
+    if (s_veil_dir > 0) {
+        s_veil += DT / 0.1f;
+        if (s_veil >= 1) { s_veil = 1; s_veil_dir = -1; s_view = s_next_view; su_focus(s_next_focus); }
+    } else if (s_veil_dir < 0) {
+        s_veil -= DT / 0.16f;
+        if (s_veil <= 0) { s_veil = 0; s_veil_dir = 0; }
+    }
+    if (s_conf.open && !app_transitioning()) {
+        int k = ui_confirm_update(&s_conf);
+        // the press that answered must not also click whatever is behind the dialog
+        su_reset(in->chan);
+        if (k >= 0) answer(k);
+    }
     if (test_active() && !strcmp(test_get("mode", ""), "studio")) bot();
 }
 
-static void draw_inner(void);
 static void draw(void) {
     u64 t0 = gettime();
-    draw_inner();
-    float ms = ticks_to_microsecs(gettime() - t0) / 1000.0f;
-    if (ms > 8.0f && test_active()) test_log("studio: slow draw %.2f ms (view %d tab %d)", ms, s_view, s_tab);
-}
-
-static void draw_inner(void) {
-    gfx_clear_color(rgb(236, 240, 245));
-    su_begin(!app_transitioning());
-    su_block(s_dlg != DLG_NONE);
+    ui_frame_begin();
+    su_begin(!app_transitioning() && s_veil_dir <= 0 && !s_conf.open);
     if (s_view == V_EDIT) draw_editor();
     else if (s_view == V_IMPORT) draw_import();
     else if (s_view == V_CAST) draw_cast();
     else draw_roster();
-    if (s_dlg == DLG_CARD) {
-        static const char* l[3] = {"Edit", "Delete", "Cancel"};
-        int k = dialog(g_save.roster[s_dlg_card].name, "Choose what to do with this Peb.", l, 3);
-        if (k == 0) { s_dlg = DLG_NONE; sfx_play(SFX_UI_SELECT, 0.6f, 1, 0); open_editor(s_dlg_card); }
-        else if (k == 1) { s_dlg = DLG_DELETE; su_focus(ID_DLG + 1); sfx_play(SFX_UI_SELECT, 0.5f, 0.9f, 0); }
-        else if (k == 2 || (g_pad[0].down & BTN_B)) { s_dlg = DLG_NONE; sfx_play(SFX_UI_BACK, 0.6f, 1, 0); }
-    } else if (s_dlg == DLG_DELETE) {
-        static const char* l[2] = {"Delete", "Keep"};
-        char nm[11], t[24];
-        memcpy(nm, g_save.roster[s_dlg_card % ROSTER_MAX].name, sizeof nm);
-        nm[10] = 0;
-        snprintf(t, sizeof t, "Delete %s?", nm);
-        int k = dialog(t, "This can't be undone.", l, 2);
-        if (k == 0) { s_dlg = DLG_NONE; sfx_play(SFX_UI_BACK, 0.7f, 0.8f, 0); delete_card(s_dlg_card); }
-        else if (k == 1 || (g_pad[0].down & BTN_B)) { s_dlg = DLG_NONE; sfx_play(SFX_UI_BACK, 0.6f, 1, 0); }
-    } else if (s_dlg == DLG_DISCARD) {
-        static const char* l[2] = {"Discard", "Keep editing"};
-        int k = dialog("Discard changes?", "Your edits to this Peb will be lost.", l, 2);
-        if (k == 0) { sfx_play(SFX_UI_BACK, 0.6f, 0.9f, 0); leave_editor(); }
-        else if (k == 1 || (g_pad[0].down & BTN_B)) { s_dlg = DLG_NONE; sfx_play(SFX_UI_SELECT, 0.5f, 1, 0); }
-    }
     su_end();
-    d2_begin();
+    if (s_veil > 0) d2_rect(0, 0, UI_W, UI_H, rgba(12, 18, 34, (u8)(255 * ease_in_out(s_veil))));
     draw_toast();
-    pointer();
+    ui_confirm_draw(&s_conf);
+    ui_remote_overlays();
+    if (su_pad()->chan >= 0) ui_pointer_slot(su_pad()->chan, su_pad()->chan);
+    float ms = ticks_to_microsecs(gettime() - t0) / 1000.0f;
+    if (ms > 8.0f && test_active()) test_log("studio: slow draw %.2f ms (view %d tab %d)", ms, s_view, s_tab);
 }
 
 const Scene scene_studio = {"studio", enter, update, draw, NULL};

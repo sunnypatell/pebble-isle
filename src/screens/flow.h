@@ -39,7 +39,7 @@ typedef struct {
 extern Flow g_flow;
 
 extern const Scene scene_title, scene_menu, scene_players, scene_freeplay, scene_intro, scene_match,
-    scene_results, scene_standings, scene_ceremony, scene_records, scene_options, scene_roster;
+    scene_results, scene_standings, scene_ceremony, scene_records, scene_options;
 
 const GameDef* flow_game(void);
 void flow_begin_session(bool party, int lead_pad);
@@ -83,6 +83,5 @@ void bot_tick(void);
 // set by the scenes so the bot can read their state
 extern int g_bot_freeplay_focus;
 extern bool g_bot_paused, g_bot_title_nudge;
-const Scene* studio_probe(const Scene* return_to);
 
 #endif
