@@ -342,8 +342,7 @@ static void draw(void) {
     const GameDef* g = flow_game();
     const MatchSetup* s = &g_flow.setup;
     float intro = ease_out_cubic(saturate(s_t / 1.2f));
-    // frame the podium in the space left of the scoreboard. a 4:3 screen gets a wider lens
-    // instead of more distance: further back the camera stands under the parasols
+    // a wider lens on 4:3, not more distance: further back the camera stands under the parasols
     float dist = 10.6f, fov = UI_W > 700 ? 36 : 49.5f;
     float ppu = (UI_H * 0.5f) / (dist * tanf(fov * PI_F / 360.0f));
     float region = UI_MX + (UI_W - UI_MX * 2 - board_w() - 12) * 0.5f;

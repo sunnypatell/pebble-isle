@@ -118,10 +118,7 @@ static bool check_party_done(void) {
 
 // ---------------------------------------------------------------- scripted runs
 
-// do1=, do2=... replace the built-in walk with space-separated steps, for states it never reaches:
-//   scene:menu wait:0.5 shot:name click:id hover:id press:B pad:1 on:1 off:1 aim:320,200 mash:4 (or mash:4,A)
-//   go:menu roster:12 stars:30 lineup:4,2 play:paint result:paint=63,63,20,4 standings:2,3=8,4,4,0 ceremony:8,8,4,0
-// wide=1 gives everyone the widest name, labels=a|b|c|d and record=n fill in the next result
+// do1=, do2=... replace the built-in walk with steps such as "scene:menu click:play shot:name"
 static const struct { const char* n; u32 b; } BTNS[] = {
     {"A", BTN_A}, {"B", BTN_B}, {"1", BTN_1}, {"2", BTN_2}, {"+", BTN_PLUS}, {"-", BTN_MINUS}, {"HOME", BTN_HOME},
     {"UP", BTN_UP}, {"DOWN", BTN_DOWN}, {"LEFT", BTN_LEFT}, {"RIGHT", BTN_RIGHT}};

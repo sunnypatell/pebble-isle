@@ -202,8 +202,7 @@ static void light(void) {
     gfx_fog_off();
 }
 
-// thumbnails hold still. one past the last anim is the rest pose, arms clear of the clothes;
-// one past the last face is the peb's own, which never blinks
+// one past the last anim is the rest pose, one past the last face is the peb's own, which never blinks
 #define POSE_STILL PEB_ANIM_COUNT
 #define FACE_STILL FACE_COUNT
 
@@ -228,15 +227,13 @@ static void full_body(const Peb* p, float x, float y, float w, float h, float ya
     gfx_inset_end();
 }
 
-// curls, locs and thick fringes cost up to ten times plain hair, too much for a page of heads:
-// a plain style stands in for them where hair is not the point
+// curls, locs and thick fringes cost up to ten times plain hair, which stands in where hair is not the point
 static void plain_hair(Peb* p, u32 most, int instead) {
     const Mesh* m = g_pm.hair[p->hair % PEB_HAIRS][0][PL_FULL].tint;
     if (m && m->ntris > most) p->hair = instead;
 }
 
-// a head from a little to one side: aim is measured from its middle, span and side are half of the
-// height and width that have to fit. a taller tile shows more below, never more air above
+// aim is from the head's middle, span and side are half of what has to fit; a taller tile shows more below
 typedef struct { V3 aim; float span, side, yaw; } Shot;
 
 static void head_shot(const Peb* p, float x, float y, float w, float h, Shot s, int flags) {

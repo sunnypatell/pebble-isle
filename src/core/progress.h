@@ -20,8 +20,7 @@ int   progress_max_stars(void);
 // score needed for a medal level in solo/record terms (-1 = not score-based for that level)
 int   progress_target(const char* game_id, Medal m);
 
-// call once per finished match (any mode), then save. updates the medals in g_save and returns the
-// best newly earned one for a human, or MEDAL_NONE
+// once per finished match, before the save: updates the medals, returns the best new human one or MEDAL_NONE
 Medal progress_report(const GameDef* g, const MatchSetup* s, const MatchResult* r);
 
 // studio unlocks. kind is one of the categories below; locked items show a lock and their star cost
