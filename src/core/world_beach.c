@@ -32,10 +32,44 @@ static float h01(int a, int b) { return (wt_hash(a, b) & 0xffff) / 65535.0f; }
 
 // ---------------------------------------------------------------- the things
 
+// a tapering limb through n points, its rings shared so it bends without a joint. the grain runs along it
+static void limb(Mtx m, const V3* p, const float* r, int n, int sides, GXColor c0, GXColor c1, int seed) {
+    u16 b = mb_count();
+    bool sunk[12][12] = {{false}};
+    float low[12][13];
+    for (int k = 0; k < n; k++) {
+        V3 t = v3_norm(v3_sub(p[k + 1 < n ? k + 1 : k], p[k ? k - 1 : 0])), x = v3_norm(v3_cross(v3(0, 1, 0), t)), y = v3_cross(t, x);
+        for (int i = 0; i <= sides; i++) {
+            int s = i % sides;
+            float a = TAU_F * s / sides + 0.25f * k / n, g = h01(s, seed + 5), q = r[k] * (0.84f + 0.2f * g + 0.12f * h01(s + k * 3, seed));
+            V3 d = v3_add(v3_scale(x, sinf(a)), v3_scale(y, cosf(a)));
+            GXColor c = color_scale(color_lerp(c0, c1, (float)k / (n - 1)), 0.74f + 0.28f * g + 0.08f * h01(s + k * 5, seed + 9));
+            low[k][i] = p[k].y + d.y * q;
+            mb_vert(mtx_apply(m, v3_add(p[k], v3_scale(d, q))), v3_norm(mtx_apply_dir(m, d)), c);
+        }
+    }
+    // what lies under the sand needs no faces
+    for (int k = 0; k + 1 < n; k++)
+        for (int i = 0; i < sides; i++) sunk[k][i] = maxf(maxf(low[k][i], low[k][i + 1]), maxf(low[k + 1][i], low[k + 1][i + 1])) < -0.012f;
+    for (int k = 0; k + 1 < n; k++)
+        for (int i = 0; i < sides; i++) {
+            u16 a = b + k * (sides + 1) + i;
+            if (!sunk[k][i]) mb_quad(a, a + sides + 1, a + sides + 2, a + 1);
+        }
+    // snapped ends
+    for (int e = 0; e < 2; e++) {
+        u16 ring = b + (e ? (n - 1) * (sides + 1) : 0);
+        V3 d = v3_norm(v3_sub(p[e ? n - 1 : 0], p[e ? n - 2 : 1]));
+        u16 c = mb_vert(mtx_apply(m, v3_add(p[e ? n - 1 : 0], v3_scale(d, r[e ? n - 1 : 0] * 0.4f))), v3_norm(mtx_apply_dir(m, d)), rgb(150, 130, 104));
+        for (int i = 0; i < sides; i++) { if (e) mb_tri(c, ring + i + 1, ring + i); else mb_tri(c, ring + i, ring + i + 1); }
+    }
+}
+
 // striped terry towel, not quite flat
 static void towel(float u, float v, float yaw) {
-    enum { NX = 10, NZ = 14 };
-    static const u8 BAND[NX] = {0, 1, 1, 0, 2, 2, 0, 1, 1, 0};
+    enum { NX = 7, NZ = 8 };
+    static const u8 BAND[NX] = {0, 1, 0, 2, 0, 1, 0};
+    static const float X[NX + 1] = {0, 0.1f, 0.3f, 0.4f, 0.6f, 0.7f, 0.9f, 1}, Z[NZ + 1] = {0, 0.07f, 0.21f, 0.36f, 0.5f, 0.64f, 0.79f, 0.93f, 1};
     static const GXColor C[3] = {{244, 240, 228, 255}, {58, 116, 158, 255}, {226, 120, 92, 255}};
     const float W = 0.98f, H = 1.85f;
     Mtx m;
@@ -43,7 +77,7 @@ static void towel(float u, float v, float yaw) {
     V3 p[NZ + 1][NX + 1];
     for (int j = 0; j <= NZ; j++)
         for (int i = 0; i <= NX; i++) {
-            float x = ((float)i / NX - 0.5f) * W, z = ((float)j / NZ - 0.5f) * H;
+            float x = (X[i] - 0.5f) * W, z = (Z[j] - 0.5f) * H;
             float y = 0.022f + 0.014f * wt_noise(x * 2.6f + 3, z * 2.1f) + 0.01f * sinf(z * 7 + x * 3);
             p[j][i] = mtx_apply(m, v3(x, y, z));
         }
@@ -79,7 +113,7 @@ static void bag(float u, float v, float yaw) {
     GXColor canvas = rgb(232, 220, 194), base = rgb(142, 98, 66), rope = rgb(206, 180, 136), dark = rgb(92, 82, 70);
     Mtx m, q;
     place(m, u, v, 0, yaw);
-    enum { N = 20 };
+    enum { N = 14 };
     V3 r[4][N], n[N];
     static const float Y[4] = {0, 0.1f, 0.34f, 0.35f}, WX[4] = {0.19f, 0.205f, 0.245f, 0.235f}, WZ[4] = {0.085f, 0.095f, 0.1f, 0.09f};
     for (int k = 0; k < 4; k++)
@@ -106,29 +140,30 @@ static void bag(float u, float v, float yaw) {
     }
     // one handle still up, the other flopped over the front
     for (int s = -1; s <= 1; s += 2) {
-        V3 prev = v3(0, 0, 0);
-        for (int k = 0; k <= 9; k++) {
-            float a = PI_F * k / 9, h = sinf(a);
-            V3 p = mtx_apply(m, v3(0.03f - cosf(a) * 0.105f, s > 0 ? 0.3f + h * 0.2f : 0.33f + 0.05f * minf(h * 3, 1) - 0.2f * h * h, s * (0.1f + (s > 0 ? 0.05f * h : 0.022f * minf(h * 3, 1)))));
-            if (k) wb_beam(prev, p, 0.018f, 0.018f, rope);
-            prev = p;
+        V3 p[8];
+        float w[8];
+        for (int k = 0; k < 8; k++) {
+            float a = PI_F * k / 7, h = sinf(a);
+            p[k] = v3(0.03f - cosf(a) * 0.105f, s > 0 ? 0.3f + h * 0.2f : 0.33f + 0.05f * minf(h * 3, 1) - 0.2f * h * h, s * (0.1f + (s > 0 ? 0.05f * h : 0.022f * minf(h * 3, 1))));
+            w[k] = 0.0115f;
         }
+        limb(m, p, w, 8, 3, rope, rope, 60 + s);
     }
     sub(q, m, v3(-0.09f, 0.24f, 0), v3(0.1f, 0, 0.12f), v3(0.062f, 0.24f, 0.062f));
-    wb_frustum(q, 1, 1, 12, rgb(226, 120, 92), rgb(226, 120, 92), true);
-    sub(q, m, v3(-0.09f, 0.481f, 0.0f), v3(0.1f, 0, 0.12f), v3(0.03f, 0.004f, 0.03f));
-    wb_frustum(q, 1, 1, 8, rgb(188, 90, 70), rgb(188, 90, 70), true);
+    wb_frustum(q, 1, 1, 10, rgb(226, 120, 92), rgb(226, 120, 92), true);
+    sub(q, m, v3(-0.118f, 0.481f, 0.024f), v3(0.1f, 0, 0.12f), v3(0.03f, 1, 0.03f));
+    mb_disc(q, 7, rgb(188, 90, 70));
     sub(q, m, v3(0.12f, 0.2f, 0.0f), v3(-0.12f, 0, -0.16f), v3(0.036f, 0.2f, 0.036f));
-    wb_frustum(q, 1, 1, 9, rgb(236, 188, 84), rgb(240, 196, 92), true);
+    wb_frustum(q, 1, 1, 8, rgb(236, 188, 84), rgb(240, 196, 92), true);
     sub(q, m, v3(0.151f, 0.392f, -0.022f), v3(-0.12f, 0, -0.16f), v3(0.022f, 0.045f, 0.022f));
-    wb_frustum(q, 1, 0.9f, 8, rgb(246, 246, 242), rgb(246, 246, 242), true);
+    wb_frustum(q, 1, 0.9f, 7, rgb(246, 246, 242), rgb(246, 246, 242), true);
 }
 
 static void hat(float u, float v, float yaw) {
     GXColor straw = rgb(226, 198, 142), shade = rgb(204, 174, 118), band = rgb(52, 70, 96);
     Mtx m;
     place(m, u, v, 0.045f, yaw);
-    enum { N = 20 };
+    enum { N = 16 };
     static const float R[7] = {0.235f, 0.17f, 0.112f, 0.11f, 0.106f, 0.086f, 0.0f}, Y[7] = {0.012f, 0.004f, 0.006f, 0.035f, 0.092f, 0.122f, 0.112f};
     for (int k = 0; k < 6; k++) {
         u16 b = mb_count();
@@ -139,12 +174,21 @@ static void hat(float u, float v, float yaw) {
                 V3 n = v3(sinf(a) * dy / l, dr / l, cosf(a) * dy / l);
                 mb_vert(mtx_apply(m, v3(sinf(a) * r, y, cosf(a) * r)), v3_norm(mtx_apply_dir(m, n)), k == 2 ? band : (i & 1) ? straw : color_lerp(straw, shade, 0.4f));
             }
-        for (int i = 0; i < N; i++) { u16 a = b + i * 2; mb_quad(a, a + 2, a + 3, a + 1); }
+        for (int i = 0; i < N; i++) {
+            u16 a = b + i * 2;
+            if (k == 5) mb_tri(a, a + 2, a + 3);
+            else mb_quad(a, a + 2, a + 3, a + 1);
+        }
     }
 }
 
+static void strap(V3 a, V3 b, float w, GXColor c) {
+    V3 t = v3_sub(b, a), s = v3_scale(v3_norm(v3(t.z, 0, -t.x)), w * 0.5f);
+    wb_flat_quad(v3_sub(a, s), v3_sub(b, s), v3_add(b, s), v3_add(a, s), c);
+}
+
 static void flipflop(float u, float v, float yaw, GXColor c, float side) {
-    enum { N = 14 };
+    enum { N = 11 };
     Mtx m;
     place(m, u, v, 0, yaw);
     V3 lo[N], hi[N];
@@ -156,27 +200,27 @@ static void flipflop(float u, float v, float yaw, GXColor c, float side) {
     rim_quad(m, lo, hi, N, color_scale(c, 0.7f));
     for (int i = 0; i < N; i++) wb_flat_tri(mtx_apply(m, v3(0, 0.027f, 0)), mtx_apply(m, hi[i]), mtx_apply(m, hi[(i + 1) % N]), rgb(236, 226, 206));
     V3 toe = mtx_apply(m, v3(side * -0.006f, 0.03f, 0.075f)), up = mtx_apply(m, v3(0, 0.055f, 0.03f));
-    wb_beam(toe, up, 0.014f, 0.01f, c);
-    for (int s = -1; s <= 1; s += 2) wb_beam(up, mtx_apply(m, v3(s * 0.042f, 0.026f, -0.045f)), 0.016f, 0.01f, c);
+    strap(toe, up, 0.016f, c);
+    for (int s = -1; s <= 1; s += 2) strap(up, mtx_apply(m, v3(s * 0.044f, 0.026f, -0.045f)), 0.02f, c);
 }
 
 // a longboard stood in the sand: foil outline, two colour bands and a wooden stringer
 static void surfboard(float u, float v, float yaw, float lean) {
     static const GXColor CR = {244, 236, 214, 255}, CO = {222, 104, 76, 255}, NV = {48, 86, 120, 255}, WD = {164, 116, 76, 255};
-    enum { NT = 22 };
-    static const float T[NT] = {0, 0.03f, 0.08f, 0.15f, 0.22f, 0.22f, 0.27f, 0.27f, 0.29f, 0.29f, 0.36f, 0.36f, 0.48f, 0.6f, 0.7f, 0.78f, 0.85f, 0.9f, 0.94f, 0.97f, 0.99f, 1};
-    static const u8 B[NT - 1] = {0, 0, 0, 0, 0, 1, 1, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    enum { NT = 18, NS = 6 };
+    static const float T[NT] = {0, 0.03f, 0.1f, 0.22f, 0.22f, 0.27f, 0.27f, 0.29f, 0.29f, 0.36f, 0.36f, 0.54f, 0.7f, 0.82f, 0.91f, 0.96f, 0.99f, 1};
+    static const u8 B[NT - 1] = {0, 0, 0, 0, 1, 0, 0, 0, 2};
     const float LEN = 2.15f;
     Mtx m, r, base;
     place(base, u, v, -0.24f, yaw);
     mtx_trs_local(r, v3(0, 0, 0), v3(lean, 0, 0.04f), v3(1, 1, 1));
     mtx_mul(m, base, r);
-    static const float SX[8] = {0, 0.045f, 0.62f, 0.97f, 1.0f, 0.97f, 0.62f, 0.045f};   // half section, stringer edge first
-    static const float SY[8] = {1, 1, 0.9f, 0.45f, 0, -0.5f, -0.95f, -1};
+    static const float SX[NS] = {0, 0.045f, 0.68f, 1.0f, 0.68f, 0};   // half section, stringer edge first
+    static const float SY[NS] = {1, 1, 0.86f, 0, -0.9f, -1};
     for (int side = -1; side <= 1; side += 2)
         for (int k = 0; k + 1 < NT; k++) {
             if (T[k + 1] - T[k] < 1e-4f) continue;
-            for (int e = 0; e < 7; e++) {
+            for (int e = 0; e + 1 < NS; e++) {
                 V3 q[4], n[4];
                 for (int c = 0; c < 4; c++) {
                     float t = T[k + (c == 1 || c == 2)];
@@ -198,7 +242,7 @@ static void surfboard(float u, float v, float yaw, float lean) {
 
 // a hand-stitched ball: panels in three colours, seams between them
 static void ball(float u, float v, float r) {
-    enum { SU = 24, SV = 10 };
+    enum { SU = 18, SV = 8 };
     static const GXColor C[3] = {{246, 242, 230, 255}, {52, 104, 148, 255}, {238, 186, 76, 255}};
     Mtx m, t;
     place(t, u, v, r * 0.97f, 0);
@@ -212,11 +256,12 @@ static void ball(float u, float v, float r) {
                 q[c] = v3(sinf(th) * sinf(a), cosf(th), sinf(th) * cosf(a));
             }
             // three curved gores to a pole, swapped over at the equator
-            GXColor col = C[((i / 4) + (j >= SV / 2 ? 1 : 0)) % 3];
+            GXColor col = C[((i / 3) + (j >= SV / 2 ? 1 : 0)) % 3];
             if (j == 0 || j == SV - 1) col = C[0];
             u16 b = mb_count();
             for (int c = 0; c < 4; c++) mb_vert(mtx_apply(m, q[c]), v3_norm(mtx_apply_dir(m, q[c])), col);
-            mb_quad(b, b + 3, b + 2, b + 1);
+            if (j < SV - 1) mb_tri(b, b + 3, b + 2);
+            if (j) mb_tri(b, b + 2, b + 1);
         }
 }
 
@@ -224,18 +269,25 @@ static void tower(Mtx m, float x, float z, float r, float h, bool cone, GXColor 
     Mtx q;
     GXColor hi = color_scale(c, 1.05f);
     sub(q, m, v3(x, 0, z), v3(0, 0, 0), v3(r, h, r));
-    wb_frustum(q, 1.0f, 0.84f, 14, color_scale(c, 0.9f), c, true);
+    wb_frustum(q, 1.0f, 0.84f, 11, color_scale(c, 0.9f), c, false);
     sub(q, m, v3(x, h - 0.004f, z), v3(0, 0, 0), v3(r, r * 0.4f, r));
-    wb_frustum(q, 0.84f, 0.98f, 14, c, hi, true);
+    wb_frustum(q, 0.84f, 0.98f, 11, c, hi, true);
     if (cone) {
         sub(q, m, v3(x, h + r * 0.4f, z), v3(0, 0, 0), v3(r * 0.86f, r * 1.7f, r * 0.86f));
-        wb_frustum(q, 1.0f, 0.04f, 14, c, hi, false);
+        wb_frustum(q, 1.0f, 0.04f, 11, c, hi, false);
         return;
     }
-    for (int k = 0; k < 7; k++) {
-        float a = TAU_F * k / 7;
-        sub(q, m, v3(x + sinf(a) * r * 0.84f, h + r * 0.52f, z + cosf(a) * r * 0.84f), v3(0, a, 0), v3(r * 0.42f, r * 0.34f, r * 0.24f));
-        mb_box(q, hi);
+    for (int k = 0; k < 5; k++) {
+        float a = TAU_F * k / 5;
+        sub(q, m, v3(x + sinf(a) * r * 0.82f, h + r * 0.4f, z + cosf(a) * r * 0.82f), v3(0, a, 0), v3(r * 0.27f, r * 0.33f, r * 0.13f));
+        V3 b[4], t[4];
+        for (int e = 0; e < 4; e++) {
+            float ex = e == 1 || e == 2 ? 1 : -1, ez = e >= 2 ? -1 : 1;
+            b[e] = mtx_apply(q, v3(ex, -0.1f, ez));
+            t[e] = mtx_apply(q, v3(ex, 1, ez));
+        }
+        for (int e = 0; e < 4; e++) wb_flat_quad(b[e], b[(e + 1) & 3], t[(e + 1) & 3], t[e], c);
+        wb_flat_quad(t[0], t[1], t[2], t[3], hi);
     }
 }
 
@@ -245,7 +297,7 @@ static void castle(float u, float v, float yaw) {
     Mtx m, q;
     place(m, u, v, 0, yaw);
     sub(q, m, v3(0, -0.02f, 0), v3(0, 0, 0), v3(0.62f, 0.07f, 0.62f));
-    wb_frustum(q, 1.0f, 0.76f, 22, damp, sand, true);
+    wb_frustum(q, 1.0f, 0.76f, 18, damp, sand, true);
     static const float P[4][2] = {{-0.27f, -0.25f}, {0.28f, -0.23f}, {0.25f, 0.27f}, {-0.25f, 0.26f}};
     for (int k = 0; k < 4; k++) {
         const float *a = P[k], *b = P[(k + 1) % 4];
@@ -258,7 +310,7 @@ static void castle(float u, float v, float yaw) {
     sub(q, m, v3(0.01f, 0.12f, -0.138f), v3(0, 0, 0), v3(0.07f, 0.13f, 0.03f));
     mb_box(q, rgb(112, 90, 66));
     sub(q, m, v3(0.01f, 0.235f, -0.135f), v3(0, 0, 0), v3(0.035f, 0.03f, 0.018f));
-    mb_sphere(q, 7, 5, rgb(250, 240, 226));
+    mb_sphere(q, 5, 3, rgb(250, 240, 226));
 }
 
 static void bucket(float u, float v, float yaw) {
@@ -267,49 +319,21 @@ static void bucket(float u, float v, float yaw) {
     place(m, u, v, 0.085f, yaw);
     // on its side, where it was let go
     sub(q, m, v3(0, 0, -0.09f), v3(PI_F * 0.5f, 0, 0), v3(0.085f, 0.19f, 0.085f));
-    wb_frustum(q, 0.76f, 1.0f, 16, red, red, false);
-    sub(q, m, v3(0, 0, -0.085f), v3(PI_F * 0.5f, 0, 0), v3(0.065f, 0.004f, 0.065f));
-    wb_frustum(q, 1, 1, 14, in, in, true);
-    sub(q, m, v3(0, 0, -0.086f), v3(-PI_F * 0.5f, 0, 0), v3(0.065f, 0.004f, 0.065f));
-    wb_frustum(q, 1, 1, 16, red, red, true);
+    wb_frustum(q, 0.76f, 1.0f, 12, red, red, false);
+    sub(q, m, v3(0, 0, -0.085f), v3(PI_F * 0.5f, 0, 0), v3(0.065f, 1, 0.065f));
+    mb_disc(q, 12, in);
+    sub(q, m, v3(0, 0, -0.086f), v3(-PI_F * 0.5f, 0, 0), v3(0.065f, 1, 0.065f));
+    mb_disc(q, 12, red);
     // inside wall, seen through the mouth
-    const int N = 16;
+    const int N = 12;
     for (int i = 0; i < N; i++) {
         float a0 = TAU_F * i / N, a1 = TAU_F * (i + 1) / N;
         V3 p0 = mtx_apply(m, v3(sinf(a0) * 0.082f, cosf(a0) * 0.082f, 0.1f)), p1 = mtx_apply(m, v3(sinf(a1) * 0.082f, cosf(a1) * 0.082f, 0.1f));
         V3 b0 = mtx_apply(m, v3(sinf(a0) * 0.062f, cosf(a0) * 0.062f, -0.08f)), b1 = mtx_apply(m, v3(sinf(a1) * 0.062f, cosf(a1) * 0.062f, -0.08f));
         wb_flat_quad(p0, b0, b1, p1, in);
-        wb_flat_quad(p0, p1, b1, b0, in);
     }
     sub(q, m, v3(0, 0, 0.1f), v3(PI_F * 0.5f, 0, 0), v3(1, 1, 1));
-    mb_torus(q, 0.085f, 0.007f, 16, 5, color_scale(red, 1.12f));
-}
-
-// a tapering limb through n points, its rings shared so it bends without a joint. the grain runs along it
-static void limb(Mtx m, const V3* p, const float* r, int n, int sides, GXColor c0, GXColor c1, int seed) {
-    u16 b = mb_count();
-    for (int k = 0; k < n; k++) {
-        V3 t = v3_norm(v3_sub(p[k + 1 < n ? k + 1 : k], p[k ? k - 1 : 0])), x = v3_norm(v3_cross(v3(0, 1, 0), t)), y = v3_cross(t, x);
-        for (int i = 0; i <= sides; i++) {
-            int s = i % sides;
-            float a = TAU_F * s / sides + 0.25f * k / n, g = h01(s, seed + 5), q = r[k] * (0.84f + 0.2f * g + 0.12f * h01(s + k * 3, seed));
-            V3 d = v3_add(v3_scale(x, sinf(a)), v3_scale(y, cosf(a)));
-            GXColor c = color_scale(color_lerp(c0, c1, (float)k / (n - 1)), 0.74f + 0.28f * g + 0.08f * h01(s + k * 5, seed + 9));
-            mb_vert(mtx_apply(m, v3_add(p[k], v3_scale(d, q))), v3_norm(mtx_apply_dir(m, d)), c);
-        }
-    }
-    for (int k = 0; k + 1 < n; k++)
-        for (int i = 0; i < sides; i++) {
-            u16 a = b + k * (sides + 1) + i;
-            mb_quad(a, a + sides + 1, a + sides + 2, a + 1);
-        }
-    // snapped ends
-    for (int e = 0; e < 2; e++) {
-        u16 ring = b + (e ? (n - 1) * (sides + 1) : 0);
-        V3 d = v3_norm(v3_sub(p[e ? n - 1 : 0], p[e ? n - 2 : 1]));
-        u16 c = mb_vert(mtx_apply(m, v3_add(p[e ? n - 1 : 0], v3_scale(d, r[e ? n - 1 : 0] * 0.4f))), v3_norm(mtx_apply_dir(m, d)), rgb(150, 130, 104));
-        for (int i = 0; i < sides; i++) { if (e) mb_tri(c, ring + i + 1, ring + i); else mb_tri(c, ring + i, ring + i + 1); }
-    }
+    mb_torus(q, 0.085f, 0.008f, 12, 3, color_scale(red, 1.12f));
 }
 
 // a small tree the sea brought in: root end with its stumps, the trunk half sunk in the sand, one limb left
@@ -330,15 +354,15 @@ static void driftwood(void) {
     static const float RR[3] = {0.052f, 0.036f, 0.016f}, TR[3] = {0.02f, 0.014f, 0.007f};
     Mtx m;
     place(m, LOG_U, LOG_V, 0, LOG_YAW);
-    limb(m, LOG_P, LOG_R, LOG_N, 12, a, b, 71);
-    limb(m, LOG_B, LOG_BR, 5, 8, a, b, 77);
-    for (int k = 0; k < 3; k++) limb(m, ROOT[k], RR, 3, 7, a, a, 81 + k);
-    limb(m, TWIG, TR, 3, 5, b, b, 91);
+    limb(m, LOG_P, LOG_R, LOG_N, 11, a, b, 71);
+    limb(m, LOG_B, LOG_BR, 5, 7, a, b, 77);
+    for (int k = 0; k < 3; k++) limb(m, ROOT[k], RR, 3, 5, a, a, 81 + k);
+    limb(m, TWIG, TR, 3, 4, b, b, 91);
 }
 
 // a fan shell lying cup down
 static void shell(float u, float v, float yaw, float s, GXColor c) {
-    enum { N = 9 };
+    enum { N = 7 };
     Mtx m;
     place(m, u, v, 0, yaw);
     V3 apex = mtx_apply(m, v3(0, 0.12f * s, -0.36f * s)), prev = v3(0, 0, 0), ptop = prev;
@@ -363,7 +387,7 @@ static void grass(float u, float v, int n, float h, int seed) {
         r = v3_add(r, v3_scale(dir, d));
         GXColor lo = rgb(116, 128, 70), hi = color_lerp(rgb(188, 186, 116), rgb(146, 164, 88), h01(i, seed + 4));
         u16 b = mb_count();
-        const int K = 4;
+        const int K = 3;
         for (int k = 0; k <= K; k++) {
             float t = (float)k / K, w = 0.0085f * (1 - t * t);
             V3 c = v3_add(r, v3_add(v3_scale(dir, out * t * t), v3(0, hh * (t - 0.28f * t * t * t), 0)));
@@ -374,7 +398,8 @@ static void grass(float u, float v, int n, float h, int seed) {
         }
         for (int k = 0; k < K; k++) {
             u16 q = b + k * 2;
-            mb_quad(q, q + 1, q + 3, q + 2);
+            mb_tri(q, q + 1, q + 3);
+            if (k < K - 1) mb_tri(q, q + 3, q + 2);     // the tip is a point
         }
     }
 }
@@ -461,9 +486,9 @@ void wx_build(void) {
     build_foot_tex();
     mb_begin(0);
     towel(-2.25f, -1.75f, 0.5f);
-    grass(3.5f, -1.95f, 34, 0.62f, 900);
-    grass(3.15f, -1.75f, 18, 0.42f, 930);
-    grass(-3.3f, -2.05f, 26, 0.5f, 960);
+    grass(3.5f, -1.95f, 32, 0.62f, 900);
+    grass(3.15f, -1.75f, 16, 0.42f, 930);
+    grass(-3.3f, -2.05f, 24, 0.5f, 960);
     s_thin = mb_end(0);
     mb_begin(0);
     // left: somebody's place for the afternoon
