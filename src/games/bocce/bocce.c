@@ -456,6 +456,7 @@ static void next_turn(void) {
         end_of_end();
         return;
     }
+    G.holder = holder_of(&g_ph, &G.hold_pts, NULL);
     phys_mark();
     start_turn(nx);
 }

@@ -80,7 +80,8 @@ static void draw_shot_panel(void) {
     Player* P = cur();
     float a = G.phase == PH_AIM ? 1 : saturate(G.pt / 0.4f);
     bool cpu = !P->human || P->autop;
-    float x = UI_SAFE_X + 6, w = 246, h = cpu ? 112 : 88, y = HUD_CHIPS_TOP - h - 14;
+    // a human's card sits above the line of controls
+    float x = UI_SAFE_X + 6, w = 246, h = cpu ? 112 : 88, y = HUD_CHIPS_TOP - h - (cpu ? 14 : 56);
     panel(x, y, w, h, a);
     // who is throwing, in their colour
     d2_skew_rect(x, y, 128, 22, 6, with_alpha(PLAYER_COLORS_DARK[G.turn], a));
@@ -141,7 +142,7 @@ static void draw_shot_panel(void) {
 // ---------------------------------------------------------------- top-left: the end and the point
 
 static void draw_status(void) {
-    if (G.phase == PH_INTRO || G.phase == PH_FINISH) return;
+    if (G.phase == PH_INTRO || G.phase == PH_FINISH || G.phase == PH_TALLY || G.phase == PH_DONE) return;
     float x = UI_SAFE_X + 6, y = UI_SAFE_Y + 6, w = 250, h = 54;
     if (G.ladder) {
         const Stage* S = &STAGES[G.stage];
@@ -181,9 +182,8 @@ static void draw_status(void) {
         }
         bx += maxf(1, G.pl[i].left) * 9 + 8;
     }
-    int pts = 0;
-    float margin = 0;
-    int h_ = G.jack_turn ? -1 : holder_of(&g_ph, &pts, &margin);
+    // the point is only settled once the balls are: a throw on its way changes nothing yet
+    int pts = G.hold_pts, h_ = G.holder;
     if (G.jack_turn) {
         text_draw("Jack to be thrown", x + 12, y + 38, 14, ALIGN_LEFT, C_SUB, NO_OUTLINE);
     } else if (h_ < 0) {
@@ -201,7 +201,8 @@ static void tag(int id, int ball, const char* t, int prio, float alpha) {
     const Ball* b = &g_ph.ball[ball];
     float x, y;
     if (!gfx_project(cw(v3_add(b->p, v3(0, b->r + 0.04f, 0))), &x, &y)) return;
-    if (y > HUD_CHIPS_TOP - 16 || y < UI_SAFE_Y + 70 || x < UI_SAFE_X + 30 || x > UI_W - UI_SAFE_X - 30) return;
+    // never over the chips or the status card
+    if (y > HUD_CHIPS_TOP - 16 || (y < UI_SAFE_Y + 96 && x < UI_SAFE_X + 300) || y < UI_SAFE_Y + 30 || x < UI_SAFE_X + 30 || x > UI_W - UI_SAFE_X - 30) return;
     int o = b->owner < 0 ? 0 : b->owner & 3;
     labels_add(id, x, y - 4, t, PLAYER_COLORS_DARK[o], WHITE, prio, alpha);
 }
@@ -212,8 +213,7 @@ static void draw_readouts(void) {
     text_font(FONT_UI);
     char t[24];
     if (G.phase == PH_MEASURE || (G.phase == PH_LOOK && G.tape_a > 0)) {
-        // the tape reads to the millimetre
-        float u = saturate((G.pt - 0.6f) / 0.3f);
+        // the tape reads to the millimeter
         int ids[2] = {G.tape_a, G.tape_b};
         for (int k = 0; k < 2; k++) {
             if (ids[k] <= 0 || !g_ph.ball[ids[k]].live) continue;
@@ -221,7 +221,6 @@ static void draw_readouts(void) {
             fmt_cm(t, sizeof t, ball_dist(&g_ph, ids[k]), true);
             tag(100 + ids[k], ids[k], t, 3 - k, uk * (G.phase == PH_MEASURE ? 1 : 0));
         }
-        (void)u;
     } else if (G.phase == PH_LOOK && G.thrown > 0 && g_ph.ball[G.thrown].live && !g_ph.ball[G.thrown].out) {
         fmt_cm(t, sizeof t, ball_dist(&g_ph, G.thrown), false);
         tag(100 + G.thrown, G.thrown, t, 3, saturate(G.pt / 0.25f));
