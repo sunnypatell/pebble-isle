@@ -42,7 +42,7 @@ static bool visible(V3 p, float r) {
 static const GXColor SAIL_WHITE = {243, 245, 248, 255};
 static const GXColor CARBON = {38, 42, 54, 255};
 static const GXColor ALLOY = {196, 202, 212, 255};
-static const GXColor GOLD = {255, 214, 110, 255};
+static const GXColor GOLD = {255, 188, 54, 255};
 static const GXColor GOLD_GLOW = {255, 222, 134, 255};
 static const GXColor GOLD_HAZE = {255, 246, 220, 255};
 
@@ -486,7 +486,7 @@ static void ring_light(bool on) {
     static GXColor sun, amb;
     if (on) {
         gfx_sun_get(&dir, &sun, &amb);
-        gfx_sun(dir, color_scale(sun, 0.5f), rgb(172, 172, 178));
+        gfx_sun(dir, color_scale(sun, 0.42f), rgb(196, 190, 184));
     } else {
         gfx_sun(dir, sun, amb);
     }
