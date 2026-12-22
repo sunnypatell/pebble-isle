@@ -41,6 +41,21 @@ void flow_party_range(int* lo, int* hi) {
     *lo = clampi(a, 1, MAX_PLAYERS); *hi = clampi(b, 1, MAX_PLAYERS);
 }
 
+// autotest: card=none, restored or full stands in for what the card in the console would do
+static bool card_is(const char* what) { return !strcmp(test_get("card", ""), what); }
+static bool s_save_failed;
+
+bool flow_card(void) { return save_available() && !card_is("none"); }
+bool flow_restored(void) { return save_restored_from_backup() || card_is("restored"); }
+
+bool flow_save(void) {
+    bool ok = flow_card() && !card_is("full") && save_commit();
+    if (flow_card()) s_save_failed = !ok;
+    return ok;
+}
+
+bool flow_save_failed(void) { bool was = s_save_failed; s_save_failed = false; return was; }
+
 int flow_humans(void) {
     int n = 0;
     for (int i = 0; i < g_flow.setup.count; i++) n += g_flow.setup.human[i];
@@ -118,12 +133,11 @@ void flow_finish_match(const MatchResult* r) {
             if (g_flow.place[i] == 1) g_flow.wins[i]++;
         }
     }
-    save_commit();
+    flow_save();
     g_flow.has_result = true;
     for (int i = 0; i < s->count; i++)
-        test_log("result %s slot %d (%s, %s): place %d score %d label '%s'%s", g->id, i, s->peb[i].name,
-                 s->human[i] ? "human" : "cpu", g_flow.place[i], r->score[i], r->label[i],
-                 g_flow.party ? "" : "");
+        test_log("result %s slot %d (%s, %s): place %d score %d label '%s'", g->id, i, s->peb[i].name,
+                 s->human[i] ? "human" : "cpu", g_flow.place[i], r->score[i], r->label[i]);
     test_log("match done: plays=%u new_record=%d medal=%d", (unsigned)g_save.plays, g_flow.new_record, g_flow.medal);
 }
 

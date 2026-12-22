@@ -137,7 +137,6 @@ Medal progress_report(const GameDef* g, const MatchSetup* s, const MatchResult* 
                 s_new_idx[s_new_count++] = i;
             }
     }
-    save_commit();
     test_log("progress: %s new medal %d (stars %d -> %d, %d unlocks)", g->id, earned, before_stars, after_stars, s_new_count);
     return earned;
 }

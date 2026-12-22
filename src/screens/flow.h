@@ -56,6 +56,11 @@ int  flow_champions(void);          // bitmask: points, then first places; still
 void flow_play_solo(int game_index); // the game's solo challenge with P1 alone
 void flow_end_solo(void);           // restore the lineup after a solo run
 int  flow_humans(void);
+// the sd card, for the screens. flow_save_failed is true once after a write that did not go through
+bool flow_card(void);
+bool flow_restored(void);
+bool flow_save(void);
+bool flow_save_failed(void);
 // one-line goal toward the next medal ("Beat Hard CPUs for Gold")
 void flow_medal_goal(const GameDef* g, char* out, int n);
 
