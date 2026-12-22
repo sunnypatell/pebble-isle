@@ -317,6 +317,8 @@ static void lock(HB* b, const Lock* L) {
     int base = pb_count();
     float tone = 0.94f + 0.12f * rng_f(&b->rng);
     float uo = rng_f(&b->rng);
+    // behind the ears loose ends lie on the head, or they hang in the air beside the jaw
+    float nape = smoothstep(1.50f, 1.62f, fabsf(dir_yaw(flow_dir(&b->comb, L->side, L->psi + L->drift, L->b))));
     float free_t = 2, sink = b->lod == PL_HERO ? 0.016f : b->lod == PL_FULL ? 0.024f : 0.038f;   // under the cap's flat facets
     for (int j = 0; j <= nl; j++) {
         float t = (float)j / nl, phi = lerpf(L->a, L->b, t);
@@ -336,7 +338,8 @@ static void lock(HB* b, const Lock* L) {
             if (p2 >= hairline(b->style, y2)) cover = cap_height(b->style, &b->flow, y2, p2);
             float h = cover + L->lift * grow * (bare ? 0.55f + 0.45f * arch : arch) + L->tip * t * t - (bare ? 0 : maxf(sink * (1 - arch), root));
             h = press(b->fit, y2, p2, h);
-            V3 p = skull(y2, p2, 1 + h);
+            float on = nape * smoothstep(-0.04f, 0.08f, hairline(b->style, y2) - p2);
+            V3 p = skull(y2, p2, 1 + lerpf(h, 0.022f * arch - 0.6f * sink, on));
             float sh = tone * (0.66f + 0.34f * arch) * (0.80f + 0.20f * smoothstep(0, 0.4f, t));
             pb_uv(p, grey(sh), uo + x * w * 9.0f, t * (L->b - L->a) * 0.45f + uo);
         }
