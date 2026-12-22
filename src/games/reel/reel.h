@@ -29,7 +29,7 @@
 #define CAST_MAX    25.0f
 
 #define MAX_ANGLERS 4
-#define MAX_FISH    30
+#define MAX_FISH    36
 #define MAX_RINGS   48
 #define MAX_GULLS   4
 

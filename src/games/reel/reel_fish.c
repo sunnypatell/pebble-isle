@@ -16,7 +16,7 @@ const Species SPECIES[N_SPECIES] = {
      RGB(6a8ca0), RGB(c8dce4), RGB(f2f6f6), RGB(9ab8c8)},
     {"Pier Snapper", HAB_PILINGS, SH_PERCH, RAR_COMMON, FT_RUNNER, PAT_SCALES, 3, 22, 48, 0.014f, 1.0f, 0.75f, 0.9f, 0.35f, 0.45f, 0.6f, 0,
      RGB(b0404a), RGB(e0707a), RGB(f6d6d0), RGB(f0b040)},
-    {"Sandbar Bream", HAB_SANDBAR, SH_DEEP, RAR_COMMON, FT_SPLASHER, PAT_STRIPES, 3, 18, 40, 0.018f, 1.0f, 0.6f, 0.8f, 0.5f, 0.3f, 0.5f, 0,
+    {"Sandbar Bream", HAB_SANDBAR, SH_DEEP, RAR_COMMON, FT_SPLASHER, PAT_STRIPES, 3, 18, 40, 0.018f, 1.2f, 0.6f, 0.8f, 0.5f, 0.3f, 0.5f, 0,
      RGB(7c8a8a), RGB(d4d6cc), RGB(f6f4ea), RGB(d8b250)},
     {"Barred Mackerel", HAB_OPEN, SH_TORPEDO, RAR_COMMON, FT_RUNNER, PAT_BARS, 4, 24, 44, 0.009f, 1.1f, 0.45f, 1.6f, 0.3f, 0.95f, 0.7f, 0,
      RGB(2c6e74), RGB(9cc8c4), RGB(f0f2ee), RGB(1c3c44)},
@@ -24,11 +24,11 @@ const Species SPECIES[N_SPECIES] = {
      RGB(4c7a3c), RGB(9cb860), RGB(e8dca8), RGB(e07a34)},
     {"Banded Perch", HAB_PILINGS, SH_DEEP, RAR_COMMON, FT_DIVER, PAT_BARS, 2, 14, 30, 0.019f, 1.0f, 1.0f, 0.6f, 0.3f, 0.25f, 0.45f, 0,
      RGB(6c5a30), RGB(c8a864), RGB(f0e4c0), RGB(3a2e1c)},
-    {"Speckled Flounder", HAB_SANDBAR, SH_FLAT, RAR_UNCOMMON, FT_SLUGGER, PAT_SPOTS, 1, 22, 55, 0.012f, 1.3f, 9.0f, 0.35f, 0.6f, 0.1f, 0.6f, 0,
+    {"Speckled Flounder", HAB_SANDBAR, SH_FLAT, RAR_UNCOMMON, FT_SLUGGER, PAT_SPOTS, 1, 22, 55, 0.012f, 1.6f, 9.0f, 0.35f, 0.6f, 0.1f, 0.6f, 0,
      RGB(b8a07a), RGB(cab48c), RGB(f4efe4), RGB(6c5a40)},
     {"Channel Bass", HAB_CHANNEL, SH_PERCH, RAR_UNCOMMON, FT_RUNNER, PAT_SCALES, 1, 38, 90, 0.012f, 1.2f, 1.4f, 1.0f, 0.3f, 0.6f, 1.0f, 0,
      RGB(8a5a30), RGB(d09a5c), RGB(f2e2c8), RGB(201810)},
-    {"Moon Pompano", HAB_SANDBAR, SH_DEEP, RAR_UNCOMMON, FT_RUNNER, PAT_PLAIN, 3, 25, 50, 0.020f, 1.3f, 0.5f, 1.3f, 0.55f, 0.55f, 0.85f, 0,
+    {"Moon Pompano", HAB_SANDBAR, SH_DEEP, RAR_UNCOMMON, FT_RUNNER, PAT_PLAIN, 3, 25, 50, 0.020f, 1.5f, 0.5f, 1.3f, 0.55f, 0.55f, 0.85f, 0,
      RGB(7c98a4), RGB(dce6e8), RGB(fafaf4), RGB(f2c840)},
     {"Harbor Grouper", HAB_PILINGS, SH_GROUPER, RAR_UNCOMMON, FT_DIVER, PAT_MOTTLE, 1, 40, 100, 0.017f, 1.2f, 1.4f, 0.5f, 0.25f, 0.35f, 1.2f, 0,
      RGB(5a4836), RGB(8c7454), RGB(cab89a), RGB(32261c)},
@@ -46,7 +46,7 @@ const Species SPECIES[N_SPECIES] = {
      RGB(5a6a28), RGB(a8b444), RGB(d8d888), RGB(2e3414)},
     {"Pebble Puffer", HAB_WEED, SH_PUFFER, RAR_COMMON, FT_SPLASHER, PAT_SPOTS, 1, 12, 28, 0.030f, 0.5f, 0.7f, 0.4f, 0.2f, 0.3f, 0.2f, 0,
      RGB(7a6a48), RGB(c8b88a), RGB(f6f0dc), RGB(3a2e20)},
-    {"Island Trevally", HAB_CHANNEL, SH_DEEP, RAR_UNCOMMON, FT_RUNNER, PAT_PLAIN, 3, 40, 90, 0.017f, 1.4f, 0.6f, 1.6f, 0.3f, 0.85f, 1.3f, 0,
+    {"Island Trevally", HAB_CHANNEL, SH_DEEP, RAR_UNCOMMON, FT_RUNNER, PAT_PLAIN, 3, 40, 90, 0.017f, 1.2f, 0.6f, 1.6f, 0.3f, 0.85f, 1.3f, 0,
      RGB(36506c), RGB(a8bccc), RGB(f0f2f0), RGB(f0d050)},
     {"Sand Ray", HAB_SANDBAR, SH_RAY, RAR_UNCOMMON, FT_SLUGGER, PAT_SPOTS, 1, 40, 110, 0.009f, 1.1f, 9.0f, 0.45f, 0.5f, 0.05f, 1.2f, 0,
      RGB(a08a64), RGB(b49c74), RGB(f2eee4), RGB(3c7ab0)},
@@ -301,7 +301,7 @@ static void lonely_baits(void) {
             Fish* f = &g_fish[i];
             if (!f->live || f->state != F_CRUISE || sp_junk(f->sp) || f->spook > 0.3f) continue;
             // the locals come first: a fish of the bait's own patch counts as nearer
-            float d = v3_dist_xz(f->p, A->lure) * (habitat_at(A->lure.x, A->lure.z) == SPECIES[f->sp].hab ? 0.55f : 1.0f);
+            float d = v3_dist_xz(f->p, A->lure) * (habitat_at(A->lure.x, A->lure.z) == SPECIES[f->sp].hab ? 0.55f : 1.0f) * (f->sp == SP_SPRAT ? 2.2f : 1.0f);
             if (d < bd) {
                 bd = d;
                 best = i;
@@ -320,14 +320,14 @@ void fish_spawn_round(void) {
     memset(g_fish, 0, sizeof g_fish);
     static const int stock[] = {
         SP_SNAPPER, SP_SNAPPER, SP_PERCH, SP_ROCKCOD,           // pilings
-        SP_WRASSE, SP_DAMSEL, SP_PUFFER,                        // weed
-        SP_BREAM, SP_POMPANO, SP_FLOUNDER,                      // sandbar
+        SP_WRASSE, SP_DAMSEL, SP_PUFFER, SP_PARROT,             // weed
+        SP_BREAM, SP_POMPANO, SP_FLOUNDER, SP_RAY,              // sandbar
         SP_BASS, SP_TREVALLY,                                   // channel
-        SP_MACKEREL, SP_SPRAT, SP_BARRACUDA,                    // open water
+        SP_MACKEREL, SP_SPRAT, SP_BARRACUDA, SP_BARRACUDA,      // open water
     };
     for (int k = 0; k < ARRAY_LEN(stock); k++) spawn_species(stock[k], false);
     // one wildcard that differs per seed
-    int extra[] = {SP_GROUPER, SP_PARROT, SP_RAY, SP_SNOOK, SP_EEL, SP_TILEFISH};
+    int extra[] = {SP_GROUPER, SP_SNOOK, SP_EEL, SP_TILEFISH};
     spawn_species(extra[rng_int(&s_frng, ARRAY_LEN(extra))], false);
     spawn_species(SP_BOOT + rng_int(&s_frng, 4), false);
     if (rng_f(&s_frng) < 0.6f) spawn_species(SP_BOOT + rng_int(&s_frng, 4), false);
@@ -395,13 +395,15 @@ static float lure_appeal(const Fish* f, const Angler* A) {
     float moving = A->move_t > 0 ? 1.0f : 0.0f;
     float still = smoothstep(0.8f, 2.6f, A->still_t);
     float twitch = A->twitch_t < 1.4f ? 1.0f : 0.0f;
-    float a = 0.25f + s->chase * (0.6f * moving + 0.55f * twitch) + (1.0f - s->chase) * 0.75f * still;
+    float a = 0.25f + s->chase * (1.0f * moving + 0.7f * twitch) + (1.0f - s->chase) * 0.75f * still;
     // fidgety baits put the wary off
     if (A->recent_twitch > 3) a *= 1.0f - s->wary * 0.7f;
     // a bait in the fish's own patch is natural food
     if (habitat_at(A->lure.x, A->lure.z) == s->hab) a *= 1.8f;
     else if (s->hab != HAB_OPEN && v3_dist_xz(A->lure, f->home) > f->home_r + 4.0f) a *= 0.6f;
     if (g_frenzy) a *= 1.8f;
+    // a bait ball is there to be hunted, not caught
+    if (f->sp == SP_SPRAT) a *= 0.35f;
     return a;
 }
 
@@ -546,7 +548,7 @@ static void think_cruise(Fish* f, int idx) {
         if (!lure_in_water(A) || A->fish >= 0) continue;
         float d = v3_dist_xz(f->p, A->lure);
         // fish smell a bait from a fair way off; a twitch or a moving bait draws the hunters further
-        float sense = 5.2f + (A->twitch_t < 1.2f ? 3.0f * s->chase : 0) + (A->move_t > 0 ? 2.0f * s->chase : 0) + (g_frenzy ? 3.0f : 0);
+        float sense = 5.2f + (A->twitch_t < 1.2f ? 3.0f * s->chase : 0) + (A->move_t > 0 ? 4.0f * s->chase : 0) + (g_frenzy ? 3.0f : 0);
         if (d > sense) continue;
         // deep fish rarely rise to a float
         float rise = 1.0f - saturate((-f->p.y - 1.0f) * 0.35f);

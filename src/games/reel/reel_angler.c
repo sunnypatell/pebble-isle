@@ -42,14 +42,16 @@ typedef struct {
     float impatience;               // extra chance to strike a nibble
     float greed;                    // tension it dares to hold
     float far;                      // preference for long casts
+    float slow;                     // how long it takes over everything: reading a bite, the next cast
+    float read;                     // how often it casts at fish it can see
     int fav;                        // favourite habitat
 } Style;
 
 static const Style STYLES[ST_COUNT] = {
-    {7.0f, 12.0f, 0.06f, 0.0f, 0.0f, -0.04f, 0.2f, HAB_PILINGS},     // old salt: still bait by the posts
-    {5.0f, 8.0f, 0.45f, 0.35f, 0.12f, 0.06f, 0.4f, HAB_OPEN},        // fidget: never lets it sit
-    {6.0f, 10.0f, 0.18f, 0.1f, 0.03f, 0.0f, 0.5f, HAB_SANDBAR},      // water reader: casts at what it sees
-    {8.0f, 12.0f, 0.12f, 0.15f, 0.04f, 0.10f, 0.95f, HAB_CHANNEL},   // big game: the channel, heavy hands
+    {7.0f, 11.0f, 0.06f, 0.0f, 0.0f, 0.0f, 0.2f, 1.05f, 0.4f, HAB_PILINGS},       // old salt: still bait by the posts
+    {6.0f, 9.0f, 0.45f, 0.35f, 0.05f, 0.06f, 0.4f, 0.65f, 0.5f, HAB_OPEN},        // fidget: never lets it sit
+    {6.0f, 10.0f, 0.18f, 0.1f, 0.03f, 0.0f, 0.5f, 1.0f, 0.6f, HAB_SANDBAR},       // water reader: casts at what it sees
+    {8.0f, 12.0f, 0.12f, 0.15f, 0.04f, 0.14f, 0.95f, 1.1f, 0.3f, HAB_CHANNEL},    // big game: the channel, heavy hands
 };
 
 static float gauss(Rng* r) { return (rng_f(r) + rng_f(r) + rng_f(r) - 1.5f) * 2.0f; }
@@ -994,8 +996,7 @@ static V3 pick_target(int i) {
     if (ladder_target) t = habitat_center(REQUESTS[g_stage].hab);
     float spread = 3.5f;
     // readers (and anyone, sometimes) cast where they can see fish or signs of them
-    float read = A->style == ST_READER ? 0.65f : 0.3f;
-    if (rng_f(r) < read * (0.5f + 0.25f * A->skill)) {
+    if (rng_f(r) < st->read * (0.5f + 0.25f * A->skill)) {
         Hint h[MAX_FISH];
         int n = fish_hints(h, MAX_FISH);
         float best = 0;
@@ -1049,7 +1050,7 @@ void ai_think(int i) {
                 A->intent = 1;
                 A->want_aim = pick_target(i);
                 A->want_power = clampf(ideal_power(A, A->want_aim) + gauss(r) * k->power_err, 0.02f, 1.0f);
-                A->plan_t = rng_range(r, 0.35f, 1.1f) + (A->style == ST_PATIENT ? 0.6f : 0.0f);
+                A->plan_t = rng_range(r, 0.35f, 1.1f) * st->slow + (A->style == ST_PATIENT ? 0.5f : 0.0f);
                 A->patience = rng_range(r, st->patience_lo, st->patience_hi) * (g_frenzy ? 0.6f : 1.0f) * (1.25f - 0.2f * A->skill);
             }
             A->want_reel = false;
@@ -1065,7 +1066,7 @@ void ai_think(int i) {
             int bf = biter(i);
             if (bf >= 0 && g_fish[bf].state == F_TAKE) {
                 if (A->react_t <= 0) {
-                    A->react_t = maxf(0.08f, k->react + gauss(r) * k->react_sd) + (rng_f(r) < k->distract ? rng_range(r, 0.4f, 0.9f) : 0);
+                    A->react_t = maxf(0.08f, (k->react + gauss(r) * k->react_sd) * st->slow) + (rng_f(r) < k->distract ? rng_range(r, 0.4f, 0.9f) : 0);
                 }
                 // a sharp angler working a request lets the wrong fish go when it can see it
                 Fish* bt = &g_fish[bf];
