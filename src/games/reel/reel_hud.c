@@ -293,13 +293,14 @@ static void draw_card(const Card* c, float a) {
     char ln[32], wt[16], pt[16];
     fmt_weight(wt, sizeof wt, A->card_g, 2);
     snprintf(ln, sizeof ln, "%d cm \xb7 %s", (int)(A->card_len + 0.5f), wt);
-    // a request counts fish, not points
-    if (!g_ladder) snprintf(pt, sizeof pt, "+%d", A->card_pts);
+    // a request counts fish, not points, and a trophy hunt only the best one
+    bool trophy = g_variant == VAR_TROPHY, best = !trophy || A->card_pts >= A->best_pts;
+    if (!g_ladder) snprintf(pt, sizeof pt, trophy ? "%d" : "+%d", A->card_pts);
     else if (A->card_step > 0) snprintf(pt, sizeof pt, "%d of %d", A->card_step, REQUESTS[g_stage].count);
     else pt[0] = 0;
     text_font(FONT_DISPLAY);
     float pw = pt[0] ? text_width(pt, 17) + 8 : 0;
-    text_draw(pt, x + w - 10, y + 30, 17, ALIGN_RIGHT, with_alpha(g_ladder ? rgb(20, 128, 172) : C_INK, a), NO_OUTLINE);
+    text_draw(pt, x + w - 10, y + 30, 17, ALIGN_RIGHT, with_alpha(g_ladder ? rgb(20, 128, 172) : best ? C_INK : rgb(160, 168, 180), a), NO_OUTLINE);
     text_font(FONT_UI);
     draw_fit(ln, x + 13, y + 31, 11, w - 23 - pw, ALIGN_LEFT, with_alpha(C_SOFT, a));
     if (A->card_new || A->card_pb || s->rarity >= RAR_RARE) {
