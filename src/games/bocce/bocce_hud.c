@@ -245,19 +245,17 @@ static void draw_readouts(void) {
 
 // ---------------------------------------------------------------- the chalk slate
 
-static void chalk_stroke(float x0, float y0, float x1, float y1, u32 seed) {
+static void chalk_stroke(float x0, float y0, float x1, float y1, u32 seed, float a) {
     float j = ((seed * 2654435761u) >> 24) / 255.0f - 0.5f;
-    d2_line(x0 + j, y0, x1 - j, y1, 2.4f, rgba(238, 234, 222, 225));
-    d2_line(x0 + j + 0.8f, y0 + 1, x1 - j + 0.8f, y1 + 1, 1.0f, rgba(238, 234, 222, 90));
+    d2_line(x0 + j, y0, x1 - j, y1, 2.4f, rgba(238, 234, 222, (u8)(225 * a)));
+    d2_line(x0 + j + 0.8f, y0 + 1, x1 - j + 0.8f, y1 + 1, 1.0f, rgba(238, 234, 222, (u8)(90 * a)));
 }
 
-static void tally(float x, float y, int n, u32 seed) {
-    // gate tallies: four uprights and a slash through
+// one upright a point, centered under the end's number (four balls each, so never a full gate)
+static void tally(float cx, float y, int n, u32 seed, float a) {
     for (int k = 0; k < n; k++) {
-        int g = k / 5, m = k % 5;
-        float gx = x + g * 34;
-        if (m < 4) chalk_stroke(gx + m * 6, y - 9, gx + m * 6 + 1, y + 9, seed + k);
-        else chalk_stroke(gx - 3, y + 7, gx + 22, y - 7, seed + k);
+        float x = cx + (k - (n - 1) * 0.5f) * 6;
+        chalk_stroke(x - 0.5f, y - 9, x + 0.5f, y + 9, seed + k, a);
     }
 }
 
@@ -300,7 +298,7 @@ static void draw_slate(float a) {
         text_draw(G.peb[i].name, x + 50, ry, 17, ALIGN_LEFT, with_alpha(C_CHALK, a), NO_OUTLINE);
         for (int e = 0; e <= last && e < 8; e++) {
             int p = G.hist[i][e];
-            if (p > 0 && a > 0.5f) tally(x + 186 + e * 46, ry, p, (u32)(i * 31 + e * 7));
+            if (p > 0) tally(x + 196 + e * 46, ry, p, (u32)(i * 31 + e * 7), a);
             else if (p == 0) d2_line(x + 190 + e * 46, ry, x + 202 + e * 46, ry, 1.6f, rgba(238, 234, 222, (u8)(80 * a)));
         }
         text_font(FONT_DISPLAY);
