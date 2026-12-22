@@ -581,7 +581,8 @@ void art_burst(int seat, int type, float pow) {
         for (int k = 0; k < 3; k++) spawn_ember(1.3f);
 }
 
-// a shell from the far side of the surf; colours stay tasteful: gold, white, ember, a little sea green
+// a shell from the far side of the surf: gold, ember, sea green and white, deep enough to hold their
+// color when they add to the night sky
 void art_firework(float pow) {
     for (int i = 0; i < N_SHELL; i++) {
         Shell* s = &s_shell[i];
@@ -591,7 +592,7 @@ void art_firework(float pow) {
         s->p = v3(rng_range(&s_rng, -9, 9), 0.5f, rng_range(&s_rng, -26, -18));
         s->v = v3(rng_range(&s_rng, -1, 1), rng_range(&s_rng, 13, 16) * (0.85f + 0.15f * pow), rng_range(&s_rng, -0.5f, 0.5f));
         s->fuse = rng_range(&s_rng, 0.9f, 1.25f);
-        static const GXColor C[] = {{255, 214, 120, 255}, {255, 246, 230, 255}, {255, 140, 70, 255}, {150, 236, 214, 255}, {255, 190, 150, 255}};
+        static const GXColor C[] = {{255, 176, 56, 255}, {255, 232, 196, 255}, {255, 92, 44, 255}, {60, 214, 160, 255}, {255, 176, 56, 255}};
         s->c = C[rng_int(&s_rng, ARRAY_LEN(C))];
         return;
     }
@@ -990,8 +991,8 @@ void art_draw_fire_fx(void) {
         nq += s_shell[i].burst ? N_SPARK + 1 : 2;
     }
     if (nq) {
-        Mtx inv;
-        (void)inv;
+        Mtx view;
+        gfx_view_mtx(view);
         gfx_quads_begin(NULL, nq);
         for (int i = 0; i < N_SHELL; i++) {
             Shell* s = &s_shell[i];
@@ -1005,11 +1006,15 @@ void art_draw_fire_fx(void) {
             float glow = 1 - smoothstep(0.0f, 0.3f, u);
             gfx_quad(circ_w(s->s[0].p), 11.0f * (0.5f + u), 11.0f * (0.5f + u), 0, with_alpha(s->c, 0.28f * glow));
             for (int k = 0; k < N_SPARK; k++) {
-                float tw = 0.75f + 0.25f * sinf(g_art.t * 23 + k * 1.7f);
-                GXColor c = color_lerp(rgb(255, 250, 240), s->c, smoothstep(0.0f, 0.12f, u));
+                // each spark drags a tail along its flight as long as it is quick, then hangs and twinkles
+                V3 v = mtx_apply_dir(view, mtx_apply_dir(g_circle, s->s[k].v));
+                float sp = sqrtf(v.x * v.x + v.y * v.y), tail = sp * 0.17f * (1 - smoothstep(0.1f, 0.7f, u));
+                float tw = lerpf(1, 0.55f + 0.45f * sinf(g_art.t * (31 + k % 7) + k * 1.7f), smoothstep(0.25f, 0.6f, u));
+                GXColor c = color_lerp(rgb(255, 250, 240), s->c, smoothstep(0.0f, 0.06f, u));
                 c.a = (u8)(255 * a * tw);
-                float sz = 0.42f * (1 - 0.45f * u);
-                gfx_quad(circ_w(s->s[k].p), sz, sz, 0, c);
+                float sz = 0.34f * (1 - 0.35f * u);
+                V3 at = circ_w(v3_sub(s->s[k].p, v3_scale(s->s[k].v, tail * 0.5f / maxf(sp, 0.1f))));
+                gfx_quad(at, sz + tail, sz * lerpf(1, 0.8f, saturate(tail)), atan2f(v.y, v.x), c);
             }
         }
         gfx_quads_end();
