@@ -1108,7 +1108,7 @@ static const GameVariant VARIANTS[] = {
 const GameDef game_reel = {
     "reel",
     "Reel Deal",
-    "Morning off the end of the pier. Read the water, play the fish, land the biggest haul.",
+    "Morning off the end of the pier. Read the water, play the fish.",
     {"[PTR] [A] Aim, hold and release", "[A] Strike as the float sinks", "[A] Reel in, but let it run", "[B] Bring the bait back in"},
     {38, 132, 150, 255},
     MUS_REEL,
