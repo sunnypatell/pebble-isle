@@ -628,8 +628,9 @@ void wb_build_pier(void) {
     // them are the slab showing through
     if (!g_wb_lod) {
         GXColor joint = rgb(112, 92, 72);
-        wb_box(v3((x0 + x1) * 0.5f, PIER_Y - 0.09f, z0), v3(x1 - x0, 0.1f, PIER_W), 0, joint);
-        wb_box(v3(e.x, PIER_Y - 0.09f, e.z), v3(PIER_END_X, 0.1f, PIER_END_Z), 0, joint);
+        // a lip past the planks, or the joints end in notches of bright sea
+        wb_box(v3((x0 + x1) * 0.5f, PIER_Y - 0.09f, z0), v3(x1 - x0, 0.1f, PIER_W + 0.16f), 0, joint);
+        wb_box(v3(e.x, PIER_Y - 0.09f, e.z), v3(PIER_END_X + 0.16f, 0.1f, PIER_END_Z + 0.16f), 0, joint);
     }
     int n = g_wb_lod ? 0 : (int)((x1 - x0) / 0.34f);
     for (int i = 0; i < n; i++) {
