@@ -122,7 +122,7 @@ void peb_build(const Peb* p, Build* b) {
     b->thigh = LIMB_LEN_THIGH * hl;
     b->shin = LIMB_LEN_SHIN * hl;
     b->hip_y = b->ankle_h + b->thigh + b->shin - 0.004f;
-    b->hip_x = 0.06f * (1 + (ws - 1) * 0.7f);
+    b->hip_x = 0.059f * (1 + (ws - 1) * 0.9f);
     b->torso_len = 0.235f * (1 + (hs - 1) * 0.85f);
     b->torso_wx = 1 + (ws - 1) * 0.85f;
     b->torso_wz = 1 + (ws - 1) * 0.75f;
@@ -252,16 +252,16 @@ static void bone_mtx(Mtx out, V3 x, V3 a, V3 b, float len0, float k) {
     mtx_basis(out, v3_scale(x, k), v3_scale(y, len / len0), v3_scale(v3_cross(x, y), k), a);
 }
 
-// turns a little under half the way from straight down to dir, about pivot
-static void part_turn(Mtx out, V3 pivot, V3 dir) {
-    V3 a = v3(0, -1, 0), b = v3_norm(v3_add(a, v3_scale(dir, 0.75f)));
-    V3 v = v3_cross(a, b);
-    float c = v3_dot(a, b), k = 1.0f / maxf(1 + c, 0.1f);
-    out[0][0] = c + k * v.x * v.x;   out[0][1] = k * v.x * v.y - v.z; out[0][2] = k * v.x * v.z + v.y;
-    out[1][0] = k * v.x * v.y + v.z; out[1][1] = c + k * v.y * v.y;   out[1][2] = k * v.y * v.z - v.x;
-    out[2][0] = k * v.x * v.z - v.y; out[2][1] = k * v.y * v.z + v.x; out[2][2] = c + k * v.z * v.z;
-    V3 p = v3_sub(pivot, mtx_apply_dir(out, pivot));
-    out[0][3] = p.x; out[1][3] = p.y; out[2][3] = p.z;
+// where a raised thigh (pointing along dir, r thick) comes through the front of the shirt, the hem
+// rides up over it: most above the thigh, a third of that in the middle, nothing at the side seam
+static void hem_mtx(Mtx out, float side, V3 dir, float r, const Build* b) {
+    float fwd = maxf(dir.z, 0.05f), reach = (0.085f * b->torso_wz + r * dir.y) / fwd;
+    float top = -0.004f + dir.y * reach + r * fwd, lift = clampf(top + 0.10f * b->torso_len + 0.007f, 0, 0.050f);
+    mtx_identity(out);
+    out[1][0] = 14.9f * lift * side / b->torso_wx;
+    out[1][2] = 24.4f * lift / b->torso_wz;
+    out[1][3] = -1.72f * lift;
+    for (int i = 0; i < 4; i++) out[2][i] += 0.12f * out[1][i] * (i == 1 ? 0 : 1);
 }
 
 // the ring around a joint faces halfway between its bones
@@ -515,7 +515,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     guMtxCopy(c.head, up[BU_HEAD]);
 
     Mtx wh[2];
-    float ka = b.limb_w * b.upper_arm / LIMB_LEN_UPPER_ARM;
+    float ka = b.limb_w * sqrtf(b.upper_arm / LIMB_LEN_UPPER_ARM);
     for (int i = 0; i < 2; i++) {
         float s = i ? 1.0f : -1.0f;
         V3 sh = mtx_apply(bl, v3(s * b.shoulder_x, sy, 0));
@@ -543,7 +543,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     if (inst) inst->hand_frame = gfx_frame_count();
 
     guMtxCopy(up[BU_TORSO], low[BL_HIPS]);
-    float kl = b.limb_w * b.thigh / LIMB_LEN_THIGH;
+    float kl = b.limb_w * sqrtf(b.thigh / LIMB_LEN_THIGH);
     for (int i = 0; i < 2; i++) {
         float s = i ? 1.0f : -1.0f;
         V3 hj = v3(s * b.hip_x, -0.004f, 0), hip = mtx_apply(bl, hj), plane;
@@ -552,12 +552,11 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         V3 pole = v3(sinf(r.yaw) * r.knee_pole.z + s * 0.08f, r.knee_pole.y, cosf(r.yaw) * r.knee_pole.z);
         V3 knee = ik2(hip, &ank, b.thigh, b.shin, pole, &plane);
         Mtx m;
-        // a raised thigh, seen from the body, lifts the shirt's front hem with it
+        // the thigh's direction, seen from the body
         V3 td = v3_norm(v3_sub(knee, hip));
         td = v3(bl[0][0] * td.x + bl[1][0] * td.y + bl[2][0] * td.z, bl[0][1] * td.x + bl[1][1] * td.y + bl[2][1] * td.z,
                 bl[0][2] * td.x + bl[1][2] * td.y + bl[2][2] * td.z);
-        td.z = maxf(td.z, 0);
-        part_turn(m, hj, td);
+        hem_mtx(m, s, td, 0.0562f * kl, &b);
         mtx_mul(m, c.body, m);
         mtx_mul(up[BU_HEM_R + i], m, ts);
         bone_mtx(m, plane, hip, knee, LIMB_LEN_THIGH, kl);

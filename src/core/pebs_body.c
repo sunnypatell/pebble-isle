@@ -101,8 +101,7 @@ static float torso_shade(float phi, float y) {
 
 // cloth at the front of the bottom edge follows the thigh under it
 static int hem_bone(float phi, float y) {
-    float s = sinf(phi);
-    return y > 0.05f || cosf(phi) < 0.05f || fabsf(s) < 0.2f ? BU_TORSO : s < 0 ? BU_HEM_R : BU_HEM_L;
+    return y > 0.1f || cosf(phi) < 0.05f ? BU_TORSO : sinf(phi) < 0 ? BU_HEM_R : BU_HEM_L;
 }
 
 static void torso_shell(int seg, int lod, float grow, float dip, int ink) {
@@ -155,7 +154,7 @@ static void front_strip(float w0, float w1, float y0, float y1, float grow, floa
         float t = (float)j / nv, y = lerpf(y0, y1, t), w = lerpf(w0, w1, t);
         for (int i = 0; i <= nu; i++) {
             float phi = front_phi(lerpf(-w, w, (float)i / nu), y);
-            bb_v(torso_at(phi, y, grow, dip), BU_TORSO, ink, sh * torso_shade(phi, y));
+            bb_v(torso_at(phi, y, grow, dip), hem_bone(phi, y), ink, sh * torso_shade(phi, y));
         }
     }
     for (int j = 0; j < nv; j++)
@@ -351,7 +350,7 @@ static void tee_front(int lod) {
         int b = pb_count();
         for (int i = 0; i <= nu; i++) {
             float phi = lerpf(-a, a, (float)i / nu);
-            bb_v(torso_at(phi, y, -0.004f, 0.050f), BU_TORSO, INK_TRIM, torso_shade(phi, y));
+            bb_v(torso_at(phi, y, -0.004f, 0.050f), hem_bone(phi, y), INK_TRIM, torso_shade(phi, y));
         }
         if (prev >= 0) pb_rows(prev, b, nu + 1, false);
         prev = b;
