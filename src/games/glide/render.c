@@ -121,7 +121,7 @@ static Mesh* build_sail(GXColor main, GXColor accent) {
     return mb_end(0);
 }
 
-static void tube(V3 a, V3 b, float r, GXColor c) {
+static void tube(V3 a, V3 b, float r, int seg, GXColor c) {
     V3 d = v3_sub(b, a);
     V3 dn = v3_norm(d);
     V3 e1 = fabsf(dn.y) < 0.9f ? v3_norm(v3_cross(dn, v3(0, 1, 0))) : v3_norm(v3_cross(dn, v3(1, 0, 0)));
@@ -130,22 +130,20 @@ static void tube(V3 a, V3 b, float r, GXColor c) {
     m[0][0] = e1.x * r; m[0][1] = d.x; m[0][2] = e2.x * r; m[0][3] = a.x;
     m[1][0] = e1.y * r; m[1][1] = d.y; m[1][2] = e2.y * r; m[1][3] = a.y;
     m[2][0] = e1.z * r; m[2][1] = d.z; m[2][2] = e2.z * r; m[2][3] = a.z;
-    mb_cylinder(m, 6, false, c);
+    mb_cylinder(m, seg, true, c);
 }
+
+static const V3 NOSE = {0, 0.17f, 1.2f}, TIP = {2.42f, 0.03f, -0.6f}, TAIL = {0, 0.12f, -0.78f}, KINGPOST = {0, 0.62f, 0.06f};
 
 static Mesh* build_frame(void) {
     mb_begin(0);
-    V3 nose = v3(0, 0.17f, 1.2f);
-    tube(nose, v3(2.42f, 0.03f, -0.6f), 0.045f, CARBON);
-    tube(nose, v3(-2.42f, 0.03f, -0.6f), 0.045f, CARBON);
-    tube(v3(0, 0.1f, 1.18f), v3(0, 0.12f, -0.78f), 0.04f, CARBON);
-    tube(v3(0, 0.26f, 0.16f), v3(0, 0.62f, 0.06f), 0.028f, CARBON);
-    tube(v3(0, 0.62f, 0.06f), v3(1.3f, 0.12f, -0.15f), 0.008f, ALLOY);
-    tube(v3(0, 0.62f, 0.06f), v3(-1.3f, 0.12f, -0.15f), 0.008f, ALLOY);
-    tube(v3(0, 0.06f, 0.2f), v3(0.58f, -1.14f, 0.5f), 0.028f, ALLOY);
-    tube(v3(0, 0.06f, 0.2f), v3(-0.58f, -1.14f, 0.5f), 0.028f, ALLOY);
-    tube(v3(0.62f, -1.14f, 0.5f), v3(-0.62f, -1.14f, 0.5f), 0.032f, CARBON);
-    tube(v3(0, 0.08f, 0.1f), v3(0, -0.22f, 0.08f), 0.022f, CARBON);
+    V3 bar = GL_BAR;
+    tube(NOSE, TIP, 0.045f, 8, CARBON);
+    tube(NOSE, v3(-TIP.x, TIP.y, TIP.z), 0.045f, 8, CARBON);
+    tube(v3(0, 0.1f, 1.18f), TAIL, 0.036f, 8, CARBON);
+    tube(v3(0, 0.26f, 0.16f), KINGPOST, 0.026f, 6, CARBON);
+    for (int s = -1; s <= 1; s += 2) tube(v3(0, 0.06f, 0.16f), v3(s * GL_BAR_W, bar.y, bar.z), 0.026f, 8, ALLOY);
+    tube(v3(-GL_BAR_W - 0.05f, bar.y, bar.z), v3(GL_BAR_W + 0.05f, bar.y, bar.z), 0.026f, 8, CARBON);
     return mb_end(0);
 }
 
@@ -426,6 +424,13 @@ static void strip(const V3* p, const float* w, const GXColor* c, int n, int lane
     GX_End();
 }
 
+static void line3(V3 a, V3 b, float half, GXColor c) {
+    V3 p[2] = {a, b};
+    float w[2] = {half, half};
+    GXColor col[2] = {c, c};
+    strip(p, w, col, 2, LANE_CLOTH, false);
+}
+
 // ---------------------------------------------------------------- rings
 
 typedef struct { GXColor core, glow; float drop, fade; bool next, flash; } RingLook;
@@ -613,30 +618,29 @@ static void draw_ring_fx(const GlView* v) {
 
 // ---------------------------------------------------------------- racers
 
-static void draw_racers(const GlView* v) {
+// a rival the chase camera flies through fades out instead of filling the screen. those go in the
+// see-through pass after the sea, everyone else is drawn solid before it
+static void draw_racers(const GlView* v, bool ghosts) {
     for (int i = 0; i < g.n; i++) {
         GlRacer* r = &g.r[i];
-        float d = v3_dist(s_eye, r->pos);
+        bool own = v->racer == i;
+        float d = v3_dist(s_eye, r->pos), fade = own ? 1.0f : saturate((d - 3.0f) / 3.5f);
+        if (fade <= 0.02f || (fade < 0.99f) != ghosts) continue;
         if (d > (g.nviews > 2 ? 80.0f : 380.0f) || !visible(v3_sub(r->pos, v3(0, 0.5f, 0)), 3.0f)) continue;
         Mtx gm, pm;
         gl_glider_mtx(r, gm);
-        // a rival the chase camera flies through fades out instead of filling the screen
-        float fade = v->racer == i ? 1.0f : saturate((d - 3.0f) / 3.5f);
-        if (fade <= 0.02f) continue;
-        if (fade < 0.99f) { gfx_blend(BLEND_ALPHA); gfx_depth(true, false); }
+        if (ghosts) { gfx_blend(BLEND_ALPHA); gfx_depth(true, false); }
         gfx_draw_tex(s_sail[i], gm, &s_tex_fabric, with_alpha(WHITE, fade), false);
-        if (g.nviews > 2 ? v->racer == i : d < 120.0f) gfx_draw_soft(s_frame, gm, with_alpha(WHITE, fade));
-        if (fade < 0.99f) { gfx_blend(BLEND_OFF); gfx_depth(true, true); }
-        if (fade < 0.75f) continue;
+        if (own || d < (g.nviews > 2 ? 40.0f : 120.0f)) gfx_draw_soft(s_frame, gm, with_alpha(WHITE, fade));
+        if (ghosts) { gfx_blend(BLEND_OFF); gfx_depth(true, true); }
         // the pilot is a few pixels tall at range in split screen; the sail carries the read
-        // quadrants draw only their own pilot; rivals read by their sail colors
-        float skip = g.nviews > 2 ? 0.0f : g.nviews == 2 ? 25.0f : 140.0f;
-        if (d > skip && v->racer != i) continue;
+        float reach = g.nviews > 2 ? 26.0f : g.nviews == 2 ? 60.0f : 140.0f;
+        if (fade < 0.6f || (d > reach && !own)) continue;
         gl_peb_mtx(r, gm, pm);
         int lod = peb_lod_for(v3_sub(r->pos, v3(0, 1, 0)));
-        if (v->racer == i && d < 16.0f) lod = 0;
+        if (own && d < 16.0f) lod = 0;
         // a quadrant shows the pilot a few dozen pixels tall: medium detail reads the same
-        if (g.nviews > 2) lod = lod < 1 ? 1 : lod;
+        if (g.nviews > 2) lod = own ? 1 : 2;
         peb_draw_lod(&g.peb[i], &r->pose, pm, lod);
     }
 }
@@ -661,6 +665,31 @@ static void draw_scarf(const GlRacer* r, GXColor c) {
     strip(p, w, col, N, LANE_CLOTH, false);
 }
 
+// harness straps and the rigging wires: hairlines that stay smooth at any size
+static void draw_rigging(const GlRacer* r, float alpha) {
+    static const GXColor WEB = {44, 48, 60, 255}, STEEL = {150, 158, 172, 255};
+    Mtx gm, pm, bm;
+    gl_glider_mtx(r, gm);
+    gl_peb_mtx(r, gm, pm);
+    gl_body_mtx(r, pm, bm);
+    V3 hang = mtx_apply(gm, GL_HANGPT), chest = mtx_apply(bm, v3(0, 0.17f, -0.085f)), hips = mtx_apply(bm, v3(0, 0.01f, -0.085f));
+    V3 ring = v3_lerp(hang, v3_lerp(chest, hips, 0.5f), 0.68f);
+    line3(hang, ring, 0.013f, WEB);
+    line3(ring, chest, 0.01f, WEB);
+    line3(ring, hips, 0.01f, WEB);
+    GXColor wire = with_alpha(STEEL, 0.75f * alpha);
+    if (wire.a < 4) return;
+    V3 top = mtx_apply(gm, KINGPOST), nose = mtx_apply(gm, NOSE), tail = mtx_apply(gm, TAIL);
+    for (int s = -1; s <= 1; s += 2) {
+        V3 le = mtx_apply(gm, v3(s * TIP.x * 0.6f, lerpf(NOSE.y, TIP.y, 0.6f), lerpf(NOSE.z, TIP.z, 0.6f)));
+        V3 corner = mtx_apply(gm, v3(s * GL_BAR_W, GL_BAR.y, GL_BAR.z));
+        line3(top, le, 0.006f, wire);
+        line3(corner, le, 0.006f, wire);
+        line3(corner, nose, 0.006f, wire);
+        line3(corner, tail, 0.006f, wire);
+    }
+}
+
 static void draw_racer_fx(const GlView* v) {
     bool split = g.nviews > 2;
     direct_begin(&s_tex_edge, BLEND_ALPHA);
@@ -670,6 +699,7 @@ static void draw_racer_fx(const GlView* v) {
         float d = v3_dist(s_eye, r->pos);
         if (d > (split ? 45.0f : 100.0f) || (!own && d < 4.5f) || !visible(r->pos, 4.0f)) continue;
         if (split && !own) continue;
+        if (d < 30.0f) draw_rigging(r, 1.0f - smoothstep(10.0f, 20.0f, d));
         GXColor sc = peb_favorite_color(&g.peb[i]);
         if (r->perfect_chain >= 3) sc = color_lerp(sc, GOLD, 0.5f + 0.5f * sinf(g.t * 6.0f));
         draw_scarf(r, sc);
@@ -821,7 +851,7 @@ void gl_draw_view(int vi) {
     world_draw_sky();
     if (!noworld) world_draw_island();
     draw_crowd();
-    draw_racers(v);
+    draw_racers(v, false);
     draw_stars(v);
     draw_rings(v);
     world_draw_sea(0);
@@ -831,6 +861,7 @@ void gl_draw_view(int vi) {
     draw_star_glow(v);
     draw_ring_fx(v);
     draw_crowns(v);
+    draw_racers(v, true);
     draw_racer_fx(v);
     fx_draw();
 

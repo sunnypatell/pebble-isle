@@ -29,7 +29,7 @@
 #define GL_SPD_CAP     42.0f
 #define GL_GRAV        15.0f
 #define GL_SINK        0.7f
-#define GL_HANG        1.55f   // pilot feet below the hang point, used for ground contact
+#define GL_HANG        1.2f    // how far the pilot and the control bar reach below the wing, for ground contact
 #define GL_CLIMB_MAX   0.56f
 #define GL_DIVE_MAX    0.78f
 #define GL_RING_R      5.2f
@@ -37,6 +37,10 @@
 #define GL_PERFECT_R   1.7f
 #define GL_LH_R        2.6f    // lighthouse collision radius
 #define GL_LH_H        17.0f   // lighthouse height above its base
+// glider space: where the harness clips to the keel, and the middle and half width of the control bar
+#define GL_HANGPT      v3(0, 0.02f, 0.06f)
+#define GL_BAR         v3(0, -1.04f, 0.34f)
+#define GL_BAR_W       0.56f
 
 enum { RK_NORMAL, RK_BOOST, RK_FINISH };
 enum { TAG_NONE, TAG_BEACH, TAG_PIER, TAG_BAY, TAG_HILL, TAG_PLAZA, TAG_LIGHTHOUSE, TAG_COAST, TAG_COUNT };
@@ -150,6 +154,7 @@ typedef struct {
     float face_t;
     PebFace face;
     float flutter, squash;
+    float hip_h, tuck;        // hip height of this pilot, -1 pushed out .. 1 tucked in
     V3 scarf[GL_SCARF_N], scarf_old[GL_SCARF_N];
     V3 trail[2][GL_TRAIL_N];
     int trail_head, trail_count;
@@ -250,6 +255,7 @@ void gl_mtx_mul(Mtx out, Mtx a, Mtx b);
 void gl_mtx_euler(Mtx out, V3 pos, V3 rot);
 void gl_glider_mtx(const GlRacer* r, Mtx out);
 void gl_peb_mtx(const GlRacer* r, Mtx glider, Mtx out);
+void gl_body_mtx(const GlRacer* r, Mtx peb, Mtx out);
 bool gl_star_hunt(void);
 
 // render.c

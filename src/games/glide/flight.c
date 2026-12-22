@@ -65,14 +65,37 @@ void gl_glider_mtx(const GlRacer* r, Mtx out) {
     gl_mtx_euler(out, r->pos, v3(-r->pitch, r->yaw, r->bank + jitter));
 }
 
-// the pilot hangs from the keel and swings like a pendulum against pitch and bank
+// the pilot lies in a harness under the keel and swings like a pendulum against pitch and bank
 void gl_peb_mtx(const GlRacer* r, Mtx glider, Mtx out) {
     Mtx a, b, c;
-    float lean = 0.04f + r->pitch * 0.5f;   // PEB_GLIDE already leans the body into the airflow
-    gl_mtx_euler(a, v3(0, -0.05f, 0.12f), v3(lean, 0, -r->bank * 0.45f));
-    mtx_trs(b, v3(0, -1.42f, -0.06f), 0, v3(1, 1, 1));
+    float lean = 0.55f + r->pitch * 0.4f + r->tuck * 0.14f;
+    gl_mtx_euler(a, GL_HANGPT, v3(lean, 0, -r->bank * 0.4f));
+    mtx_trs(b, v3(0, -0.926f - r->hip_h, 0.46f), 0, v3(1, 1, 1));
     gl_mtx_mul(c, a, b);
     gl_mtx_mul(out, glider, c);
+}
+
+// torso space as PEB_GLIDE poses it: origin at the hips, y up the spine, z out of the chest
+void gl_body_mtx(const GlRacer* r, Mtx peb, Mtx out) {
+    float sy = 1.0f + clampf(r->pose.squash, -0.4f, 0.6f), sxz = 1.0f / sqrtf(sy);
+    Mtx b;
+    gl_mtx_euler(b, v3(0, r->hip_h, 0), v3(0.42f + r->pose.lean, 0, 0.06f * sinf(r->pose.t * 2.1f)));
+    for (int j = 0; j < 4; j++) { b[0][j] *= sxz; b[1][j] *= sy; b[2][j] *= sxz; }
+    gl_mtx_mul(out, peb, b);
+}
+
+// the scarf is knotted at the back of the neck
+#define NECK v3(0, 0.215f, -0.04f)
+
+static void grip_bar(GlRacer* r, Mtx glider, Mtx body) {
+    Mtx inv;
+    if (!guMtxInverse(body, inv)) return;
+    for (int i = 0; i < 2; i++) {
+        V3 p = GL_BAR;
+        p.x = i ? 0.25f : -0.25f;
+        r->pose.hand_at[i] = mtx_apply(inv, mtx_apply(glider, p));
+        r->pose.hand_w[i] = 1;
+    }
 }
 
 bool gl_star_hunt(void) { return g.st && g.st->type == ST_STARS; }
@@ -115,12 +138,15 @@ static bool audible(int i) {
     return false;
 }
 
+#define SCARF_SEG 0.17f
+#define PILOT_LEAN (-0.16f)   // on top of the hang pose, so the head looks ahead rather than down
 static void reset_scarf(GlRacer* r) {
-    Mtx gm, pm;
+    Mtx gm, pm, bm;
     gl_glider_mtx(r, gm);
     gl_peb_mtx(r, gm, pm);
-    V3 anchor = mtx_apply(pm, v3(0, 0.78f, -0.18f));
-    V3 back = v3_scale(gl_racer_fwd(r), -0.26f);
+    gl_body_mtx(r, pm, bm);
+    V3 anchor = mtx_apply(bm, NECK);
+    V3 back = v3_scale(gl_racer_fwd(r), -SCARF_SEG);
     for (int k = 0; k < GL_SCARF_N; k++) r->scarf[k] = r->scarf_old[k] = v3_add(anchor, v3_scale(back, (float)k));
     r->trail_count = 0;
 }
@@ -168,6 +194,8 @@ void gl_racers_init(void) {
         pose_reset(&r->pose);
         r->pose.anim = PEB_GLIDE;
         r->pose.t = i * 0.37f;
+        r->pose.lean = PILOT_LEAN;
+        r->hip_h = peb_hip_height(&g.peb[i]);
         r->face = FACE_AUTO;
         for (int k = 0; k < GL_POPS; k++) r->pop[k].age = 9;
         reset_scarf(r);
@@ -836,7 +864,8 @@ void gl_racer_visuals(GlRacer* r, float dt) {
     r->pose.speed = r->speed;
     if (r->face_t > 0) { r->face_t -= dt; r->pose.face = r->face; }
     else r->pose.face = r->boosting ? FACE_DETERMINED : FACE_AUTO;
-    r->pose.lean = 0.04f + r->pitch * 0.15f;
+    r->tuck = approach(r->tuck, r->boost_vis > 0.5f ? 1.0f : r->braking ? -1.0f : 0.0f, 5.0f);
+    r->pose.lean = PILOT_LEAN + r->pitch * 0.15f + r->tuck * 0.08f;
     r->pose.look_x = clampf(-r->ctl.sx * 0.7f, -1, 1);
     r->pose.look_y = clampf(r->ctl.sy * 0.4f, -1, 1);
     r->squash = approach(r->squash, 0, 6.0f);
@@ -853,14 +882,15 @@ void gl_racer_visuals(GlRacer* r, float dt) {
     r->boost_vis = approach(r->boost_vis, (r->boosting || r->boost_ring_t > 0) ? 1.0f : 0.0f, 6.0f);
 
     // scarf: verlet chain hanging off the pilot's neck
-    Mtx gm, pm;
+    Mtx gm, pm, bm;
     gl_glider_mtx(r, gm);
     gl_peb_mtx(r, gm, pm);
-    V3 anchor = mtx_apply(pm, v3(0, 0.78f, -0.18f));
+    gl_body_mtx(r, pm, bm);
+    grip_bar(r, gm, bm);
+    V3 anchor = mtx_apply(bm, NECK);
     V3 side = mtx_apply_dir(gm, v3(1, 0, 0));
     V3 upv = mtx_apply_dir(gm, v3(0, 1, 0));
     r->scarf[0] = r->scarf_old[0] = anchor;
-    const float SEG = 0.24f;
     for (int k = 1; k < GL_SCARF_N; k++) {
         V3 v = v3_scale(v3_sub(r->scarf[k], r->scarf_old[k]), 0.84f);
         r->scarf_old[k] = r->scarf[k];
@@ -868,12 +898,13 @@ void gl_racer_visuals(GlRacer* r, float dt) {
         V3 fl = v3_add(v3_scale(side, sinf(r->flutter * 16.0f - k * 0.9f) * amp), v3_scale(upv, cosf(r->flutter * 12.0f - k * 0.7f) * amp * 0.6f));
         r->scarf[k] = v3_add(v3_add(r->scarf[k], v), v3_add(fl, v3(0, -0.006f, 0)));
     }
-    for (int it = 0; it < 2; it++)
-        for (int k = 1; k < GL_SCARF_N; k++) {
-            V3 d = v3_sub(r->scarf[k], r->scarf[k - 1]);
-            float l = v3_len(d);
-            if (l > 1e-4f) r->scarf[k] = v3_add(r->scarf[k - 1], v3_scale(d, SEG / l));
-        }
+    // cloth resists sharp bends
+    for (int k = 1; k + 1 < GL_SCARF_N; k++) r->scarf[k] = v3_lerp(r->scarf[k], v3_lerp(r->scarf[k - 1], r->scarf[k + 1], 0.5f), 0.25f);
+    for (int k = 1; k < GL_SCARF_N; k++) {
+        V3 d = v3_sub(r->scarf[k], r->scarf[k - 1]);
+        float l = v3_len(d);
+        if (l > 1e-4f) r->scarf[k] = v3_add(r->scarf[k - 1], v3_scale(d, SCARF_SEG / l));
+    }
     // wingtip vapor trails
     r->trail[0][r->trail_head] = mtx_apply(gm, v3(2.0f, -0.08f, -0.52f));
     r->trail[1][r->trail_head] = mtx_apply(gm, v3(-2.0f, -0.08f, -0.52f));
