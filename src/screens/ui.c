@@ -233,12 +233,41 @@ void ui_skew_shadow(float x, float y, float w, float h, float sk, float a) {
     d2_skew_shadow(x + 1, y + 4, w, h, sk, 0, 10, rgba(0, 16, 40, (u8)(66 * a)));
 }
 
+void ui_slab(float x, float y, float w, float h, float sk, float g, GXColor c) {
+    float lean = sk / h, gx = g * sqrtf(1 + lean * lean);
+    d2_skew_rect(x - g * lean - gx, y - g, w + 2 * gx, h + 2 * g, sk + 2 * g * lean, c);
+}
+
+// an accent rim around an angled box, held off it by a thin white line
+void ui_slab_focus(float x, float y, float w, float h, float sk, float a) {
+    if (a <= 0.01f) return;
+    ui_slab(x, y, w, h, sk, 7.5f, rgba(41, 182, 236, (u8)(70 * a)));
+    ui_slab(x, y, w, h, sk, 5, with_alpha(UI_ACCENT, a));
+    ui_slab(x, y, w, h, sk, 2, with_alpha(WHITE, a));
+}
+
 // accent band with a soft halo, drawn only outside the element so it never tints it
 void ui_focus_ring(float x, float y, float w, float h, float r, float a) {
     if (a <= 0.01f) return;
     ui_outline(x - 9, y - 9, w + 18, h + 18, r + 9, 3, rgba(41, 182, 236, (u8)(40 * a)));
     ui_outline(x - 6.5f, y - 6.5f, w + 13, h + 13, r + 6.5f, 3, rgba(41, 182, 236, (u8)(80 * a)));
     ui_outline(x - 3.5f, y - 3.5f, w + 7, h + 7, r + 3.5f, 3, with_alpha(UI_ACCENT, a));
+}
+
+void ui_plate(float x, float y, float w, float h, int icon, bool light, bool enabled, float hot, float a) {
+    if (a <= 0.01f) return;
+    GXColor base = light ? rgb(248, 250, 252) : UI_DARK2, ink = light ? UI_INK : WHITE;
+    if (!enabled) { base = light ? rgba(248, 250, 252, 110) : UI_FILL; ink = light ? rgba(26, 32, 44, 110) : UI_INK_FAINT; hot = 0; }
+    if (hot > 0.02f) ui_outline(x - 3, y - 3, w + 6, h + 6, 7, 2, ui_fade(UI_ACCENT, a * hot));
+    d2_rrect(x, y, w, h, 4, ui_fade(color_lerp(base, rgba(41, 182, 236, base.a), hot), a));
+    ink = ui_fade(light ? color_lerp(ink, WHITE, hot) : ink, a);
+    float cx = x + w * 0.5f, cy = y + h * 0.5f, s = minf(w, h) * 0.21f, t = maxf(2, s * 0.42f);
+    if (icon == UI_PREV || icon == UI_NEXT) {
+        ui_chevron(cx + (icon == UI_NEXT ? 0.5f : -0.5f), cy, s * 2.9f, icon == UI_NEXT ? 1 : -1, t, ink);
+        return;
+    }
+    d2_rect(cx - s, cy - t * 0.5f, s * 2, t, ink);
+    if (icon == UI_PLUS) d2_rect(cx - t * 0.5f, cy - s, t, s * 2, ink);
 }
 
 void ui_button(const UiBtn* b, const char* label, int style, int glyph, bool focused) {
@@ -255,23 +284,21 @@ void ui_button(const UiBtn* b, const char* label, int style, int glyph, bool foc
     }
     if (!b->enabled) { top = rgb(236, 238, 242); bot = rgb(222, 226, 232); fg = UI_INK_FAINT; }
     ui_skew_shadow(x, y, w, h, sk, xf.a);
-    if (focused && b->hover > 0.01f) {
-        float g = 4;
-        d2_skew_rect(x - g, y - g, w + 2 * g, h + 2 * g, sk * (h + 2 * g) / h, ui_fade(UI_ACCENT, b->hover * xf.a));
-        d2_skew_rect(x - 1.5f, y - 1.5f, w + 3, h + 3, sk * (h + 3) / h, ui_fade(WHITE, b->hover * xf.a));
-    } else if (style == UI_SECONDARY || !b->enabled) {
-        d2_skew_rect(x - 1.5f, y - 1.5f, w + 3, h + 3, sk * (h + 3) / h, ui_fade(UI_BORDER, xf.a));
-    }
+    if (style == UI_SECONDARY || !b->enabled) ui_slab(x, y, w, h, sk, 1, ui_fade(UI_BORDER, xf.a));
+    if (focused) ui_slab_focus(x, y, w, h, sk, b->hover * xf.a);
     d2_skew_rect_grad(x, y, w, h, sk, ui_fade(top, xf.a), ui_fade(bot, xf.a));
-    if (style != UI_SECONDARY && b->enabled) d2_skew_rect(x + 2, y + 2, w - 4, h * 0.32f, sk * 0.32f, rgba(255, 255, 255, (u8)(34 * xf.a)));
-    float s = minf(h * 0.5f, 26);
-    char up[64];
-    snprintf(up, sizeof up, "%s", label);
-    float gw = glyph >= 0 ? s * 1.25f : 0;
-    float tw = ui_display_width(up, s) + gw;
-    float tx = xf.cx + sk * 0.5f - tw * 0.5f;
-    if (glyph >= 0) d2_button_glyph(glyph, tx + gw * 0.36f, xf.cy, s * 0.95f);
-    ui_display(up, tx + gw, xf.cy, s, ALIGN_LEFT, ui_fade(fg, xf.a), NO_OUTLINE);
+    // light falls on the upper half, inside the same slant
+    if (style != UI_SECONDARY && b->enabled)
+        d2_skew_rect_grad(x + sk * 0.5f, y, w, h * 0.5f, sk * 0.5f, rgba(255, 255, 255, (u8)(46 * xf.a)), rgba(255, 255, 255, (u8)(10 * xf.a)));
+    float s = minf(h * 0.5f, 26), gw = glyph >= 0 ? s * 1.25f : 0;
+    s = ui_display_fit(label, s, b->w - sk - 20 - gw);
+    float tx = xf.cx + sk * 0.5f - (ui_display_width(label, s) + gw) * 0.5f;
+    if (glyph >= 0) {
+        float was = d2_glyph_alpha(xf.a);
+        d2_button_glyph(glyph, tx + gw * 0.36f, xf.cy, s * 0.95f);
+        d2_glyph_alpha(was);
+    }
+    ui_display(label, tx + gw, xf.cy, s, ALIGN_LEFT, ui_fade(fg, xf.a), NO_OUTLINE);
 }
 
 // ---------------------------------------------------------------- panels & text
@@ -353,6 +380,11 @@ void ui_header(const char* title, const char* sub) {
         d2_skew_rect(sx, y + 7, sw, sh, 8, rgba(255, 255, 255, (u8)(236 * sa)));
         text_draw(sub, sx + 15, y + h * 0.5f, 16, ALIGN_LEFT, ui_fade(UI_INK, sa), NO_OUTLINE);
     }
+}
+
+void ui_tag(const char* title, float x, float y, float a) {
+    d2_skew_rect(x - 4, y, ui_display_width(title, 19) + 30, 27, 7, ui_fade(UI_DARK, a));
+    ui_display(title, x + 11, y + 13.5f, 19, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
 }
 
 void ui_footer(const char* hints) {
@@ -495,15 +527,15 @@ void ui_trophy(float cx, float cy, float s, float a) {
 void ui_gear(float cx, float cy, float r, float ang, GXColor c, GXColor hole) {
     for (int i = 0; i < 8; i++) {
         float a = ang + TAU_F * i / 8;
-        d2_image_rot(&g_tex_white, cx + sinf(a) * r * 0.86f, cy - cosf(a) * r * 0.86f, r * 0.34f, r * 0.4f, a, c);
+        d2_rrect_rot(cx + sinf(a) * r * 0.86f, cy - cosf(a) * r * 0.86f, r * 0.34f, r * 0.4f, r * 0.05f, a, c);
     }
     d2_circle(cx, cy, r * 0.82f, c);
     d2_circle(cx, cy, r * 0.34f, hole);
 }
 
 void ui_dice(float cx, float cy, float s, float ang, float a) {
-    d2_image_rot(&g_tex_white, cx + 1, cy + 2, s + 2, s + 2, ang, ui_fade(UI_BORDER, a));
-    d2_image_rot(&g_tex_white, cx, cy, s, s, ang, ui_fade(WHITE, a));
+    d2_rrect_rot(cx + 1, cy + 2, s + 2, s + 2, s * 0.17f, ang, ui_fade(UI_BORDER, a));
+    d2_rrect_rot(cx, cy, s, s, s * 0.16f, ang, ui_fade(WHITE, a));
     float c = cosf(ang), sn = sinf(ang);
     static const float pips[5][2] = {{0, 0}, {-0.25f, -0.25f}, {0.25f, 0.25f}, {0.25f, -0.25f}, {-0.25f, 0.25f}};
     for (int i = 0; i < 5; i++) {

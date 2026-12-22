@@ -96,13 +96,20 @@ enum { UI_PRIMARY, UI_SECONDARY, UI_DANGER, UI_DARK_BTN };
 // angled broadcast button with an optional leading glyph (BTN_GLYPH_* or -1)
 void ui_button(const UiBtn* b, const char* label, int style, int glyph, bool focused);
 void ui_focus_ring(float x, float y, float w, float h, float r, float a);
+// the small square controls of every stepper, carousel and pager. light plates are for dark ground
+enum { UI_MINUS, UI_PLUS, UI_PREV, UI_NEXT };
+void ui_plate(float x, float y, float w, float h, int icon, bool light, bool enabled, float hot, float a);
 void ui_outline(float x, float y, float w, float h, float r, float t, GXColor c);
 // soft drop shadow that follows an angled shape
 void ui_skew_shadow(float x, float y, float w, float h, float sk, float a);
+// an angled box grown by g px on every side with its slant kept: rims, borders, focus
+void ui_slab(float x, float y, float w, float h, float sk, float g, GXColor c);
+void ui_slab_focus(float x, float y, float w, float h, float sk, float a);
 
 // ---- panels & text ----
 void  ui_panel(float x, float y, float w, float h, float r, float a);
 void  ui_header(const char* title, const char* sub);   // angled title bar, top left
+void  ui_tag(const char* title, float x, float y, float a);   // a panel's heading on a dark plate, over its left edge
 void  ui_footer(const char* hints);                    // dark hint bar, bottom right
 // display face (condensed bold italic), uppercased; restores the ui face after
 void  ui_display(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline);
