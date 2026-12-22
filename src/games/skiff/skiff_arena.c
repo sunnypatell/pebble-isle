@@ -79,8 +79,9 @@ static void build_boatyard(void) {
     a->name = "Boatyard Basin";
     walls_and_spawns();
     add_box(OB_JETTY, 0, 0, 1.6f, 1.1f, 0);
-    add_box(OB_HULL, -5.0f, -ARENA_HZ + 1.0f, 0.62f, 1.45f, PI_F * 0.5f);
-    add_box(OB_HULL, 5.0f, ARENA_HZ - 1.0f, 0.62f, 1.45f, -PI_F * 0.5f);
+    // lying alongside the quay, the box as long and as wide as the hull drawn in it
+    add_box(OB_HULL, -5.0f, -ARENA_HZ + 1.0f, 0.74f, 1.68f, PI_F * 0.5f);
+    add_box(OB_HULL, 5.0f, ARENA_HZ - 1.0f, 0.74f, 1.68f, -PI_F * 0.5f);
     add_round(OB_POST, 6.5f, -3.5f, 0.24f);
     add_round(OB_POST, -6.5f, 3.5f, 0.24f);
     add_round(OB_POST, 9.0f, 3.0f, 0.24f);
@@ -730,7 +731,7 @@ void arena_draw(float t) {
             sk_draw(s_m_deck, p, &g_tx_wood, WHITE);
             sk_draw(s_m_floats, p, NULL, WHITE);
         } else if (o->kind == OB_HULL) {
-            boat_draw_moored(o->x, o->z, o->yaw + PI_F * 0.5f, t);
+            boat_draw_moored(o->x, o->z, o->yaw, t);
         } else if (o->kind == OB_BOOM) {
             Mtx p;
             sk_trs(p, to_world(o->x, water_level(o->x, o->z) * 0.7f, o->z), v3(0, o->yaw, 0.03f * sinf(t * 1.1f)), v3(1, 1, 1));

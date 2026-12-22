@@ -500,14 +500,19 @@ void boat_spawn(int i, int slot, int kind, float x, float z, float h) {
     if (i >= g_nboats) g_nboats = i + 1;
 }
 
-static void hull_circles(const Boat* b, float* cx, float* cz) {
-    float s = sinf(b->h), c = cosf(b->h);
-    float o = b->kind == BK_GUNBUOY ? 0.0f : BOAT_OFS * b->scl;
-    cx[0] = b->x + s * o;
-    cz[0] = b->z + c * o;
-    cx[1] = b->x - s * o;
-    cz[1] = b->z - c * o;
+static void hull_ends(const Boat* b, float bow, float stern, float* cx, float* cz) {
+    float s = sinf(b->h), c = cosf(b->h), k = b->kind == BK_GUNBUOY ? 0.0f : b->scl;
+    cx[0] = b->x + s * bow * k;
+    cz[0] = b->z + c * bow * k;
+    cx[1] = b->x - s * stern * k;
+    cz[1] = b->z - c * stern * k;
 }
+
+// what a shot can hit
+static void hull_circles(const Boat* b, float* cx, float* cz) { hull_ends(b, BOAT_OFS, BOAT_OFS, cx, cz); }
+
+// what touches stone and other hulls: out to the stem, and past the transom to the outboard
+static void hull_bumpers(const Boat* b, float* cx, float* cz) { hull_ends(b, 0.94f, b->kind == BK_MORTAR ? 0.86f : 1.16f, cx, cz); }
 
 static float hull_dist(const Boat* b, float x, float z) {
     float cx[2], cz[2];
@@ -714,7 +719,7 @@ static void boat_physics(int i) {
 
     // masonry, pontoons and moored things
     float cx[2], cz[2];
-    hull_circles(b, cx, cz);
+    hull_bumpers(b, cx, cz);
     for (int k = 0; k < 2; k++) {
         float px = cx[k], pz = cz[k], nx = 0, nz = 0;
         int ob = -1;
@@ -737,7 +742,7 @@ static void boat_physics(int i) {
                 if (b->slot >= 0 && b->slot < MAX_PLAYERS) input_rumble(b->slot, 4);
             }
         }
-        hull_circles(b, cx, cz);
+        hull_bumpers(b, cx, cz);
     }
     b->scrape_t -= DT;
 
@@ -773,8 +778,8 @@ static void boats_collide(void) {
             if (!a->used || !b->used || !a->alive || !b->alive) continue;
             if ((a->x - b->x) * (a->x - b->x) + (a->z - b->z) * (a->z - b->z) > 9) continue;
             float ax[2], az[2], bx[2], bz[2];
-            hull_circles(a, ax, az);
-            hull_circles(b, bx, bz);
+            hull_bumpers(a, ax, az);
+            hull_bumpers(b, bx, bz);
             for (int p = 0; p < 2; p++)
                 for (int q = 0; q < 2; q++) {
                     float dx = bx[q] - ax[p], dz = bz[q] - az[p], d = sqrtf(dx * dx + dz * dz);
@@ -799,8 +804,8 @@ static void boats_collide(void) {
                             water_foam((a->x + b->x) * 0.5f, (a->z + b->z) * 0.5f, 0.6f, 0.5f);
                         }
                     }
-                    hull_circles(a, ax, az);
-                    hull_circles(b, bx, bz);
+                    hull_bumpers(a, ax, az);
+                    hull_bumpers(b, bx, bz);
                 }
         }
 }
