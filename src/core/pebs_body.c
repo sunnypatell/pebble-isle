@@ -284,7 +284,7 @@ static void short_sleeve(int side, int seg, int lod) {
         {U, INK_SKIN, PL_FULL, 0, 0.1320f, 0.0264f, 0.0276f, 0, 0, 1}, {E, INK_SKIN, PL_FAR, 0, 0, 0.0258f, 0.0270f, 0, 0, 1},
         {F, INK_SKIN, PL_FULL, 0, 0.0230f, 0.0264f, 0.0270f, 0, 0, 1}, {F, INK_SKIN, PL_HERO, 0, 0.0520f, 0.0260f, 0.0266f, 0, 0, 1},
         {F, INK_SKIN, PL_MED, 0, 0.0780f, 0.0236f, 0.0244f, 0, 0, 1}, {F, INK_SKIN, PL_HERO, 0, 0.1270f, 0.0182f, 0.0192f, 0, 0, 1},
-        {F, INK_SKIN, PL_FAR, 0, 0.1470f, 0.0158f, 0.0170f, 0, 0, 1},
+        {F, INK_SKIN, PL_FAR, 0, 0.1490f, 0.0116f, 0.0146f, 0, 0, 1},   // ends inside the hand
     };
     loft(r, ARRAY_LEN(r), seg, lod);
 }
@@ -305,7 +305,7 @@ static void long_sleeve(int side, int seg, int lod, bool stripe) {
         {F, 0, PL_HERO, 0, 0.1100f, 0.0268f, 0.0278f, 0, 0, 0.66f}, {F, 0, PL_MED, 0, 0.1125f, 0.0290f, 0.0300f, 0, 0, 0.84f},
         {F, 0, PL_MED, 0, 0.1370f, 0.0268f, 0.0280f, 0, 0, 0.84f}, {F, 0, PL_MED, 1, 0.1370f, 0.0268f, 0.0280f, 0, 0, 0.6f},
         {F, 0, PL_MED, 0, 0.1350f, 0.0165f, 0.0175f, 0, 0, 0.35f},
-        {F, INK_SKIN, PL_FULL, 1, 0.1320f, 0.0172f, 0.0182f, 0, 0, 0.75f}, {F, INK_SKIN, PL_FULL, 0, 0.1480f, 0.0158f, 0.0170f, 0, 0, 1},
+        {F, INK_SKIN, PL_FULL, 1, 0.1320f, 0.0172f, 0.0182f, 0, 0, 0.75f}, {F, INK_SKIN, PL_FULL, 0, 0.1490f, 0.0116f, 0.0146f, 0, 0, 1},
     };
     if (lod == PL_MED) c[4].rx = 0.0112f, c[4].rz = 0.0136f, c[4].y = 0.1400f;   // no wrist inside: close on the hand itself
     loft_turned(c, ARRAY_LEN(c), seg, lod, stripe ? side_turn(out, seg) : 0);
@@ -592,7 +592,8 @@ static Mesh* lower_body(int body, int lod) {
 }
 
 // ------------------------------------------------------------------ hands
-// fingers toward -y, thumb toward +z, palm toward -sx. three shapes: at rest, a fist, and open
+// fingers toward -y, thumb toward +z, palm toward -sx. three shapes: at rest, a fist, and open.
+// tubes have no cap at the start, so they begin inside the palm
 
 static void hand_tube(const V3* p, const float* r, int n, int seg, float squash) {
     int prev = -1;
@@ -654,8 +655,8 @@ static Mesh* build_hand(int shape, int side, int lod) {
                                  {-0.0310f, 0.0190f, 0.0250f, 0.0020f, 0, PL_FULL, 1}, {-0.0420f, 0.0155f, 0.0225f, 0.0030f, 0, PL_MED, 1}};
         hand_loft(R, ARRAY_LEN(R), seg, lod, sx, 0.002f);
         if (lod < PL_FAR) {
-            V3 p[4] = {{-sx * 0.0080f, -0.0100f, 0.0175f}, {-sx * 0.0165f, -0.0205f, 0.0205f}, {-sx * 0.0215f, -0.0290f, 0.0120f}, {-sx * 0.0215f, -0.0310f, 0.0020f}};
-            float r[4] = {0.0095f, 0.0092f, 0.0082f, 0.0072f};
+            V3 p[4] = {{-sx * 0.0040f, 0.0020f, 0.0082f}, {-sx * 0.0165f, -0.0205f, 0.0205f}, {-sx * 0.0215f, -0.0290f, 0.0120f}, {-sx * 0.0215f, -0.0310f, 0.0020f}};
+            float r[4] = {0.0072f, 0.0096f, 0.0082f, 0.0072f};
             if (lod == PL_MED) { p[1] = p[2]; r[1] = r[2]; }
             hand_tube(p, r, lod == PL_MED ? 2 : 4, ts, 1);
         }
@@ -670,8 +671,8 @@ static Mesh* build_hand(int shape, int side, int lod) {
             for (int m = 0; m < 3; m++) p[m] = v3(-sx * 0.0012f * m, -0.030f - len * m * 0.46f, z + fan * len * m * 0.46f);
             hand_tube(p, r, 3, lod == PL_HERO ? 8 : 4, 0.92f);
         }
-        V3 p[3] = {{-sx * 0.0030f, -0.0100f, 0.0150f}, {-sx * 0.0050f, -0.0215f, 0.0305f}, {-sx * 0.0060f, -0.0330f, 0.0400f}};
-        float r[3] = {0.0100f, 0.0086f, 0.0072f};
+        V3 p[3] = {{-sx * 0.0020f, 0.0010f, 0.0078f}, {-sx * 0.0050f, -0.0215f, 0.0305f}, {-sx * 0.0060f, -0.0330f, 0.0400f}};
+        float r[3] = {0.0074f, 0.0090f, 0.0072f};
         hand_tube(p, r, 3, ts, 1);
     } else {
         // at rest: the fingers curl in a little
@@ -680,8 +681,8 @@ static Mesh* build_hand(int shape, int side, int lod) {
                                  {-0.0630f, 0.0078f, 0.0168f, 0.0155f, 0, PL_MED, 1}};
         hand_loft(R, ARRAY_LEN(R), seg, lod, sx, 0.004f);
         if (lod < PL_FAR) {
-            V3 p[4] = {{-sx * 0.0040f, -0.0080f, 0.0150f}, {-sx * 0.0080f, -0.0190f, 0.0255f}, {-sx * 0.0115f, -0.0310f, 0.0290f}, {-sx * 0.0140f, -0.0410f, 0.0275f}};
-            float r[4] = {0.0098f, 0.0092f, 0.0082f, 0.0070f};
+            V3 p[4] = {{-sx * 0.0020f, 0.0020f, 0.0076f}, {-sx * 0.0080f, -0.0190f, 0.0255f}, {-sx * 0.0115f, -0.0310f, 0.0290f}, {-sx * 0.0140f, -0.0410f, 0.0275f}};
+            float r[4] = {0.0072f, 0.0097f, 0.0084f, 0.0070f};
             if (lod == PL_MED) { p[1] = p[2]; r[1] = r[2]; }
             hand_tube(p, r, lod == PL_MED ? 2 : 4, ts, 1);
         }
