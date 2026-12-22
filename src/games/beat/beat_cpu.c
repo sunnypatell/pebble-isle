@@ -7,10 +7,13 @@
 
 const char* const STYLE_NAME[STYLE_COUNT + 1] = {"metronome", "show-off", "dragger", "human"};
 
-// by skill: scatter (s), lapse and wrong-stroke chance per note
-static const float SD[3] = {0.048f, 0.030f, 0.018f};
-static const float LAPSE[3] = {0.065f, 0.028f, 0.009f};
-static const float WRONG[3] = {0.055f, 0.022f, 0.007f};
+// by skill: scatter (s), lapse and wrong-stroke chance per note. the personalities below all play a
+// little tighter than this, so a normal circle is level with a person who scatters 30 ms
+static const float SD[3] = {0.060f, 0.035f, 0.0205f};
+static const float LAPSE[3] = {0.080f, 0.028f, 0.009f};
+static const float WRONG[3] = {0.065f, 0.022f, 0.007f};
+// the plain human hand: casual, practiced, sharp
+static const float HUMAN_SD[3] = {0.048f, 0.030f, 0.018f};
 
 static float gauss(Rng* r) { return (rng_f(r) + rng_f(r) + rng_f(r) + rng_f(r) - 2.0f) * 1.732f; }
 
@@ -19,7 +22,7 @@ void brain_init(Brain* b, int style, int skill, u32 seed) {
     b->style = (u8)clampi(style, 0, STYLE_HUMAN);
     b->skill = (u8)clampi(skill, 0, 2);
     b->rng.s = seed * 2654435761u + 0x51ed27u;
-    b->sd = SD[b->skill];
+    b->sd = b->style == STYLE_HUMAN ? HUMAN_SD[b->skill] : SD[b->skill];
     b->lapse = LAPSE[b->skill];
     b->wrong = WRONG[b->skill];
     b->drift_sd = b->sd * 0.35f;
@@ -28,17 +31,19 @@ void brain_init(Brain* b, int style, int skill, u32 seed) {
             // steady as a clock on the beat, stiff off it
             b->sd *= 0.85f;
             b->drift_sd *= 0.5f;
+            b->lapse *= 1.1f;
             break;
         case STYLE_SHOWOFF:
             // a loose, lively feel; bored by plain grooves, rushes the busy bits
             b->sd *= 0.85f;
             b->bias = -0.003f;
+            b->lapse *= 1.1f;
             b->drift_sd *= 1.2f;
             break;
         case STYLE_DRAGGER:
             // relaxed and accurate, but sits behind the beat, more so as the tempo climbs
             b->sd *= 0.78f;
-            b->bias = 0.006f + 0.003f * (2 - b->skill);
+            b->bias = 0.004f;
             b->drift_sd *= 1.1f;
             break;
     }
@@ -57,16 +62,16 @@ float brain_error(Brain* b, const Note* n, float bpm, bool dense, bool* skip, bo
     bool off = ((int)lrintf(q) & 1) != 0;
     switch (b->style) {
         case STYLE_METRONOME:
-            if (off) { sd *= 1.8f; bias += 0.010f; wr *= 1.8f; }
+            if (off) { sd *= 1.2f; bias += 0.003f; wr *= 1.4f; }
             break;
         case STYLE_SHOWOFF:
-            if (solo) { sd *= 0.55f; lapse *= 0.25f; wr *= 0.3f; }
+            if (solo) { sd *= 0.65f; lapse *= 0.35f; wr *= 0.8f; }
             if (off) sd *= 0.7f;
-            if (dense || n->kind == NT_ROLL) { bias -= 0.018f; sd *= 1.25f; }
+            if (dense || n->kind == NT_ROLL) bias -= 0.012f;
             break;
         case STYLE_DRAGGER:
-            bias += 0.00025f * (bpm - 96);
-            if (dense) bias += 0.006f;
+            bias += 0.0001f * (bpm - 96);
+            if (dense) bias += 0.002f;
             break;
         default: break;
     }
