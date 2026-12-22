@@ -25,6 +25,7 @@
 #define WALK_TIME     0.65f
 #define LOOK_TIME     0.85f
 #define ARM_TIME      0.09f     // from letting go of the button to the ball leaving the hand
+#define TAP_MIN       0.12f     // a needle let go below this never meant a throw
 #define SKIP_GUARD    0.3f
 #define MEASURE_TIME  2.3f
 #define FINISH_TIME   3.6f
@@ -586,6 +587,12 @@ static void aim_input(Player* P, const Pad* pad) {
             sfx_play(SFX_UI_BACK, 0.35f, 1, 0);
         } else if (!a) {
             P->charging = false;
+            if (P->needle < TAP_MIN) {
+                // a tap, or let go at the very bottom: call it off instead of dribbling the ball away
+                P->needle = 0;
+                sfx_play(SFX_UI_BACK, 0.35f, 1, 0);
+                return;
+            }
             release(P, P->needle, 0);
             return;
         }
