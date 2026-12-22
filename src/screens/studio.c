@@ -228,14 +228,23 @@ static void full_body(const Peb* p, float x, float y, float w, float h, float ya
     gfx_inset_end();
 }
 
+// curls, locs and thick fringes cost up to ten times plain hair, too much for a page of heads:
+// a plain style stands in for them where hair is not the point
+static void plain_hair(Peb* p, u32 most, int instead) {
+    const Mesh* m = g_pm.hair[p->hair % PEB_HAIRS][0][PL_FULL].tint;
+    if (m && m->ntris > most) p->hair = instead;
+}
+
 // a head from a little to one side: aim is measured from its middle, span and side are half of the
 // height and width that have to fit. a taller tile shows more below, never more air above
-static void head_shot(const Peb* p, float x, float y, float w, float h, V3 aim, float span, float side, float yaw, int flags) {
+typedef struct { V3 aim; float span, side, yaw; } Shot;
+
+static void head_shot(const Peb* p, float x, float y, float w, float h, Shot s, int flags) {
     gfx_inset_begin(x, y, w, h);
     Build b;
     peb_build(p, &b);
-    float half = maxf(span, side * h / maxf(w, 1)), hy = b.head_y + aim.y - (half - span), dist = half / tanf(12 * PI_F / 180.0f);
-    Camera c = {{aim.x + dist * 0.15f, hy + 0.04f, aim.z + dist}, {aim.x, hy, aim.z}, {0, 1, 0}, 24, 0.05f, 20};
+    float half = maxf(s.span, s.side * h / maxf(w, 1)), hy = b.head_y + s.aim.y - (half - s.span), dist = half / tanf(12 * PI_F / 180.0f);
+    Camera c = {{s.aim.x + dist * 0.15f, hy + 0.04f, s.aim.z + dist}, {s.aim.x, hy, s.aim.z}, {0, 1, 0}, 24, 0.05f, 20};
     gfx_camera(&c);
     light();
     PebPose pose;
@@ -244,7 +253,7 @@ static void head_shot(const Peb* p, float x, float y, float w, float h, V3 aim, 
     pose.face = FACE_STILL;
     pose.look_x = 0.01f;
     Mtx m;
-    mtx_trs(m, v3(0, 0, 0), yaw, v3(1, 1, 1));
+    mtx_trs(m, v3(0, 0, 0), s.yaw, v3(1, 1, 1));
     // a bust ends at the waist: a shot wide enough to show that gets the whole peb
     peb_draw_ex(p, &pose, m, PL_FULL, PL_FULL, DRAW_STATELESS | (half < 0.4f ? DRAW_BUST : 0) | flags);
     gfx_inset_end();
@@ -352,13 +361,14 @@ static void art_hair(int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     p.hair = i;
     p.hat = 0;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.03f, 0), 0.22f, 0.18f, 0.04f, lk ? DRAW_SILHOUETTE : 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, (Shot){{0, 0.03f, 0}, 0.22f, 0.18f, 0.04f}, lk ? DRAW_SILHOUETTE : 0);
 }
 
 static void art_hat(int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     p.hat = i;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.065f, 0), 0.285f, i == 3 ? 0.265f : 0.196f, 0.04f, lk ? DRAW_SILHOUETTE : 0);
+    plain_hair(&p, 2500, 5);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, (Shot){{0, 0.065f, 0}, 0.285f, i == 3 ? 0.265f : 0.196f, 0.04f}, lk ? DRAW_SILHOUETTE : 0);
 }
 
 static void art_glasses(int i, float x, float y, float w, float h, bool lk) {
@@ -366,15 +376,18 @@ static void art_glasses(int i, float x, float y, float w, float h, bool lk) {
     p.glasses = i;
     p.extra &= ~PEB_EXTRA_GLASSES;
     p.hat = 0;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, 0.01f, 0), 0.18f, 0.158f, 0.04f, 0);
+    plain_hair(&p, 2500, 5);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, (Shot){{0, 0.01f, 0}, 0.2f, 0.158f, 0.04f}, 0);
 }
 
 static void art_beard(int i, float x, float y, float w, float h, bool lk) {
     Peb p = s_edit;
     p.facial_hair = i;
     p.extra &= ~(PEB_EXTRA_MUSTACHE | PEB_EXTRA_BEARD | PEB_EXTRA_STUBBLE);
-    p.hat = 0;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0, -0.04f, 0), 0.14f, 0.125f, 0.04f, 0);
+    p.hat = p.glasses = 0;
+    p.extra &= ~PEB_EXTRA_GLASSES;
+    plain_hair(&p, 900, 1);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, (Shot){{0, -0.045f, 0}, 0.13f, 0.12f, 0.04f}, 0);
 }
 
 // the bare middle of the face, turned so the bridge and tip read against the cheek
@@ -384,7 +397,7 @@ static void art_nose(int i, float x, float y, float w, float h, bool lk) {
     p.nose_y = 0;
     p.hair = p.hat = p.glasses = p.facial_hair = 0;
     p.extra &= PEB_EXTRA_FRECKLES | PEB_EXTRA_BLUSH;
-    head_shot(&p, x + 1, y + 1, w - 2, h - 2, v3(0.066f, -0.022f, 0.09f), 0.066f, 0.055f, 0.46f, 0);
+    head_shot(&p, x + 1, y + 1, w - 2, h - 2, (Shot){{0.066f, -0.022f, 0.09f}, 0.066f, 0.055f, 0.46f}, 0);
 }
 
 // eyes, brows and mouths on the peb's own skin, edge to edge and without the player's placement
