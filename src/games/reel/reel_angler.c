@@ -20,6 +20,7 @@ int g_nang;
 #define RETRIEVE_V   2.1f
 #define FAST_REEL_V  9.0f
 #define LAND_DIST    1.45f
+#define NEAR_Z       48.4f          // any nearer and the edge of the deck hides the float
 #define CHARGE_RATE  1.05f          // power per second while loading the rod
 #define LINE_MAX     31.0f
 
@@ -314,7 +315,7 @@ static V3 clamp_aim(const Angler* A, V3 p) {
     d = v3_scale(d, l2 / len);
     V3 r = v3(o.x + d.x, 0, o.z + d.z);
     r.x = clampf(r.x, WATER_X0 + 1.5f, WATER_X1 - 1.5f);
-    r.z = clampf(r.z, WATER_Z0 + 0.6f, WATER_Z1 - 2.0f);
+    r.z = clampf(r.z, NEAR_Z + 0.3f, WATER_Z1 - 2.0f);
     return r;
 }
 
@@ -332,8 +333,8 @@ static void start_cast(int i) {
     // a cast onto the sand or out of the area drops at the nearest good water
     for (int k = 0; k < 12 && !in_water(to.x, to.z); k++) to = v3_lerp(to, v3(PIER_CX, 0, 58), 0.15f);
     to.x = clampf(to.x, WATER_X0 + 0.8f, WATER_X1 - 0.8f);
-    to.z = clampf(to.z, WATER_Z0 + 0.4f, WATER_Z1 - 0.8f);
-    A->c0 = rod_tip(i);
+    to.z = clampf(to.z, NEAR_Z + 0.2f, WATER_Z1 - 0.8f);
+    A->c0 = A->lure;
     A->c1 = to;
     A->fl_t = 0;
     A->fl_dur = 0.55f + v3_dist_xz(A->c0, to) * 0.026f;
@@ -351,7 +352,7 @@ static void twitch(int i) {
     V3 d = v3_sub(o, A->lure);
     float len = sqrtf(d.x * d.x + d.z * d.z);
     if (len > 0.01f) {
-        float k = minf(0.38f, len - LAND_DIST) / len;
+        float k = A->lure.z > NEAR_Z + 0.1f ? 0.38f / len : 0;
         A->lure.x += d.x * k;
         A->lure.z += d.z * k;
     }
@@ -680,7 +681,7 @@ static void retrieve_step(int i, float speed) {
     V3 d = v3_sub(o, A->lure);
     d.y = 0;
     float len = sqrtf(d.x * d.x + d.z * d.z);
-    if (len < LAND_DIST + 0.2f) {
+    if (A->lure.z <= NEAR_Z) {
         set_state(A, A_READY);
         A->fish = -1;
         return;
