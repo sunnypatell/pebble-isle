@@ -33,9 +33,6 @@
 #define MAX_RINGS   48
 #define MAX_GULLS   4
 
-typedef struct { float x, z; } V2;
-static inline V2 v2(float x, float z) { V2 r = {x, z}; return r; }
-
 // ---- species
 enum { HAB_PILINGS, HAB_WEED, HAB_SANDBAR, HAB_CHANNEL, HAB_OPEN, HAB_COUNT };
 enum { SH_SPRAT, SH_PERCH, SH_DEEP, SH_TORPEDO, SH_FLAT, SH_RAY, SH_EEL, SH_GROUPER, SH_PUFFER, SH_PARROT,
@@ -230,7 +227,6 @@ bool angler_busy(int i);
 // ---- reel_water.c
 void water_init(void);
 void water_free(void);
-void water_update(void);
 void water_draw_under(void);                 // caustics, weed, decor: before the fish
 void water_draw_surface(void);               // the transparent surface (writes depth)
 void water_draw_over(void);                  // rings, glitter, foam: after the surface

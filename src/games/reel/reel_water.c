@@ -569,8 +569,6 @@ float water_haze(V3 p, V3 eye, float* fres) {
     return 1.0f - fexp(-under * 0.28f / maxf(c, 0.55f));
 }
 
-void water_update(void) {}
-
 static void shade_surface(void) {
     const Camera* cam = gfx_current_camera();
     V3 E = cam->eye;
