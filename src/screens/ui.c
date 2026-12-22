@@ -338,6 +338,16 @@ float ui_display_fit(const char* s, float size, float max_w) {
     return w > max_w && w > 0 ? size * max_w / w : size;
 }
 
+float ui_row_display_fit(const char* const* s, int n, float size, float max_w) {
+    for (int i = 0; i < n; i++) if (s[i]) size = minf(size, ui_display_fit(s[i], size, max_w));
+    return size;
+}
+
+float ui_row_fit(const char* const* s, int n, float size, float max_w) {
+    for (int i = 0; i < n; i++) if (s[i]) size = minf(size, ui_fit(s[i], size, max_w));
+    return size;
+}
+
 float ui_caps_width(const char* s, float size) {
     char up[96];
     upper(up, sizeof up, s);
@@ -403,8 +413,8 @@ float ui_fit(const char* s, float size, float max_w) {
     return w > max_w && w > 0 ? size * max_w / w : size;
 }
 
-// word wrap into at most 8 lines
-static int wrap_lines(const char* s, float size, float max_w, char lines[8][96]) {
+// word wrap into at most 8 lines, each as full as it gets
+static int wrap_greedy(const char* s, float size, float max_w, char lines[8][96]) {
     int n = 0;
     char cur[96] = "";
     const char* p = s;
@@ -431,10 +441,48 @@ static int wrap_lines(const char* s, float size, float max_w, char lines[8][96])
     return n;
 }
 
+// a paragraph that would end on a leftover word is set narrower. kept per text: it takes a few passes
+static int wrap_lines(const char* s, float size, float max_w, char lines[8][96]) {
+    int n = wrap_greedy(s, size, max_w, lines);
+    if (n < 2 || text_width(lines[n - 1], size) > max_w * 0.45f || strchr(s, '\n')) return n;
+    static struct { u32 key; float w; } memo[16];
+    u32 key = 2166136261u ^ (u32)(size * 16) ^ ((u32)max_w << 12);
+    for (const char* p = s; *p; p++) key = (key ^ (u8)*p) * 16777619u;
+    int k = key & 15;
+    if (memo[k].key != key) {
+        float lo = max_w * 0.5f, hi = max_w;
+        for (int i = 0; i < 6; i++) {
+            float mid = (lo + hi) * 0.5f;
+            if (wrap_greedy(s, size, mid, lines) > n) lo = mid;
+            else hi = mid;
+        }
+        memo[k].key = key;
+        memo[k].w = hi;
+    }
+    return wrap_greedy(s, size, memo[k].w, lines);
+}
+
+int ui_wrap_count(const char* s, float size, float max_w) {
+    char lines[8][96];
+    return wrap_lines(s, size, max_w, lines);
+}
+
+const char* ui_sentences(const char* s, float size, float max_w, int lines) {
+    static char out[256];
+    if (ui_wrap_count(s, size, max_w) <= lines) return s;
+    snprintf(out, sizeof out, "%s", s);
+    for (int n = (int)strlen(out) - 1; n > 0; n--) {
+        if (out[n - 1] != '.' || out[n] != ' ') continue;
+        out[n] = 0;
+        if (ui_wrap_count(out, size, max_w) <= lines) break;
+    }
+    return out;
+}
+
 float ui_wrap_n(const char* s, float x, float y, float size, float max_w, float lh, int align, GXColor fill, int max_lines) {
     char lines[8][96];
     int n = wrap_lines(s, size, max_w, lines);
-    if (n > max_lines) {
+    if (n > max_lines && max_lines > 0) {
         n = max_lines;
         // trim the last kept line until it fits with an ellipsis
         char* l = lines[n - 1];

@@ -121,8 +121,14 @@ float ui_wrap(const char* s, float x, float y, float size, float max_w, float li
 // same, but never more than max_lines; the last line ends in an ellipsis when cut
 float ui_wrap_n(const char* s, float x, float y, float size, float max_w, float line_h, int align,
                 GXColor fill, int max_lines);
+int   ui_wrap_count(const char* s, float size, float max_w);   // lines ui_wrap would draw
+// as many leading sentences as fit into so many lines; s itself when all of them do
+const char* ui_sentences(const char* s, float size, float max_w, int lines);
 float ui_fit(const char* s, float size, float max_w);
 float ui_display_fit(const char* s, float size, float max_w);
+// the largest size that fits a whole row or column of labels, so they all match. NULLs are skipped
+float ui_row_fit(const char* const* s, int n, float size, float max_w);
+float ui_row_display_fit(const char* const* s, int n, float size, float max_w);
 void  ui_fmt_int(char* out, int n, int v);             // 12,345
 void  ui_fmt_record(char* out, int n, const GameDef* g, int score);
 
