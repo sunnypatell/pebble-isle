@@ -166,7 +166,7 @@ typedef struct {
     float peb_yaw;
 } Boat;
 
-typedef struct { bool used; int owner, bounces; float x, z, vx, vz, t, y, life; } Ball;
+typedef struct { bool used; int owner, bounces; float x, z, vx, vz, t, y, life, hop; } Ball;
 typedef struct { bool used, armed; int owner; float x, z, vx, vz, t, life; } Mine;
 
 extern Boat g_boat[MAX_BOATS];

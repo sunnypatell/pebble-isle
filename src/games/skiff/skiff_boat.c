@@ -42,6 +42,7 @@ float boat_radius(const Boat* b) { return BOAT_R * b->scl; }
 #define TURRET_R  13.0f
 #define FIRE_CD   0.34f
 #define WAKE_K    9.0f
+#define SHOT_HOT  rgb(255, 118, 44)   // iron from the furnace: it lights itself, so it reads at dusk
 #define DECK_Y    0.24f
 #define PIVOT_Z   0.78f
 #define PIVOT_Y   0.40f
@@ -55,6 +56,9 @@ typedef struct {
     GXColor tint;
 } Debris;
 static Debris s_deb[MAX_DEBRIS];
+
+#define TRAIL_N 8
+static V3 s_trail[MAX_BALLS][TRAIL_N];   // where each ball has just been, newest first
 
 static Mesh *s_m_low, *s_m_paint, *s_m_deck, *s_m_fit, *s_m_lights, *s_m_turret, *s_m_motor, *s_m_flag;
 static Mesh *s_m_ball, *s_m_mine, *s_m_splinter, *s_m_plank, *s_m_ring, *s_m_buoy, *s_m_barge, *s_m_mortar, *s_m_armor;
@@ -298,15 +302,15 @@ static void build_props(void) {
     mb_begin(0);
     Mtx m;
     sk_trs(m, v3(0, 0, 0), v3(0, 0, 0), v3(BALL_R, BALL_R, BALL_R));
-    mb_sphere(m, 12, 8, rgb(44, 44, 48));
+    mb_sphere(m, 12, 8, WHITE);
     s_m_ball = mb_end(0);
 
     // a squat contact mine: dark sphere, horns, and a lifting eye
     mb_begin(0);
     sk_trs(m, v3(0, 0, 0), v3(0, 0, 0), v3(MINE_R, MINE_R * 0.92f, MINE_R));
     mb_sphere(m, 12, 8, rgb(52, 50, 48));
-    sk_trs(m, v3(0, -0.02f, 0), v3(0, 0, 0), v3(MINE_R * 1.04f, 0.03f, MINE_R * 1.04f));
-    mb_cylinder(m, 14, false, rgb(150, 120, 60));
+    sk_trs(m, v3(0, 0.05f, 0), v3(0, 0, 0), v3(MINE_R * 1.03f, 0.07f, MINE_R * 1.03f));
+    mb_cylinder(m, 18, false, rgb(240, 96, 48));
     for (int k = 0; k < 7; k++) {
         float a = k * TAU_F / 6, el = k == 6 ? PI_F * 0.5f : 0.45f;
         V3 d = v3(cosf(a) * cosf(el), sinf(el), sinf(a) * cosf(el));
@@ -615,6 +619,9 @@ static void fire(int i) {
     B->vz = dz * BALL_SPEED * KIND[b->kind].shot;
     B->y = BALL_Y;
     B->life = BALL_LIFE / KIND[b->kind].shot;
+    // fired astern, it has to clear its own helm and crew
+    B->hop = fabsf(rel) > 2.2f && b->kind != BK_GUNBUOY ? 1.0f : 0.0f;
+    for (int k = 0; k < TRAIL_N; k++) s_trail[slot][k] = to_world(mx, BALL_Y, mz);
 }
 
 // the mortar barge lobs a shell high over everything at the aim point; a marker shows where
@@ -879,6 +886,10 @@ static void balls_step(void) {
         // the last moments: it drops out of the air and plunges
         float left = B->life - B->t;
         B->y = BALL_Y * saturate(left / 0.35f);
+        if (B->hop > 0 && B->t < 0.45f) B->y += 1.05f * powf(sinf(PI_F * B->t / 0.45f), 0.6f) * saturate(left / 0.35f);
+        if (((int)(B->t * 60 + 0.5f) & 1) == 0)
+            for (int n = TRAIL_N - 1; n > 0; n--) s_trail[k][n] = s_trail[k][n - 1];
+        s_trail[k][0] = to_world(B->x, B->y, B->z);
         if (left <= 0) {
             end_ball(B, true);
             continue;
@@ -1219,16 +1230,16 @@ void boats_draw(float t) {
         const Ball* B = &g_ball[k];
         if (!B->used) continue;
         Mtx m;
-        sk_trs(m, to_world(B->x, B->y, B->z), v3(B->t * 9, 0, 0), v3(1, 1, 1));
-        gfx_draw(s_m_ball, m, WHITE);
+        sk_trs(m, to_world(B->x, B->y, B->z), v3(0, 0, 0), v3(1.1f, 1.1f, 1.1f));
+        gfx_draw_unlit(s_m_ball, m, SHOT_HOT);
     }
     for (int k = 0; k < MAX_SHELLS; k++) {
         const Shell* S = &g_shell[k];
         if (!S->used) continue;
         float u = S->t / S->dur;
         Mtx m;
-        sk_trs(m, to_world(lerpf(S->x0, S->x1, u), 0.9f + 22.0f * u * (1 - u), lerpf(S->z0, S->z1, u)), v3(S->t * 7, 0, 0), v3(1.3f, 1.3f, 1.3f));
-        gfx_draw(s_m_ball, m, WHITE);
+        sk_trs(m, to_world(lerpf(S->x0, S->x1, u), 0.9f + 22.0f * u * (1 - u), lerpf(S->z0, S->z1, u)), v3(0, 0, 0), v3(1.4f, 1.4f, 1.4f));
+        gfx_draw_unlit(s_m_ball, m, SHOT_HOT);
     }
     for (int k = 0; k < MAX_MINES; k++) {
         const Mine* M = &g_mine[k];
@@ -1310,18 +1321,18 @@ void boats_draw_after_water(float t) {
         shadow_quad(B->x + g_key_to.x * 0.35f, B->z + g_key_to.z * 0.35f, y, 0, 0.26f, 0.26f, 0.55f * (0.4f + 0.6f * B->y / BALL_Y));
     }
     gfx_cull(GX_CULL_BACK);
-    // where a mortar shell will land: its shadow closing in on a warning ring
+    // where a mortar shell will land: a warning ring the size of the blast, another closing on it
     int ns = 0;
     for (int k = 0; k < MAX_SHELLS; k++) ns += g_shell[k].used;
     if (ns) {
-        gfx_quads_begin(&g_tex_dot, ns * 2);
+        gfx_quads_begin(&g_tx_ring, ns * 2);
         for (int k = 0; k < MAX_SHELLS; k++) {
             const Shell* S = &g_shell[k];
             if (!S->used) continue;
-            float u = S->t / S->dur, pulse = 0.5f + 0.5f * sinf(t * 14);
-            V3 p = to_world(S->x1, 0.06f, S->z1);
-            gfx_quad_ground(p, 1.45f, 1.45f, rgba(255, 90, 60, (u8)(60 + 70 * u * pulse)));
-            gfx_quad_ground(v3_add(p, v3(0, 0.01f, 0)), 0.35f + 0.9f * u, 0.35f + 0.9f * u, rgba(10, 14, 24, (u8)(200 * u)));
+            float u = S->t / S->dur, r = lerpf(3.4f, 0.5f, u);
+            V3 p = to_world(S->x1, water_crest(S->x1, S->z1, 1.3f), S->z1);
+            gfx_quad_ground(p, 1.5f, 1.5f, rgba(255, 84, 56, (u8)(170 + 70 * sinf(t * 14))));
+            gfx_quad_ground(v3_add(p, v3(0, 0.01f, 0)), r, r, rgba(255, 176, 120, (u8)(60 + 170 * u)));
         }
         gfx_quads_end();
     }
@@ -1336,20 +1347,44 @@ void boats_draw_after_water(float t) {
         gfx_billboard(p, 1.1f * b->flash, 1.1f * b->flash, 0, rgba(255, 210, 140, (u8)(220 * b->flash)), NULL);
         gfx_billboard(p, 0.45f, 0.45f, 0, rgba(255, 250, 230, (u8)(255 * b->flash)), NULL);
     }
-    // heated shot: a dull ember glow keeps each ball visible in the dusk
-    for (int k = 0; k < MAX_BALLS; k++) {
-        const Ball* B = &g_ball[k];
-        if (!B->used) continue;
-        V3 p = to_world(B->x, B->y, B->z);
-        gfx_billboard(p, 0.95f, 0.95f, 0, rgba(255, 150, 70, 90), NULL);
-        gfx_billboard(p, 0.42f, 0.42f, 0, rgba(255, 214, 150, 120), NULL);
-    }
-    for (int k = 0; k < MAX_MINES; k++) {
-        const Mine* M = &g_mine[k];
-        if (!M->used) continue;
-        float blink = M->armed ? (sinf(t * (M->life - M->t < 2.5f ? 20.0f : 7.0f) + k) > 0.2f ? 1.0f : 0.15f) : 0.25f;
-        V3 p = to_world(M->x, water_height(M->x, M->z) + MINE_R + 0.05f, M->z);
-        gfx_billboard(p, 0.45f, 0.45f, 0, rgba(255, 70, 50, (u8)(200 * blink)), NULL);
+    // heated shot glows and leaves a streak in its owner's color
+    int nq = 0;
+    for (int k = 0; k < MAX_BALLS; k++) nq += g_ball[k].used ? TRAIL_N + 2 : 0;
+    for (int k = 0; k < MAX_SHELLS; k++) nq += g_shell[k].used ? 2 : 0;
+    for (int k = 0; k < MAX_MINES; k++) nq += g_mine[k].used ? 2 : 0;
+    if (nq) {
+        const V3 eye = gfx_current_camera()->eye;
+        gfx_quads_begin(&g_tex_dot, nq);
+        for (int k = 0; k < MAX_BALLS; k++) {
+            const Ball* B = &g_ball[k];
+            if (!B->used) continue;
+            GXColor tail = g_boat[B->owner].kind == BK_SKIFF ? color_lerp(PLAYER_COLORS[B->owner & 3], rgb(255, 150, 80), 0.35f) : rgb(255, 104, 60);
+            for (int n = 1; n < TRAIL_N; n++) {
+                float u = 1 - (float)n / TRAIL_N;
+                gfx_quad(s_trail[k][n], 0.22f + 0.4f * u, 0.22f + 0.4f * u, 0, with_alpha(tail, 0.75f * u));
+            }
+            V3 p = to_world(B->x, B->y, B->z), near = v3_add(p, v3_scale(v3_norm(v3_sub(eye, p)), 0.3f));
+            gfx_quad(s_trail[k][0], 0.6f, 0.6f, 0, with_alpha(tail, 0.6f));
+            gfx_quad(p, 1.7f, 1.7f, 0, rgba(255, 140, 64, 130));
+            gfx_quad(near, 0.42f, 0.42f, 0, rgba(255, 226, 150, 235));
+        }
+        for (int k = 0; k < MAX_SHELLS; k++) {
+            const Shell* S = &g_shell[k];
+            if (!S->used) continue;
+            float u = S->t / S->dur;
+            V3 p = to_world(lerpf(S->x0, S->x1, u), 0.9f + 22.0f * u * (1 - u), lerpf(S->z0, S->z1, u));
+            gfx_quad(p, 2.1f, 2.1f, 0, rgba(255, 140, 64, 130));
+            gfx_quad(v3_add(p, v3_scale(v3_norm(v3_sub(eye, p)), 0.36f)), 0.56f, 0.56f, 0, rgba(255, 226, 150, 235));
+        }
+        for (int k = 0; k < MAX_MINES; k++) {
+            const Mine* M = &g_mine[k];
+            if (!M->used) continue;
+            // the beacon lights the water round an armed mine
+            float blink = M->armed ? (sinf(t * (M->life - M->t < 2.5f ? 20.0f : 7.0f) + k) > 0.2f ? 1.0f : 0.25f) : 0.25f, y = water_level(M->x, M->z);
+            gfx_quad(to_world(M->x, y + MINE_R + 0.08f, M->z), 0.62f, 0.62f, 0, rgba(255, 76, 52, (u8)(235 * blink)));
+            gfx_quad_ground(to_world(M->x, water_crest(M->x, M->z, 0.7f), M->z), 1.05f, 1.05f, rgba(255, 60, 40, (u8)(M->armed ? 40 + 70 * blink : 0)));
+        }
+        gfx_quads_end();
     }
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
