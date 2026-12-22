@@ -26,7 +26,7 @@ static u64 s_frame_t0;
 static void prof_add(int slot, u64 t0) { s_prof_acc[slot] += ticks_to_microsecs(gettime() - t0); }
 
 
-#define GO_T      3.8f
+#define GO_T      (COUNT_FROM + 3.0f)
 #define END_HOLD  2.6f
 #define DNF_AFTER 20.0f
 #define LADDER_FILE "glide_ladder.dat"
@@ -563,6 +563,7 @@ static void end_race(void) {
     if (test_active()) test_exempt_frame();
     g.phase = PH_END;
     g.end_t = 0;
+    g.end_race_t = g.race_t;
     for (int i = 0; i < g.n; i++)
         if (!g.r[i].finished) g.r[i].dnf = true;
     sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);

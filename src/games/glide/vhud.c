@@ -12,7 +12,8 @@ static const GXColor PANEL0 = {14, 20, 34, 214};
 static const GXColor PANEL1 = {28, 38, 58, 214};
 static const GXColor LIGHT = {246, 248, 251, 236};
 static const GXColor INK = {30, 36, 50, 255};
-static const GXColor MUTED = {150, 164, 186, 255};
+static const GXColor MUTED = {150, 164, 186, 255};      // on the dark panels
+static const GXColor CAPTION = {104, 116, 138, 255};    // on the light ones
 static const GXColor ACCENT = {41, 182, 236, 255};
 static const GXColor GOLDC = {255, 202, 72, 255};
 
@@ -43,10 +44,10 @@ static void safe_rect(const GlView* v, float k, float* l, float* t, float* r, fl
     *t = maxf(v->y + pad, UI_SAFE_Y);
     *r = minf(v->x + v->w - pad, UI_W - UI_SAFE_X);
     *b = minf(v->y + v->h - pad, UI_H - UI_SAFE_Y);
-    // quadrants share a map at the screen center; keep each view's corner blocks clear of it
-    if (g.nviews >= 3 && g.nhumans != 3) {
-        if (v->x < UI_W * 0.5f) *r = minf(*r, UI_W * 0.5f - 60);
-        else *l = maxf(*l, UI_W * 0.5f + 60);
+    // quadrants share a map at the screen center and a clock above it; keep the corner blocks clear
+    if (g.nviews >= 3) {
+        if (v->x < UI_W * 0.5f) *r = minf(*r, UI_W * 0.5f - 84);
+        else *l = maxf(*l, UI_W * 0.5f + 84);
     }
 }
 
@@ -58,6 +59,31 @@ static void scissor_full(void) { GX_SetScissor(0, 0, g_rmode->fbWidth, g_rmode->
 
 // split screen multiplies every 2d primitive by the view count, so extras drop out there
 static bool lite(void) { return g.nviews > 1; }
+
+// captions shrink with their view only down to what a tv can still show
+static float cap(float size, float k) { return maxf(size * k, 11.0f); }
+
+// white text straight on the scenery: a soft dark copy underneath keeps it readable over sand and sky
+static void loose_text(const char* s, float x, float y, float size, int align, GXColor c) {
+    text_draw(s, x + 1, y + 1.2f, size, align, rgba(8, 16, 32, (u8)(c.a * 0.55f)), NO_OUTLINE);
+    text_draw(s, x, y, size, align, c, NO_OUTLINE);
+}
+
+typedef struct { float x, y, w, h; } Box;
+static Box s_keep[5];      // panels this view's name tags must not slide under
+static int s_nkeep;
+static void keep_clear(float x, float y, float w, float h) { s_keep[s_nkeep++] = (Box){x, y, w, h}; }
+
+// 0 where a tag with its foot at (x, y) would touch a panel, rising to 1 a few pixels away
+static float tag_room(float x, float y) {
+    float room = 1;
+    for (int i = 0; i < s_nkeep; i++) {
+        const Box* b = &s_keep[i];
+        float dx = maxf(b->x - (x + 34), (x - 34) - (b->x + b->w)), dy = maxf(b->y - y, (y - 34) - (b->y + b->h));
+        room = minf(room, saturate(maxf(dx, dy) / 10.0f));
+    }
+    return room;
+}
 
 static void panel(float x, float y, float w, float h, float skew, float a) {
     if (!lite()) d2_skew_shadow(x, y + 3, w, h, skew, 0, 8, rgba(0, 10, 30, (u8)(60 * a)));
@@ -77,6 +103,14 @@ static void chevron(float cx, float cy, float ang, float s, GXColor c) {
     d2_tri(xy[0], xy[1], xy[4], xy[5], xy[6], xy[7], c);
 }
 
+// a streak that starts at its full width and runs out to a point
+static void spike(float x0, float y0, float x1, float y1, float w, GXColor c) {
+    float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy);
+    if (l < 1) return;
+    float nx = -dy / l * w * 0.5f, ny = dx / l * w * 0.5f;
+    d2_tri(x0 + nx, y0 + ny, x0 - nx, y0 - ny, x1, y1, c);
+}
+
 static void speed_lines(const GlView* v, float k) {
     const GlRacer* r = &g.r[v->racer];
     float inten = saturate((r->speed - 26.0f) / 10.0f) * 0.6f + r->boost_vis * 0.55f + r->draft * 0.25f;
@@ -84,16 +118,14 @@ static void speed_lines(const GlView* v, float k) {
     inten = minf(inten, 1.0f);
     float cx = v->x + v->w * 0.5f, cy = v->y + v->h * 0.47f;
     float R = sqrtf(v->w * v->w + v->h * v->h) * 0.5f;
-    int nl = g.nviews > 1 ? 12 : 24;
-    for (int j = 0; j < nl; j++) {
+    for (int j = 0; j < 24; j++) {
         float h = fmodf(j * 0.6180339f, 1.0f);
         float a = j * 2.39996f;
         float p = fmodf(g.t * (1.8f + h * 1.4f) + h * 7.0f, 1.0f);
-        float r0 = R * (0.55f + 0.45f * p), len = R * 0.1f * (0.5f + p);
-        float al = inten * sinf(PI_F * p) * 0.35f;
+        float r0 = R * (0.55f + 0.45f * p), len = R * 0.13f * (0.5f + p);
         float ca = cosf(a), sa = sinf(a);
-        d2_line(cx + ca * r0, cy + sa * r0 * 0.85f, cx + ca * (r0 + len), cy + sa * (r0 + len) * 0.85f, 1.4f * k,
-                rgba(255, 255, 255, (u8)(al * 255)));
+        spike(cx + ca * (r0 + len), cy + sa * (r0 + len) * 0.85f, cx + ca * r0, cy + sa * r0 * 0.85f, 3.0f * k,
+              rgba(255, 255, 255, (u8)(inten * sinf(PI_F * p) * 110)));
     }
 }
 
@@ -104,14 +136,13 @@ static void pass_streaks(const GlView* v, float k) {
     float p = r->pass_t / 0.3f;
     float cx = v->x + v->w * 0.5f, cy = v->y + v->h * 0.47f;
     float R = sqrtf(v->w * v->w + v->h * v->h) * 0.5f;
-    int n = lite() ? 8 : 16;
+    int n = lite() ? 9 : 18;
     GXColor c = r->pass_perfect ? rgb(255, 232, 160) : WHITE;
     for (int j = 0; j < n; j++) {
-        float a = TAU_F * j / n + 0.37f * (float)(j & 3);
-        float r1 = R * (1.0f - 0.5f * ease_out_cubic(p)), len = R * 0.22f * (1.0f - p);
+        float h = fmodf(j * 0.6180339f, 1.0f), a = TAU_F * (j + 0.7f * h) / n;
+        float r1 = R * (1.0f - 0.5f * ease_out_cubic(p) - 0.12f * h), len = R * (0.18f + 0.1f * h) * (1.0f - p);
         float ca = cosf(a), sa = sinf(a);
-        d2_line(cx + ca * r1, cy + sa * r1 * 0.85f, cx + ca * (r1 - len), cy + sa * (r1 - len) * 0.85f, 2.2f * k,
-                with_alpha(c, 0.6f * (1.0f - p)));
+        spike(cx + ca * r1, cy + sa * r1 * 0.85f, cx + ca * (r1 - len), cy + sa * (r1 - len) * 0.85f, 4.5f * k, with_alpha(c, 0.55f * (1.0f - p)));
     }
 }
 
@@ -168,13 +199,15 @@ static void boost_gauge(const GlView* v, float x, float y, float k) {
     bool locked = g.no_boost;
     float seg = 40 * k, h = 12 * k, gap = 5 * k, skew = 5.5f * k;
     text_font(FONT_UI);
-    text_draw(locked ? "BOOST OFF" : "BOOST", x, y - 11 * k, 13 * k, ALIGN_LEFT, rgba(255, 255, 255, 220), NO_OUTLINE);
+    loose_text(locked ? "BOOST OFF" : "BOOST", x, y - 4 * k - cap(13, k) * 0.55f, cap(13, k), ALIGN_LEFT, rgba(255, 255, 255, 240));
     if (v->human && !locked) d2_button_glyph(BTN_GLYPH_A, x + 4 * seg + 3 * gap + skew + 18 * k, y + h * 0.5f, 22 * k);
     float f = locked ? 0 : saturate(r->boost_meter) * 4.0f;
     bool full = !locked && r->boost_meter > 0.995f;
     float pulse = full ? 0.5f + 0.5f * sinf(g.t * 6.0f) : 0;
     GXColor top = r->boosting ? WHITE : color_lerp(rgb(120, 220, 255), WHITE, 0.3f * pulse);
     GXColor bot = r->boosting ? rgb(190, 236, 255) : ACCENT;
+    // a dark tray, so the empty part still reads over bright ground
+    d2_skew_rect(x - 3 * k, y - 2 * k, 4 * seg + 3 * gap + 6 * k, h + 4 * k, skew, rgba(12, 20, 36, 110));
     if (g.nviews > 2) {
         // quadrants: one continuous bar keeps the 2d cost down
         float w = 4 * seg + 3 * gap;
@@ -192,7 +225,7 @@ static void boost_gauge(const GlView* v, float x, float y, float k) {
         float a = saturate((r->draft - 0.25f) * 3.0f);
         float tx = x + 4 * seg + 3 * gap + skew + (v->human ? 38 * k : 10 * k);
         text_font(FONT_DISPLAY);
-        text_draw("SLIPSTREAM", tx, y + h * 0.5f, 16 * k, ALIGN_LEFT, with_alpha(rgb(150, 220, 255), a), NO_OUTLINE);
+        loose_text("SLIPSTREAM", tx, y + h * 0.5f, cap(16, k), ALIGN_LEFT, with_alpha(rgb(170, 228, 255), a));
         text_font(FONT_UI);
     }
 }
@@ -208,7 +241,7 @@ static void pops(const GlView* v, float k) {
         float in = ease_out_cubic(p->age / 0.18f);
         float a = in * (1.0f - smoothstep(0.95f, 1.3f, p->age));
         float s = 30 * k * p->size;
-        float y = base + shown * 30 * k - 8 * k * ease_out_cubic(p->age);
+        float y = base + shown * 36 * k - 8 * k * ease_out_cubic(p->age);
         float w = text_width(p->text, s) + 34 * k;
         d2_skew_rect(cx - w * 0.5f - 6 * k, y - s * 0.55f, w, s * 1.1f, 10 * k, rgba(12, 18, 32, (u8)(205 * a)));
         d2_skew_rect(cx - w * 0.5f - 6 * k, y - s * 0.55f, 4 * k, s * 1.1f, 10 * k, with_alpha(p->color, a));
@@ -239,16 +272,25 @@ void gl_hud_view(int vi) {
     if (g.phase != PH_INTRO && !lite()) speed_lines(v, k);
     if (g.phase == PH_RACE) pass_streaks(v, k);
 
-    // rival name tags, kept apart by the shared label stacker
+    // rival name tags, kept apart by the shared label stacker and clear of every panel
+    s_nkeep = 0;
+    if (g.n > 1) keep_clear(sl, st, 124 * k, 58 * k);
+    keep_clear(sl, st, 120 * k, (g.n > 1 ? 88 : 24) * k);
+    keep_clear(sr - 152 * k, st, 152 * k, (g.nviews > 2 ? 40 : g.stage >= 0 ? 122 : r->perfect_chain >= 2 ? 96 : 70) * k);
+    if (g.nviews <= 2) keep_clear(sr - 118 * k, sb - 118 * k, 118 * k, 118 * k);
+    float ct = g.t - COUNT_FROM;
+    if (ct < 3.6f) keep_clear(UI_W * 0.5f - 140, UI_H * 0.42f - 56, 280, 112);
     labels_begin();
     for (int i = 0; i < g.n; i++)
         if (v->tag_on[i]) {
             float d = v3_dist(g.r[i].pos, v->camera.eye);
-            float a = 1.0f - smoothstep(60.0f, 120.0f, d);
-            bool safe = v->tag_x[i] > sl + 30 * k && v->tag_x[i] < sr - 30 * k && v->tag_y[i] > st + 76 && v->tag_y[i] < sb;   // tags sit and stack above their anchor
+            float x = v->tag_x[i], y = v->tag_y[i];
+            float a = (1.0f - smoothstep(60.0f, 120.0f, d)) * tag_room(x, y);
+            // tags sit and stack above their anchor
+            if (x < v->x + 36 || x > v->x + v->w - 36 || y < v->y + 34 || y > sb) a = 0;
             // the spectator's standings column owns the left edge
-            if (g.nhumans == 0 && v->tag_x[i] < UI_SAFE_X + 196 * 0.85f + 36 && v->tag_y[i] > 136 && v->tag_y[i] < 150 + g.n * 26 + 20) safe = false;
-            if (a > 0.02f && safe) labels_add(i, v->tag_x[i], v->tag_y[i], g.peb[i].name, with_alpha(PLAYER_COLORS_DARK[i], 0.9f), WHITE, g.setup.human[i] ? 2 : 1, a);
+            if (g.nhumans == 0 && x < UI_SAFE_X + 196 * 0.85f + 36 && y > 136 && y < 150 + g.n * 26 + 20) a = 0;
+            if (a > 0.02f) labels_add(i, x, y, g.peb[i].name, with_alpha(PLAYER_COLORS_DARK[i], 0.9f), WHITE, g.setup.human[i] ? 2 : 1, a);
         }
     labels_draw();
 
@@ -315,7 +357,7 @@ void gl_hud_view(int vi) {
         if (!lite()) d2_skew_shadow(bx, by + 2, w, h, 8 * k, 0, 6, rgba(0, 10, 30, 40));
         d2_skew_rect(bx, by, w, h, 8 * k, final ? rgb(228, 64, 52) : LIGHT);
         text_font(FONT_UI);
-        text_draw(final ? "FINAL LAP" : "LAP", bx + 12 * k, by + h * 0.5f, 13 * k, ALIGN_LEFT, final ? WHITE : MUTED, NO_OUTLINE);
+        text_draw(final ? "FINAL LAP" : "LAP", bx + 12 * k, by + h * 0.5f, cap(13, k), ALIGN_LEFT, final ? WHITE : CAPTION, NO_OUTLINE);
         if (!final) {
             snprintf(lap, sizeof lap, "%d/%d", shown, gC.laps);
             text_font(FONT_DISPLAY);
@@ -325,7 +367,7 @@ void gl_hud_view(int vi) {
     // time and rings (top right)
     {
         char tb[16], rb[16];
-        gl_format_time(tb, sizeof tb, r->finished ? r->finish_time : g.race_t + g.penalty);
+        gl_format_time(tb, sizeof tb, (r->finished ? r->finish_time : r->dnf ? g.end_race_t : g.race_t) + g.penalty);
         float w = 140 * k, h = 40 * k, x = sr - w - 12 * k, y = st;
         panel(x, y, w, h, 12 * k, 1.0f);
         hud_digits(tb, x + w - 6 * k, y + h * 0.52f, 30 * k, ALIGN_RIGHT, WHITE);
@@ -348,7 +390,7 @@ void gl_hud_view(int vi) {
                 d2_rect(x + 31 * k, y2 + h2 * 0.5f - 3 * k * pp, 6 * k * pp, 6 * k * pp, GOLDC);
             }
             text_font(FONT_UI);
-            text_draw("RINGS", x + 48 * k, y2 + h2 * 0.5f, 13 * k, ALIGN_LEFT, MUTED, NO_OUTLINE);
+            text_draw("RINGS", x + 48 * k, y2 + h2 * 0.5f, cap(13, k), ALIGN_LEFT, CAPTION, NO_OUTLINE);
             text_font(FONT_DISPLAY);
             text_draw(rb, x + w - 6 * k, y2 + h2 * 0.52f, 20 * k * pp, ALIGN_RIGHT, INK, NO_OUTLINE);
             if (r->perfect_chain >= 2) {
@@ -364,7 +406,7 @@ void gl_hud_view(int vi) {
     // ladder objective line under the time
     if (g.stage >= 0 && g.stage_goal[0]) {
         float w = text_width(g.stage_goal, 13 * k) + 24 * k, x = sr - w - 7 * k, y = st + 100 * k;
-        d2_skew_rect(x, y, w, 22 * k, 7 * k, rgba(12, 18, 32, 150));
+        d2_skew_rect(x, y, w, 22 * k, 7 * k, rgba(12, 18, 32, 170));
         text_draw(g.stage_goal, x + w - 8 * k, y + 11 * k, 13 * k, ALIGN_RIGHT, rgba(255, 255, 255, 230), NO_OUTLINE);
         if (gl_star_hunt()) {
             float sx = sr - 12 * k, sy = y + 38 * k;
@@ -383,19 +425,22 @@ void gl_hud_view(int vi) {
     }
     pops(v, k);
 
-    if (r->finished && !(g.stage >= 0 && g.phase == PH_END)) {
-        float t = g.race_t - r->finish_time;
+    bool out_of_time = r->dnf && g.phase == PH_END;
+    if ((r->finished || out_of_time) && !(g.stage >= 0 && g.phase == PH_END)) {
+        float t = out_of_time ? g.end_t : g.race_t - r->finish_time;
         float in = ease_out_cubic(t / 0.35f);
         char big[16], tb[16];
-        gl_format_time(tb, sizeof tb, r->finish_time + g.penalty);
-        float cx = v->x + v->w * 0.5f, cy = v->y + v->h * 0.62f;
+        if (out_of_time) snprintf(tb, sizeof tb, "DNF");
+        else gl_format_time(tb, sizeof tb, r->finish_time + g.penalty);
+        // the finish banner crosses the middle of the screen: stay below it
+        float cx = v->x + v->w * 0.5f, cy = v->y + v->h * (g.nviews == 1 ? 0.7f : 0.62f);
         float w = 300 * k, h = 62 * k, x = cx - w * 0.5f - (1 - in) * 60 * k;
         panel(x, cy - h * 0.5f, w, h, 16 * k, in);
         d2_skew_rect(x, cy - h * 0.5f, 6 * k, h, 16 * k, with_alpha(PLAYER_COLORS[v->racer], in));
         text_font(FONT_DISPLAY);
         if (g.n > 1) {
-            snprintf(big, sizeof big, "%d%s", r->finish_place, gl_ordinal(r->finish_place));
-            text_draw(big, x + 24 * k, cy, 44 * k, ALIGN_LEFT, with_alpha(place_color(r->finish_place), in), NO_OUTLINE);
+            snprintf(big, sizeof big, "%d%s", place, gl_ordinal(place));
+            text_draw(big, x + 24 * k, cy, 44 * k, ALIGN_LEFT, with_alpha(place_color(place), in), NO_OUTLINE);
         } else {
             text_draw("FINISH", x + 24 * k, cy, 36 * k, ALIGN_LEFT, with_alpha(WHITE, in), NO_OUTLINE);
         }
@@ -429,11 +474,14 @@ static void standings(float x, float y, float k) {
     }
 }
 
-// controls hint pill, kept inside the title-safe area
+// controls hint pill, above the row the boost gauges and maps live on
 static void hint(const char* line, float a) {
     if (a <= 0) return;
-    float s = 18, h = 36, w = hud_glyph_text_width(line, s) + 44;
-    float x = UI_W * 0.5f - w * 0.5f, y = UI_H - UI_SAFE_Y - h - 4;
+    float s = 18, h = 36, room = g.nviews == 1 ? UI_W - 2 * (UI_SAFE_X + 118 + 14) : UI_W - 2 * UI_SAFE_X;
+    float tw = hud_glyph_text_width(line, s);
+    if (tw + 44 > room) { s *= (room - 44) / tw; tw = room - 44; }
+    float w = tw + 44, x = UI_W * 0.5f - w * 0.5f, y = 376;
+    d2_skew_shadow(x - 9, y + 3, w + 9, h, 8, 0, 10, rgba(0, 16, 40, (u8)(64 * a)));
     d2_skew_rect(x, y, w, h, 8, rgba(255, 255, 255, (u8)(240 * a)));
     d2_skew_rect(x - 9, y, 6, h, 8, with_alpha(ACCENT, a));
     hud_glyph_text(line, x + 22, y + h * 0.5f, s, ALIGN_LEFT, with_alpha(INK, a), NO_OUTLINE);
@@ -447,7 +495,8 @@ void gl_hud_global(void) {
         d2_rect(0, UI_H * 0.5f - 1.5f, UI_W, 3, rgb(10, 14, 24));
         d2_rect(UI_W * 0.5f - 1.5f, 0, 3, UI_H, rgb(10, 14, 24));
     }
-    if (g.nviews >= 3 && g.nhumans != 3) {
+    float ct = g.t - COUNT_FROM;
+    if (g.nviews >= 3 && g.nhumans != 3 && ct > 3.5f) {   // the countdown needs the middle first
         GlView tmp = g.view[0];
         tmp.racer = -1;
         float ms = 104;
@@ -478,7 +527,6 @@ void gl_hud_global(void) {
         text_draw(buf, UI_W * 0.5f + 4, ly + 13, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
     }
     if (g.phase == PH_INTRO || g.t < 5.0f) {
-        float ct = g.t - 0.8f;
         if (ct >= 0) hud_countdown(ct);
         if (g.nhumans > 0 && g.t < 4.6f) hint("[PTR] Point to steer   [A] Boost   [B] Air brake", 1.0f - smoothstep(3.8f, 4.6f, g.t));
     }
@@ -486,7 +534,8 @@ void gl_hud_global(void) {
         // lower-third title card
         float in = ease_out_cubic(g.t / 0.45f), out = smoothstep(2.4f, 3.0f, g.t);
         float a = in * (1.0f - out);
-        float x = UI_SAFE_X + 8 + (1 - in) * 30 + out * 40, y = UI_H * 0.62f;
+        // split screens keep it off the lower players' own blocks
+        float x = (lite() ? UI_W * 0.5f - 173 : UI_SAFE_X + 8) + (1 - in) * 30 + out * 40, y = lite() ? 306 : UI_H * 0.62f;
         panel(x, y, 330, 58, 16, a);
         d2_skew_rect(x, y, 6, 58, 16, with_alpha(ACCENT, a));
         text_font(FONT_DISPLAY);

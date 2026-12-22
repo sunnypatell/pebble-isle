@@ -110,6 +110,7 @@ typedef struct {
     float pace[3];            // bronze / silver / gold average speed targets (units per second)
 } GlStage;
 #define GL_STAGES 15
+#define COUNT_FROM 0.8f          // the 3, 2, 1 starts this long into the intro
 
 typedef struct {
     // flight state
@@ -208,7 +209,7 @@ typedef struct {
     GlRacer r[MAX_PLAYERS];
     GlView view[MAX_PLAYERS];
     int phase;
-    float t, race_t, end_t, leader_done_t;
+    float t, race_t, end_t, end_race_t, leader_done_t;
     bool leader_done, final_lap_music;
     int finished_count;
     int order[MAX_PLAYERS];
