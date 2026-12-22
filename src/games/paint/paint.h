@@ -81,7 +81,7 @@ typedef struct {
     float dash_t, dash_cd, dash_dx, dash_dz;
     float stun_t, immune_t, stagger_t;
     float super, super_full_t;
-    float roller_t, sneak_t; int mega;
+    float roller_t, sneak_t, roll_in; int mega;
     float face_t; PebFace face;
     GXColor tint; float tint_a;
     PebPose pose;
@@ -212,7 +212,7 @@ void art_draw_obstacles(V3 org, const Obstacle* obs, int n, float t, GXColor wat
 void art_prop_shadows(V3 org, const Obstacle* obs, int n);
 void art_draw_bomb(V3 pos, int slot, float spin, float scale, float stretch, bool mega);
 void art_draw_pickup(V3 pos, int kind, float t, float scale);
-void art_draw_roller(V3 pos, float yaw, int slot, float spin);
+void art_draw_roller(V3 pos, float yaw, int slot, float back);
 void art_decal_begin(void);
 void art_decal_end(void);
 void art_ground_ring(V3 c, float r0, float r1, float a0, float a1, GXColor col);

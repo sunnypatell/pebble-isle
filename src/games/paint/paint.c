@@ -988,6 +988,28 @@ static void update_pose(int i) {
         ps->look_x = clampf((dx * fz - dz * fy) / l, -1, 1) * 0.6f;
     }
     ps->look_y = end ? 0.5f : -0.1f;
+    // both hands on the roller's pole, or round a mega bomb; the throwing arm lets go
+    bool roll = p->roller_t > 0 && G.phase == PH_PLAY, carry = p->mega > 0 && !roll, busy = p->stun_t > 0 || p->throw_t > 0 || p->throw_anim > 0;
+    if (roll || carry) {
+        float hip = peb_hip_height(&G.setup.peb[i]), k = 1 / PEB_SCALE;
+        if (roll) {
+            ps->hand_at[0] = v3(-0.03f, 0.95f * k - hip, (0.27f - p->roll_in) * k);
+            ps->hand_at[1] = v3(0.03f, 0.76f * k - hip, (0.42f - p->roll_in) * k);
+        } else {
+            ps->hand_at[0] = v3(-0.34f * k, 1.1f * k - hip, 0.56f * k);
+            ps->hand_at[1] = v3(0.34f * k, 1.1f * k - hip, 0.56f * k);
+        }
+    }
+    ps->hand_w[0] = approach(ps->hand_w[0], (roll || carry) && !busy ? 1 : 0, 14);
+    ps->hand_w[1] = approach(ps->hand_w[1], (roll || carry) && p->stun_t <= 0 ? 1 : 0, 14);
+    // near a wall the roller is drawn in rather than pushed through it
+    float in = 0;
+    if (roll)
+        for (int e = -1; e <= 1; e++) {
+            float sx = p->x + fy * 0.78f + fz * 0.7f * e, sz = p->z + fz * 0.78f - fy * 0.7f * e;
+            in = maxf(in, 0.2f - minf(-arena_sdf(sx, sz), obstacles_sdf(sx, sz)));
+        }
+    p->roll_in = approach(p->roll_in, minf(in, 0.46f), 18);
 }
 
 // ---------------------------------------------------------------- flow
@@ -1553,10 +1575,12 @@ static void draw_world(void) {
         Player* p = &G.pl[i];
         // four people are all there is to look at: full detail whatever their size on screen
         peb_draw_lod(&G.setup.peb[i], &p->pose, pm[i], 0);
-        if (p->roller_t > 0 && G.phase == PH_PLAY) art_draw_roller(W(p->x, 0, p->z), p->yaw + g_arena_yaw, i, 0);
+        bool roll = p->roller_t > 0 && G.phase == PH_PLAY;
+        if (roll) art_draw_roller(W(p->x, 0, p->z), p->yaw + g_arena_yaw, i, p->roll_in);
         if (p->mega > 0) {
-            float bob = sinf(G.phase_t * 5 + i) * 0.06f;
-            art_draw_bomb(W(p->x, PEB_SCALE * 1.45f + 0.45f + bob, p->z), i, G.phase_t * 2, 1.45f, 0, true);
+            // in the arms, or slung behind while the roller has them
+            float d = roll ? -0.56f : 0.64f;
+            art_draw_bomb(W(p->x + sinf(p->yaw) * d, 1.12f + 0.05f * sinf(p->pose.t * 9) * saturate(p->speed), p->z + cosf(p->yaw) * d), i, p->yaw, 1.45f, 0, true);
         }
     }
     for (int k = 0; k < MAX_BOMBS; k++) {

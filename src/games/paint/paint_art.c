@@ -361,25 +361,40 @@ static void build_bombs(void) {
     s_m[M_BAND] = mb_end(0);
 }
 
+// a round bar between two points
+static void rod(V3 a, V3 b, float r, GXColor c) {
+    V3 d = v3_sub(b, a);
+    float len = v3_len(d);
+    Mtx m;
+    mtx_trs_local(m, a, v3(acosf(clampf(d.y / len, -1, 1)), atan2f(d.x, d.z), 0), v3(r, len, r));
+    mb_cylinder(m, 8, true, c);
+}
+
 static void build_rollers(void) {
     Mtx m;
     // held roller: body along local x in front of the peb, handle up to its hands
     mb_begin(0);
-    mtx_trs_euler(m, v3(-0.78f, 0.17f, 0.72f), v3(0, 0, -1.5708f), v3(0.17f, 1.56f, 0.17f)); mb_cylinder(m, 14, true, WHITE);
+    mtx_trs_local(m, v3(-0.78f, 0.19f, 0.78f), v3(0, 0, -1.5708f), v3(0.19f, 1.56f, 0.19f)); mb_cylinder(m, 18, true, WHITE);
     s_m[M_ROLLER_BODY] = mb_end(0);
     mb_begin(0);
     GXColor metal = rgb(200, 206, 216);
-    mtx_trs_euler(m, v3(-0.86f, 0.17f, 0.72f), v3(0, 0, -1.5708f), v3(0.05f, 1.72f, 0.05f)); mb_cylinder(m, 6, false, metal);
-    mtx_trs_euler(m, v3(0, 0.17f, 0.72f), v3(-0.83f, 0, 0), v3(0.04f, 0.6f, 0.04f)); mb_cylinder(m, 6, false, metal);
-    mtx_trs_euler(m, v3(0, 0.6f, 0.28f), v3(-0.83f, 0, 0), v3(0.06f, 0.32f, 0.06f)); mb_cylinder(m, 8, true, rgb(60, 70, 90));
+    // axle through the sleeve, a bent arm round its right end, then the pole up to the hands
+    V3 a = v3(0.86f, 0.19f, 0.78f), b = v3(0.86f, 0.42f, 0.66f), c = v3(0, 0.5f, 0.62f), d = v3(0, 0.98f, 0.24f);
+    rod(v3(-0.82f, 0.19f, 0.78f), a, 0.045f, metal);
+    rod(a, b, 0.04f, metal);
+    rod(b, c, 0.04f, metal);
+    rod(c, v3_lerp(c, d, 0.45f), 0.045f, metal);
+    rod(v3_lerp(c, d, 0.42f), d, 0.065f, rgb(60, 70, 90));
     s_m[M_ROLLER_HANDLE] = mb_end(0);
     // pickup icon: a chunky roller on its handle
     mb_begin(0);
-    mtx_trs_euler(m, v3(-0.32f, 0.12f, 0), v3(0, 0, -1.5708f), v3(0.2f, 0.64f, 0.2f)); mb_cylinder(m, 16, true, rgb(255, 120, 170));
-    mtx_trs_euler(m, v3(-0.2f, 0.12f, 0), v3(0, 0, -1.5708f), v3(0.205f, 0.08f, 0.205f)); mb_cylinder(m, 16, false, rgb(255, 255, 255));
-    mtx_trs_euler(m, v3(0.08f, 0.12f, 0), v3(0, 0, -1.5708f), v3(0.205f, 0.08f, 0.205f)); mb_cylinder(m, 16, false, rgb(255, 255, 255));
-    mtx_trs(m, v3(0, -0.12f, 0), 0, v3(0.035f, 0.26f, 0.035f)); mb_cylinder(m, 6, false, metal);
-    mtx_trs(m, v3(0, -0.5f, 0), 0, v3(0.065f, 0.38f, 0.065f)); mb_cylinder(m, 10, true, rgb(70, 120, 255));
+    mtx_trs_local(m, v3(-0.38f, 0.3f, 0), v3(0, 0, -1.5708f), v3(0.19f, 0.76f, 0.19f)); mb_cylinder(m, 18, true, rgb(250, 250, 246));
+    mtx_trs_local(m, v3(-0.33f, 0.3f, 0), v3(0, 0, -1.5708f), v3(0.196f, 0.66f, 0.196f)); mb_cylinder(m, 18, false, rgb(255, 106, 150));
+    rod(v3(0.36f, 0.3f, 0), v3(0.48f, 0.3f, 0), 0.03f, metal);
+    rod(v3(0.48f, 0.3f, 0), v3(0.48f, 0.02f, 0), 0.03f, metal);
+    rod(v3(0.48f, 0.02f, 0), v3(0, -0.02f, 0), 0.03f, metal);
+    rod(v3(0, 0, 0), v3(0, -0.2f, 0), 0.03f, metal);
+    rod(v3(0, -0.16f, 0), v3(0, -0.56f, 0), 0.07f, rgb(54, 104, 224));
     s_m[M_PK_ROLLER] = mb_end(0);
     // pickup icon: a running shoe
     mb_begin(0);
@@ -545,11 +560,15 @@ void art_draw_pickup(V3 pos, int kind, float t, float scale) {
     }
 }
 
-void art_draw_roller(V3 pos, float yaw, int slot, float spin) {
+// back: how far the sleeve is drawn in toward the feet, so it stops at a wall instead of entering it
+void art_draw_roller(V3 pos, float yaw, int slot, float back) {
     Mtx m;
-    mtx_trs(m, pos, yaw, v3(ARENA_S, ARENA_S, ARENA_S));
+    mtx_trs(m, v3_sub(pos, v3(sinf(yaw) * back * ARENA_S, 0, cosf(yaw) * back * ARENA_S)), yaw, v3(ARENA_S, ARENA_S, ARENA_S));
+    gfx_gloss(0.7f);
     gfx_draw(s_m[M_ROLLER_BODY], m, paint_color(slot));
+    gfx_gloss(0.4f);
     gfx_draw(s_m[M_ROLLER_HANDLE], m, WHITE);
+    gfx_gloss(0);
 }
 
 // ---------------------------------------------------------------- ground decals
