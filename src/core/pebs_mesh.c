@@ -182,6 +182,19 @@ static V3 ear_pt(int sd, float a, float r, float out) {
     return v3(o.x + sd * (out + 0.0065f * s * r + 0.0015f * c * r), o.y + y, o.z - 0.008f + z);
 }
 
+// the bowl stays just off the skin, which bulges in at its front
+static V3 ear_bowl(int sd, V3 p) {
+    float yaw = sd * 1.5f, pitch = 0;
+    V3 q = skull(yaw, pitch, 1);
+    for (int i = 0; i < 4; i++) {
+        pitch += (p.y - q.y) / HY;
+        yaw -= sd * (p.z - q.z) / HZ;
+        q = skull(yaw, pitch, 1);
+    }
+    p.x = sd * maxf(sd * p.x, sd * q.x + 0.0016f);
+    return p;
+}
+
 static void ears(int lod) {
     // {how far out from the middle, how far off the head, shade}
     static const float R[6][3] = {{0.62f, -0.0060f, 0.80f}, {0.97f, 0.0020f, 0.92f}, {1.00f, 0.0085f, 1.0f}, {0.82f, 0.0105f, 1.0f}, {0.60f, 0.0050f, 0.80f}, {0.30f, 0.0020f, 0.66f}};
@@ -195,7 +208,8 @@ static void ears(int lod) {
             for (int i = 0; i < seg; i++) {
                 // the top edge tucks in under the hair, so it never catches the full sun
                 float a = TAU_F * i / seg, tuck = (j < 2 ? 0.40f : j == 2 ? 0.16f : 0.04f) * maxf(cosf(a), 0);
-                pb_v(ear_pt(sd, a, R[j][0], R[j][1]), grey(R[j][2] * (1 - tuck)));
+                V3 p = ear_pt(sd, a, R[j][0], R[j][1]);
+                pb_v(j > 3 ? ear_bowl(sd, p) : p, grey(R[j][2] * (1 - tuck)));
             }
             for (int i = 0; prev >= 0 && i < seg; i++) {
                 int i1 = (i + 1) % seg;
@@ -206,7 +220,7 @@ static void ears(int lod) {
         }
         // the bowl opens toward the front
         bool med = lod == PL_MED;
-        int c = pb_v(v3_add(ear_pt(sd, 0, 0, med ? 0.006f : 0.001f), v3(0, -0.002f, 0.003f)), grey(med ? 0.86f : 0.62f));
+        int c = pb_v(ear_bowl(sd, v3_add(ear_pt(sd, 0, 0, med ? 0.006f : 0.001f), v3(0, -0.002f, 0.003f))), grey(med ? 0.86f : 0.62f));
         for (int i = 0; i < seg; i++) {
             int i1 = (i + 1) % seg;
             if (sd > 0) pb_tri(prev + i, c, prev + i1);
