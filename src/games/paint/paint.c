@@ -247,6 +247,8 @@ static void reset_players(void) {
     G.shake = 0;
     G.revealed = false;
     G.winner_mask = 0;
+    G.burst_seen = 0;
+    G.burst_hint = 0;
     G.time_left = G.match_time;
     G.prev_time = G.match_time;
     memset(G.prev_cd, 0, sizeof G.prev_cd);
@@ -438,6 +440,7 @@ static void credit(int i, const PaintResult* r, float x, float z, bool show) {
     bool was = p->super >= 1;
     p->super = minf(1, p->super + units / CHARGE_CELLS * catchup);
     if (!was && p->super >= 1) {
+        if (is_human(i) && G.burst_seen < 2) { G.burst_seen++; G.burst_hint = 4.5f; }
         fxs(FX_RING, W(p->x, 0.05f, p->z), v3(0, 0, 0), paint_color(i), 1.6f, 0.45f);
         sfx_play(SFX_SPARKLE, 0.5f, 1.2f, pan_of(p->x, p->z));
         rumble(i, 6);
@@ -1237,6 +1240,7 @@ static bool update(void) {
     G.flash_t = maxf(0, G.flash_t - DT);
     if (G.hitpause > 0) { G.hitpause--; return false; }
     G.phase_t += DT;
+    G.burst_hint = maxf(0, G.burst_hint - DT);
     G.shake = approach(G.shake, 0, 7);
     gfx_viewport_full();
     gfx_camera(&G.cam_play);
@@ -1698,14 +1702,37 @@ static void draw_ladder_hud(void) {
     d2_rect(bx, by, bw * f, 7, hit ? rgb(30, 170, 100) : PLAYER_COLORS[0]);
 }
 
-// hud_hint sits on top of the score chips, so paint draws its coaching line just above them
-static void draw_hint(const char* line, float alpha) {
+// coaching, one thing at a time, beside the clock: anywhere lower would cover floor someone is playing on
+static void draw_hint(const char* top, const char* line, float alpha) {
     if (alpha <= 0.01f) return;
-    float tw = hud_glyph_text_width(line, 19), h = 32;
-    float x = UI_W * 0.5f - tw * 0.5f - 14, y = HUD_CHIPS_TOP - h - 10 + (1 - alpha) * 6;
-    d2_shadow(x, y + 3, tw + 28, h, 4, 8, rgba(0, 10, 30, (u8)(60 * alpha)));
-    d2_rrect(x, y, tw + 28, h, 4, rgba(22, 30, 50, (u8)(225 * alpha)));
-    hud_glyph_text(line, x + 14, y + h * 0.5f, 19, ALIGN_LEFT, with_alpha(WHITE, alpha), NO_OUTLINE);
+    float s = 17, w = maxf(hud_glyph_text_width(top, s), hud_glyph_text_width(line, s)) + 34, h = 50;
+    float x = UI_W - UI_SAFE_X - w + (1 - alpha) * 24, y = UI_SAFE_Y - 6;
+    bool was = d2_safe_exempt(true);
+    d2_safe_exempt(was || alpha < 1);   // slides in from the edge
+    d2_skew_shadow(x - 9, y + 3, w + 9, h, 9, 0, 10, rgba(0, 16, 40, (u8)(64 * alpha)));
+    d2_skew_rect(x, y, w, h, 9, rgba(255, 255, 255, (u8)(242 * alpha)));
+    d2_skew_rect(x - 9, y, 6, h, 9, rgba(41, 182, 236, (u8)(255 * alpha)));
+    GXColor ink = rgba(26, 32, 44, (u8)(255 * alpha));
+    hud_glyph_text(top, x + 20, y + 16, s, ALIGN_LEFT, ink, NO_OUTLINE);
+    hud_glyph_text(line, x + 16, y + 36, s, ALIGN_LEFT, ink, NO_OUTLINE);
+    d2_safe_exempt(was);
+}
+
+enum { HINT_RUN, HINT_BOMB, HINT_DASH, HINT_LOOP, HINT_COUNT };
+static void draw_hints(void) {
+    static const char* HINT[HINT_COUNT][2] = {{"[PTR] Point to run.", "You paint as you go"}, {"[A] Lob a paint bomb", "to cover ground fast"},
+                                              {"[B] Dash into rivals", "to steal what they carry"}, {"[PTR] Run a loop to", "claim everything inside"}};
+    if (G.burst_hint > 0) {
+        draw_hint("[SHAKE] or [1]", "Splash Burst", smoothstep(0, 0.3f, G.burst_hint) * smoothstep(4.5f, 4.2f, G.burst_hint));
+        return;
+    }
+    // a match teaches all four in turn; a ladder stage only the one it is about
+    static const s8 STAGE_HINT[LADDER_LEN] = {HINT_RUN, HINT_BOMB, HINT_LOOP, -1, -1, HINT_DASH, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    float t = G.play_frames * DT - 0.6f;
+    int k = G.ladder ? (t < 5.0f ? STAGE_HINT[G.stage] : -1) : (int)floorf(t / 3.8f);
+    if (t < 0 || k < 0 || k >= HINT_COUNT) return;
+    float u = G.ladder ? t : t - k * 3.8f, len = G.ladder ? 5.0f : 3.8f;
+    draw_hint(HINT[k][0], HINT[k][1], smoothstep(0, 0.25f, u) * smoothstep(len, len - 0.25f, u));
 }
 
 // tags above top-center pebs slide sideways off the match clock instead of hiding under it
@@ -1772,15 +1799,7 @@ static void draw_hud(void) {
         if (G.count_t < 4.2f) hud_countdown(G.count_t);
         bool any_human = false;
         for (int i = 0; i < G.n; i++) any_human |= is_human(i);
-        if (any_human && G.phase == PH_PLAY && (!G.ladder || G.stage < 3)) {
-            float pt = G.play_frames * DT;
-            if (pt > 1.0f && pt < 5.0f) draw_hint("[A] Lob a paint bomb", smoothstep(1.0f, 1.3f, pt) * (1 - smoothstep(4.6f, 5.0f, pt)));
-            else if (pt > 5.2f && pt < 9.0f) draw_hint("[B] Dash through rivals to steal", smoothstep(5.2f, 5.5f, pt) * (1 - smoothstep(8.6f, 9.0f, pt)));
-            else if (pt > 9.2f && pt < 13.0f) draw_hint("[PTR] Run a loop to claim the inside", smoothstep(9.2f, 9.5f, pt) * (1 - smoothstep(12.6f, 13.0f, pt)));
-        }
-        bool burst_ready = false;
-        for (int i = 0; i < G.n; i++) burst_ready |= is_human(i) && G.pl[i].super >= 1 && G.phase == PH_PLAY;
-        if (burst_ready && G.play_frames * DT >= 13.0f) draw_hint("[SHAKE] or [1] Splash Burst", 0.8f + 0.2f * sinf(G.phase_t * 6));
+        if (any_human && G.phase == PH_PLAY) draw_hints();
         if (G.phase == PH_TIMEUP) hud_banner("TIME UP", G.phase_t, CORAL);
         for (int i = 0; i < G.n; i++) {
             Player* p = &G.pl[i];
