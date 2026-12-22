@@ -307,6 +307,18 @@ void d2_ring(float cx, float cy, float r, float t, float a0, float a1, GXColor c
     }
 }
 
+void d2_rrect_rot(float cx, float cy, float w, float h, float r, float angle, GXColor c) {
+    static float xy[MAXP * 2];
+    int n = rrect_pts(xy, -w * 0.5f, -h * 0.5f, w, h, r);
+    float co = cosf(angle), s = sinf(angle);
+    for (int i = 0; i < n; i++) {
+        float x = xy[i * 2], y = xy[i * 2 + 1];
+        xy[i * 2] = cx + x * co - y * s;
+        xy[i * 2 + 1] = cy + x * s + y * co;
+    }
+    convex1(xy, n, c, 1.0f);
+}
+
 void d2_line(float x0, float y0, float x1, float y1, float w, GXColor c) {
     float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy);
     if (l < 1e-4f) return;
@@ -497,6 +509,22 @@ void d2_button_glyph(int glyph, float cx, float cy, float s) { d2_button_glyph_e
 static float s_glyph_alpha = 1;
 float d2_glyph_alpha(float a) { float was = s_glyph_alpha; s_glyph_alpha = saturate(a); return was; }
 
+// a small remote seen from above, turned by ang: d-pad, the big button, two small ones
+static void remote_glyph(float cx, float cy, float s, float ang, GXColor rim, GXColor body, GXColor ink, GXColor drop) {
+    float h = s, w = s * 0.4f, co = cosf(ang), si = sinf(ang);
+    d2_rrect_rot(cx, cy + s * 0.05f, w, h, w * 0.3f, ang, drop);
+    d2_rrect_rot(cx, cy, w, h, w * 0.3f, ang, rim);
+    d2_rrect_rot(cx, cy, w - s * 0.13f, h - s * 0.13f, w * 0.2f, ang, body);
+    // marks along the length, from the end that points away
+    #define AT(d) cx + si * (d) * h, cy - co * (d) * h
+    d2_rrect_rot(AT(0.27f), s * 0.17f, s * 0.055f, 0, ang, ink);
+    d2_rrect_rot(AT(0.27f), s * 0.055f, s * 0.17f, 0, ang, ink);
+    d2_circle(AT(0.06f), s * 0.06f, ink);
+    d2_circle(AT(-0.2f), s * 0.035f, ink);
+    d2_circle(AT(-0.31f), s * 0.035f, ink);
+    #undef AT
+}
+
 void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
     Font* saved = s_cur;
     text_font(FONT_UI);
@@ -541,24 +569,30 @@ void d2_button_glyph_ex(int glyph, float cx, float cy, float s, bool on_dark) {
         case BTN_GLYPH_POINTER:
         case BTN_GLYPH_SHAKE:
         case BTN_GLYPH_TILT: {
-            float ang = glyph == BTN_GLYPH_TILT ? 0.45f : glyph == BTN_GLYPH_POINTER ? -0.25f : 0.0f;
-            d2_image_rot(&g_tex_white, cx, cy + s * 0.05f, s * 0.38f, s * 0.95f, ang, dark);
-            d2_image_rot(&g_tex_white, cx, cy, s * 0.28f, s * 0.84f, ang, light);
-            d2_circle(cx + sinf(ang) * s * 0.28f, cy - cosf(ang) * s * 0.28f, s * 0.07f, dark);
-            if (glyph == BTN_GLYPH_SHAKE) {
+            // what the hand does with it is drawn around it in the accent color
+            GXColor move = rgba(41, 182, 236, (u8)(255 * ga)), rim = on_dark ? light : ink;
+            float th = s * 0.085f;
+            if (glyph == BTN_GLYPH_POINTER) {
+                // two waves off the tip, toward the screen
+                float ang = -0.3f, tx = cx + sinf(ang) * s * 0.2f, ty = cy - cosf(ang) * s * 0.16f;
+                remote_glyph(cx + s * 0.05f, cy + s * 0.16f, s * 0.74f, ang, rim, light, ink, drop);
+                d2_ring(tx, ty, s * 0.24f, th, ang - 0.62f, ang + 0.62f, move);
+                d2_ring(tx, ty, s * 0.4f, th, ang - 0.55f, ang + 0.55f, move);
+            } else if (glyph == BTN_GLYPH_SHAKE) {
+                remote_glyph(cx, cy, s * 0.86f, 0, rim, light, ink, drop);
                 for (int i = -1; i <= 1; i += 2) {
-                    d2_line(cx + i * s * 0.36f, cy - s * 0.25f, cx + i * s * 0.48f, cy - s * 0.05f, s * 0.07f, dark);
-                    d2_line(cx + i * s * 0.36f, cy + s * 0.15f, cx + i * s * 0.48f, cy + s * 0.32f, s * 0.07f, dark);
-                }
-            } else if (glyph == BTN_GLYPH_POINTER) {
-                for (int i = 0; i < 3; i++) {
-                    float a = -0.25f + (i - 1) * 0.35f;
-                    float bx = cx + sinf(-0.25f) * s * 0.55f, by = cy - cosf(-0.25f) * s * 0.55f;
-                    d2_line(bx + sinf(a) * s * 0.06f, by - cosf(a) * s * 0.06f, bx + sinf(a) * s * 0.22f, by - cosf(a) * s * 0.22f, s * 0.06f, dark);
+                    d2_ring(cx, cy, s * 0.32f, th, i * PI_F * 0.5f - 0.62f, i * PI_F * 0.5f + 0.62f, move);
+                    d2_ring(cx, cy, s * 0.48f, th, i * PI_F * 0.5f - 0.55f, i * PI_F * 0.5f + 0.55f, move);
                 }
             } else {
-                d2_ring(cx, cy, s * 0.55f, s * 0.07f, -1.2f, -0.6f, dark);
-                d2_ring(cx, cy, s * 0.55f, s * 0.07f, 0.6f, 1.2f, dark);
+                // it leans one way under an arrow that swings both
+                float by = cy + s * 0.5f, r = s * 0.88f, a1 = 0.52f;
+                remote_glyph(cx + sinf(0.28f) * s * 0.28f - s * 0.05f, cy + s * 0.16f, s * 0.74f, 0.28f, rim, light, ink, drop);
+                d2_ring(cx, by, r, th, -a1 + 0.12f, a1 - 0.12f, move);
+                for (int i = -1; i <= 1; i += 2) {
+                    float ax = cx + i * sinf(a1) * r, ay = by - cosf(a1) * r, dx = i * cosf(a1), dy = sinf(a1), k = s * 0.16f;
+                    d2_tri(ax + dx * k, ay + dy * k, ax - dx * k * 0.5f - dy * k, ay - dy * k * 0.5f + dx * k, ax - dx * k * 0.5f + dy * k, ay - dy * k * 0.5f - dx * k, move);
+                }
             }
             break;
         }

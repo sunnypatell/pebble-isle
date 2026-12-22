@@ -24,6 +24,7 @@ void d2_circle_grad_at(float cx, float cy, float r, float hx, float hy, GXColor 
 // arc band from angle a0 to a1 (radians, 0 = up, clockwise)
 void d2_ring(float cx, float cy, float r, float thick, float a0, float a1, GXColor c);
 void d2_line(float x0, float y0, float x1, float y1, float w, GXColor c);
+void d2_rrect_rot(float cx, float cy, float w, float h, float r, float angle, GXColor c);   // rounded box turned about its center
 void d2_tri(float x0, float y0, float x1, float y1, float x2, float y2, GXColor c);
 void d2_poly(const float* xy, int n, GXColor c);   // convex, any winding
 void d2_star(float cx, float cy, float r, float angle, GXColor c);
