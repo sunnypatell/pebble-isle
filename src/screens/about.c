@@ -36,7 +36,7 @@ void about_update(void) {
 static float line_a(float t, int i) { return ease_out_cubic(saturate((t - 0.15f - i * 0.07f) / 0.35f)); }
 
 static void fact(float x, float y, const char* label, const char* value, float a) {
-    ui_caps(label, x, y, 10, ALIGN_CENTER, ui_fade(UI_ACCENT_LT, a));
+    ui_caps(label, x, y, 11, ALIGN_CENTER, ui_fade(UI_ACCENT_LT, a));
     text_draw(value, x, y + 20, 16, ALIGN_CENTER, ui_fade(WHITE, a), NO_OUTLINE);
 }
 
@@ -55,10 +55,7 @@ void about_draw(void) {
     float cx = UI_W * 0.5f;
     float a0 = line_a(t, 0) * k;
     ui_wordmark(cx, 78 + (1 - a0) * 8, 62, saturate((t - 0.1f) / 0.6f) * k, true);
-    float la = line_a(t, 1) * k;
-    float lw = 300 * la;
-    d2_rect(cx - lw * 0.5f, 120, lw, 2, ui_fade(UI_ACCENT, la));
-    float a2 = line_a(t, 2) * k;
+    float a2 = line_a(t, 1) * k;
     ui_caps("Created by", cx, 146 + (1 - a2) * 6, 12, ALIGN_CENTER, ui_fade(UI_ACCENT_LT, a2));
     float a3 = line_a(t, 3) * k;
     ui_display(PI_AUTHOR, cx, 182 + (1 - a3) * 8, 48, ALIGN_CENTER, ui_fade(WHITE, a3), NO_OUTLINE);
@@ -83,7 +80,7 @@ void about_draw(void) {
     // third parties, kept quiet
     float a6 = line_a(t, 6) * k;
     float ty = 348 + (1 - a6) * 6;
-    ui_caps("Built with", cx, ty, 10, ALIGN_CENTER, ui_fade(UI_ACCENT_LT, a6));
+    ui_caps("Built with", cx, ty, 11, ALIGN_CENTER, ui_fade(UI_ACCENT_LT, a6));
     text_draw("libogc  \xB7  libfat  \xB7  wiiuse  \xB7  lwBT  \xB7  ASND  \xB7  newlib", cx, ty + 20, 14, ALIGN_CENTER, ui_fade(rgba(255, 255, 255, 200), a6), NO_OUTLINE);
     text_draw("Barlow typeface by The Barlow Project Authors, SIL Open Font License 1.1", cx, ty + 39, 13, ALIGN_CENTER, ui_fade(rgba(255, 255, 255, 170), a6), NO_OUTLINE);
     float a7 = line_a(t, 7) * k;

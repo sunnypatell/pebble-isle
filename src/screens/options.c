@@ -12,22 +12,23 @@ static UiConfirm s_conf;
 static bool s_dirty;
 static float s_toast_t;
 static int s_drag = -1, s_drag_pad = -1;
-static float s_px, s_pw;
+#define PANEL_H (UI_BOTTOM - UI_BTN_H - 12 - UI_TOP)
+#define HEAD_H 41.0f
 
-static float track_x0(void) { return s_px + s_pw - 24 - (UI_W > 700 ? 300 : 250); }
-static float track_x1(void) { return s_px + s_pw - 24 - 54; }
+static float s_pw;
+static float track_x1(void) { return UI_MX + s_pw - 26 - 46; }
+static float track_x0(void) { return track_x1() - (UI_W > 700 ? 320 : 250); }
 
+// one panel on the shared grid: two headed groups, every row the same height
 static void layout(void) {
-    s_pw = minf(UI_W > 700 ? 560 : 500, UI_W - UI_MX * 2 - 160);
-    s_px = UI_W > 700 ? UI_W * 0.5f - s_pw * 0.5f + 40 : UI_W - UI_MX - s_pw;
-    float y = 132, rh = 50, row = 46;
-    ui_btn(&s_btn[O_MUSIC], "options.music", s_px + 8, y, s_pw - 16, rh, 0.06f);
-    ui_btn(&s_btn[O_SFX], "options.sfx", s_px + 8, y + rh, s_pw - 16, rh, 0.09f);
-    float sy = y + rh * 2 + 32;
-    ui_btn(&s_btn[O_RUMBLE], "options.rumble", s_px + 8, sy, s_pw - 16, row, 0.11f);
-    ui_btn(&s_btn[O_CREDITS], "options.about", s_px + 8, sy + row, s_pw - 16, row, 0.13f);
-    ui_btn(&s_btn[O_ERASE], "options.erase", s_px + 8, sy + row * 2, s_pw - 16, row, 0.15f);
-    ui_btn(&s_btn[O_BACK], "options.back", UI_MX, UI_BOTTOM - 46, 140, 46, 0.2f);
+    s_pw = UI_W - UI_MX * 2;
+    float x = UI_MX + 10, w = s_pw - 20, row = (PANEL_H - HEAD_H * 2 - 20) / 5, y = UI_TOP + 6 + HEAD_H, sy = y + row * 2 + 6 + HEAD_H;
+    ui_btn(&s_btn[O_MUSIC], "options.music", x, y, w, row, 0.06f);
+    ui_btn(&s_btn[O_SFX], "options.sfx", x, y + row, w, row, 0.09f);
+    ui_btn(&s_btn[O_RUMBLE], "options.rumble", x, sy, w, row, 0.11f);
+    ui_btn(&s_btn[O_CREDITS], "options.about", x, sy + row, w, row, 0.13f);
+    ui_btn(&s_btn[O_ERASE], "options.erase", x, sy + row * 2, w, row, 0.15f);
+    ui_btn(&s_btn[O_BACK], "options.back", UI_MX, UI_BOTTOM - UI_BTN_H, 130, UI_BTN_H, 0.2f);
 }
 
 static void apply(void) { audio_set_volume(g_save.music_vol / 10.0f, g_save.sfx_vol / 10.0f); }
@@ -37,7 +38,7 @@ static void enter(void) {
     ui_ambience(AMB_MENU);
     layout();
     ui_nav_init(&s_nav, s_btn, O_COUNT, O_MUSIC, -1);
-    s_nav.dpad = true;
+    s_nav.quiet_click = true;   // every row answers with its own cue
     s_conf.open = false;
     s_dirty = false;
     s_drag = -1;
@@ -46,7 +47,7 @@ static void enter(void) {
 }
 
 static void leave(void) {
-    if (s_dirty) save_commit();
+    if (s_dirty) flow_save();
 }
 
 static void set_vol(int which, int v) {
@@ -63,7 +64,12 @@ static void set_vol(int which, int v) {
 
 static void erase_save(void) {
     save_reset();
+    flow_save();
     apply();
+    // the defaults cover the rumble switch and the lineup too: both live outside the save
+    input_rumble_enable(g_save.rumble);
+    g_flow.fresh = true;
+    g_flow.has_result = false;
     s_dirty = false;
     s_toast_t = app_time();
     sfx_play(SFX_UI_TOAST, 0.7f, 1, 0);
@@ -133,7 +139,16 @@ static void update(void) {
         test_log("options: rumble %s", g_save.rumble ? "on" : "off");
     }
     if (k == O_ERASE) ui_confirm_open(&s_conf, "Erase all save data?", "Your Pebs, medals, records and trophies will be deleted. This can't be undone.", "Erase", "Cancel", true);
-    if (k == O_BACK) app_goto(&scene_menu);
+    if (k == O_BACK) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); app_goto(&scene_menu); }
+}
+
+// the row under the pointer or the d-pad: a pale plate with an accent edge, the same for every row
+static void row_plate(const UiBtn* b, float a) {
+    a *= b->hover;
+    if (a <= 0.01f) return;
+    d2_rrect(b->x, b->y + 2, b->w, b->h - 4, 4, ui_fade(rgb(224, 243, 253), a));
+    d2_rrect(b->x, b->y + 2, 5, b->h - 4, 2, ui_fade(UI_ACCENT, a));
+    ui_outline(b->x, b->y + 2, b->w, b->h - 4, 4, 1.5f, ui_fade(UI_ACCENT, a * 0.7f));
 }
 
 static void draw_slider(int which, const char* label, int v) {
@@ -141,9 +156,8 @@ static void draw_slider(int which, const char* label, int v) {
     UiXf xf = ui_btn_xf(b);
     if (xf.a <= 0.01f) return;
     float cy = b->y + b->h * 0.5f;
-    if (b->hover > 0.01f) d2_rect(b->x, b->y + 4, b->w, b->h - 8, ui_fade(rgb(232, 246, 253), b->hover * xf.a));
-    if (b->hover > 0.01f) d2_rect(b->x, b->y + 4, 4, b->h - 8, ui_fade(UI_ACCENT, b->hover * xf.a));
-    text_draw(label, b->x + 20, cy, 19, ALIGN_LEFT, ui_fade(UI_INK, xf.a), NO_OUTLINE);
+    row_plate(b, xf.a);
+    text_draw(label, b->x + 18, cy, 19, ALIGN_LEFT, ui_fade(UI_INK, xf.a), NO_OUTLINE);
     float x0 = track_x0(), x1 = track_x1();
     // ten angled steps, filled up to the value
     float step = (x1 - x0) / 10.0f;
@@ -154,26 +168,21 @@ static void draw_slider(int which, const char* label, int v) {
     }
     bool hot = s_drag == which || b->hover > 0.5f;
     float kx = x0 + step * v - 2;
-    if (hot) d2_rect(kx - 1, cy - 14, 2, 28, ui_fade(UI_ACCENT_DK, xf.a));
+    if (hot) d2_rrect(kx - 1.5f, cy - 15, 4, 30, 2, ui_fade(UI_ACCENT_DK, xf.a));
     char num[4];
     snprintf(num, sizeof num, "%d", v % 100);
-    ui_display(num, x1 + 40, cy + 1, 28, ALIGN_RIGHT, ui_fade(UI_INK, xf.a), NO_OUTLINE);
+    ui_display(num, UI_MX + s_pw - 26, cy, 28, ALIGN_RIGHT, ui_fade(UI_INK, xf.a), NO_OUTLINE);
     ui_target(which == O_MUSIC ? "options.music.track" : "options.sfx.track", x0, cy - 12, x1 - x0, 24);
-    if (s_nav.focus == which && s_nav.dpad) ui_focus_ring(b->x, b->y + 4, b->w, b->h - 8, 2, b->hover * xf.a);
 }
 
-static void draw_row(int which, const char* label, GXColor ink) {
+static void draw_row(int which, const char* label, GXColor ink, bool leads) {
     UiBtn* b = &s_btn[which];
     UiXf xf = ui_btn_xf(b);
     if (xf.a <= 0.01f) return;
     float cy = b->y + b->h * 0.5f;
-    if (b->hover > 0.01f) {
-        d2_rect(b->x, b->y + 3, b->w, b->h - 6, ui_fade(rgb(232, 246, 253), b->hover * xf.a));
-        d2_rect(b->x, b->y + 3, 4, b->h - 6, ui_fade(UI_ACCENT, b->hover * xf.a));
-    }
-    text_draw(label, b->x + 20, cy, 19, ALIGN_LEFT, ui_fade(ink, xf.a), NO_OUTLINE);
-    ui_chevron(b->x + b->w - 22, cy, 18, 1, 2.5f, ui_fade(UI_INK_SOFT, xf.a));
-    if (s_nav.focus == which && s_nav.dpad) ui_focus_ring(b->x, b->y + 3, b->w, b->h - 6, 2, b->hover * xf.a);
+    row_plate(b, xf.a);
+    text_draw(label, b->x + 18, cy, 19, ALIGN_LEFT, ui_fade(ink, xf.a), NO_OUTLINE);
+    if (leads) ui_chevron(b->x + b->w - 21, cy, 18, 1, 2.5f, ui_fade(UI_INK_SOFT, xf.a));
 }
 
 static void draw(void) {
@@ -181,38 +190,39 @@ static void draw(void) {
     ui_backdrop(0.95f);
     ui_header("Options", NULL);
     float a = ui_appear(0.03f), e = ease_out_cubic(a);
-    float h = s_btn[O_ERASE].y + s_btn[O_ERASE].h + 10 - 96;
-    float px = s_px + (1 - e) * 50;
-    ui_panel(px, 96, s_pw, h, UI_R, a);
-    d2_skew_rect(px - 4, 108, 110, 26, 7, ui_fade(UI_DARK, a));
-    ui_display("Sound", px + 12, 121, 19, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    float px = UI_MX - (1 - e) * 40;
+    ui_panel(px, UI_TOP, s_pw, PANEL_H, UI_R, a);
+    ui_tag("Sound", px, UI_TOP + 12, a);
     draw_slider(O_MUSIC, "Music", g_save.music_vol);
     draw_slider(O_SFX, "Sound effects", g_save.sfx_vol);
-    d2_skew_rect(px - 4, s_btn[O_RUMBLE].y - 30, 110, 26, 7, ui_fade(UI_DARK, a));
-    ui_display("System", px + 12, s_btn[O_RUMBLE].y - 17, 19, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
-    draw_row(O_RUMBLE, "Rumble", UI_INK);
+    ui_tag("System", px, s_btn[O_RUMBLE].y - HEAD_H + 6, a);
+    draw_row(O_RUMBLE, "Rumble", UI_INK, false);
     {
         // on/off switch at the row's right edge
         UiBtn* b = &s_btn[O_RUMBLE];
         UiXf xf = ui_btn_xf(b);
         bool on = g_save.rumble;
-        float sw = 92, sh = 28, sx = b->x + b->w - 44 - sw, sy2 = b->y + b->h * 0.5f - sh * 0.5f;
+        static float k = -1;
+        k = k < 0 ? on : approach(k, on ? 1 : 0, 18);
+        float sw = 96, sh = 28, sx = UI_MX + s_pw - 26 - sw - 6, sy2 = b->y + b->h * 0.5f - sh * 0.5f;
         d2_skew_rect(sx, sy2, sw, sh, 6, ui_fade(UI_FILL, xf.a));
-        d2_skew_rect(on ? sx + sw * 0.5f : sx, sy2, sw * 0.5f, sh, 6, ui_fade(on ? UI_ACCENT : UI_INK_FAINT, xf.a));
-        ui_display("Off", sx + sw * 0.25f + 3, sy2 + sh * 0.5f + 1, 17, ALIGN_CENTER, ui_fade(on ? UI_INK_SOFT : WHITE, xf.a), NO_OUTLINE);
-        ui_display("On", sx + sw * 0.75f + 3, sy2 + sh * 0.5f + 1, 17, ALIGN_CENTER, ui_fade(on ? WHITE : UI_INK_SOFT, xf.a), NO_OUTLINE);
+        d2_skew_rect(sx + sw * 0.5f * k, sy2, sw * 0.5f, sh, 6, ui_fade(color_lerp(rgb(132, 142, 158), UI_ACCENT, k), xf.a));
+        ui_display("Off", sx + sw * 0.25f + 3, sy2 + sh * 0.5f, 17, ALIGN_CENTER, ui_fade(on ? UI_INK_SOFT : WHITE, xf.a), NO_OUTLINE);
+        ui_display("On", sx + sw * 0.75f + 3, sy2 + sh * 0.5f, 17, ALIGN_CENTER, ui_fade(on ? WHITE : UI_INK_SOFT, xf.a), NO_OUTLINE);
     }
-    draw_row(O_CREDITS, "About Pebble Isle", UI_INK);
-    draw_row(O_ERASE, "Erase save data", UI_RED);
+    draw_row(O_CREDITS, "About Pebble Isle", UI_INK, true);
+    draw_row(O_ERASE, "Erase save data", UI_RED, true);
     ui_button(&s_btn[O_BACK], "Back", UI_SECONDARY, BTN_GLYPH_B, s_nav.focus == O_BACK);
     ui_footer("[DPAD] Adjust   [A] Select   [B] Back");
     float ta = app_time() - s_toast_t;
     if (ta < 2.2f) {
         float k = saturate(ta / 0.15f) * (1 - saturate((ta - 1.8f) / 0.4f));
         const char* msg = "Save data erased";
-        float w = ui_display_width(msg, 22) + 56, x = UI_W * 0.5f - w * 0.5f, y = 96 + h + 16;
-        d2_skew_rect(x, y, w, 40, 9, ui_fade(UI_DARK, k));
-        ui_display(msg, UI_W * 0.5f + 4, y + 21, 22, ALIGN_CENTER, ui_fade(WHITE, k), NO_OUTLINE);
+        float w = ui_display_width(msg, 21) + 52, x = UI_W - UI_MX - w - 9, y = UI_SAFE_Y + 4;
+        ui_skew_shadow(x, y, w, 38, 9, k);
+        d2_skew_rect(x, y, w, 38, 9, ui_fade(UI_DARK, k));
+        d2_skew_rect(x - 10, y, 6, 38, 9, ui_fade(UI_ACCENT, k));
+        ui_display(msg, x + w * 0.5f + 4, y + 19, 21, ALIGN_CENTER, ui_fade(WHITE, k), NO_OUTLINE);
     }
     about_draw();
     ui_confirm_draw(&s_conf);
