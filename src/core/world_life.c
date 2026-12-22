@@ -3532,7 +3532,8 @@ static void find_room(void) {
         bool on = fr == s_room_frame + 1;
         s_life_prev = on ? s_life_acc : 0;
         s_nview = on ? clampi(s_view, 1, 4) : 1;
-        if (!on) memset(s_world_view, 0, sizeof s_world_view);
+        // nothing is known yet about a new scene's own cost: start small
+        if (!on) { memset(s_world_view, 0, sizeof s_world_view); s_room = 4000; }
         s_life_acc = 0;
         s_view = 0;
         s_room_frame = fr;

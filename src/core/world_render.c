@@ -22,8 +22,9 @@ static void ease_lod(void) {
     u32 f = gfx_frame_count(), t = gfx_tris_last_frame();
     if (f == frame) return;
     frame = f;
-    if (t > 56500) s_ease = maxf(s_ease - minf((t - 56500) * 1e-5f, 0.05f), 0.5f);
-    else if (t < 51000) s_ease = minf(s_ease + 0.002f, 1);
+    u32 hi = wr_detail() < 2 ? 53000 : 49000;      // four small panes turn a corner together
+    if (t > hi) s_ease = maxf(s_ease - minf((t - hi) * 1e-5f, 0.05f), 0.5f);
+    else if (t < hi - 5000) s_ease = minf(s_ease + 0.002f, 1);
 }
 static float s_tan_v, s_tan_h, s_zfar;
 static V3 s_side[4];                   // inward normals of the view's four sides, all through the eye
