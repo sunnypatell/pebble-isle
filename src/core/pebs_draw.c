@@ -118,23 +118,27 @@ u32 pebs_mem_peak(void) { return s_mem_peak; }
 // every vertex carries a matrix index, so each side picks its own transform from the
 // hardware matrix palette
 
-// reads triangle-list vertex indices back out of a mesh's own display list
+// reads the triangles back out of a mesh's own display list
 static int dl_indices(const Mesh* m, u16* out, int max) {
     const u8* d = m->dl;
     u32 n = m->dl_size, i = 0;
     int k = 0, stride = (m->has_uv ? 4 : 3) * 2;
     while (i + 3 <= n) {
-        u8 op = d[i];
+        u8 op = d[i] & 0xf8;
         if (op == 0) { i++; continue; }
-        if ((op & 0xf8) != 0x90) break;
+        if (op != GX_TRIANGLES && op != GX_TRIANGLESTRIP) break;
         u32 cnt = (u32)d[i + 1] << 8 | d[i + 2];
         i += 3;
-        for (u32 v = 0; v < cnt && i + stride <= n; v++, i += stride)
-            if (k < max) out[k++] = (u16)(d[i] << 8 | d[i + 1]);
+        u16 a = 0, b = 0;
+        for (u32 v = 0; v < cnt && i + stride <= n; v++, i += stride) {
+            u16 c = (u16)(d[i] << 8 | d[i + 1]);
+            if (op == GX_TRIANGLES) { if (k < max) out[k++] = c; continue; }
+            if (v >= 2 && k + 3 <= max) { out[k++] = v & 1 ? b : a; out[k++] = v & 1 ? a : b; out[k++] = c; }
+            a = b; b = c;
+        }
     }
     return k;
 }
-
 
 // ------------------------------------------------------------------ compact meshes
 // every character mesh is re-encoded after it is built: 16-bit positions, 8-bit normals,

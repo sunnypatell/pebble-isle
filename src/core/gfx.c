@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "gfx.h"
 #include "mem.h"
+#include "strip.h"
 #include "test.h"
 
 #include <malloc.h>
@@ -544,16 +545,17 @@ bool gfx_pick_plane(float ux, float uy, float plane_y, V3* hit) {
 typedef struct { V3 p, n; GXColor c; float u, v; } MbVert;
 static MbVert* s_mv;
 static u16* s_mi;
-static int s_nv, s_nt, s_mflags;
+static int s_nv, s_nt, s_cap_v, s_cap_t, s_mflags;
 static bool s_muv, s_overflow;
 
-void mb_begin(int flags) {
-    if (!s_mv) {
-        s_mv = pi_alloc(sizeof(MbVert) * MB_MAX_V, 8, "mesh builder verts");
-        s_mi = pi_alloc(sizeof(u16) * 3 * MB_MAX_T, 8, "mesh builder indices");
-    }
-    s_nv = s_nt = 0; s_mflags = flags; s_muv = false; s_overflow = false;
+static void* grown(void* old, u32 used, u32 size, const char* what) {
+    void* p = pi_alloc(size, 8, what);
+    if (used) memcpy(p, old, used);
+    pi_free(old);
+    return p;
 }
+
+void mb_begin(int flags) { s_nv = s_nt = 0; s_mflags = flags; s_muv = false; s_overflow = false; }
 
 u16 mb_count(void) { return (u16)s_nv; }
 
@@ -562,6 +564,10 @@ u16 mb_vert_uv(V3 p, V3 n, GXColor c, float u, float v) {
         if (!s_overflow) test_expect(false, "mesh builder: more than %d vertices in one mesh", MB_MAX_V);
         s_overflow = true;
         return 0;
+    }
+    if (s_nv == s_cap_v) {
+        s_cap_v = clampi(s_cap_v * 2, 2048, MB_MAX_V);
+        s_mv = grown(s_mv, sizeof(MbVert) * s_nv, sizeof(MbVert) * s_cap_v, "mesh builder verts");
     }
     MbVert* mv = &s_mv[s_nv];
     mv->p = p; mv->n = n; mv->c = c; mv->u = u; mv->v = v;
@@ -575,6 +581,10 @@ void mb_tri(u16 a, u16 b, u16 c) {
         if (!s_overflow) test_expect(false, "mesh builder: more than %d triangles in one mesh", MB_MAX_T);
         s_overflow = true;
         return;
+    }
+    if (s_nt == s_cap_t) {
+        s_cap_t = clampi(s_cap_t * 2, 4096, MB_MAX_T);
+        s_mi = grown(s_mi, sizeof(u16) * 3 * s_nt, sizeof(u16) * 3 * s_cap_t, "mesh builder indices");
     }
     s_mi[s_nt * 3] = a; s_mi[s_nt * 3 + 1] = b; s_mi[s_nt * 3 + 2] = c;
     s_nt++;
@@ -838,21 +848,29 @@ void mb_heightfield(float x0, float z0, float x1, float z1, int nx, int nz, Heig
         }
 }
 
+// a face normal needs its own verts; two halves of a flat quad keep sharing theirs
 static void expand_flat(void) {
-    // every triangle gets its own verts and a face normal; works in place from the end
-    static MbVert* tmp;
-    if (!tmp) tmp = pi_alloc(sizeof(MbVert) * MB_MAX_V, 8, "flat expand");
-    int nt = s_nt;
-    if (nt * 3 > MB_MAX_V) nt = MB_MAX_V / 3;
+    int nt = s_nt < MB_MAX_V / 3 ? s_nt : MB_MAX_V / 3, nv = 0;
+    int cap = clampi(nt * 3, 2048, MB_MAX_V);
+    MbVert* out = pi_alloc(sizeof(MbVert) * cap, 8, "flat expand");
+    u16 last[3] = {0, 0, 0};
     for (int t = 0; t < nt; t++) {
-        MbVert a = s_mv[s_mi[t * 3]], b = s_mv[s_mi[t * 3 + 1]], c = s_mv[s_mi[t * 3 + 2]];
-        V3 n = v3_norm(v3_cross(v3_sub(b.p, a.p), v3_sub(c.p, a.p)));
-        a.n = b.n = c.n = n;
-        tmp[t * 3] = a; tmp[t * 3 + 1] = b; tmp[t * 3 + 2] = c;
+        u16 src[3] = {s_mi[t * 3], s_mi[t * 3 + 1], s_mi[t * 3 + 2]};
+        MbVert c[3] = {s_mv[src[0]], s_mv[src[1]], s_mv[src[2]]};
+        V3 n = v3_norm(v3_cross(v3_sub(c[1].p, c[0].p), v3_sub(c[2].p, c[0].p)));
+        const u16* prev = t ? &s_mi[(t - 1) * 3] : NULL;
+        for (int k = 0; k < 3; k++) {
+            int same = -1;
+            for (int q = 0; prev && q < 3; q++)
+                if (last[q] == src[k] && v3_dist(out[prev[q]].n, n) < 1e-4f) same = prev[q];
+            if (same < 0) { c[k].n = n; out[nv] = c[k]; same = nv++; }
+            s_mi[t * 3 + k] = (u16)same;
+        }
+        memcpy(last, src, sizeof last);
     }
-    memcpy(s_mv, tmp, sizeof(MbVert) * nt * 3);
-    for (int i = 0; i < nt * 3; i++) s_mi[i] = (u16)i;
-    s_nv = nt * 3; s_nt = nt;
+    pi_free(s_mv);
+    s_mv = out; s_cap_v = cap;
+    s_nv = nv; s_nt = nt;
 }
 
 // averaged normals across coincident positions so hard edges don't crack the outline hull
@@ -927,35 +945,7 @@ Mesh* mb_end(float outline) {
         pi_free(hn);
     }
 
-    // display list of u16 indices, one index per attribute; gx wants clockwise fronts
-    int nattr = m->has_uv ? 4 : 3;
-    u32 verts = s_nt * 3;
-    u32 chunks = (verts + 65534) / 65535;
-    u32 est = verts * 2 * nattr + chunks * 3 + 64;
-    est = (est + 31) & ~31u;
-    m->dl = alloc32(est);
-    DCInvalidateRange(m->dl, est);
-    GX_BeginDispList(m->dl, est);
-    u32 done = 0;
-    while (done < (u32)s_nt) {
-        u32 n = s_nt - done;
-        if (n > 21845) n = 21845;
-        GX_Begin(GX_TRIANGLES, GX_VTXFMT0, n * 3);
-        for (u32 t = done; t < done + n; t++) {
-            static const int order[3] = {0, 2, 1};
-            for (int k = 0; k < 3; k++) {
-                u16 idx = s_mi[t * 3 + order[k]];
-                GX_Position1x16(idx);
-                GX_Normal1x16(idx);
-                GX_Color1x16(idx);
-                if (m->has_uv) GX_TexCoord1x16(idx);
-            }
-        }
-        GX_End();
-        done += n;
-    }
-    m->dl_size = GX_EndDispList();
-    if (!m->dl_size) test_log("mesh: display list overflow (%u tris)", (unsigned)s_nt);
+    m->dl = strip_dl(s_mi, s_nt, s_nv, m->has_uv ? 4 : 3, GX_VTXFMT0, &m->dl_size);
     return m;
 }
 
