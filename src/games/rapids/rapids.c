@@ -598,6 +598,7 @@ static void control(int i) {
         r->stroke = (pad->down & BTN_A) != 0;
         r->back = (pad->held & BTN_B) != 0;
     }
+    art_set_rhythm(i, live && !cpu);
     if (!live) {
         r->stroke = r->back = false;
         if (s_phase < PH_RACE) {
@@ -1153,23 +1154,6 @@ static void draw_course_card(float a) {
     text_draw(g_crs.note, x + 20, y + 56, 12, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
 }
 
-static void draw_rhythm(int i, float x, float y) {
-    const Raft* r = &g_raft[i];
-    float ph = r->stroke_t;
-    // a ring that fills through the recovery and glows in the sweet window
-    float k = saturate(ph / 0.86f);
-    bool sweet = ph >= 0.46f && ph < 0.86f;
-    GXColor c = sweet ? rgb(255, 230, 120) : rgba(255, 255, 255, 170);
-    d2_ring(x, y, 9, 4, 0, TAU_F, rgba(10, 20, 34, 110));
-    d2_ring(x, y, 9, 3, 0, TAU_F * k, c);
-    // eddy charge: a second ring that fills while the crew strokes in the slack water
-    if (r->eddy_charge > 0.05f) d2_ring(x, y, 13.5f, 2.2f, 0, TAU_F * r->eddy_charge, r->eddy_charge > 0.45f ? rgb(120, 220, 255) : rgba(120, 220, 255, 140));
-    for (int p = 0; p < 5; p++) {
-        bool on = r->cadence > p * 0.2f + 0.05f;
-        d2_circle(x + 16 + p * 6, y, 2.2f, on ? PLAYER_COLORS[i] : rgba(255, 255, 255, 90));
-    }
-}
-
 // a crew the camera cannot frame (round a bend, far behind) gets a marker at the screen edge
 static void draw_edge_markers(void) {
     for (int i = 0; i < g_nraft; i++) {
@@ -1215,11 +1199,6 @@ static void draw_tags(void) {
     labels_draw();
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
-        float x, y;
-        if (r->scoop_t > 0.15f || !cam_project(v3_add(r->p, v3(0, -0.2f, 0)), &x, &y)) continue;
-        if (s_phase == PH_RACE && s_pl[i].human && !s_pl[i].autop && !r->finished && x > UI_SAFE_X + 30 && x < UI_W - UI_SAFE_X - 60 && y > 120 &&
-            y < HUD_CHIPS_TOP - 30)
-            draw_rhythm(i, x - 14, y + 26);
         Player* P = &s_pl[i];
         if (P->popup_t > 0 && P->popup_t < 1.1f) {
             // callouts rise from the crew's own score chip, so they never sit on a name tag

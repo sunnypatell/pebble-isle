@@ -22,8 +22,6 @@ int g_nev;
 #define THRUST_T    0.32f
 #define BACK_ACC    1.7f
 #define GRAVITY     18.0f
-#define SWEET_LO    0.46f           // a stroke landing in this window after the last one is on rhythm
-#define SWEET_HI    0.86f
 #define MASH_T      0.28f
 
 void phys_event(int kind, int raft, int other, float power, V3 at) {
@@ -233,8 +231,8 @@ static void paddle(int i, Raft* r, const Flow* f, float dt) {
     if (r->stroke && !r->air && r->scoop_t <= 0) {
         float t = r->stroke_t, pow;
         if (t < MASH_T) { pow = 0.15f; r->cadence = maxf(0, r->cadence - 0.3f); r->mashed++; }
-        else if (t < SWEET_LO) { pow = 0.65f; r->cadence = maxf(0, r->cadence - 0.1f); }
-        else if (t < SWEET_HI) { pow = 1.0f; r->cadence = minf(1, r->cadence + 0.2f); r->good_strokes++; }
+        else if (t < STROKE_LO) { pow = 0.65f; r->cadence = maxf(0, r->cadence - 0.1f); }
+        else if (t < STROKE_HI) { pow = 1.0f; r->cadence = minf(1, r->cadence + 0.2f); r->good_strokes++; }
         else if (t < 1.5f) { pow = 0.9f; r->cadence = maxf(0, r->cadence - 0.05f); }
         else { pow = 0.85f; r->cadence = maxf(0, r->cadence - 0.2f); }
         // a crew in someone's slipstream pulls a little easier

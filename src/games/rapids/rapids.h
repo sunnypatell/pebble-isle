@@ -108,6 +108,8 @@ float crs_start_s(float d);                       // the start line: a shallow a
 #define RAFT_HALF    0.44f           // bow / stern circle offsets along the heading
 #define RAFT_R       0.66f
 #define RAFT_TUBE_R  0.86f           // against another raft: the full tube, rubber does not pass into rubber
+#define STROKE_LO    0.46f           // a stroke landing in this window after the last one is on rhythm
+#define STROKE_HI    0.86f
 #define RAFT_MASS    1.0f
 #define RAFT_INERTIA 0.42f
 
@@ -191,6 +193,7 @@ void art_set_crew(int i, const Peb* stern, const Peb* bow);
 void art_ghost(bool on, float x, float z, float y, float yaw);
 void art_gate_taken(int i, int gate);
 void art_set_aim(int i, bool on, float x, float z);
+void art_set_rhythm(int i, bool on);  // the stroke ring around a raft somebody is paddling
 float art_cave_light(V3 p);          // 0..1 how much daylight reaches p
 void  art_log_cost(void);
 extern u32 g_cost[8];                // triangles issued per category last frame (budget tuning)

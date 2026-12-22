@@ -622,7 +622,7 @@ void art_gate_taken(int i, int gate) { s_gate_last[i] = gate; s_gate_t[i] = 0; }
 static const Peb* s_crew[MAX_RAFTS][2];
 static PebPose s_pose[MAX_RAFTS][2];
 static int s_shadow[MAX_RAFTS];
-static bool s_aim_on[MAX_RAFTS];
+static bool s_aim_on[MAX_RAFTS], s_rhythm_on[MAX_RAFTS];
 static float s_aim_x[MAX_RAFTS], s_aim_z[MAX_RAFTS];
 static bool s_ghost_on;
 static V3 s_ghost_p;
@@ -645,6 +645,7 @@ void art_ghost(bool on, float x, float z, float y, float yaw) {
     s_ghost_p = v3(x, y, z);
     s_ghost_yaw = yaw;
 }
+void art_set_rhythm(int i, bool on) { s_rhythm_on[i] = on; }
 void art_set_aim(int i, bool on, float x, float z) {
     s_aim_on[i] = on;
     s_aim_x[i] = x;
@@ -673,6 +674,7 @@ void art_init(void) {
     s_swirl_next = 0;
     memset(s_mist, 0, sizeof s_mist);
     memset(s_aim_on, 0, sizeof s_aim_on);
+    memset(s_rhythm_on, 0, sizeof s_rhythm_on);
     s_mist_next = 0;
     s_mist_t = 0;
     // the run opens on the falls: their spray is already in the air
@@ -1384,6 +1386,46 @@ static void draw_shafts(void) {
     gfx_blend(BLEND_OFF);
 }
 
+// the stroke ring on the water around a raft: it fills after every stroke, and its last stretch is
+// gold because that is when the next one bites. dots at the near side count the rhythm built so far
+static void ring_arc(const Raft* r, float y, float a0, float a1, float r0, float r1, GXColor c) {
+    int n = maxf(1, ceilf((a1 - a0) * 6.0f));
+    float from = atan2f(g_fr.eye.z - r->p.z, g_fr.eye.x - r->p.x);
+    gfx_count((u32)(n * 2), 0);
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (u16)((n + 1) * 2));
+    for (int k = 0; k <= n; k++) {
+        float a = from - lerpf(a0, a1, (float)k / n), ca = cosf(a), sa = sinf(a);
+        foam_vert(v3(r->p.x + ca * r0, y, r->p.z + sa * r0), c, c.a, 0.5f, 0.5f);
+        foam_vert(v3(r->p.x + ca * r1, y, r->p.z + sa * r1), c, c.a, 0.5f, 0.5f);
+    }
+    GX_End();
+}
+
+static void draw_rhythm(void) {
+    bool any = false;
+    for (int i = 0; i < g_nraft; i++) any = any || s_rhythm_on[i];
+    if (!any) return;
+    foam_begin(NULL);
+    for (int i = 0; i < g_nraft; i++) {
+        const Raft* r = &g_raft[i];
+        if (!s_rhythm_on[i] || r->air || r->scoop_t > 0) continue;
+        const float from = STROKE_LO / STROKE_HI, gap = 0.62f;       // the ring opens toward the camera, for the dots
+        float k = r->stroke_t / STROKE_HI, y = r->p.y - r->heave + 0.07f, a0 = gap, a1 = TAU_F - gap, am = lerpf(a0, a1, from);
+        bool now = k >= from && k < 1.0f;
+        ring_arc(r, y, a0, am, 1.86f, 2.02f, rgba(255, 255, 255, 60));
+        ring_arc(r, y, am, a1, 1.82f, 2.06f, rgba(255, 200, 60, now ? 255 : 130));
+        if (k < 1.0f) ring_arc(r, y, a0, lerpf(a0, a1, k), 1.86f, 2.02f, now ? rgb(255, 226, 120) : rgba(255, 255, 255, 230));
+        // charge from stroking in slack water, released by paddling back into the current
+        if (r->eddy_charge > 0.05f) ring_arc(r, y, a0, lerpf(a0, a1, r->eddy_charge), 2.12f, 2.2f, r->eddy_charge > 0.45f ? rgb(120, 220, 255) : rgba(120, 220, 255, 140));
+        for (int p = 0; p < 5; p++) {
+            float at = (p - 2) * 0.2f;
+            bool on = r->cadence > p * 0.2f + 0.05f;
+            ring_arc(r, y, at - 0.065f + (at < 0 ? TAU_F : 0), at + 0.065f + (at < 0 ? TAU_F : 0), 1.84f, 2.04f, on ? PLAYER_COLORS[i] : rgba(255, 255, 255, 70));
+        }
+    }
+    foam_end();
+}
+
 static void draw_aims(void) {
     int n = 0;
     for (int i = 0; i < g_nraft; i++) n += s_aim_on[i] ? 3 : 0;
@@ -1437,6 +1479,7 @@ void art_draw_scene(void) {
         if (s_rock_vis[i] > 0.4f && fr_visible(p, k->r + 1)) gfx_shadow_blob(p, k->r * 1.15f, 0.22f * s_rock_vis[i]);
     }
     draw_foam_lines();
+    draw_rhythm();
     draw_aims();
     terrain_draw_falls();
 }
