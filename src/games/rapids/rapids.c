@@ -65,7 +65,7 @@ static int s_upd_frame;
 static bool s_paused_seen;
 static float s_pause_clock;
 static float s_hint_t;
-static int s_hint_id;
+static int s_hint_id, s_hints_seen;
 static int s_tempo_up;
 static float s_shot_air;
 static bool s_shot_air_done;
@@ -215,7 +215,13 @@ static void cam_place(Camera* c, V3 center, float yaw, float zoom, float cave) {
     c->zfar = 400.0f;
 }
 
-// the band of the screen a raft must stay in to be readable (clear of the clock and the chips)
+#define HINT_T 4.5f
+static float hint_alpha(void) {
+    if (s_phase != PH_RACE || s_hint_id < 0) return 0;
+    return saturate(s_hint_t * 3) * saturate((HINT_T - s_hint_t) * 2);
+}
+
+// the band of the screen a raft must stay in to be readable (clear of the clock, the hint and the chips)
 static bool cam_fits(const Camera* c) {
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
@@ -223,7 +229,7 @@ static bool cam_fits(const Camera* c) {
         if (r->finished && g_time - r->finish_t > 2.5f && s_nfinished < g_nraft) continue;
         float x0, y0, x1, y1;
         bool a = proj_with(c, v3_add(r->p, v3(0, 1.9f, 0)), &x0, &y0), b = proj_with(c, v3_add(r->p, v3(0, -0.2f, 0)), &x1, &y1);
-        float bot = s_solo ? UI_H - UI_SAFE_Y - 40 : HUD_CHIPS_TOP - 16;
+        float bot = (s_solo ? UI_H - UI_SAFE_Y - 40 : HUD_CHIPS_TOP - 16) - (hint_alpha() > 0 ? 44.0f : 0);
         if (!a || !b || x0 < UI_SAFE_X + 40 || x0 > UI_W - UI_SAFE_X - 40 || y0 < UI_SAFE_Y + 92 || y1 > bot) return false;
     }
     return true;
@@ -404,6 +410,7 @@ static void init(const MatchSetup* setup) {
     s_amb_vol = 0.7f;
     s_hint_t = 0;
     s_hint_id = -1;
+    s_hints_seen = 0;
     s_tempo_up = 0;
     s_shot_air = 0;
     s_shot_air_done = false;
@@ -868,18 +875,27 @@ static void audio_update_race(void) {
     if (near && !s_tempo_up) { music_set_tempo(1.12f); s_tempo_up = 1; }
 }
 
+enum { HINT_STEER, HINT_GATE, HINT_ROCK, HINT_DROP };
 static void hints_update(void) {
-    // the first courses teach one thing at a time, just before it matters
-    if (s_course > 2 || s_phase != PH_RACE) return;
-    const Raft* r = &g_raft[0];
+    // one thing at a time, just before it matters; rocks and drops are explained where they are new
+    if (s_phase != PH_RACE) return;
+    const Raft* r = NULL;
+    for (int i = 0; i < g_nraft && !r; i++)
+        if (s_pl[i].human) r = &g_raft[i];
+    s_hint_t += DT;
+    if (!r || r->finished) { s_hint_id = -1; return; }
+    if (s_hint_id >= 0 && s_hint_t < HINT_T + 0.5f) return;
     int id = -1;
     for (int k = 0; k < g_crs.ndrop; k++)
-        if (g_crs.drop[k].s - r->s < 14 && g_crs.drop[k].s - r->s > 0) id = 2;
-    if (id < 0 && g_time < 7.0f) id = 0;
-    for (int k = 0; k < g_crs.nrock && id < 0; k++)
-        if (g_crs.rock[k].s - r->s < 10 && g_crs.rock[k].s - r->s > 0 && g_time > 7) id = 1;
-    if (id != s_hint_id && id >= 0) { s_hint_id = id; s_hint_t = 0; }
-    s_hint_t += DT;
+        if (g_crs.drop[k].s - r->s < 22 && g_crs.drop[k].s - r->s > 4 && s_course < 6) id = HINT_DROP;
+    if (id < 0 && g_crs.ngate && g_crs.gate[0].s - r->s < 24 && g_crs.gate[0].s - r->s > 4) id = HINT_GATE;
+    for (int k = 0; k < g_crs.nrock && id < 0 && s_course < 3; k++)
+        if (g_crs.rock[k].s - r->s < 14 && g_crs.rock[k].s - r->s > 2 && g_time > 5) id = HINT_ROCK;
+    if (g_time < 1.0f) id = HINT_STEER;
+    if (id < 0 || s_hints_seen & (1 << id)) return;
+    s_hints_seen |= 1 << id;
+    s_hint_id = id;
+    s_hint_t = 0;
 }
 
 static void checks(void);
@@ -1304,11 +1320,10 @@ static void draw_hud(void) {
         if (s_solo && s_phase != PH_FINISH) draw_solo_panel();
     }
     if (s_phase == PH_COUNT) hud_countdown(s_pt);
-    if (s_phase == PH_RACE && s_hint_id >= 0 && s_hint_t < 4.5f) {
-        static const char* H[3] = {"[PTR] Point down the river to steer   [A] Stroke in rhythm", "[B] Back-paddle to turn tight round the rocks",
-                                   "[A] Stroke right at the lip to boof the drop"};
-        float a = saturate(s_hint_t * 3) * saturate((4.5f - s_hint_t) * 2);
-        hud_hint(H[s_hint_id], a);
+    if (hint_alpha() > 0) {
+        static const char* H[] = {"[PTR] Point down the river to steer   [A] Stroke when the ring turns gold", "Take the gates for a push and 4 points",
+                                  "[B] Back-paddle to turn tight round the rocks", "[A] Stroke right at the lip to jump the drop"};
+        hud_hint(s_solo && s_hint_id == HINT_GATE ? "Take the gates for a push down the river" : H[s_hint_id], hint_alpha());
     }
     if (!s_solo && s_phase >= PH_COUNT) {
         const char* labels[MAX_PLAYERS] = {0};
