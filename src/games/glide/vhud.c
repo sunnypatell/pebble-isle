@@ -279,7 +279,7 @@ void gl_hud_view(int vi) {
     keep_clear(sr - 152 * k, st, 152 * k, (g.nviews > 2 ? 40 : g.stage >= 0 ? 122 : r->perfect_chain >= 2 ? 96 : 70) * k);
     if (g.nviews <= 2) keep_clear(sr - 118 * k, sb - 118 * k, 118 * k, 118 * k);
     float ct = g.t - COUNT_FROM;
-    if (ct < 3.6f) keep_clear(UI_W * 0.5f - 140, UI_H * 0.42f - 56, 280, 112);
+    if (ct < 4.0f) keep_clear(UI_W * 0.5f - 140, UI_H * 0.42f - 56, 280, 112);
     labels_begin();
     for (int i = 0; i < g.n; i++)
         if (v->tag_on[i]) {
@@ -496,7 +496,7 @@ void gl_hud_global(void) {
         d2_rect(UI_W * 0.5f - 1.5f, 0, 3, UI_H, rgb(10, 14, 24));
     }
     float ct = g.t - COUNT_FROM;
-    if (g.nviews >= 3 && g.nhumans != 3 && ct > 3.5f) {   // the countdown needs the middle first
+    if (g.nviews >= 3 && g.nhumans != 3 && ct > 4.0f) {   // the countdown needs the middle first
         GlView tmp = g.view[0];
         tmp.racer = -1;
         float ms = 104;
