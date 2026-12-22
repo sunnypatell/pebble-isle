@@ -251,6 +251,7 @@ static float foam_at(float s, float d, const Flow* f, const CSample* c) {
     float fm = powf(c->rough, 1.2f) * (0.4f + 0.8f * saturate(1.0f - q * q * 1.3f));
     // lines along the banks
     fm += 0.7f * smoothstep(c->hw - 0.9f, c->hw + 0.2f, fabsf(d)) * (0.5f + c->rough);
+    if (c->speed < 2.6f) fm *= 0.4f;
     V3 p = crs_point(s, d);
     if (s < 12.0f) {
         // the plunge pool boils under the falls and settles before the start line
@@ -285,7 +286,6 @@ static float foam_at(float s, float d, const Flow* f, const CSample* c) {
         fm += w->amp * 2.2f * maxf(0.0f, ph - 0.3f) * saturate(1.0f - q * q);
     }
     fm += 0.45f * f->eddy * (1.0f - f->eddy) * 4.0f;
-    if (c->speed < 2.6f) fm *= 0.4f;
     return saturate(fm);
 }
 

@@ -727,6 +727,26 @@ static int rock_lower(float s) {
     return lo;
 }
 
+// standing waves, highest down the tongue; q is the offset from it, 1 at the edge of the channel
+static float wave_height(float s, float q) {
+    const Course* C = &g_crs;
+    float y = 0;
+    for (int i = 0; i < C->nwave; i++) {
+        const Waves* w = &C->wave[i];
+        if (s < w->s0 || s > w->s1) continue;
+        float env = smoothstep(w->s0, w->s0 + 3, s) * (1 - smoothstep(w->s1 - 3, w->s1, s)) * saturate(1.0f - q * q);
+        y += w->amp * env * sinf(TAU_F * (s - w->s0) / w->len);
+    }
+    return y;
+}
+
+V3 crs_surface(float s, float d) {
+    CSample c;
+    crs_sample(s, &c);
+    float cen = clampf(-c.curv * c.hw * 6.0f, -0.42f * c.hw, 0.42f * c.hw);
+    return v3(c.x + c.tz * d, c.y + wave_height(s, (d - cen) / c.hw), c.z - c.tx * d);
+}
+
 void crs_flow(float x, float z, int* hint, Flow* f) {
     const Course* C = &g_crs;
     float s, d;
@@ -792,13 +812,7 @@ void crs_flow(float x, float z, int* hint, Flow* f) {
             f->hole = maxf(f->hole, hole);
         }
     }
-    // standing waves
-    for (int i = 0; i < C->nwave; i++) {
-        const Waves* w = &C->wave[i];
-        if (s < w->s0 || s > w->s1) continue;
-        float env = smoothstep(w->s0, w->s0 + 3, s) * (1 - smoothstep(w->s1 - 3, w->s1, s)) * saturate(1.0f - q * q);
-        y += w->amp * env * sinf(TAU_F * (s - w->s0) / w->len);
-    }
+    y += wave_height(s, q);
     float vx = tx * along + nx * lat, vz = tz * along + nz * lat;
     // rocks: a pillow of water piles up in front, an eddy recirculates behind
     for (int i = rock_lower(s - 7.0f); i < C->nrock && C->rock[i].s < s + 4.0f; i++) {

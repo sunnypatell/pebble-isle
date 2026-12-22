@@ -596,11 +596,19 @@ static void place_scenery(void) {
 
 // ---------------------------------------------------------------- crews and effects state
 
-typedef struct { V3 p; float age, size; } Wake;
-#define WAKE_N 22
-static Wake s_wake[MAX_RAFTS][WAKE_N];
+// foam a raft leaves behind, kept in river space so it drifts with the current through bends and drops
+typedef struct { float s, d, flow, age, run, white; } Wake;
+#define WAKE_N 20
+#define WAKE_T 1.7f
+static Wake s_wake[MAX_RAFTS][WAKE_N], s_stern[MAX_RAFTS];
 static int s_wake_head[MAX_RAFTS];
-static float s_wake_t[MAX_RAFTS];
+// swirls where a blade went in
+typedef struct { float s, d, flow, age; } Swirl;
+#define SWIRL_N 24
+#define SWIRL_T 1.1f
+static Swirl s_swirl[SWIRL_N];
+static int s_swirl_next;
+static float s_sunlit[MAX_RAFTS];    // how much sun reaches each raft between the walls
 static const Peb* s_crew[MAX_RAFTS][2];
 static PebPose s_pose[MAX_RAFTS][2];
 static int s_shadow[MAX_RAFTS];
@@ -643,8 +651,15 @@ void art_init(void) {
     terrain_build();
     place_scenery();
     memset(s_wake, 0, sizeof s_wake);
+    memset(s_stern, 0, sizeof s_stern);
     memset(s_wake_head, 0, sizeof s_wake_head);
-    memset(s_wake_t, 0, sizeof s_wake_t);
+    memset(s_swirl, 0, sizeof s_swirl);
+    for (int i = 0; i < MAX_RAFTS; i++) {
+        s_sunlit[i] = 1;
+        for (int k = 0; k < WAKE_N; k++) s_wake[i][k].age = WAKE_T;
+    }
+    for (int k = 0; k < SWIRL_N; k++) s_swirl[k].age = SWIRL_T;
+    s_swirl_next = 0;
     memset(s_mist, 0, sizeof s_mist);
     memset(s_aim_on, 0, sizeof s_aim_on);
     s_mist_next = 0;
@@ -1075,31 +1090,67 @@ static void draw_fans(void) {
 
 // ---------------------------------------------------------------- effects
 
+static void bow_spray(const Raft* r, float rough) {
+    float fx = sinf(r->yaw), fz = cosf(r->yaw);
+    V3 bow = v3(r->p.x + fx * 1.15f, r->p.y + 0.1f, r->p.z + fz * 1.15f);
+    for (int k = -1; k <= 1; k += 2) {
+        V3 v = v3(fx * 1.2f + fz * k * 1.1f, 1.6f + rough, fz * 1.2f - fx * k * 1.1f);
+        fx_spawn(FX_SPLASH, bow, v, rgba(236, 246, 250, 210), 0.11f + 0.06f * rough, 0.5f);
+    }
+}
+
+// the moment the blades bite: drops thrown off each one, and a swirl that drifts away
+static void blade_splash(const Raft* r, float flow, float th) {
+    float cy = cosf(r->yaw), sy = sinf(r->yaw);
+    for (int c = 0; c < 2; c++) {
+        float x = c == 0 ? 0.95f : -0.95f, z = c == 0 ? -0.1f : 0.95f, rel = wrap_pi(r->yaw - th);
+        V3 p = v3(r->p.x + x * cy + z * sy, r->p.y - r->heave + 0.04f, r->p.z - x * sy + z * cy);
+        for (int k = 0; k < 3; k++) {
+            float side = 0.5f + 0.3f * k;
+            fx_spawn(FX_SPLASH, p, v3(r->vx * 0.6f + x * cy * side, 1.1f + 0.35f * k, r->vz * 0.6f - x * sy * side), rgba(236, 246, 250, 220), 0.09f, 0.4f);
+        }
+        // heading and river tangent give the blade's place on the river
+        s_swirl[s_swirl_next] = (Swirl){r->s + z * cosf(rel) - x * sinf(rel), r->d + x * cosf(rel) + z * sinf(rel), flow, 0};
+        s_swirl_next = (s_swirl_next + 1) % SWIRL_N;
+    }
+}
+
 static void update_wakes(void) {
+    // the walls' shadow on one raft a frame: it changes slowly and the ray is long
+    int turn = (int)(g_anim * 60.0f + 0.5f) % MAX_RAFTS;
+    for (int k = 0; k < SWIRL_N; k++)
+        if (s_swirl[k].age < SWIRL_T) {
+            s_swirl[k].age += DT;
+            s_swirl[k].s += s_swirl[k].flow * DT;
+        }
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
-        for (int k = 0; k < WAKE_N; k++) s_wake[i][k].age += DT;
-        s_wake_t[i] += DT;
-        if (r->air || r->scoop_t > 0 || r->speed < 0.6f) continue;
-        if (s_wake_t[i] < 0.09f) continue;
-        s_wake_t[i] = 0;
-        Wake* w = &s_wake[i][s_wake_head[i]];
-        s_wake_head[i] = (s_wake_head[i] + 1) % WAKE_N;
-        w->p = v3(r->p.x - sinf(r->yaw) * 1.0f, r->p.y - r->heave + 0.05f, r->p.z - cosf(r->yaw) * 1.0f);
-        w->age = 0;
-        w->size = 0.5f + 0.12f * minf(r->speed, 8.0f);
-        // the bow throws spray when it punches through rough water
-        int hint = r->hint;
-        Flow f;
-        crs_flow(r->p.x, r->p.z, &hint, &f);
-        if (r->speed > 3.2f && f.rough > 0.35f && v3_dist(r->p, g_fr.eye) < 40.0f) {
-            float fx = sinf(r->yaw), fz = cosf(r->yaw);
-            V3 bow = v3(r->p.x + fx * 1.15f, r->p.y + 0.15f, r->p.z + fz * 1.15f);
-            for (int k = -1; k <= 1; k += 2) {
-                V3 v = v3(fx * 1.2f + fz * k * 1.1f, 1.6f + f.rough, fz * 1.2f - fx * k * 1.1f);
-                fx_spawn(FX_SPLASH, bow, v, rgba(236, 246, 250, 210), 0.11f + 0.06f * f.rough, 0.5f);
+        for (int k = 0; k < WAKE_N; k++)
+            if (s_wake[i][k].age < WAKE_T) {
+                s_wake[i][k].age += DT;
+                s_wake[i][k].s += s_wake[i][k].flow * DT;
             }
+        int hint = r->hint;
+        if (i == turn) s_sunlit[i] = approach(s_sunlit[i], terrain_sun_vis(v3(r->p.x, r->p.y + 0.6f, r->p.z), &hint), 60.0f);
+        if (r->air || r->scoop_t > 0) continue;
+        Flow f;
+        CSample c;
+        hint = r->hint;
+        crs_flow(r->p.x, r->p.z, &hint, &f);
+        crs_sample(r->s, &c);
+        float rel = wrap_pi(r->yaw - c.th), dx = r->vx - f.vx, dz = r->vz - f.vz, through = sqrtf(dx * dx + dz * dz);
+        Wake* w = &s_stern[i];
+        w->s = r->s - cosf(rel) * 1.1f;
+        w->d = r->d - sinf(rel) * 1.1f;
+        w->flow = f.vx * c.tx + f.vz * c.tz;
+        w->run += through * DT;
+        w->white = approach(w->white, saturate((through - 0.1f) / 1.3f) * saturate(r->speed * 2.0f - 0.6f), 8.0f);
+        if (w->run > 0.24f + s_wake[i][(s_wake_head[i] + WAKE_N - 1) % WAKE_N].run) {
+            s_wake[i][s_wake_head[i]] = *w;
+            s_wake_head[i] = (s_wake_head[i] + 1) % WAKE_N;
         }
+        if (r->stroke_t >= 0.08f && r->stroke_t - DT < 0.08f && v3_dist(r->p, g_fr.eye) < 40.0f) blade_splash(r, w->flow, c.th);
+        if (r->speed > 3.2f && f.rough > 0.35f && (int)(g_anim * 60.0f) % 6 == i && v3_dist(r->p, g_fr.eye) < 40.0f) bow_spray(r, f.rough);
     }
 }
 
@@ -1138,22 +1189,140 @@ static void update_mist(void) {
     }
 }
 
-static void draw_wakes(void) {
+// ---- foam lines on the water: a collar round every boulder and hull, and the rafts' wakes
+
+static Mtx s_view;
+
+static void foam_begin(const Texture* t) {
+    gfx_view_mtx(s_view);
+    gfx_billboard(v3(0, -1000, 0), 0, 0, 0, rgba(0, 0, 0, 0), t);   // loads the sprite state
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    gfx_cull(GX_CULL_NONE);
+}
+static void foam_end(void) {
+    gfx_cull(GX_CULL_BACK);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
+}
+static void foam_vert(V3 p, GXColor c, float a, float u, float v) {
+    guVector o;
+    guVecMultiply(s_view, &p, &o);
+    GX_Position3f32(o.x, o.y, o.z);
+    GX_Color4u8(c.r, c.g, c.b, (u8)clampf(a, 0, 255));
+    GX_TexCoord2f32(u, v);
+}
+
+static void rock_collar(int i) {
+    enum { N = 16 };
+    const Rock* k = &g_crs.rock[i];
+    CSample c;
+    crs_sample(k->s, &c);
+    const float* rim = s_rim[rock_shape(i)];
+    float fast = saturate((c.speed - 1.0f) / 4.0f + c.rough * 0.5f), y = c.y + 0.05f, yaw = rock_yaw(i);
+    GXColor col = color_scale(light_rgb(rgb(240, 246, 244), v3(0, 1, 0), 0.35f + 0.65f * s_rock_vis[i]), art_cave_light(v3(k->x, y, k->z)));
+    gfx_count(N * 2, 0);
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (N + 1) * 2);
+    for (int j = 0; j <= N; j++) {
+        // from the upstream side round both flanks to the tail
+        float q = TAU_F * j / N - PI_F, dx = sinf(c.th + q), dz = cosf(c.th + q), down = maxf(cosf(q), 0);
+        float at = fmodf((atan2f(dz, dx) + yaw) / TAU_F + 40.0f, 1.0f) * ROCK_U;
+        int a = (int)at % ROCK_U;
+        float in = k->r * 1.05f * lerpf(rim[a], rim[a + 1], at - floorf(at));
+        float w = 0.26f + 0.08f * sinf(g_anim * 2.3f + j * 2.4f + i) + (0.2f + k->r * 1.3f) * down * down * fast;
+        float u = (PI_F - fabsf(q)) * k->r * 0.45f - g_anim * (0.15f + 0.5f * fast), a0 = 245.0f * (0.5f + 0.5f * fast);
+        foam_vert(v3(k->x + dx * in * 0.94f, y, k->z + dz * in * 0.94f), col, a0, u, 0.1f * i);
+        foam_vert(v3(k->x + dx * (in + w), y, k->z + dz * (in + w)), col, 0, u, 0.1f * i + 0.12f + w * 0.3f);
+    }
+    GX_End();
+}
+
+static void hull_foam(const Raft* r, GXColor col, float push) {
+    enum { N = 20 };
+    float cy = cosf(r->yaw), sy = sinf(r->yaw), y = r->p.y - r->heave + 0.04f;
+    gfx_count(N * 2, 0);
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (N + 1) * 2);
+    for (int j = 0; j <= N; j++) {
+        float a = TAU_F * j / N, x = tube_x(a), z = tube_z(a), nx = x / (0.68f * 0.68f), nz = z / (1.14f * 1.14f), l = sqrtf(nx * nx + nz * nz);
+        nx /= l;
+        nz /= l;
+        float w = 0.1f + 0.04f * sinf(g_anim * 3.1f + j * 2.1f) + 0.22f * push * maxf(nz, 0), a0 = 120.0f + 110.0f * push;
+        for (int o = 0; o < 2; o++) {
+            float lx = x + nx * (0.14f + o * (0.05f + w)), lz = z + nz * (0.14f + o * (0.05f + w));
+            foam_vert(v3(r->p.x + lx * cy + lz * sy, y, r->p.z - lx * sy + lz * cy), col, o ? 0 : a0, a * 0.5f, o * 0.2f - g_anim * 0.3f);
+        }
+    }
+    GX_End();
+}
+
+static void raft_wake(int i, GXColor col) {
+    enum { LANES = 5 };
+    static const float AT[LANES] = {-1.0f, -0.62f, 0.0f, 0.62f, 1.0f}, WHITE_AT[LANES] = {0, 1.0f, 0.5f, 1.0f, 0};
+    const Raft* r = &g_raft[i];
+    const Wake* pt[WAKE_N + 1];
     int n = 0;
-    for (int i = 0; i < g_nraft; i++)
-        for (int k = 0; k < WAKE_N; k++) n += s_wake[i][k].age < 1.8f && s_wake[i][k].size > 0;
+    if (!r->air && r->scoop_t <= 0) pt[n++] = &s_stern[i];
+    for (int k = 0; k < WAKE_N; k++) {
+        const Wake* w = &s_wake[i][(s_wake_head[i] + 2 * WAKE_N - 1 - k) % WAKE_N];
+        // a scooped crew leaves its old wake where it was
+        if (w->age >= WAKE_T || (n && fabsf(w->s - pt[n - 1]->s) > 3.0f)) break;
+        pt[n++] = w;
+    }
+    if (n < 2) return;
+    V3 at[WAKE_N + 1];
+    for (int k = 0; k < n; k++) at[k] = crs_surface(pt[k]->s, pt[k]->d);
+    V3 row[WAKE_N + 1][LANES];
+    float alpha[WAKE_N + 1];
+    for (int k = 0; k < n; k++) {
+        V3 t = v3_sub(at[k ? k - 1 : 0], at[k < n - 1 ? k + 1 : k]);
+        float l = maxf(sqrtf(t.x * t.x + t.z * t.z), 1e-3f), age = pt[k]->age, w = 0.5f + 0.55f * age;
+        for (int j = 0; j < LANES; j++) row[k][j] = v3(at[k].x + t.z / l * w * AT[j], at[k].y + 0.05f, at[k].z - t.x / l * w * AT[j]);
+        float u = 1.0f - age / WAKE_T;
+        alpha[k] = 210.0f * pt[k]->white * u * sqrtf(u);
+    }
+    gfx_count((u32)((n - 1) * (LANES - 1) * 2), 0);
+    GX_Begin(GX_QUADS, GX_VTXFMT1, (u16)((n - 1) * (LANES - 1) * 4));
+    for (int k = 0; k + 1 < n; k++)
+        for (int j = 0; j + 1 < LANES; j++) {
+            float v0 = pt[k]->run * 0.32f, v1 = pt[k + 1]->run * 0.32f, u0 = AT[j] * 0.4f, u1 = AT[j + 1] * 0.4f;
+            foam_vert(row[k][j], col, alpha[k] * WHITE_AT[j], u0, v0);
+            foam_vert(row[k][j + 1], col, alpha[k] * WHITE_AT[j + 1], u1, v0);
+            foam_vert(row[k + 1][j + 1], col, alpha[k + 1] * WHITE_AT[j + 1], u1, v1);
+            foam_vert(row[k + 1][j], col, alpha[k + 1] * WHITE_AT[j], u0, v1);
+        }
+    GX_End();
+}
+
+static void draw_foam_lines(void) {
+    const Course* C = &g_crs;
+    foam_begin(&g_tx_foam);
+    for (int i = 0; i < C->nrock; i++) {
+        const Rock* k = &C->rock[i];
+        V3 p = v3(k->x, crs_water_y(k->s), k->z);
+        if (v3_dist(p, g_fr.eye) < 60.0f && fr_visible(p, k->r * 2.5f)) rock_collar(i);
+    }
+    GXColor lit[MAX_RAFTS];
+    for (int i = 0; i < g_nraft; i++) {
+        const Raft* r = &g_raft[i];
+        lit[i] = color_scale(light_rgb(rgb(240, 246, 244), v3(0, 1, 0), 0.35f + 0.65f * s_sunlit[i]), art_cave_light(r->p));
+        if (!fr_visible(r->p, 9.0f)) continue;
+        raft_wake(i, lit[i]);
+        if (!r->air && r->scoop_t <= 0) hull_foam(r, lit[i], s_stern[i].white);
+    }
+    foam_end();
+    int n = 0;
+    for (int k = 0; k < SWIRL_N; k++) n += s_swirl[k].age < SWIRL_T;
     if (!n) return;
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
     gfx_quads_begin(&g_tx_puff, n);
-    for (int i = 0; i < g_nraft; i++)
-        for (int k = 0; k < WAKE_N; k++) {
-            const Wake* w = &s_wake[i][k];
-            if (!(w->age < 1.8f && w->size > 0)) continue;
-            float a = (1.0f - w->age / 1.8f) * 0.5f;
-            float s = w->size * (1.0f + w->age * 1.3f);
-            gfx_quad_ground(w->p, s, s, rgba(240, 248, 246, (u8)(a * 255)));
-        }
+    for (int k = 0; k < SWIRL_N; k++) {
+        const Swirl* w = &s_swirl[k];
+        if (w->age >= SWIRL_T) continue;
+        V3 p = crs_surface(w->s, w->d);
+        float size = 0.24f + 0.4f * w->age;
+        gfx_quad_ground(v3(p.x, p.y + 0.06f, p.z), size, size, with_alpha(lit[0], 0.7f * (1.0f - w->age / SWIRL_T)));
+    }
     gfx_quads_end();
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
@@ -1257,7 +1426,7 @@ void art_draw_scene(void) {
         V3 p = v3(k->x - g_sun_to.x * k->h * 0.8f, crs_water_y(k->s) + 0.02f, k->z - g_sun_to.z * k->h * 0.8f);
         if (s_rock_vis[i] > 0.4f && fr_visible(p, k->r + 1)) gfx_shadow_blob(p, k->r * 1.15f, 0.22f * s_rock_vis[i]);
     }
-    draw_wakes();
+    draw_foam_lines();
     draw_aims();
     terrain_draw_falls();
 }

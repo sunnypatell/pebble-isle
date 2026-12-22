@@ -645,11 +645,6 @@ static void handle_events(void) {
         switch (e->kind) {
             case EV_STROKE:
                 if (vol > 0.05f) sfx_play(SFX_PADDLE, (me ? 0.5f : 0.28f) * vol * (0.5f + 0.5f * e->power), 0.92f + 0.16f * r->cadence, pan);
-                if (vol > 0.2f) {
-                    float side = (r->strokes & 1) ? 1.0f : -1.0f;
-                    V3 bp = v3(r->p.x + cosf(r->yaw) * side * 0.95f, r->p.y + 0.05f, r->p.z - sinf(r->yaw) * side * 0.95f);
-                    fx_burst(FX_SPLASH, bp, 3, 1.1f, rgba(236, 246, 250, 220), 0.12f);
-                }
                 break;
             case EV_ROCK:
                 sfx_play(SFX_RAFT_ROCK, clampf(0.25f + e->power * 0.2f, 0.25f, 0.9f) * maxf(vol, me ? 0.5f : 0), 0.9f + 0.1f * (e->raft & 1), pan);
