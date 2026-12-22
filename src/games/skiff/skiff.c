@@ -936,6 +936,46 @@ static void draw_mission_card(void) {
     text_draw(MISSIONS[s_mission].brief, x + w * 0.5f, y + 84, 17, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
 }
 
+static void upper(char* out, int n, const char* in) {
+    snprintf(out, n, "%s", in);
+    for (; *out; out++) if (*out >= 'a' && *out <= 'z') *out -= 32;
+}
+
+// how the run or the match came out: the skipper's name under the close-up, or the missions cleared
+static void draw_tally(void) {
+    float a = ease_out_cubic(saturate((s_pt - 0.35f) / 0.35f));
+    if (a <= 0) return;
+    char buf[40], name[16];
+    if (s_solo) {
+        bool all = s_mission >= (int)N_MISSIONS;
+        float w = 360, h = 132, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - 60 + (1 - a) * 14;
+        d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(90 * a)));
+        d2_rrect(x, y, w, h, 6, rgba(250, 250, 248, (u8)(248 * a)));
+        d2_skew_rect(x, y, 190, 30, 8, with_alpha(all ? rgb(36, 116, 118) : rgb(30, 46, 78), a));
+        text_font(FONT_DISPLAY);
+        text_draw(all ? "HARBOR CLEARED" : "MISSIONS", x + 97, y + 15, 21, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+        snprintf(buf, sizeof buf, "%d / %d", s_cleared, (int)N_MISSIONS);
+        text_draw(buf, x + w * 0.5f, y + 66, 46, ALIGN_CENTER, with_alpha(rgb(28, 32, 44), a), NO_OUTLINE);
+        text_font(FONT_UI);
+        for (int k = 0; k < (int)N_MISSIONS; k++)
+            d2_circle(x + 26 + k * (w - 52) / (N_MISSIONS - 1), y + 108, 5.5f, k < s_mission ? with_alpha(PLAYER_COLORS_DARK[0], a) : rgba(40, 46, 64, (u8)(44 * a)));
+        return;
+    }
+    int w = match_winner();
+    if (w >= 0) {
+        upper(name, sizeof name, s_set.peb[w].name);
+        snprintf(buf, sizeof buf, "%s WINS", name);
+    } else snprintf(buf, sizeof buf, "TIE GAME");
+    GXColor c = w >= 0 ? PLAYER_COLORS_DARK[w] : rgb(90, 96, 110);
+    text_font(FONT_DISPLAY);
+    float tw = maxf(text_width(buf, 52) + 84, 300), h = 70, x = UI_W * 0.5f - tw * 0.5f, y = UI_H - UI_SAFE_Y - h - 14 + (1 - a) * 18;
+    d2_skew_shadow(x, y + 5, tw, h, 16, 0, 14, rgba(0, 10, 30, (u8)(90 * a)));
+    d2_skew_rect(x, y, tw, h, 16, with_alpha(c, a));
+    d2_skew_rect(x + tw - 8, y, 10, h, 16, with_alpha(WHITE, a * 0.9f));
+    text_draw(buf, UI_W * 0.5f, y + h * 0.5f + 1, 52, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+    text_font(FONT_UI);
+}
+
 static void draw_chips(void) {
     if (s_solo) {
         draw_solo_hud();
@@ -995,8 +1035,9 @@ static void draw_hud(void) {
         char r[40];
         if (s_solo) snprintf(r, sizeof r, "%s", s_round_winner == 0 ? "MISSION CLEAR" : s_lives <= 0 ? "GAME OVER" : s_time_up ? "TIME UP" : "SUNK");
         else if (s_round_winner >= 0) {
-            snprintf(r, sizeof r, "%s TAKES IT", s_set.peb[s_round_winner].name);
-            for (char* c = r; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+            char name[16];
+            upper(name, sizeof name, s_set.peb[s_round_winner].name);
+            snprintf(r, sizeof r, "%s TAKES IT", name);
         }
         else snprintf(r, sizeof r, "%s", s_time_up ? "TIME UP" : "NO SURVIVORS");
         GXColor bc = s_solo ? (s_round_winner == 0 ? rgb(36, 116, 118) : rgb(150, 60, 52))
@@ -1004,6 +1045,7 @@ static void draw_hud(void) {
         hud_banner(r, s_pt, bc);
     }
     if (s_phase == PH_FINISH) hud_banner("FINISH", s_pt, rgb(214, 104, 46));
+    if (s_phase == PH_TALLY) draw_tally();
 }
 
 // the first countdown opens low over the water looking out at the lighthouse headland,
@@ -1017,6 +1059,17 @@ static void intro_camera(Camera* c) {
     c->fovy = lerpf(52.0f, s_cam.fovy, u);
 }
 
+// the match ends on the winner: the camera comes down beside the skiff as its skipper celebrates
+static void tally_camera(Camera* c) {
+    int w = s_phase == PH_TALLY && !s_solo ? match_winner() : -1;
+    if (w < 0 || !g_boat[w].alive) return;
+    const Boat* b = &g_boat[w];
+    float u = ease_in_out(saturate(s_pt / 1.2f)), side = b->x > 0 ? -1.0f : 1.0f, turn = 0.12f * s_pt;
+    V3 eye = to_world(b->x + (2.4f + turn) * side, 2.7f, b->z + 4.6f), tgt = to_world(b->x, 0.75f, b->z);
+    c->eye = v3_lerp(s_cam.eye, eye, u);
+    c->target = v3_lerp(s_cam.target, tgt, u);
+    c->fovy = lerpf(s_cam.fovy, 40.0f, u);
+}
 
 // drifting banks of sea fog: soft warm-grey sheets sliding across the harbour
 static void draw_fog(void) {
@@ -1050,6 +1103,7 @@ static void draw(void) {
     boats_shadow_pass(g_time);
     Camera c = s_cam;
     intro_camera(&c);
+    tally_camera(&c);
     float sh = g_shake * 0.18f;
     c.eye = v3_add(c.eye, v3(sinf(s_total * 71) * sh, cosf(s_total * 63) * sh, 0));
     c.target = v3_add(c.target, v3(sinf(s_total * 53) * sh * 0.5f, 0, 0));
