@@ -18,9 +18,10 @@ int g_bot_freeplay_focus;
 static int wrap_i(int i) { return ((i % g_game_count) + g_game_count) % g_game_count; }
 static int focused(void) { return wrap_i(s_target); }
 
-#define CARD_Y 82.0f
-static float card_w(void) { return UI_W > 700 ? 300 : 268; }
-static float card_h(void) { return 270; }
+#define CARD_Y UI_TOP
+#define CARD_H 268.0f
+#define ART_H 128.0f
+static float card_w(void) { return UI_W > 700 ? 300 : 272; }
 // neighbours peek in from the sides; on 4:3 only their art edge shows
 static float spacing(void) { return UI_W > 700 ? 268 : 236; }
 
@@ -44,7 +45,7 @@ static void art_bg(const GameDef* g, float x, float y, float w, float ah, float 
 static void cache_art(int gi) {
     const GameDef* g = g_games[gi];
     ArtCache* c = &s_art[gi];
-    float w = card_w(), ah = card_h() * 0.5f;
+    float w = card_w(), ah = ART_H;
     float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
     int ew = ((int)ceilf(w * sx) + 3) & ~3, eh = ((int)ceilf(ah * sy) + 3) & ~3;
     test_exempt_frame();
@@ -64,9 +65,9 @@ static void cache_art(int gi) {
 }
 
 static void layout(void) {
-    float cx = UI_W * 0.5f, cw = card_w(), ch = card_h();
+    float cx = UI_W * 0.5f, cw = card_w(), ch = CARD_H;
     ui_btn(&s_btn[F_CARD], "fp.card", cx - cw * 0.5f, CARD_Y, cw, ch, 0.04f);
-    ui_btn(&s_btn[F_SOLO], "fp.solo", cx - 120, CARD_Y + ch + 14, 240, 42, 0.12f);
+    ui_btn(&s_btn[F_SOLO], "fp.solo", cx - 120 - 5, CARD_Y + ch + 14, 240, 42, 0.12f);
     float sw = cw * 0.8f, sh = ch * 0.8f, sp = spacing();
     ui_btn(&s_btn[F_PREVCARD], "fp.prevcard", cx - sp - sw * 0.5f, CARD_Y + (ch - sh) * 0.5f, sw * 0.62f, sh, 0.1f);
     ui_btn(&s_btn[F_NEXTCARD], "fp.nextcard", cx + sp - sw * 0.5f + sw * 0.38f, CARD_Y + (ch - sh) * 0.5f, sw * 0.62f, sh, 0.1f);
@@ -81,9 +82,9 @@ static void enter(void) {
     flow_end_solo();
     layout();
     ui_nav_init(&s_nav, s_btn, F_COUNT, F_CARD, -1);
-    s_nav.dpad = true;
     s_btn[F_CARD].confirm = true;
     s_btn[F_SOLO].confirm = true;
+    s_nav.quiet_click = true;   // the carousel has its own cue; the two decisive buttons confirm
     s_target = g_flow.has_result ? g_flow.game : s_last;
     s_scroll = (float)s_target;
     ui_music(MUS_MENU);
@@ -111,18 +112,15 @@ static void update(void) {
     s_nav.ignore = BTN_LEFT | BTN_RIGHT;
     for (int c = 0; c < MAX_PLAYERS; c++) {
         if (!g_pad[c].connected) continue;
-        if (g_pad[c].down & BTN_LEFT) { scroll(-1); s_nav.dpad = true; s_nav.focus = F_CARD; }
-        if (g_pad[c].down & BTN_RIGHT) { scroll(1); s_nav.dpad = true; s_nav.focus = F_CARD; }
+        if (g_pad[c].down & BTN_LEFT) scroll(-1);
+        if (g_pad[c].down & BTN_RIGHT) scroll(1);
     }
     const GameDef* g = g_games[focused()];
     s_btn[F_CARD].enabled = flow_game_fits(g, g_flow.setup.count);
     s_btn[F_SOLO].enabled = solo_ok(g);
-    // arrows play the scroll sound instead of the select click
-    s_nav.quiet_click = s_nav.focus >= F_PREV;
     int k = ui_nav(&s_nav);
     if (k == F_PREV || k == F_PREVCARD) scroll(-1);
     if (k == F_NEXT || k == F_NEXTCARD) scroll(1);
-    s_nav.quiet_click = false;
     if (k == F_CARD) {
         s_last = focused();
         test_log("freeplay: picked %s", g->id);
@@ -133,53 +131,63 @@ static void update(void) {
     }
 }
 
-// full: centered card with every detail. side cards keep only the art and a title strip,
-// so nothing of theirs sits under the arrows and they cost little to draw
-static void draw_card(int gi, float cx, float cy, float s, float a, bool full, float hover) {
+// o is the distance from the middle, 0 to 1: a side card is art over a title, the middle one is open
+static void draw_card(int gi, float cx, float cy, float o, float a, float hover) {
     const GameDef* g = g_games[gi];
-    float w = card_w() * s, h = card_h() * s, x = cx - w * 0.5f, y = cy - h * 0.5f;
+    float s = 1 - 0.2f * o, open = saturate(1 - o * 2.2f), w = card_w() * s, ah = ART_H * s;
+    float h = lerpf(CARD_H, ART_H + 58, ease_in_out(o)) * s, x = cx - w * 0.5f, y = cy - h * 0.5f;
     bool fits = flow_game_fits(g, g_flow.setup.count);
     float t = app_time();
     ui_panel(x, y, w, h, UI_R, a);
-    float ah = h * 0.5f;
     art_bg(g, x, y, w, ah, a);
-    if (!full && gi < MAX_ART && s_art[gi].ok) {
-        // the still, inset past the rounded corners so the live corners stay crisp
+    bool still = gi < MAX_ART && s_art[gi].ok;
+    if (a > 0.2f && (o < 0.5f || !still)) g->draw_icon(cx, y + ah * 0.52f, ah * 0.66f * (1 + 0.03f * hover), t);
+    if (still && o > 0.2f) {
+        // the still is inset past the rounded corners so the live ones stay crisp
         const ArtCache* ac = &s_art[gi];
         float in = UI_R * s, fx = in / w, fy = in / ah;
-        d2_image_uv(&ac->tex, x + in, y + in, w - 2 * in, ah - in, fx * ac->uw, fy * ac->uh, (1 - fx) * ac->uw, ac->uh, ui_fade(WHITE, a));
-        return;
+        d2_image_uv(&ac->tex, x + in, y + in, w - 2 * in, ah - in, fx * ac->uw, fy * ac->uh, (1 - fx) * ac->uw, ac->uh,
+                    ui_fade(WHITE, a * smoothstep(0.2f, 0.45f, o)));
     }
-    if (a > 0.2f) g->draw_icon(cx, y + ah * 0.52f, ah * 0.66f * (1 + 0.03f * hover), t);
-    if (!full) return;
+    // the title travels from the strip to its place on the card. near the screen edge it keeps to the margin
+    float ts = ui_display_fit(g->title, 34, card_w() - 30) * s, tw = ui_display_width(g->title, ts) * 0.5f;
+    float tx = clampf(cx, UI_MX + tw, UI_W - UI_MX - tw);
+    ui_display(g->title, tx, y + ah + lerpf(27, 29, 1 - o) * s, ts, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
+    if (o > 0.01f) d2_rrect(x, y, w, h, UI_R, rgba(10, 18, 32, (u8)(105 * o * a)));
+    if (open <= 0) return;
+    a *= open;
     Medal md = progress_medal(g->id);
-    if (md != MEDAL_NONE) progress_draw_medal(md, x + 26, y + 30, 30, t * 0.5f + gi);
+    if (md != MEDAL_NONE && open > 0.6f) progress_draw_medal(md, x + 26, y + 32, 28, t * 0.5f + gi);
     int rec = save_record(g->id);
     if (rec >= 0) {
         char v[24];
         ui_fmt_record(v, sizeof v, g, rec);
-        float vw = ui_display_width(v, 20), lw = ui_caps_width("Solo best", 10), bw = vw + lw + 38, bh = 28;
-        float rx = x + w - bw + 6, ry = y + ah - bh - 10;
-        d2_skew_rect(rx, ry, bw, bh, 7, rgba(10, 16, 28, (u8)(180 * a)));
-        ui_caps("Solo best", rx + 14, ry + bh * 0.5f, 10, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 200), a));
-        ui_display(v, rx + bw - 14, ry + bh * 0.5f + 1, 20, ALIGN_RIGHT, ui_fade(WHITE, a), NO_OUTLINE);
+        // a plate along the art's right edge, slanted where it begins
+        float vw = ui_display_width(v, 20), lw = ui_caps_width("Solo best", 11), bw = vw + lw + 40, bh = 26, rx = x + w - bw, ry = y + ah - bh;
+        float plate[8] = {rx + 7, ry, x + w, ry, x + w, ry + bh, rx, ry + bh};
+        d2_poly(plate, 4, rgba(10, 16, 28, (u8)(200 * a)));
+        ui_caps("Solo best", rx + 16, ry + bh * 0.5f, 11, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 215), a));
+        ui_display(v, x + w - 12, ry + bh * 0.5f, 20, ALIGN_RIGHT, ui_fade(WHITE, a), NO_OUTLINE);
     }
-    float ty = y + ah + 28;
-    ui_display(g->title, cx, ty, ui_display_fit(g->title, 34, w - 30), ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
-    ui_wrap_n(g->tagline, cx, ty + 28, 15, w - 44, 19, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), 2);
-    float gy = y + h - 38;
-    d2_rect(x + 14, gy - 8, w - 28, 1, ui_fade(UI_LINE, a));
+    // two lines of pitch, three when it runs long, always whole sentences
+    float gy = y + h - 38, room = w - 40;
+    int lines = ui_wrap_count(g->tagline, 15, room);
+    float ps = lines > 2 ? 14 : 15, lh = lines > 2 ? 17 : 19;
+    const char* pitch = ui_sentences(g->tagline, ps, room, lines > 2 ? 3 : 2);
+    lines = ui_wrap_count(pitch, ps, room);
+    ui_wrap_n(pitch, cx, (y + ah + 46 + gy - 6) * 0.5f - (lines - 1) * lh * 0.5f, ps, room, lh, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), 3);
+    d2_rect(x + 14, gy - 6, w - 28, 1, ui_fade(UI_LINE, a));
     char goal[64];
     if (!fits) {
         if (g_flow.setup.count < g->min_players) snprintf(goal, sizeof goal, "Needs %d or more players", g->min_players);
         else snprintf(goal, sizeof goal, "Up to %d players", g->max_players);
-        text_draw(goal, cx, gy + 14, 15, ALIGN_CENTER, ui_fade(UI_RED, a), NO_OUTLINE);
+        text_draw(goal, cx, gy + 16, 15, ALIGN_CENTER, ui_fade(UI_RED, a), NO_OUTLINE);
     } else {
         flow_medal_goal(g, goal, sizeof goal);
-        Medal next = md < MEDAL_PLATINUM ? (Medal)(md + 1) : MEDAL_PLATINUM;
-        progress_draw_medal(next, x + 28, gy + 15, 18, 0);
-        ui_caps("Next medal", x + 44, gy + 6, 9, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a));
-        text_draw(goal, x + 44, gy + 22, ui_fit(goal, 14, w - 64), ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
+        bool all = md >= MEDAL_PLATINUM;
+        if (open > 0.6f) progress_draw_medal(all ? MEDAL_PLATINUM : (Medal)(md + 1), x + 29, gy + 18, 19, 0);
+        ui_caps(all ? "Complete" : "Next medal", x + 48, gy + 8, 11, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a));
+        text_draw(goal, x + 48, gy + 24, ui_fit(goal, 14, w - 64), ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
     }
     if (!fits) d2_rrect(x, y, w, h, UI_R, rgba(240, 242, 246, (u8)(120 * a)));
     ui_focus_ring(x, y, w, h, UI_R, hover * a);
@@ -195,11 +203,11 @@ static void draw(void) {
     float la = ui_appear(0.08f);
     int n = g_flow.setup.count;
     for (int i = 0; i < n; i++) {
-        float px = UI_W - UI_MX - 18 - (n - 1 - i) * 42;
-        ui_avatar(&g_flow.setup.peb[i], FACE_AUTO, px + (1 - ease_out_cubic(la)) * 40, 43, 16, PLAYER_COLORS[i], la);
+        float px = UI_W - UI_MX - 19 - (n - 1 - i) * 43;
+        ui_avatar(&g_flow.setup.peb[i], FACE_AUTO, px + (1 - ease_out_cubic(la)) * 40, UI_SAFE_Y + 23, 17, PLAYER_COLORS[i], la);
     }
     float ca = ui_appear(0.03f);
-    float cx = UI_W * 0.5f, cy = CARD_Y + card_h() * 0.5f;
+    float cx = UI_W * 0.5f, cy = CARD_Y + CARD_H * 0.5f;
     int order[3] = {-1, 1, 0};
     for (int k = 0; k < 3; k++) {
         int rel = order[k];
@@ -207,24 +215,16 @@ static void draw(void) {
         if (g_game_count == 2 && rel == -1) continue;
         int gi = wrap_i((int)roundf(s_scroll) + rel);
         float o = (float)rel - (s_scroll - roundf(s_scroll));
-        float ao = fabsf(o);
-        float s = 1 - 0.2f * minf(ao, 1);
-        float px = cx + o * spacing() + (1 - ease_out_cubic(ca)) * 80;
-        float alpha = ca * (1 - 0.2f * minf(ao, 1));
-        bool center = ao < 0.5f;
-        draw_card(gi, px, cy, s, alpha, center, center ? s_btn[F_CARD].hover : 0);
-        if (!center && alpha > 0.05f) {
-            float w = card_w() * s, h = card_h() * s;
-            d2_rrect(px - w * 0.5f, cy - h * 0.5f, w, h, UI_R, rgba(10, 18, 32, (u8)(100 * minf(ao, 1) * ca)));
-        }
+        float ao = minf(fabsf(o), 1);
+        draw_card(gi, cx + o * spacing() + (1 - ease_out_cubic(ca)) * 80, cy, ao, ca * (1 - 0.1f * ao), s_btn[F_CARD].hover * saturate(1 - ao * 3));
     }
     for (int k = 0; k < 2; k++) {
         UiBtn* b = &s_btn[k ? F_NEXT : F_PREV];
         UiXf xf = ui_btn_xf(b);
-        bool hot = b->hover > 0.5f;
-        ui_skew_shadow(b->x, b->y, b->w, b->h, 0, xf.a);
-        d2_rrect(b->x, b->y, b->w, b->h, 4, ui_fade(hot ? UI_ACCENT : UI_DARK, xf.a));
-        ui_chevron(b->x + b->w * 0.5f + (k ? 1.5f : -1.5f), b->y + b->h * 0.5f, 24, k ? 1 : -1, 4, ui_fade(WHITE, xf.a));
+        // the arrow leans into the way the carousel is moving
+        float lead = clampf((float)s_target - s_scroll, -1, 1), nudge = (lead > 0) == k ? lead * 5 : 0;
+        ui_skew_shadow(b->x + nudge, b->y, b->w, b->h, 0, xf.a);
+        ui_plate(b->x + nudge, b->y, b->w, b->h, k ? UI_NEXT : UI_PREV, false, true, b->hover, xf.a);
     }
     const GameDef* g = g_games[focused()];
     ui_button(&s_btn[F_SOLO], solo_ok(g) ? "Solo Challenge" : "No Solo Mode", UI_DARK_BTN, -1, s_nav.focus == F_SOLO);
