@@ -75,9 +75,9 @@ static void out_of_memory(size_t size, const char* what) {
     test_log("FATAL: out of memory allocating %u bytes for %s (heap in use %u KB)",
              (unsigned)size, what ? what : "?", (unsigned)(pi_heap_used() / 1024));
     if (test_active()) test_finish_now(false, "out of memory");
-    // outside tests: stop on a plain screen rather than run on with a NULL pointer
-    VIDEO_SetBlack(false);
-    for (;;) VIDEO_WaitVSync();
+    // outside tests: back to the loader rather than run on with a NULL pointer
+    storage_flush();
+    exit(1);
 }
 
 void* pi_alloc(size_t size, size_t align, const char* what) {
