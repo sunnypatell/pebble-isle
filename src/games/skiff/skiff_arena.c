@@ -248,7 +248,8 @@ bool arena_point_solid(float x, float z, float pad) {
     for (int i = 0; i < g_arena.nobs; i++) {
         const Obstacle* o = &g_arena.obs[i];
         if (o->kind == OB_CRATES || o->kind == OB_BARRELS || o->kind == OB_BOOM) continue;
-        float cx, cz;
+        float dx = x - o->x, dz = z - o->z, reach = o->r + pad + 0.01f, cx, cz;
+        if (dx * dx + dz * dz > reach * reach) continue;
         bool in;
         closest(o, x, z, &cx, &cz, &in);
         if (in) return true;
