@@ -93,7 +93,6 @@ GXColor peb_brow_color(const Peb* p) {
 }
 GXColor peb_favorite_color(const Peb* p) { return PEB_OUTFIT[p->outfit % PEB_OUTFITS]; }
 
-
 static GXColor pants_color(const Peb* p) {
     int o = p->outfit % PEB_OUTFITS, body = p->body % PEB_BODIES;
     if (body == 2) return color_scale(o == 8 ? rgb(70, 74, 86) : PEB_OUTFIT[o], o == 9 ? 1.0f : 0.5f);   // track pants
@@ -224,8 +223,9 @@ void peb_random(Peb* p, u32 seed) {
 
 // ------------------------------------------------------------------ ik
 
-// two-bone ik: joint a, target t, bone lengths, pole hint. returns the middle joint
-static V3 ik2(V3 a, V3* t, float l1, float l2, V3 pole) {
+// two-bone ik: joint a, target t, bone lengths, pole hint. returns the middle joint, and the
+// normal of the plane the limb bends in
+static V3 ik2(V3 a, V3* t, float l1, float l2, V3 pole, V3* plane) {
     V3 d = v3_sub(*t, a);
     float len = v3_len(d);
     float maxl = (l1 + l2) * 0.998f, minl = fabsf(l1 - l2) + 0.002f;
@@ -239,7 +239,36 @@ static V3 ik2(V3 a, V3* t, float l1, float l2, V3 pole) {
     V3 pp = v3_sub(pole, v3_scale(dir, v3_dot(pole, dir)));
     if (v3_len(pp) < 1e-5f) pp = fabsf(dir.y) < 0.9f ? v3(0, 1, 0) : v3(0, 0, 1);
     pp = v3_norm(pp);
+    *plane = v3_cross(dir, pp);
     return v3_add(a, v3_add(v3_scale(dir, l1 * c), v3_scale(pp, l1 * s)));
+}
+
+// a bone's frame from a to b, sized to its length and thickness, x along the bend plane's normal:
+// both bones of a limb share that axis, so nothing twists as it swings
+static void bone_mtx(Mtx out, V3 x, V3 a, V3 b, float len0, float k) {
+    V3 y = v3_sub(b, a);
+    float len = v3_len(y);
+    y = len > 1e-6f ? v3_scale(y, 1.0f / len) : v3(0, 1, 0);
+    mtx_basis(out, v3_scale(x, k), v3_scale(y, len / len0), v3_scale(v3_cross(x, y), k), a);
+}
+
+// turns a little under half the way from straight down to dir, about pivot
+static void part_turn(Mtx out, V3 pivot, V3 dir) {
+    V3 a = v3(0, -1, 0), b = v3_norm(v3_add(a, v3_scale(dir, 0.75f)));
+    V3 v = v3_cross(a, b);
+    float c = v3_dot(a, b), k = 1.0f / maxf(1 + c, 0.1f);
+    out[0][0] = c + k * v.x * v.x;   out[0][1] = k * v.x * v.y - v.z; out[0][2] = k * v.x * v.z + v.y;
+    out[1][0] = k * v.x * v.y + v.z; out[1][1] = c + k * v.y * v.y;   out[1][2] = k * v.y * v.z - v.x;
+    out[2][0] = k * v.x * v.z - v.y; out[2][1] = k * v.y * v.z + v.x; out[2][2] = c + k * v.z * v.z;
+    V3 p = v3_sub(pivot, mtx_apply_dir(out, pivot));
+    out[0][3] = p.x; out[1][3] = p.y; out[2][3] = p.z;
+}
+
+// the ring around a joint faces halfway between its bones
+static void joint_mtx(Mtx out, V3 x, V3 a, V3 mid, V3 b, float k) {
+    V3 y = v3_add(v3_norm(v3_sub(mid, a)), v3_norm(v3_sub(b, mid)));
+    y = v3_len(y) > 1e-3f ? v3_norm(y) : v3_norm(v3_sub(mid, a));
+    mtx_basis(out, v3_scale(x, k), v3_scale(y, k), v3_scale(v3_cross(x, y), k), mid);
 }
 
 // ------------------------------------------------------------------ drawing
@@ -249,7 +278,6 @@ typedef struct {
     Mtx body;          // root * hip pivot * attitude
     Mtx head;
     int lod;
-    bool edges;
     GXColor paint;
     float paint_k;
     bool sil;          // locked-item silhouette: every part in one flat color
@@ -281,10 +309,19 @@ static void part(Ctx* c, const Mesh* m, Mtx local_or_null, Mtx parent, GXColor c
     lean_draw(m, w, painted(c, col, paintk));
 }
 
-static void draw_partmesh(Ctx* c, const PartMesh* pm, Mtx m, GXColor tint, const Rig* r, float lean_k) {
-    if (pm->tint) part(c, pm->tint, NULL, m, tint, 0.5f);
-    if (pm->fixed) part(c, pm->fixed, NULL, m, WHITE, 0.4f);
+static void material(const Ctx* c, int tex, bool sheen) {
+    if (s_rec) return;
+    if (tex && c->lod < PL_FAR && !c->sil) lean_textured(tex, sheen);
+    else lean_plain(false);
+}
+
+static void draw_partmesh(Ctx* c, const PartMesh* pm, Mtx m, GXColor tint, const Rig* r, float lean_k, bool sheen) {
+    if (pm->tint) {
+        material(c, pm->tint_tex, sheen);
+        part(c, pm->tint, NULL, m, tint, 0.5f);
+    }
     if (pm->dangle) {
+        material(c, pm->dangle_tex, sheen);
         Mtx a, rot, b, l, w;
         guMtxTrans(a, pm->pivot.x, pm->pivot.y, pm->pivot.z);
         float rx = (-r->dangle.z * 9.0f - r->hair_lean * lean_k) * pm->swing + r->dangle.y * 4.0f * pm->swing;
@@ -296,19 +333,26 @@ static void draw_partmesh(Ctx* c, const PartMesh* pm, Mtx m, GXColor tint, const
         mtx_mul(w, m, l);
         part(c, pm->dangle, NULL, w, pm->dangle_tinted ? tint : WHITE, 0.4f);
     }
+    if (pm->fixed) {
+        material(c, pm->fixed_tex, false);
+        part(c, pm->fixed, NULL, m, WHITE, 0.4f);
+    }
 }
 
-static const float LIMB_LEN[LIMB_COUNT] = {LIMB_LEN_UPPER_ARM, LIMB_LEN_FOREARM, LIMB_LEN_THIGH, LIMB_LEN_SHIN};
-
-// world matrix for a limb capsule from joint a to joint b (root space). capsules are modeled
-// at the default bone length; thickness follows bone length and build
-static void limb_mtx(Ctx* c, Mtx out, int which, V3 a, V3 b, float len_default, float wscale) {
-    Mtx m;
-    mtx_align_len(m, a, b, LIMB_LEN[which], wscale * len_default / LIMB_LEN[which]);
-    mtx_mul(out, c->root, m);
+// a skinned body: every bone matrix goes in, one draw comes out
+static void skin_part(Ctx* c, const Mesh* m, Mtx* w, int n, const GXColor ink[4], int finish) {
+    if (!m) return;
+    if (s_rec) {
+        for (int i = 0; i < n; i++) record(w[i]);
+        return;
+    }
+    GXColor k[4];
+    for (int i = 0; i < 4; i++) k[i] = painted(c, ink[i], i == 1 ? 0.3f : 0.6f);
+    lean_inks(k, c->sil || c->paint_k > 0.02f ? 0 : finish);
+    lean_skin(m, w, n);
 }
 
-// both sides of a limb segment in one draw
+// both hands in one draw
 static void pair_part(Ctx* c, const PairMesh* pm, Mtx w[2], GXColor col, float paintk) {
     if (!pm) return;
     if (record(w[0])) { record(w[1]); return; }
@@ -378,11 +422,43 @@ static float screen_height(const Peb* p, Mtx world) {
     return sqrtf((ax - bx) * (ax - bx) + (ay - by) * (ay - by));
 }
 
+// beards read a shade deeper than the hair above them; pale ones need it to show on pale skin
+static GXColor beard_color(const Peb* p) {
+    GXColor h = peb_hair_color(p);
+    float k = (h.r + h.g + h.b) > 480 ? 0.94f : 1.12f;
+    return color_scale(h, k);
+}
+
+// size and height sliders act about the middle of the nose
+static void draw_nose(Ctx* c, const Peb* p, int lod, GXColor skin) {
+    const Mesh* m = g_pm.nose[0][peb_nose_style(p)][lod];
+    if (!m) return;
+    if (!p->nose_size && !p->nose_y) { part(c, m, NULL, c->head, skin, 0.3f); return; }
+    float k = 1 + 0.045f * p->nose_size;
+    V3 o = skull(0, -0.2f, 1);
+    Mtx s, t, n;
+    mtx_trs(s, v3_scale(o, 1 - k), 0, v3(k, k, k));
+    mtx_trs_euler(t, v3(0, 0, 0), v3(-0.010f * p->nose_y, 0, 0), v3(1, 1, 1));
+    mtx_mul(n, t, s);
+    part(c, m, n, c->head, skin, 0.3f);
+}
+
+static int hands_for(const PebPose* pose) {
+    if (pose->hand_w[0] > 0.5f && pose->hand_w[1] > 0.5f) return HANDS_FIST;
+    switch (pose->anim) {
+        case PEB_RUN: case PEB_CHEER: case PEB_CELEBRATE: return HANDS_FIST;
+        case PEB_WAVE: return HANDS_WAVE;
+        case PEB_THROW: case PEB_BOWL: return pose->charge >= 0 ? HANDS_HOLD : HANDS_OPEN;
+        case PEB_PUSH: case PEB_GLIDE: case PEB_FALL: case PEB_SWIM: return HANDS_OPEN;
+        default: return HANDS_REST;
+    }
+}
 
 // lod picks the meshes, face_lod the face texture tier; a bust skips what a portrait can't see
 static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int face_lod, int flags) {
     bool stateless = flags & DRAW_STATELESS, bust = flags & DRAW_BUST;
-    int body_lod = bust && lod < PL_FULL ? PL_FULL : lod;
+    // a cast shadow is a 64 texel silhouette: the far model fills it
+    if (gfx_in_shadow_pass()) lod = PL_FAR;
     u64 pt0 = gettime();
     Build b;
     peb_build(p, &b);
@@ -404,7 +480,6 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     if (!s_rec) lean_begin();
     Ctx c;
     c.lod = lod;
-    c.edges = false;
     c.sil = flags & DRAW_SILHOUETTE;
     c.sil_col = rgb(70, 78, 94);
     c.paint = pose->paint;
@@ -413,9 +488,8 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
 
     float sq = clampf(r.sq, -0.4f, 0.6f);
     float xz = 1.0f / sqrtf(1 + sq);
-    Mtx t0, s0;
+    Mtx t0;
     mtx_trs(t0, r.root, r.spin, v3(xz, 1 + sq, xz));
-    (void)s0;
     mtx_mul(c.root, world, t0);
     Mtx bl;
     mtx_trs_euler(bl, v3(0, b.hip_y, 0), v3(r.pitch, r.yaw, r.roll), v3(1, 1, 1));
@@ -424,20 +498,12 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     GXColor skin = peb_skin(p), hair = peb_hair_color(p);
     int o = p->outfit % PEB_OUTFITS, body = p->body % PEB_BODIES;
     GXColor shirt = PEB_OUTFIT[o];
-    GXColor pants = pants_color(p), shoes = shoe_color(p);
     GXColor hairt = color_scale(hair, 1.1f);
-
-    // torso: pants under the shirt
-    Mtx ts, w;
-    mtx_trs(ts, v3(0, 0, 0), 0, v3(b.torso_wx, b.torso_len / 0.235f, b.torso_wz));
-    mtx_mul(w, c.body, ts);
-    if (body_lod < PL_FAR) part(&c, g_pm.pants[body_lod], NULL, w, pants, 0.6f);
     int mode = o == OUTFIT_GOLD ? 1 : o == OUTFIT_PRISM ? 2 : 0;
-    part(&c, g_pm.shirt[body][mode][lod], NULL, w, mode ? WHITE : shirt, 0.6f);
-    if (g_pm.trim[body][lod] && lod < PL_MED) part(&c, g_pm.trim[body][lod], NULL, w, WHITE, 0.4f);
-    c.lod = body_lod;
 
-    c.lod = lod;
+    Mtx ts, up[BU_COUNT], low[BL_COUNT];
+    mtx_trs(ts, v3(0, 0, 0), 0, v3(b.torso_wx, b.torso_len / LIMB_TORSO_LEN, b.torso_wz));
+    mtx_mul(up[BU_TORSO], c.body, ts);
     // head on the neck
     float sy = b.shoulder_y - b.hip_y;
     V3 pivot = v3(0, sy + 0.035f, 0);
@@ -446,100 +512,98 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     mtx_trs(hoff, v3(0, b.head_y - b.hip_y - pivot.y, b.head_z), 0, v3(b.head_s * b.head_sx, b.head_s, b.head_s));
     mtx_mul(hl, hrot, hoff);
     mtx_mul(c.head, c.body, hl);
-    c.lod = body_lod;
-    // arms: both sides are solved first, then every segment type is one paired draw
-    bool long_sleeve = body >= 2, far = lod == PL_FAR;
-    GXColor sleeve = mode == 1 ? PEB_OUTFIT[OUTFIT_GOLD] : mode == 2 ? rgb(196, 188, 226) : shirt;
-    Mtx wa[2], wf[2], wh[2];
+    guMtxCopy(c.head, up[BU_HEAD]);
+
+    Mtx wh[2];
+    float ka = b.limb_w * b.upper_arm / LIMB_LEN_UPPER_ARM;
     for (int i = 0; i < 2; i++) {
         float s = i ? 1.0f : -1.0f;
         V3 sh = mtx_apply(bl, v3(s * b.shoulder_x, sy, 0));
         V3 hand = mtx_apply(bl, r.hand[i]);
-        V3 pole = mtx_apply_dir(bl, r.elbow_pole[i]);
-        V3 el = ik2(sh, &hand, b.upper_arm, b.forearm, pole);
+        V3 pole = mtx_apply_dir(bl, r.elbow_pole[i]), plane;
+        V3 el = ik2(sh, &hand, b.upper_arm, b.forearm, pole, &plane);
         if (inst) inst->hand_w[i] = mtx_apply(c.root, hand);
-        if (far) {
-            limb_mtx(&c, wa[i], LIMB_UPPER_ARM, sh, hand, (b.upper_arm + b.forearm) * 0.55f, b.limb_w);
-            continue;
-        }
-        limb_mtx(&c, wa[i], LIMB_UPPER_ARM, sh, el, b.upper_arm, b.limb_w);
-        limb_mtx(&c, wf[i], LIMB_FOREARM, el, hand, b.forearm, b.limb_w);
+        Mtx m;
+        bone_mtx(m, plane, sh, el, LIMB_LEN_UPPER_ARM, ka);
+        mtx_mul(up[BU_ARM_R + i], c.root, m);
+        joint_mtx(m, plane, sh, el, hand, ka);
+        mtx_mul(up[BU_ELBOW_R + i], c.root, m);
+        bone_mtx(m, plane, el, hand, LIMB_LEN_FOREARM, ka);
+        mtx_mul(up[BU_FORE_R + i], c.root, m);
         // hand basis: fingers continue the forearm, thumb toward the rig's hint
-        V3 fd = v3_norm(v3_sub(hand, el));
-        V3 y = v3_scale(fd, -1);
+        V3 y = v3_norm(v3_sub(el, hand));
         V3 th = mtx_apply_dir(bl, r.thumb[i]);
         V3 z = v3_sub(th, v3_scale(y, v3_dot(th, y)));
         if (v3_len(z) < 1e-4f) z = fabsf(y.z) < 0.9f ? v3(0, 0, 1) : v3(1, 0, 0);
         z = v3_norm(v3_sub(z, v3_scale(y, v3_dot(z, y))));
-        V3 x = v3_cross(y, z);
         float hsz = 0.92f + 0.12f * b.limb_w;
-        Mtx hm;
-        mtx_basis(hm, v3_scale(x, hsz), v3_scale(y, hsz), v3_scale(z, hsz), hand);
-        mtx_mul(wh[i], c.root, hm);
+        mtx_basis(m, v3_scale(v3_cross(y, z), hsz), v3_scale(y, hsz), v3_scale(z, hsz), hand);
+        mtx_mul(wh[i], c.root, m);
     }
     if (inst) inst->hand_frame = gfx_frame_count();
-    pair_part(&c, g_pm.limb_pair[LIMB_UPPER_ARM][lod], wa, sleeve, 0.6f);
-    if (!far) {
-        pair_part(&c, g_pm.limb_pair[LIMB_FOREARM][lod], wf, long_sleeve ? sleeve : skin, 0.6f);
-        pair_part(&c, g_pm.hand_pair[lod], wh, skin, 0.3f);
+
+    guMtxCopy(up[BU_TORSO], low[BL_HIPS]);
+    float kl = b.limb_w * b.thigh / LIMB_LEN_THIGH;
+    for (int i = 0; i < 2; i++) {
+        float s = i ? 1.0f : -1.0f;
+        V3 hj = v3(s * b.hip_x, -0.004f, 0), hip = mtx_apply(bl, hj), plane;
+        // grounded feet cancel the root drop so crouching and sitting bend the knees instead
+        V3 ank = v3_add(r.foot[i], v3(0, b.ankle_h - (r.feet_free > 0.5f ? 0 : r.root.y), 0));
+        V3 pole = v3(sinf(r.yaw) * r.knee_pole.z + s * 0.08f, r.knee_pole.y, cosf(r.yaw) * r.knee_pole.z);
+        V3 knee = ik2(hip, &ank, b.thigh, b.shin, pole, &plane);
+        Mtx m;
+        // a raised thigh, seen from the body, lifts the shirt's front hem with it
+        V3 td = v3_norm(v3_sub(knee, hip));
+        td = v3(bl[0][0] * td.x + bl[1][0] * td.y + bl[2][0] * td.z, bl[0][1] * td.x + bl[1][1] * td.y + bl[2][1] * td.z,
+                bl[0][2] * td.x + bl[1][2] * td.y + bl[2][2] * td.z);
+        td.z = maxf(td.z, 0);
+        part_turn(m, hj, td);
+        mtx_mul(m, c.body, m);
+        mtx_mul(up[BU_HEM_R + i], m, ts);
+        bone_mtx(m, plane, hip, knee, LIMB_LEN_THIGH, kl);
+        mtx_mul(low[BL_THIGH_R + i], c.root, m);
+        joint_mtx(m, plane, hip, knee, ank, kl);
+        mtx_mul(low[BL_KNEE_R + i], c.root, m);
+        bone_mtx(m, plane, knee, ank, LIMB_LEN_SHIN, kl);
+        mtx_mul(low[BL_SHIN_R + i], c.root, m);
+        Mtx fr, ft, down;
+        mtx_trs(ft, ank, s * 0.1f, v3(1, 1, 1));
+        mtx_trs_euler(fr, v3(0, 0, 0), v3(-r.foot_pitch[i], 0, 0), v3(1, 1, 1));
+        float fs = 0.94f + 0.1f * b.limb_w;
+        mtx_trs(down, v3(0, -b.ankle_h, 0), 0, v3(fs, fs, fs));
+        mtx_mul(m, ft, fr);
+        mtx_mul(m, m, down);
+        mtx_mul(low[BL_FOOT_R + i], c.root, m);
     }
 
-    // legs
-    if (!bust) {
-        Mtx wt[2], ws[2], wsh[2];
-        bool shorts = body == 0;
-        for (int i = 0; i < 2; i++) {
-            float s = i ? 1.0f : -1.0f;
-            V3 hip = mtx_apply(bl, v3(s * b.hip_x, -0.004f, 0));
-            // grounded feet cancel the root drop so crouching and sitting bend the knees instead
-            V3 ank = v3_add(r.foot[i], v3(0, b.ankle_h - (r.feet_free > 0.5f ? 0 : r.root.y), 0));
-            V3 pole = v3(sinf(r.yaw) * r.knee_pole.z + s * 0.08f, r.knee_pole.y, cosf(r.yaw) * r.knee_pole.z);
-            V3 knee = ik2(hip, &ank, b.thigh, b.shin, pole);
-            if (far) {
-                limb_mtx(&c, wt[i], LIMB_THIGH, hip, ank, (b.thigh + b.shin) * 0.55f, b.limb_w);
-                continue;
-            }
-            limb_mtx(&c, wt[i], LIMB_THIGH, hip, knee, b.thigh, b.limb_w);
-            limb_mtx(&c, ws[i], LIMB_SHIN, knee, ank, b.shin, b.limb_w);
-            Mtx fm, fr, ft, down;
-            mtx_trs(ft, v3(ank.x, ank.y, ank.z), s * 0.1f, v3(1, 1, 1));
-            mtx_trs_euler(fr, v3(0, 0, 0), v3(-r.foot_pitch[i], 0, 0), v3(1, 1, 1));
-            float fs = 0.94f + 0.1f * b.limb_w;
-            mtx_trs(down, v3(0, -b.ankle_h, 0), 0, v3(fs, fs, fs));
-            mtx_mul(fm, ft, fr);
-            mtx_mul(fm, fm, down);
-            mtx_mul(wsh[i], c.root, fm);
-        }
-        pair_part(&c, g_pm.limb_pair[LIMB_THIGH][lod], wt, pants, 0.6f);
-        if (!far) {
-            pair_part(&c, g_pm.limb_pair[LIMB_SHIN][lod], ws, shorts ? skin : pants, 0.6f);
-            pair_part(&c, g_pm.shoe_pair[lod], wsh, shoes, 0.6f);
-            if (lod < PL_MED) pair_part(&c, g_pm.sole_pair[lod], wsh, rgb(244, 242, 238), 0.6f);
-        }
-    }
+    // cloth, skin, trim (stripes, buttons, the tee under a jacket), metal
+    GXColor trim = body == 3 ? rgb(150, 153, 160) : body == 1 ? rgb(248, 247, 242) : rgb(240, 240, 238);
+    skin_part(&c, g_pm.shirt[body][mode][lod], up, BU_COUNT, (GXColor[4]){shirt, skin, trim, rgb(132, 135, 144)}, mode);
+    if (!bust) skin_part(&c, g_pm.legs[body][lod], low, BL_COUNT, (GXColor[4]){pants_color(p), skin, shoe_color(p), rgb(244, 242, 238)}, 0);
 
-    c.lod = lod;
-    // skin and hair after the clothes, with the highlight on up close
-    if (lod <= PL_FULL && !s_rec) lean_gloss(true);
-    if (lod < PL_MED) {
-        V3 n0 = mtx_apply(c.body, v3(0, sy - 0.02f, -0.006f));
-        V3 n1 = mtx_apply(c.head, v3(0, -HY * 0.35f, -0.025f));
-        Mtx nm;
-        mtx_align_len(nm, n0, n1, NECK_LEN, b.limb_w);
-        part(&c, g_pm.neck[lod], NULL, nm, skin, 0.3f);
+    if (!s_rec) lean_plain(false);
+    pair_part(&c, g_pm.hands[hands_for(pose)][lod], wh, skin, 0.3f);
+    // skin and hair catch the sun; cloth stays matte
+    if (lod <= PL_FULL && !s_rec) lean_plain(true);
+    int hs = p->hair % PEB_HAIRS, ht = p->hat % PEB_HATS, shape = peb_face_shape(p);
+    bool ears = !hair_covers_ears(hs);
+    if (ears) part(&c, g_pm.ears[lod], NULL, c.head, skin, 0.3f);
+    draw_nose(&c, p, lod, skin);
+    if (hs) {
+        const PartMesh* pm = &g_pm.hair[hs][hat_covers_hair(ht) ? 1 : ht == 4 ? 2 : 0][lod];
+        bool flip = (p->flags & PEB_FLAG_HAIR_FLIP) && !gfx_in_shadow_pass();
+        Mtx m;
+        mtx_trs(m, v3(0, 0, 0), 0, v3(flip ? -1 : 1, 1, 1));
+        mtx_mul(m, c.head, m);
+        if (flip) gfx_cull(GX_CULL_FRONT);
+        draw_partmesh(&c, pm, m, hairt, &r, 1.0f, true);
+        if (flip) gfx_cull(GX_CULL_BACK);
     }
-    int fsh = fh_shell(peb_facial_hair(p)), shape = peb_face_shape(p);
-    // up close the chin goatee is painted by the face's detail pass instead of the shell
-    bool painted_fh = fsh == FHS_CHIN && face_lod <= PL_FULL && !c.sil;
-    if (fsh >= 0 && !painted_fh) part(&c, g_pm.fhair[fsh][shape][lod], NULL, c.head, hairt, 0.3f);
-    int hs = p->hair % PEB_HAIRS, ht = p->hat % PEB_HATS;
-    part(&c, g_pm.nose[!hair_covers_ears(hs)][peb_nose_style(p)][lod], NULL, c.head, skin, 0.3f);
-    if (hs) draw_partmesh(&c, &g_pm.hair[hs][hat_covers_hair(ht)][lod], c.head, hairt, &r, 1.0f);
     int gl = peb_glasses(p);
-    if ((p->flags & PEB_FLAG_EARRINGS) && !hair_covers_ears(hs) && lod < PL_MED) part(&c, g_pm.earrings[lod], NULL, c.head, WHITE, 0.2f);
+    if ((p->flags & PEB_FLAG_EARRINGS) && ears && lod < PL_MED) part(&c, g_pm.earrings[lod], NULL, c.head, WHITE, 0.2f);
     // the face shader sets up its own state; only matte parts after this need the plain prime
-    if (lod <= PL_FULL && !s_rec && (gl || ht)) lean_gloss(false);
-    if (gl && lod < PL_FAR) {
+    if (!s_rec) lean_plain(false);
+    if (gl) {
         // the frames follow the eyes' placement
         FrEyeMetrics em;
         fr_eye_metrics(0, &em);
@@ -554,15 +618,22 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         hat_fit(hf, ht, hs);
         mtx_mul(hm, c.head, hf);
         GXColor hc = o == OUTFIT_PRISM ? rgb(176, 160, 220) : shirt;
-        draw_partmesh(&c, &g_pm.hat[ht][hs != 0][lod], hm, hc, &r, 0.4f);
+        draw_partmesh(&c, &g_pm.hat[ht][hs != 0][lod], hm, hc, &r, 0.4f, false);
     }
 
     if (c.paint_k > 0.02f && lod < PL_FAR) splats(&c, &b, h);
     // the face shader goes last: it replaces the toon setup the lean parts share
     GXColor skin_p = painted(&c, skin, 0.3f);
     if (record(c.head)) return;
-    if (c.sil) lean_draw(g_pm.head[shape][lod], c.head, c.sil_col);
-    else face_draw_head(p, &r, face_lod, c.head, skin_p, rgba(0, 0, 0, 0));
+    const Mesh* head = hair_bares_crown(hs) ? g_pm.head[shape][lod] : g_pm.head_haired[shape][lod];
+    if (c.sil) {
+        lean_draw(head, c.head, c.sil_col);
+        lean_end();
+    } else {
+        // bald heads shine all over; under hair only the face shows
+        face_draw_head(p, &r, head, hair_bares_crown(hs) ? head : g_pm.head_front[shape][lod], face_lod, c.head, skin_p);
+        facial_hair_draw(p, r.face, lod, c.head, painted(&c, beard_color(p), 0.3f));
+    }
     if (r.stars > 0 && lod < PL_FAR) dizzy_stars(&c, pose->t);
     g_peb_prof_draw_us += (u32)ticks_to_microsecs(gettime() - pt1);
     {
@@ -700,10 +771,8 @@ void pebs_init(void) {
 static void pebs_init_report(void) {
     u32 tris[PL_COUNT] = {0};
     for (int l = 0; l < PL_COUNT; l++) {
-        tris[l] = g_pm.head[0][l]->ntris + g_pm.neck[l]->ntris + g_pm.shirt[0][0][l]->ntris +
-                  g_pm.pants[l]->ntris + g_pm.hair[1][0][l].tint->ntris;
-        for (int k = 0; k < LIMB_COUNT; k++) tris[l] += 2 * g_pm.limb[k][l]->ntris;
-        tris[l] += 2 * (g_pm.hand[0][l]->ntris + g_pm.shoe[l]->ntris + g_pm.sole[l]->ntris);
+        tris[l] = g_pm.head[0][l]->ntris + g_pm.shirt[1][0][l]->ntris + g_pm.legs[1][l]->ntris + (g_pm.hands[0][l] ? g_pm.hands[0][l]->ntris : 0) +
+                  g_pm.hair[1][0][l].tint->ntris;
     }
     test_log("pebs: typical tris per peb hero=%u full=%u med=%u far=%u", (unsigned)tris[0], (unsigned)tris[1],
              (unsigned)tris[2], (unsigned)tris[3]);

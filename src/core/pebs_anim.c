@@ -91,7 +91,7 @@ static void anim_idle(const Peb* p, const Build* b, float t, u32 seed, Rig* r) {
     float side = (seed & 1) ? 1.0f : -1.0f;      // which leg carries the weight
     // weight on one leg: hips shift over it, the other knee relaxes forward
     r->root.x = side * 0.014f + 0.006f * wander(seed + 7, t * 0.2f);
-    r->root.y = -0.008f + 0.002f * br;
+    r->root.y = 0.004f + 0.002f * br;
     r->roll = -side * 0.022f + 0.01f * wander(seed, t * 0.22f);
     r->yaw = side * 0.05f;
     r->pitch = -0.03f;
@@ -113,13 +113,13 @@ static void anim_idle(const Peb* p, const Build* b, float t, u32 seed, Rig* r) {
         }
         r->pitch = -0.045f;
     } else if (style >= 8) {
-        // arms folded
-        r->hand[0] = v3(sx * 0.42f, sy - 0.14f + 0.004f * br, 0.118f);
-        r->hand[1] = v3(-sx * 0.38f, sy - 0.12f + 0.004f * br, 0.128f);
+        // arms folded: one forearm resting on the other, both against the chest
+        r->hand[0] = v3(sx * 0.30f, sy - 0.142f + 0.004f * br, 0.126f * b->torso_wz);
+        r->hand[1] = v3(-sx * 0.34f, sy - 0.094f + 0.004f * br, 0.134f * b->torso_wz);
         for (int i = 0; i < 2; i++) {
             float s = i ? 1.0f : -1.0f;
-            r->thumb[i] = v3(0, 1, 0.2f);
-            r->elbow_pole[i] = v3(s, -0.9f, 0.35f);
+            r->thumb[i] = v3(0, 1, 0.45f);
+            r->elbow_pole[i] = v3(s, i ? -0.85f : -1.1f, 0.15f);
         }
     } else {
         for (int i = 0; i < 2; i++) {

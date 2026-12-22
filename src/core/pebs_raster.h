@@ -27,7 +27,6 @@ enum { FR_EYE_STYLES = 16, FR_BROW_STYLES = 12, FR_MOUTH_STYLES = 12 };
 #define FR_BEARD    16
 #define FR_STUBBLE  32
 #define FR_LINES    64
-#define FR_SHADOW   128   // faint moustache shadow
 #define FR_MOLE_BIT 8     // with FR_MUSTACHE gone from specs, its bit marks a mole
 
 typedef struct {
@@ -74,8 +73,7 @@ typedef struct {
 #define FR_PUPIL_RX 0.08f
 #define FR_PUPIL_RY 0.09f
 #define FR_MOUTH_Y (-0.53f)
-enum { FR_X_CHEEKS, FR_X_LINES, FR_X_STUBBLE, FR_X_NOSE, FR_X_MOLE, FR_X_SHADOW, FR_X_GOATEE };
-#define FR_GOATEE_Y (-0.8f)    // centre of the goatee sprite window
+enum { FR_X_CHEEKS, FR_X_LINES, FR_X_NOSE, FR_X_MOLE };
 void fr_eye_metrics(int style, FrEyeMetrics* m);
 // the +x eye of f in its state; ink_only skips the white so rgba alpha is the ink, otherwise
 // the mask holds where the pupil may show
@@ -86,6 +84,10 @@ void fr_brow_pose(int face, int side, float* dy, float* rot, float* arch);
 // iris + pupil + glint at the window center at FR_PUPIL_RX/RY
 void fr_pupil_col(int kind, FrColor hi, FrColor lo, FaceTarget* t);
 void fr_extra(int kind, const FaceSpec* f, FaceTarget* t);
+// facial hair as density maps over head angles: coverage in alpha, premultiplied strand tone in
+// rgb. kinds match FHS_* in pebs_internal.h, then stubble; lip picks the part above the mouth
+enum { FR_FH_STACHE, FR_FH_BEARD, FR_FH_SHORT, FR_FH_GOATEE, FR_FH_CHIN, FR_FH_STRAP, FR_FH_STUBBLE, FR_FH_COUNT };
+void fr_fhair(int kind, bool lip, int w, int h, float yaw, float top, float bottom, uint8_t* rgba);
 
 typedef struct {
     float ex, ey;           // right eye center is (-ex, ey), left (+ex, ey)

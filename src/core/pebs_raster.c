@@ -145,10 +145,7 @@ static float sd_ring(const void* p, float x, float y) {
 typedef struct { Sdf in; float k; } Grow;
 static float sd_grow(const void* p, float x, float y) { const Grow* g = p; return g->in.f(g->in.s, x, y) - g->k; }
 typedef struct { Sdf a, b; } Pair;
-static float sd_union(const void* p, float x, float y) {
-    const Pair* u = p;
-    return fminf(u->a.f(u->a.s, x, y), u->b.f(u->b.s, x, y));
-}
+
 static float sd_inter(const void* p, float x, float y) {
     const Pair* u = p;
     return fmaxf(u->a.f(u->a.s, x, y), u->b.f(u->b.s, x, y));
@@ -669,8 +666,6 @@ static void brow_pose(const FaceSpec* f, int side, float* dy, float* rot, float*
 
 static void brows(const FaceSpec* f) {
     static Poly pl[2];
-    static Ell be[2][3];
-    static Pair un[2][2];
     const EyeStyle* es = &EYES[f->eyes % FR_EYE_STYLES];
     Col c = fcol(f->brow, 1);
     Paint p = P(c);
@@ -715,26 +710,17 @@ static void brows(const FaceSpec* f) {
                 }
                 draw_auto(poly_sdf(l), &p);
                 break;
-            case 4: { // bushy
-                for (int k = 0; k < 3; k++) {
-                    float u = (k - 1) * 0.055f, v = 0.008f * (1 - (k - 1) * (k - 1)) + arch;
-                    float lx = u, ly = v;
-                    be[side > 0][k] = (Ell){bx + side * (cr * lx - sr * ly * side), by + (sr * lx * side + cr * ly),
-                                           0.045f - 0.004f * k, 0.023f - 0.003f * k, r};
+            case 4:   // bushy: one thick stroke with a ragged edge
+                for (int i = 0; i <= 12; i++) {
+                    float t = i / 12.0f * 2 - 1;
+                    BP(t * 0.096f, (0.014f + arch) * (1 - t * t) + 0.002f * sinf(i * 2.7f), 0.0215f * (1 - 0.42f * (t > 0 ? t * t : 0.35f * t * t)) * (1 + 0.13f * sinf(i * 4.1f)));
                 }
-                Pair* u0 = &un[side > 0][0];
-                Pair* u1 = &un[side > 0][1];
-                u0->a = ell_sdf(&be[side > 0][0]); u0->b = ell_sdf(&be[side > 0][1]);
-                Sdf s0 = {sd_union, u0};
-                u1->a = s0; u1->b = ell_sdf(&be[side > 0][2]);
-                Sdf s1 = {sd_union, u1};
-                draw(s1, bx - 0.14f, by - 0.06f, bx + 0.14f, by + 0.07f, &p);
+                draw_auto(poly_sdf(l), &p);
                 break;
-            }
             default: {   // {half length, arch, slope, width, outer taper}
                 static const float BS[7][5] = {
                     {0.092f, 0.018f, 0.004f, 0.008f, 0.5f},     // thin arch
-                    {0.1f, 0.002f, -0.004f, 0.031f, 0.15f},     // thick, straight, set low
+                    {0.102f, 0.007f, -0.002f, 0.0275f, 0.40f},  // thick, straight, set low
                     {0.085f, 0.03f, 0.0f, 0.011f, 0.4f},        // rounded
                     {0.095f, 0.012f, 0.022f, 0.014f, 0.6f},     // sharp angle
                     {0.066f, 0.006f, 0.0f, 0.019f, 0.3f},       // short and thick
@@ -767,6 +753,12 @@ static void mouth_line(float cx, float cy, float hw, float depth, float w, float
         poly_add(&l, cx + t * hw, cy - depth * (1 - t * t) + tilt * t, w * (1 - 0.35f * t * t));
     }
     draw_auto(poly_sdf(&l), p);
+    static Ell under;
+    under = (Ell){cx, cy - depth - 0.036f, hw * 0.52f, 0.010f, 0};
+    Paint soft = *p;
+    soft.c.a = 0.17f;
+    soft.soft = 0.014f;
+    if (cy > MOUTH_Y - 0.03f) draw_auto(ell_sdf(&under), &soft);
 }
 
 static void mouth_open(float cx, float cy, float rx, float ry, float top_curv, bool tongue, bool teeth) {
@@ -834,50 +826,50 @@ static void mouth(const FaceSpec* f) {
     float cy = MOUTH_Y, cx = 0;
     Paint ink = P(col(110, 52, 54, 1));
     switch (f->face) {
-        case FR_HAPPY: mouth_open(cx, cy + 0.012f, 0.0828f, 0.0483f, 0.012f, false, true); return;
-        case FR_GRIN: mouth_open(cx, cy + 0.016f, 0.1127f, 0.0805f, 0.02f, true, true); return;
+        case FR_HAPPY: mouth_open(cx, cy + 0.012f, 0.106f, 0.056f, 0.014f, false, true); return;
+        case FR_GRIN: mouth_open(cx, cy + 0.016f, 0.132f, 0.088f, 0.024f, true, true); return;
         case FR_SURPRISED: {
             static Ell o; static Ring r;
-            o = (Ell){cx, cy - 0.012f, 0.039f, 0.05f, 0};
+            o = (Ell){cx, cy - 0.012f, 0.047f, 0.058f, 0};
             Paint p = P(col(100, 36, 46, 1));
             draw_auto(ell_sdf(&o), &p);
             r.in = ell_sdf(&o); r.w0 = r.w1 = fmaxf(0.0075f, s_min_w); r.y0 = 0; r.y1 = 1;
-            reg_box(&r, o.cx - 0.05f, o.cy - 0.06f, o.cx + 0.05f, o.cy + 0.06f);
+            reg_box(&r, o.cx - 0.06f, o.cy - 0.07f, o.cx + 0.06f, o.cy + 0.07f);
             Sdf sr = {sd_ring, &r};
             Paint po = P(col(104, 48, 50, 1));
             draw_auto(sr, &po);
             return;
         }
-        case FR_SAD: mouth_line(cx, cy - 0.008f, 0.0667f, -0.0184f, 0.0085f, 0, &ink); return;
-        case FR_DETERMINED: mouth_line(cx, cy - 0.004f, 0.0713f, -0.0069f, 0.0095f, 0, &ink); return;
+        case FR_SAD: mouth_line(cx, cy - 0.010f, 0.092f, -0.026f, 0.0100f, 0, &ink); return;
+        case FR_DETERMINED: mouth_line(cx, cy - 0.004f, 0.098f, -0.009f, 0.0108f, 0, &ink); return;
         case FR_DIZZY: {
             static Poly l;
             l.n = 0;
             for (int i = 0; i <= 18; i++) {
                 float t = i / 18.0f * 2 - 1;
-                poly_add(&l, cx + t * 0.07f, cy + 0.012f * sinf(t * 8.0f), 0.0085f);
+                poly_add(&l, cx + t * 0.092f, cy + 0.014f * sinf(t * 8.0f), 0.0095f);
             }
             draw_auto(poly_sdf(&l), &ink);
             return;
         }
         case FR_SLEEPY: {
             static Ell o;
-            o = (Ell){cx, cy - 0.004f, 0.02f, 0.017f, 0};
+            o = (Ell){cx, cy - 0.004f, 0.026f, 0.021f, 0};
             Paint p = P(col(110, 44, 52, 1));
             draw_auto(ell_sdf(&o), &p);
             return;
         }
-        case FR_WINK: mouth_line(cx + 0.008f, cy + 0.008f, 0.0759f, 0.0253f, 0.009f, 0.012f, &ink); return;
-        case FR_SHOUT: mouth_open(cx, cy - 0.02f, 0.0966f, 0.1104f, -0.01f, true, true); return;
+        case FR_WINK: mouth_line(cx + 0.008f, cy + 0.010f, 0.104f, 0.033f, 0.0105f, 0.014f, &ink); return;
+        case FR_SHOUT: mouth_open(cx, cy - 0.02f, 0.116f, 0.118f, -0.01f, true, true); return;
         default: break;
     }
     switch (f->mouth % FR_MOUTH_STYLES) {
-        case 0: mouth_line(cx, cy + 0.008f, 0.0736f, 0.0230f, 0.0088f, 0, &ink); break;          // gentle smile
-        case 1: mouth_open(cx, cy + 0.01f, 0.0644f, 0.0414f, 0.01f, false, true); break;        // open smile
-        case 2: mouth_line(cx + 0.01f, cy + 0.006f, 0.0690f, 0.0138f, 0.0088f, 0.014f, &ink); break;  // smirk
-        case 3: mouth_line(cx, cy, 0.0575f, 0.0034f, 0.0085f, 0, &ink); break;                    // neutral
-        case 4: mouth_open(cx, cy + 0.014f, 0.0920f, 0.0552f, 0.02f, true, true); break;         // big grin
-        case 5: mouth_teeth(cx, cy + 0.006f, 0.084f, true); break;                             // dazzle (unlock)
+        case 0: mouth_line(cx, cy + 0.010f, 0.102f, 0.030f, 0.0102f, 0, &ink); break;          // gentle smile
+        case 1: mouth_open(cx, cy + 0.01f, 0.088f, 0.050f, 0.012f, false, true); break;        // open smile
+        case 2: mouth_line(cx + 0.01f, cy + 0.006f, 0.096f, 0.018f, 0.0102f, 0.019f, &ink); break;  // smirk
+        case 3: mouth_line(cx, cy, 0.084f, 0.005f, 0.0100f, 0, &ink); break;                    // neutral
+        case 4: mouth_open(cx, cy + 0.014f, 0.114f, 0.064f, 0.022f, true, true); break;         // big grin
+        case 5: mouth_teeth(cx, cy + 0.006f, 0.104f, true); break;                             // dazzle (unlock)
         case 6: {   // full lips, relaxed
             static Ell up[2], lo, sheen;
             // closed: a full lower lip, a two-lobed upper lip and a soft parting line
@@ -897,16 +889,16 @@ static void mouth(const FaceSpec* f) {
             mouth_line(cx, cy + 0.001f, 0.124f, 0.004f, 0.0085f, 0, &ink);
             break;
         }
-        case 7: mouth_line(cx, cy + 0.006f, 0.05f, 0.018f, 0.0085f, 0, &ink); break;          // small smile
-        case 8: mouth_line(cx, cy + 0.01f, 0.088f, 0.03f, 0.009f, 0, &ink); break;            // wide smile
-        case 9: mouth_line(cx - 0.01f, cy + 0.006f, 0.066f, 0.012f, 0.0085f, -0.014f, &ink); break;   // smirk, other side
-        case 10: mouth_line(cx, cy, 0.062f, -0.002f, 0.007f, 0, &ink); break;                // thin line
+        case 7: mouth_line(cx, cy + 0.006f, 0.070f, 0.022f, 0.0098f, 0, &ink); break;          // small smile
+        case 8: mouth_line(cx, cy + 0.012f, 0.122f, 0.038f, 0.0105f, 0, &ink); break;            // wide smile
+        case 9: mouth_line(cx - 0.01f, cy + 0.006f, 0.092f, 0.016f, 0.0100f, -0.019f, &ink); break;   // smirk, other side
+        case 10: mouth_line(cx, cy, 0.090f, -0.003f, 0.0085f, 0, &ink); break;                // thin line
         case 11: {  // pout
             static Ell o;
-            o = (Ell){cx, cy, 0.034f, 0.022f, 0};
+            o = (Ell){cx, cy, 0.047f, 0.029f, 0};
             Paint pl = P(col(160, 90, 88, 0.6f)); pl.soft = 0.006f;
             draw_auto(ell_sdf(&o), &pl);
-            mouth_line(cx, cy + 0.002f, 0.026f, 0.004f, 0.006f, 0, &ink);
+            mouth_line(cx, cy + 0.002f, 0.037f, 0.005f, 0.0078f, 0, &ink);
             break;
         }
     }
@@ -918,26 +910,6 @@ static void nose(const FaceSpec* f, float ey);
 
 static void cheeks(const FaceSpec* f) {
     const EyeStyle* es = &EYES[f->eyes % FR_EYE_STYLES];
-    // stubble is a natural shadow whatever the hair color (no pink five o'clock shadows)
-    Col hair = fcol(f->brow, 1);
-    hair.r = mixf(hair.r, 0.2f, 0.6f); hair.g = mixf(hair.g, 0.16f, 0.6f); hair.b = mixf(hair.b, 0.14f, 0.6f);
-    if (f->extra & FR_STUBBLE) {
-        // fine speckle along the jaw, chin and upper lip, never a solid patch
-        static Ell dot;
-        uint32_t h = 0x9e3779b9u;
-        for (int i = 0; i < 150; i++) {
-            h ^= h << 13; h ^= h >> 17; h ^= h << 5;
-            float x = ((h & 0xffff) / 65535.0f * 2 - 1) * 0.46f;
-            float y = -0.71f + ((h >> 16) / 65535.0f) * 0.36f;
-            float jx = x / 0.44f, jy = (y - (MOUTH_Y - 0.1f)) / 0.27f;
-            bool jaw = jx * jx + jy * jy < 1 && y < MOUTH_Y - 0.05f + 0.25f * fabsf(jx) * fabsf(jx);
-            bool lip = fabsf(x) < 0.13f && y > MOUTH_Y + 0.035f && y < MOUTH_Y + 0.1f;
-            if (!jaw && !lip) continue;
-            dot = (Ell){x, y, 0.0065f, 0.0065f, 0};
-            Paint p = P(hair); p.c.a = 0.34f;
-            draw_auto(ell_sdf(&dot), &p);
-        }
-    }
     float cy = es->ey - 0.19f;
     if (f->extra & FR_BLUSH) {
         static Ell b[2];
@@ -1021,21 +993,6 @@ static void mustache(const FaceSpec* f) {
         Paint p = P(col(92, 58, 48, 0.85f));
         draw_auto(ell_sdf(&m), &p);
     }
-    if (f->extra & FR_SHADOW) {
-        static Ell m[2];
-        static Pair u;
-        Col c = fcol(f->brow, 1);
-        c.r = mixf(c.r, 0.2f, 0.5f); c.g = mixf(c.g, 0.16f, 0.5f); c.b = mixf(c.b, 0.14f, 0.5f); c.a = 0.3f;
-        for (int s = 0; s < 2; s++) {
-            float sd = s ? 1.0f : -1.0f;
-            m[s] = (Ell){sd * 0.05f, MOUTH_Y + 0.058f, 0.07f, 0.026f, -sd * 0.22f};
-        }
-        u.a = ell_sdf(&m[0]); u.b = ell_sdf(&m[1]);
-        Sdf s = {sd_union, &u};
-        Paint p = P(c); p.soft = 0.018f;
-        draw(s, -0.14f, MOUTH_Y + 0.0f, 0.14f, MOUTH_Y + 0.11f, &p);
-    }
-    // the moustache itself is a shell over the lip now (pebs_mesh.c)
 }
 
 static void glasses(const FaceSpec* f) {
@@ -1202,35 +1159,84 @@ void fr_pupil_col(int kind, FrColor hi, FrColor lo, FaceTarget* t) {
     pupil_draw(kind, (t->x0 + t->x1) * 0.5f, (t->y0 + t->y1) * 0.5f, FR_PUPIL_RX, FR_PUPIL_RY, NO_SDF);
 }
 
-// a short chin goatee: flat under the lip, fullest low on the chin, then strands for texture
-typedef struct { float y; } Cut;
-static float sd_cut(const void* p, float x, float y) { (void)x; return y - ((const Cut*)p)->y; }
+// ------------------------------------------------------------------ facial hair
+// density maps in head angles (yaw across, pitch up): a shape per style whose edge is broken up by
+// noise stretched along the growth, so it ends in hairs instead of an outline
 
-static void goatee(void) {
-    static Ell body;
-    static Cut top;
-    static Pair u;
-    static Poly hair;
-    body = (Ell){0, FR_GOATEE_Y - 0.06f, 0.25f, 0.21f, 0};
-    top.y = FR_GOATEE_Y + 0.125f;
-    u.a = ell_sdf(&body);
-    u.b = (Sdf){sd_cut, &top};
-    Paint p = P(col(255, 255, 255, 0.8f)); p.soft = 0.014f;
-    draw((Sdf){sd_inter, &u}, -0.27f, FR_GOATEE_Y - 0.29f, 0.27f, top.y + 0.03f, &p);
-    // strands fall down and in toward the point of the chin
-    uint32_t h = 0x2545f491u;
-    Paint ps = P(col(255, 255, 255, 0.3f));
-    for (int i = 0; i < 90; i++) {
-        h ^= h << 13; h ^= h >> 17; h ^= h << 5;
-        float x = ((h & 0xffff) / 65535.0f * 2 - 1) * 0.21f;
-        float y = top.y - 0.012f - ((h >> 16) / 65535.0f) * 0.32f;
-        float ex = x / body.rx, ey = (y - body.cy) / body.ry;
-        if (ex * ex + ey * ey > 0.72f) continue;
-        hair.n = 0;
-        poly_add(&hair, x, y, 0.0032f);
-        poly_add(&hair, x * 0.88f, y - 0.04f, 0.0024f);
-        draw_auto(poly_sdf(&hair), &ps);
+static float hash2(int x, int y) {
+    uint32_t h = (uint32_t)x * 374761393u + (uint32_t)y * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return ((h ^ (h >> 16)) & 0xffff) / 65535.0f;
+}
+static float vnoise(float x, float y) {
+    float fx = floorf(x), fy = floorf(y);
+    int ix = (int)fx, iy = (int)fy;
+    float tx = x - fx, ty = y - fy;
+    tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
+    return mixf(mixf(hash2(ix, iy), hash2(ix + 1, iy), tx), mixf(hash2(ix, iy + 1), hash2(ix + 1, iy + 1), tx), ty);
+}
+
+typedef struct { float x, y; } Knot;
+static float curve(const Knot* k, int n, float x) {
+    if (x <= k[0].x) return k[0].y;
+    for (int i = 1; i < n; i++)
+        if (x <= k[i].x) return mixf(k[i - 1].y, k[i].y, sstep(0, 1, (x - k[i - 1].x) / (k[i].x - k[i - 1].x)));
+    return k[n - 1].y;
+}
+#define CURVE(k, x) curve(k, (int)(sizeof(k) / sizeof(k[0])), x)
+
+// positive inside the hair, in radians from its edge. the chin is measured across the face rather
+// than by angle, which would pinch it to a point under the jaw
+static float jaw_density(int kind, float a, float p) {
+    static const Knot UNDER[] = {{0, -1.42f}, {0.5f, -1.32f}, {0.9f, -1.02f}, {1.25f, -0.76f}, {1.5f, -0.52f}};
+    static const Knot CHEEK[] = {{0.05f, -0.640f}, {0.13f, -0.70f}, {0.21f, -0.66f}, {0.31f, -0.50f}, {0.6f, -0.42f}, {1.0f, -0.32f}, {1.22f, -0.10f}, {1.36f, 0.10f}, {1.5f, 0.14f}};
+    static const Knot PAD[] = {{-1.36f, 0.095f}, {-1.25f, 0.140f}, {-1.10f, 0.166f}, {-0.95f, 0.172f}, {-0.80f, 0.168f}, {-0.70f, 0.160f}};
+    static const Knot PAD_TOP[] = {{0.030f, -0.655f}, {0.060f, -0.725f}, {0.100f, -0.755f}, {0.145f, -0.765f}, {0.175f, -0.815f}};
+    static const Knot RING[] = {{-1.38f, 0.080f}, {-1.26f, 0.140f}, {-1.10f, 0.190f}, {-0.90f, 0.225f}, {-0.76f, 0.240f}, {-0.64f, 0.245f}, {-0.50f, 0.250f}};
+    float x = sinf(a) * cosf(p) * (1 - 0.21f * sstep(-0.05f, -1.35f, p));
+    switch (kind) {
+        case FR_FH_STRAP: return fminf(fminf(p - CURVE(UNDER, a), CURVE(UNDER, a) + mixf(0.30f, 0.17f, sstep(0.1f, 0.8f, a)) + 0.55f * sstep(1.15f, 1.4f, a) - p), 1.45f - a);
+        case FR_FH_CHIN: return fminf(fminf(1.4f * (CURVE(PAD, p) - x), CURVE(PAD_TOP, x) - p), p + 1.35f);
+        case FR_FH_GOATEE:
+            // the ring closes around the mouth: hollow under the lip except for the soul patch
+            return fminf(fminf(1.5f * (CURVE(RING, p) - x), p + 1.37f), fmaxf(-0.745f - p + 0.3f * sstep(0.12f, 0.20f, x), 0.040f - x));
+        default: return fminf(fminf(p - CURVE(UNDER, a), CURVE(CHEEK, a) - p), 1.46f - a);
     }
+}
+
+static float lip_density(int kind, float a, float p) {
+    static const Knot TOP[] = {{0, -0.385f}, {0.05f, -0.372f}, {0.16f, -0.385f}, {0.25f, -0.445f}, {0.31f, -0.53f}};
+    static const Knot LOW[] = {{0, -0.462f}, {0.10f, -0.478f}, {0.20f, -0.500f}, {0.27f, -0.535f}, {0.31f, -0.56f}};
+    float d = fminf(CURVE(TOP, a) - p, p - CURVE(LOW, a));
+    if (kind == FR_FH_CHIN) d = fminf(d, 0.235f - a);
+    if (kind == FR_FH_GOATEE) d = fmaxf(d, fminf(fminf(a - 0.210f, 0.315f - a), -0.42f - p));   // runs down to the chin
+    return d;
+}
+
+void fr_fhair(int kind, bool lip, int w, int h, float yaw, float top, float bottom, uint8_t* rgba) {
+    // coverage at full density: a trimmed beard lets a little skin through
+    static const float A[FR_FH_COUNT] = {1.0f, 1.0f, 0.86f, 1.0f, 0.95f, 1.0f, 1.0f};
+    for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++) {
+            float x = ((i + 0.5f) / w * 2 - 1) * yaw, y = mixf(top, bottom, (j + 0.5f) / h), a = fabsf(x);
+            float s, l;   // across and along the growth
+            if (lip) { s = y * 1.0f + 0.35f * a; l = a; }
+            else { float t = sstep(0.2f, 0.9f, a); s = x * mixf(1.0f + 0.25f * (y + 1.4f), 0.75f, t) + (x < 0 ? -1 : 1) * 0.55f * t * y; l = y; }
+            float fine = vnoise(s * (lip ? 80 : 62) + 40, l * (lip ? 16 : 12) + 40), wide = vnoise(s * 19 + 90, l * 5 + 90);
+            float d = lip ? lip_density(kind, a, y) : jaw_density(kind, a, y);
+            float soft = lip ? 0.028f : 0.046f;
+            float e = d + (fine - 0.55f) * soft * 1.1f + (wide - 0.5f) * soft * 0.5f;
+            float cov = sstep(-soft * 0.55f, soft * 0.75f, e) * A[kind];
+            if (kind == FR_FH_CHIN && lip) {
+                // the owner's faint moustache: a shadow, lighter at the philtrum
+                cov = sstep(-0.045f, 0.055f, d + (fine - 0.5f) * 0.02f) * (0.36f + 0.14f * fine) * (0.55f + 0.45f * sstep(0, 0.09f, a));
+            }
+            if (kind == FR_FH_STUBBLE) cov = sstep(-0.10f, 0.14f, d) * (0.25f + 0.13f * hash2(i, j));   // sheer tone with a fine grain
+            float lum = 0.70f + 0.30f * fine + 0.12f * (wide - 0.5f);
+            uint8_t* o = &rgba[(j * w + i) * 4];
+            o[0] = o[1] = o[2] = (uint8_t)(clamp01(lum) * cov * 255);
+            o[3] = (uint8_t)(cov * 255);
+        }
 }
 
 void fr_extra(int kind, const FaceSpec* f, FaceTarget* t) {
@@ -1240,7 +1246,6 @@ void fr_extra(int kind, const FaceSpec* f, FaceTarget* t) {
     switch (kind) {
         case FR_X_CHEEKS: g.extra = f->extra & (FR_BLUSH | FR_FRECKLES); cheeks(&g); break;
         case FR_X_LINES: g.extra = FR_LINES; cheeks(&g); break;
-        case FR_X_STUBBLE: g.extra = FR_STUBBLE; cheeks(&g); break;
         case FR_X_NOSE: nose(f, EYES[f->eyes % FR_EYE_STYLES].ey); break;
         case FR_X_MOLE: {
             static Ell m;
@@ -1249,20 +1254,5 @@ void fr_extra(int kind, const FaceSpec* f, FaceTarget* t) {
             draw_auto(ell_sdf(&m), &p);
             break;
         }
-        case FR_X_SHADOW: {
-            // a faint moustache shadow over the upper lip
-            static Ell m[2];
-            static Pair u;
-            for (int s = 0; s < 2; s++) {
-                float sd = s ? 1.0f : -1.0f;
-                m[s] = (Ell){sd * 0.05f, MOUTH_Y + 0.058f, 0.07f, 0.026f, -sd * 0.22f};
-            }
-            u.a = ell_sdf(&m[0]); u.b = ell_sdf(&m[1]);
-            Sdf s = {sd_union, &u};
-            Paint p = P(col(255, 255, 255, 0.42f)); p.soft = 0.02f;
-            draw(s, -0.14f, MOUTH_Y + 0.0f, 0.14f, MOUTH_Y + 0.11f, &p);
-            break;
-        }
-        case FR_X_GOATEE: goatee(); break;
     }
 }

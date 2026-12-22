@@ -7,10 +7,11 @@
 
 static Mtx s_view;
 void pebs_vtx_fmt(void);
-void lean_bind(const Mesh* m);
+static void call(void* dl, u32 size, u32 ntris);
 static int dl_indices(const Mesh* m, u16* out, int max);
-static int s_desc = -1;
+static int s_desc = -1, s_mat = -1;   // vertex layout and material currently loaded
 static bool s_gloss_on;
+#define GLOSS 0.25f
 static u32 s_tris, s_draws, s_tris_last, s_draws_last, s_frame = 0xffffffffu;
 
 static void frame_check(void) {
@@ -24,30 +25,154 @@ static void frame_check(void) {
 u32 pebs_tris_last_frame(void) { frame_check(); return s_tris_last; }
 u32 pebs_draws_last_frame(void) { frame_check(); return s_draws_last; }
 
+// loads the toon channels, the sun, the ramp and the gloss lobe through gfx_draw once; the
+// materials below then only swap tev stages
 void lean_begin(void) {
     frame_check();
     Mtx id;
     mtx_identity(id);
     gfx_view_mtx(s_view);
-    // loads the toon channels, ambient, ramp texgen and the two-stage tev exactly like gfx_draw
-    gfx_gloss(0);
+    gfx_gloss(GLOSS);
     gfx_draw(g_pm.dummy, id, WHITE);
+    gfx_gloss(0);
     pebs_vtx_fmt();
     s_desc = -1;
+    s_mat = -1;
     s_gloss_on = false;
+    lean_plain(false);
 }
 
-void lean_dirty(void) { s_desc = -1; }
+void lean_dirty(void) { s_desc = -1; s_mat = -1; }
 
-// skin and hair catch the sun like a mii's: the same lean path with the gloss stage primed
-void lean_gloss(bool on) {
-    if (gfx_in_shadow_pass() || on == s_gloss_on) return;
-    Mtx id;
-    mtx_identity(id);
-    gfx_gloss(on ? 0.25f : 0);
-    gfx_draw(g_pm.dummy, id, WHITE);
-    s_gloss_on = on;
-    s_desc = -1;
+static void stage(u8 st, u8 coord, u8 map, u8 ras, u8 swap) {
+    GX_SetTevOrder(st, coord, map, ras);
+    GX_SetTevSwapMode(st, swap, GX_TEV_SWAP0);
+    GX_SetTevColorOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaOp(st, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+}
+
+// lean_begin leaves the gloss lookup in texcoord 0 and the light ramp in texcoord 1
+#define TC_GLOSS GX_TEXCOORD0
+#define TC_RAMP  GX_TEXCOORD1
+
+static void gloss_stage(u8 st) {
+    stage(st, TC_GLOSS, GX_TEXMAP7, GX_COLORNULL, GX_TEV_SWAP0);
+    GX_SetTevKColorSel(st, GX_TEV_KCSEL_K1);
+    GX_SetTevColorIn(st, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_CPREV);
+    GX_SetTevAlphaIn(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+}
+
+// vertex colour * light * tint, with the sun's highlight on skin and hair
+void lean_plain(bool gloss) {
+    int mat = gloss ? 1 : 0;
+    if (gfx_in_shadow_pass() || s_mat == mat) return;
+    if (s_mat >= 3) GX_SetTexCoordGen(TC_RAMP, GX_TG_SRTG, GX_TG_COLOR1, GX_IDENTITY);
+    s_mat = mat;
+    s_gloss_on = gloss;
+    stage(GX_TEVSTAGE0, TC_RAMP, GX_TEXMAP0, GX_COLOR0A0, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    stage(GX_TEVSTAGE1, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL, GX_TEV_SWAP0);
+    GX_SetTevKColorSel(GX_TEVSTAGE1, GX_TEV_KCSEL_K0);
+    GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_CPREV, GX_CC_KONST, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    if (gloss) gloss_stage(GX_TEVSTAGE2);
+    GX_SetNumTexGens(2);
+    GX_SetNumTevStages(gloss ? 3 : 2);
+}
+
+// hair, knits and straw: the plain material times a texture (mid grey = 1). the sheen on hair is
+// scaled by that texture too, so only the brighter strands catch the sun
+void lean_textured(int tex, bool sheen) {
+    static const Texture* const T[HT_COUNT] = {NULL, &g_tex_strand, &g_tex_curl, &g_tex_knit, &g_tex_straw};
+    int mat = sheen ? 4 : 3;
+    if (gfx_in_shadow_pass()) return;
+    tex_bind(T[tex], GX_TEXMAP1);
+    if (s_mat == mat) return;
+    lean_plain(false);
+    s_mat = mat;
+    s_gloss_on = sheen;
+    GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
+    GX_SetTexCoordGen(GX_TEXCOORD2, GX_TG_SRTG, GX_TG_COLOR1, GX_IDENTITY);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD2, GX_TEXMAP0, GX_COLOR0A0);
+    stage(GX_TEVSTAGE2, GX_TEXCOORD1, GX_TEXMAP1, GX_COLORNULL, GX_TEV_SWAP0);
+    GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
+    GX_SetTevColorOp(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
+    GX_SetTevAlphaIn(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
+    if (sheen) {
+        stage(GX_TEVSTAGE3, TC_GLOSS, GX_TEXMAP7, GX_COLORNULL, GX_TEV_SWAP0);
+        GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_TEXC, GX_CC_APREV, GX_CC_ZERO);
+        GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG2);
+        GX_SetTevAlphaIn(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+        stage(GX_TEVSTAGE4, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL, GX_TEV_SWAP0);
+        GX_SetTevKColorSel(GX_TEVSTAGE4, GX_TEV_KCSEL_K1);
+        GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_C2, GX_CC_KONST, GX_CC_CPREV);
+        GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    }
+    GX_SetNumTexGens(3);
+    GX_SetNumTevStages(sheen ? 5 : 3);
+}
+
+// hands the tev back with plain rasterizer swaps, for draws outside this file
+void lean_end(void) {
+    if (gfx_in_shadow_pass()) return;
+    for (int i = 0; i < 5; i++) GX_SetTevSwapMode(GX_TEVSTAGE0 + i, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    s_mat = -1;
+}
+
+// gold and pearl cloth: the colour itself runs along the light, so folds and curves show its tones.
+// same size as the light ramp, because both share one texture coordinate
+static Texture s_satin[2];
+void build_satin_textures(void) {
+    static const u8 STOPS[2][5][3] = {{{122, 70, 20}, {164, 104, 32}, {204, 144, 48}, {234, 180, 70}, {250, 208, 108}},
+                                      {{124, 118, 190}, {166, 140, 206}, {214, 170, 212}, {196, 206, 232}, {222, 216, 242}}};
+    static u8 px[32 * 4 * 4];
+    for (int k = 0; k < 2; k++) {
+        for (int i = 0; i < 32 * 4; i++) {
+            float t = (i % 32) / 31.0f * 3.999f;
+            int a = (int)t;
+            for (int c = 0; c < 3; c++) px[i * 4 + c] = (u8)lerpf(STOPS[k][a][c], STOPS[k][a + 1][c], smoothstep(0, 1, t - a));
+            px[i * 4 + 3] = 255;
+        }
+        tex_create(&s_satin[k], 32, 4, px, GX_TF_RGBA8, false, true);
+    }
+}
+
+// skinned bodies: red and blue of the vertex colour pick one of four inks, green is the shade.
+// the swap tables copy green over rgb and put the mask in alpha. finish: 0 cotton, 1 gold, 2 pearl
+void lean_inks(const GXColor c[4], int finish) {
+    if (gfx_in_shadow_pass()) return;
+    GX_SetTevColor(GX_TEVREG0, c[0]);
+    GX_SetTevColor(GX_TEVREG1, c[1]);
+    GX_SetTevColor(GX_TEVREG2, c[2]);
+    GX_SetTevKColor(GX_KCOLOR0, c[3]);
+    if (finish) tex_bind(&s_satin[finish - 1], GX_TEXMAP1);
+    int mat = finish ? 5 : 2;
+    if (s_mat == mat) return;
+    if (s_mat >= 3) GX_SetTexCoordGen(TC_RAMP, GX_TG_SRTG, GX_TG_COLOR1, GX_IDENTITY);
+    s_mat = mat;
+    s_gloss_on = false;
+    GX_SetTevSwapModeTable(GX_TEV_SWAP2, GX_CH_GREEN, GX_CH_GREEN, GX_CH_GREEN, GX_CH_RED);
+    GX_SetTevSwapModeTable(GX_TEV_SWAP3, GX_CH_GREEN, GX_CH_GREEN, GX_CH_GREEN, GX_CH_BLUE);
+    stage(GX_TEVSTAGE0, finish ? TC_RAMP : GX_TEXCOORDNULL, finish ? GX_TEXMAP1 : GX_TEXMAP_NULL, GX_COLOR0A0, GX_TEV_SWAP2);
+    GX_SetTevColorIn(GX_TEVSTAGE0, finish ? GX_CC_TEXC : GX_CC_C0, GX_CC_C1, GX_CC_RASA, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    stage(GX_TEVSTAGE1, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0, GX_TEV_SWAP3);
+    GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_CPREV, GX_CC_C2, GX_CC_RASA, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_APREV, GX_CA_RASA, GX_CA_ZERO);
+    stage(GX_TEVSTAGE2, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL, GX_TEV_SWAP0);
+    GX_SetTevKColorSel(GX_TEVSTAGE2, GX_TEV_KCSEL_K0);
+    GX_SetTevKAlphaSel(GX_TEVSTAGE2, GX_TEV_KASEL_1);
+    GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_CPREV, GX_CC_KONST, GX_CC_APREV, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+    stage(GX_TEVSTAGE3, TC_RAMP, GX_TEXMAP0, GX_COLOR0A0, GX_TEV_SWAP2);
+    GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    stage(GX_TEVSTAGE4, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0, GX_TEV_SWAP2);
+    GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_CPREV, GX_CC_RASC, GX_CC_ZERO);
+    GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetNumTexGens(2);
+    GX_SetNumTevStages(5);
 }
 
 // loads view * model and its normal matrix into a position/normal slot
@@ -79,14 +204,8 @@ void lean_draw(const Mesh* m, Mtx model, GXColor tint) {
     GX_SetCurrentMtx(GX_PNMTX0);
     lean_bind(m);
     GX_SetTevKColor(GX_KCOLOR0, tint);
-    GX_CallDispList(m->dl, m->dl_size);
-    gfx_count(m->ntris, 1);
-    s_tris += m->ntris;
-    s_draws++;
+    call(m->dl, m->dl_size, m->ntris);
 }
-
-// the head shader and billboards change the tev setup; call before more lean draws
-void lean_reprime(void) { lean_begin(); }
 
 // ------------------------------------------------------------------ memory
 // every allocation of the character system goes through here: checked, zeroed, counted,
@@ -202,8 +321,8 @@ static int efind(u16 a, u16 b) {
 }
 
 // writes strips (and leftover single triangles as one list) into d; returns bytes written.
-// mtx >= 0 adds a direct matrix index before every vertex (left/right pairs)
-static u32 emit(u8* d, const u16* idx, int nt, int base, int nattr, bool i8, int mtx) {
+// slot, when given, holds each vertex's matrix and adds it before the vertex's indices
+static u32 emit(u8* d, const u16* idx, int nt, int base, int nattr, bool i8, const u8* slot) {
     for (int i = 0; i < EH; i++) s_ek[i] = 0xffffffffu;
     memset(s_used, 0, nt);
     for (int t = 0; t < nt; t++) {
@@ -215,8 +334,7 @@ static u32 emit(u8* d, const u16* idx, int nt, int base, int nattr, bool i8, int
     u16* strip = s_strip;
     u16* singles = s_singles;
     int ns = 0;
-    int vsz = (mtx >= 0 ? 1 : 0) + nattr * (i8 ? 1 : 2);
-    #define PUTV(v) do { if (mtx >= 0) *o++ = (u8)mtx; u16 vv = (u16)((v) + base); \
+    #define PUTV(v) do { if (slot) *o++ = (u8)(slot[v] * 3); u16 vv = (u16)((v) + base); \
         for (int a_ = 0; a_ < nattr; a_++) { if (i8) *o++ = (u8)vv; else { *o++ = vv >> 8; *o++ = vv & 0xff; } } } while (0)
     for (int t = 0; t < nt; t++) {
         if (s_used[t]) continue;
@@ -244,7 +362,6 @@ static u32 emit(u8* d, const u16* idx, int nt, int base, int nattr, bool i8, int
         for (int k = 0; k < nv; k++) PUTV(singles[k]);
     }
     #undef PUTV
-    (void)vsz;
     return (u32)(o - d);
 }
 
@@ -291,14 +408,17 @@ void compact_release(void) {
     s_ndead = 0;
 }
 
-void mesh_compact(Mesh* m) {
+static void compact(Mesh* m, bool skinned) {
     if (!m || !m->dl_size || m->hull == (f32*)m) return;   // empty or already done
     compact_scratch(true);
     int nidx = dl_indices(m, s_idx, MAXT * 3);
     int nv = m->nverts;
     Packed o = {pebs_alloc(nv * 6, 32), pebs_alloc(nv * 3, 32), pebs_alloc(nv * 2, 32), m->has_uv ? pebs_alloc(nv * 4, 32) : NULL};
     pack_verts(m, &o, nv, 0);
-    u32 n = emit(s_dlbuf, s_idx, nidx / 3, 0, m->has_uv ? 4 : 3, nv <= 255, -1);
+    static u8 slots[8192];
+    if (skinned)
+        for (int i = 0; i < nv && i < (int)sizeof slots; i++) slots[i] = m->clr[i * 4 + 3];
+    u32 n = emit(s_dlbuf, s_idx, nidx / 3, 0, m->has_uv ? 4 : 3, nv <= 255, skinned ? slots : NULL);
     u32 dsz;
     void* dl = copy_dl(n, &dsz);
     pi_free(m->pos); pi_free(m->nrm); pi_free(m->clr);
@@ -310,6 +430,9 @@ void mesh_compact(Mesh* m) {
     m->dl = dl; m->dl_size = dsz;
     m->hull = (f32*)m;   // marks the compact layout
 }
+
+void mesh_compact(Mesh* m) { compact(m, false); }
+void skin_compact(Mesh* m) { compact(m, true); }
 
 void pmesh_free(Mesh* m) {
     if (!m) return;
@@ -350,10 +473,13 @@ PairMesh* pair_build(const Mesh* a, const Mesh* b) {
     pack_verts(a, &o, nv, 0);
     pack_verts(b, &o, nv, a->nverts);
     bool i8 = nv <= 255;
+    static u8 one[1024], two[1024];
+    memset(one, 1, sizeof one);
+    memset(two, 2, sizeof two);
     int na = dl_indices(a, s_idx, MAXT * 3);
-    u32 n = emit(s_dlbuf, s_idx, na / 3, 0, 3, i8, GX_PNMTX1);
+    u32 n = emit(s_dlbuf, s_idx, na / 3, 0, 3, i8, one);
     int nb = dl_indices(b, s_idx, MAXT * 3);
-    n += emit(s_dlbuf + n, s_idx, nb / 3, a->nverts, 3, i8, GX_PNMTX2);
+    n += emit(s_dlbuf + n, s_idx, nb / 3, a->nverts, 3, i8, two);
     p->dl = copy_dl(n, &p->dl_size);
     DCFlushRange(o.pos, nv * 6); DCFlushRange(o.nrm, nv * 3); DCFlushRange(o.clr, nv * 2);
     p->pos = o.pos; p->nrm = o.nrm; p->clr = o.clr;
@@ -363,11 +489,8 @@ PairMesh* pair_build(const Mesh* a, const Mesh* b) {
     return p;
 }
 
-void lean_pair(const PairMesh* p, Mtx a, Mtx b, GXColor tint) {
-    if (!p || !p->dl_size) return;
-    load_slot(a, GX_PNMTX1);
-    load_slot(b, GX_PNMTX2);
-    bool i8 = p->nverts <= 255;
+// arrays of a mesh whose vertices carry their own matrix index
+static void bind_slots(void* pos, void* nrm, void* clr, bool i8) {
     int key = 8 | (i8 ? 2 : 0);
     if (s_desc != key) {
         u8 t = i8 ? GX_INDEX8 : GX_INDEX16;
@@ -378,12 +501,30 @@ void lean_pair(const PairMesh* p, Mtx a, Mtx b, GXColor tint) {
         GX_SetVtxDesc(GX_VA_CLR0, t);
         s_desc = key;
     }
-    GX_SetArray(GX_VA_POS, p->pos, 6);
-    GX_SetArray(GX_VA_NRM, p->nrm, 3);
-    GX_SetArray(GX_VA_CLR0, p->clr, 2);
-    GX_SetTevKColor(GX_KCOLOR0, tint);
-    GX_CallDispList(p->dl, p->dl_size);
-    gfx_count(p->ntris, 1);
-    s_tris += p->ntris;
+    GX_SetArray(GX_VA_POS, pos, 6);
+    GX_SetArray(GX_VA_NRM, nrm, 3);
+    GX_SetArray(GX_VA_CLR0, clr, 2);
+}
+
+static void call(void* dl, u32 size, u32 ntris) {
+    GX_CallDispList(dl, size);
+    gfx_count(ntris, 1);
+    s_tris += ntris;
     s_draws++;
+}
+
+void lean_pair(const PairMesh* p, Mtx a, Mtx b, GXColor tint) {
+    if (!p || !p->dl_size) return;
+    load_slot(a, GX_PNMTX1);
+    load_slot(b, GX_PNMTX2);
+    bind_slots(p->pos, p->nrm, p->clr, p->nverts <= 255);
+    GX_SetTevKColor(GX_KCOLOR0, tint);
+    call(p->dl, p->dl_size, p->ntris);
+}
+
+void lean_skin(const Mesh* m, Mtx* w, int n) {
+    if (!m || !m->dl_size) return;
+    for (int i = 0; i < n; i++) load_slot(w[i], GX_PNMTX0 + i * 3);
+    bind_slots(m->pos, m->nrm, m->clr, m->nverts <= 255);
+    call(m->dl, m->dl_size, m->ntris);
 }

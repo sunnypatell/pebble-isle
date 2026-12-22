@@ -16,7 +16,7 @@ typedef struct { GXTexObj obj; u16 w, h; u8 ok, line; float cx, cy, hw, hh; } Sp
 enum { ES_OPEN, ES_HAPPY, ES_WIDE, ES_SAD, ES_DET, ES_SLEEPY, ES_STYLED };
 enum { EC_BLINK, EC_ARC, EC_CHEVRON, EC_SPIRAL, EC_COUNT };
 enum { MX_HAPPY, MX_GRIN, MX_O, MX_SAD, MX_DET, MX_WAVE, MX_SLEEPY, MX_WINK, MX_SHOUT, MX_COUNT };
-enum { XS_BLUSH, XS_FRECKLES, XS_BOTH, XS_LINES, XS_STUBBLE, XS_SHADOW, XS_MOLE, XS_NOSE6, XS_NOSE7, XS_GOATEE, XS_COUNT };
+enum { XS_BLUSH, XS_FRECKLES, XS_BOTH, XS_LINES, XS_MOLE, XS_NOSE6, XS_NOSE7, XS_COUNT };
 #define PUPILS (2 * PEB_EYE_COLORS + 2)
 #define NMOUTH (FR_MOUTH_STYLES + MX_COUNT)
 
@@ -34,7 +34,7 @@ static const FrColor IRIS[PEB_EYE_COLORS][2] = {
 };
 
 static Sprite s_eye[FR_EYE_STYLES][ES_STYLED], s_closed[EC_COUNT], s_pupil[PUPILS], s_brow[FR_BROW_STYLES];
-static Sprite s_mouth[NMOUTH], s_x[XS_COUNT], s_far, s_empty;
+static Sprite s_mouth[NMOUTH], s_x[XS_COUNT], s_fh[2][FR_FH_COUNT], s_far, s_empty;   // s_fh: jaw, lip
 static u8 *s_rgba, *s_mask, *s_work;
 static int s_step;
 static u32 s_bytes;
@@ -59,9 +59,9 @@ static void border0(u8* p, int w, int h) {
 }
 
 static void encode(u8* d, const u8* s, int w, int h, u8 fmt) {
-    int bw = fmt == GX_TF_RGB5A3 ? 4 : 8, bh = fmt == GX_TF_I4 ? 8 : 4;
+    int bw = fmt == GX_TF_RGB5A3 || fmt == GX_TF_RGBA8 || fmt == GX_TF_IA8 ? 4 : 8, bh = fmt == GX_TF_I4 ? 8 : 4;
     for (int by = 0; by < h; by += bh)
-        for (int bx = 0; bx < w; bx += bw)
+        for (int bx = 0; bx < w; bx += bw, d += fmt == GX_TF_RGBA8 ? 64 : 0)
             for (int y = 0; y < bh; y++)
                 for (int x = 0; x < bw; x++) {
                     int sx = bx + x < w ? bx + x : w - 1, sy = by + y < h ? by + y : h - 1;
@@ -73,6 +73,13 @@ static void encode(u8* d, const u8* s, int w, int h, u8 fmt) {
                         *d++ = v >> 8; *d++ = v & 0xff;
                     } else if (fmt == GX_TF_I8) {
                         *d++ = t[3];
+                    } else if (fmt == GX_TF_RGBA8) {
+                        u8* q = d + (y * 4 + x) * 2;
+                        q[0] = t[3]; q[1] = t[0]; q[32] = t[1]; q[33] = t[2];
+                    } else if (fmt == GX_TF_IA8) {
+                        // tone without the coverage in it, so blended edges keep the strand's colour
+                        *d++ = t[3];
+                        *d++ = t[3] ? (u8)(t[0] * 255 / t[3]) : 190;
                     } else if (fmt == GX_TF_IA4) {
                         *d++ = (u8)((t[3] >> 4) << 4 | (t[0] >> 4));    // alpha = white, intensity = ink
                     } else {   // I4: two texels a byte, first in the high nibble
@@ -128,7 +135,7 @@ static void spec0(FaceSpec* f) {
 // ------------------------------------------------------------------ building (sliced)
 
 #define N_EYE (FR_EYE_STYLES * ES_STYLED)
-#define N_TOTAL (N_EYE + EC_COUNT + PUPILS + FR_BROW_STYLES + NMOUTH + XS_COUNT + 2)
+#define N_TOTAL (N_EYE + EC_COUNT + PUPILS + FR_BROW_STYLES + NMOUTH + XS_COUNT + 2 * FR_FH_COUNT + 2)
 
 static bool line_mouth(int i) {
     if (i < FR_MOUTH_STYLES) return i == 0 || i == 2 || i == 3 || (i >= 7 && i <= 10);
@@ -193,7 +200,9 @@ static void build_one(int k) {
         float hh = line ? 0.075f : 0.16f;
         target(&t, 64, line ? 32 : 64, 0, FR_MOUTH_Y, line ? 0.15f : 0.16f, hh);
         fr_part(2, &f, &t);
-        store(&s_mouth[k], 64, line ? 32 : 64, line ? GX_TF_I8 : GX_TF_RGB5A3, line ? SRC_ALPHA : SRC_RGBA, 0, FR_MOUTH_Y,
+        // painted lips are sheer: five bits of colour and three of alpha would speckle them
+        bool lips = k == 6 || k == 11;
+        store(&s_mouth[k], 64, line ? 32 : 64, line ? GX_TF_I8 : lips ? GX_TF_RGBA8 : GX_TF_RGB5A3, line ? SRC_ALPHA : SRC_RGBA, 0, FR_MOUTH_Y,
               line ? 0.15f : 0.16f, hh);
         s_mouth[k].line = line;
         return;
@@ -214,21 +223,6 @@ static void build_one(int k) {
                 fr_extra(FR_X_LINES, &f, &t);
                 store(s, 128, 64, GX_TF_I8, SRC_ALPHA, 0, -0.245f, 0.55f, 0.32f);
                 break;
-            case XS_STUBBLE:
-                target(&t, 128, 64, 0, -0.53f, 0.48f, 0.22f);
-                fr_extra(FR_X_STUBBLE, &f, &t);
-                store(s, 128, 64, GX_TF_I8, SRC_ALPHA, 0, -0.53f, 0.48f, 0.22f);
-                break;
-            case XS_SHADOW:
-                target(&t, 64, 32, 0, FR_MOUTH_Y + 0.058f, 0.16f, 0.08f);
-                fr_extra(FR_X_SHADOW, &f, &t);
-                store(s, 64, 32, GX_TF_I8, SRC_ALPHA, 0, FR_MOUTH_Y + 0.058f, 0.16f, 0.08f);
-                break;
-            case XS_GOATEE:
-                target(&t, 64, 128, 0, FR_GOATEE_Y, 0.29f, 0.3f);
-                fr_extra(FR_X_GOATEE, &f, &t);
-                store(s, 64, 128, GX_TF_I8, SRC_ALPHA, 0, FR_GOATEE_Y, 0.29f, 0.3f);
-                break;
             case XS_MOLE:
                 target(&t, 16, 16, 0.27f, FR_MOUTH_Y + 0.12f, 0.03f, 0.03f);
                 fr_extra(FR_X_MOLE, &f, &t);
@@ -244,6 +238,16 @@ static void build_one(int k) {
         return;
     }
     k -= XS_COUNT;
+    if (k < 2 * FR_FH_COUNT) {
+        int lip = k & 1, kind = k >> 1;
+        if (lip ? kind == FHS_STRAP : kind == FHS_STACHE) return;
+        const FhWindow* w = lip ? &FH_LIP : &FH_JAW[kind == FR_FH_STUBBLE ? FHS_STRAP : kind];
+        int tw = w->yaw > 1 ? 128 : 64;
+        fr_fhair(kind, lip, tw, 64, w->yaw, w->top, w->bottom, s_rgba);
+        store(&s_fh[lip][kind], tw, 64, GX_TF_IA8, SRC_RGBA, 0, 0, 1, 1);
+        return;
+    }
+    k -= 2 * FR_FH_COUNT;
     if (k == 0) {
         // far faces are a few pixels: two dark eyes and a mouth line on one sprite
         f.eyes = 1;
@@ -493,20 +497,13 @@ static void draw_head_dl(const Mesh* m) {
 // skin details for pass 2, in draw order
 typedef struct { const Sprite* s; GXColor k; } Layer2;
 static int detail_layers(const Peb* p, Layer2* L) {
-    int n = 0, fh = peb_facial_hair(p);
+    int n = 0;
     u8 e = p->extra;
     if (e & (PEB_EXTRA_BLUSH | PEB_EXTRA_FRECKLES)) {
         int k = (e & PEB_EXTRA_BLUSH) && (e & PEB_EXTRA_FRECKLES) ? XS_BOTH : (e & PEB_EXTRA_BLUSH) ? XS_BLUSH : XS_FRECKLES;
         L[n++] = (Layer2){&s_x[k], WHITE};
     }
-    GXColor h = peb_hair_color(p);
-    GXColor dark = rgb((u8)(h.r * 0.4f + 51 * 0.6f), (u8)(h.g * 0.4f + 41 * 0.6f), (u8)(h.b * 0.4f + 36 * 0.6f));
     if (e & PEB_EXTRA_LINES) L[n++] = (Layer2){&s_x[XS_LINES], rgb(120, 70, 56)};
-    if (fh == 3 || (e & PEB_EXTRA_STUBBLE)) L[n++] = (Layer2){&s_x[XS_STUBBLE], dark};
-    if (fh == 6) {
-        L[n++] = (Layer2){&s_x[XS_SHADOW], dark};
-        L[n++] = (Layer2){&s_x[XS_GOATEE], dark};
-    }
     if ((p->flags & PEB_FLAG_MOLE) && n < 6) L[n++] = (Layer2){&s_x[XS_MOLE], rgb(92, 58, 48)};
     int ns = peb_nose_style(p);
     if (ns >= 6 && n < 6) L[n++] = (Layer2){&s_x[ns == 6 ? XS_NOSE6 : XS_NOSE7], rgb(132, 76, 62)};
@@ -518,8 +515,12 @@ static int detail_layers(const Peb* p, Layer2* L) {
 static void detail_pass(const Peb* p, const Mesh* m, Mtx head_mtx) {
     Layer2 L[6];
     int n = detail_layers(p, L);
+    // a hair larger than the first pass: another mesh over the same surface has to win the depth test
+    Mtx k, big;
+    guMtxScale(k, 1.0015f, 1.0015f, 1.0015f);
+    mtx_mul(big, head_mtx, k);
     gfx_gloss(0.25f);
-    gfx_draw(g_pm.dummy, head_mtx, WHITE);   // loads the gloss lookup, its texture and colour
+    gfx_draw(g_pm.dummy, big, WHITE);   // loads the gloss lookup, its texture and colour
     bind_head(m);
     static const u32 MTX[6] = {GX_TEXMTX0, GX_TEXMTX1, GX_TEXMTX3, GX_TEXMTX4, GX_TEXMTX5, GX_TEXMTX6};
     GX_SetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_NRM, GX_TEXMTX2, GX_TRUE, GX_DTTMTX1);
@@ -542,7 +543,7 @@ static void detail_pass(const Peb* p, const Mesh* m, Mtx head_mtx) {
         GX_SetTevKAlphaSel(st, GX_TEV_KASEL_1);
         bool rgba = L[i].k.r == 255 && L[i].k.g == 255 && L[i].k.b == 255;
         int ki = -1;
-        // layers in the same colour (shadow + goatee) share one konst register
+        // layers in the same colour share one konst register
         for (int j = 0; j < nk; j++)
             if (!memcmp(&kc[j], &L[i].k, sizeof(GXColor))) ki = j;
         if (!rgba && ki < 0 && nk < 3) {
@@ -581,9 +582,7 @@ static void detail_pass(const Peb* p, const Mesh* m, Mtx head_mtx) {
 
 // ------------------------------------------------------------------ head draw
 
-void face_draw_head(const Peb* p, const Rig* r, int lod, Mtx head_mtx, GXColor skin, GXColor outline) {
-    (void)outline;
-    const Mesh* m = g_pm.head[peb_face_shape(p)][lod];
+void face_draw_head(const Peb* p, const Rig* r, const Mesh* m, const Mesh* second, int lod, Mtx head_mtx, GXColor skin) {
     if (!m || !m->dl_size) return;
     if (gfx_in_shadow_pass()) { lean_draw(m, head_mtx, WHITE); return; }
     lean_load(head_mtx);
@@ -615,7 +614,66 @@ void face_draw_head(const Peb* p, const Rig* r, int lod, Mtx head_mtx, GXColor s
     GX_SetNumTexGens(8);
     GX_SetNumTevStages(st - GX_TEVSTAGE0);
     draw_head_dl(m);
-    if (lod <= PL_FULL) detail_pass(p, m, head_mtx);
+    if (lod <= PL_FULL) detail_pass(p, second, head_mtx);
+}
+
+// ------------------------------------------------------------------ facial hair
+
+// how far an open mouth takes the chin's hair down with it, in radians
+static float jaw_drop(const Peb* p, PebFace face) {
+    switch (face) {
+        case FACE_HAPPY: return 0.02f;
+        case FACE_GRIN: return 0.055f;
+        case FACE_SURPRISED: return 0.045f;
+        case FACE_SHOUT: return 0.115f;
+        case FACE_AUTO: { int m = p->mouth % FR_MOUTH_STYLES; return m == 4 ? 0.035f : m == 1 ? 0.015f : 0; }
+        default: return 0;
+    }
+}
+
+static void fh_layer(const Mesh* m, Mtx head_mtx, const Sprite* s, float du, float dv, float ku, GXColor tint) {
+    if (!m || !s->ok) return;
+    Mtx t;
+    memset(t, 0, sizeof t);
+    t[0][0] = ku; t[0][3] = 0.5f - 0.5f * ku + du;
+    t[1][1] = 1; t[1][3] = dv;
+    GX_LoadTexMtxImm(t, GX_TEXMTX0, GX_MTX2x4);
+    GX_LoadTexObj((GXTexObj*)&s->obj, GX_TEXMAP1);
+    lean_draw(m, head_mtx, tint);
+}
+
+// blended over the finished face: strand tone * hair colour * light, outline in the alpha
+void facial_hair_draw(const Peb* p, PebFace face, int lod, Mtx head_mtx, GXColor tint) {
+    int fh = peb_facial_hair(p), k = fh_shell(fh), shape = peb_face_shape(p);
+    bool stubble = k < 0 && (fh == 3 || (p->extra & PEB_EXTRA_STUBBLE));
+    if ((k < 0 && !stubble) || gfx_in_shadow_pass()) return;
+    lean_dirty();
+    GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX0);
+    GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_SRTG, GX_TG_COLOR1, GX_IDENTITY);
+    tex_bind(&g_tex_ramp, GX_TEXMAP0);
+    tev(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP1, GX_COLORNULL);
+    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
+    cin(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_ZERO, GX_TEVPREV);
+    ain(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA, GX_TEVPREV);
+    u8 st = light_tev(GX_TEVSTAGE1, GX_TEXCOORD1, false);
+    GX_SetNumTexGens(2);
+    GX_SetNumTevStages(st - GX_TEVSTAGE0);
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(true, false);
+    float my = 0.012f * p->mouth_y, wide = maxf(1.0f, 1 + 0.035f * p->mouth_size);
+    if (stubble) {
+        // a natural shadow whatever the hair colour, on the meshes that lie flat on the skin
+        GXColor dark = color_lerp(tint, rgb(51, 41, 36), 0.6f);
+        const FhWindow* w = &FH_JAW[FHS_STRAP];
+        fh_layer(g_pm.fhair[FHS_STRAP][shape][lod], head_mtx, &s_fh[0][FR_FH_STUBBLE], 0, -jaw_drop(p, face) / (w->top - w->bottom), 1, dark);
+        fh_layer(g_pm.lip[FHS_CHIN][shape][lod], head_mtx, &s_fh[1][FR_FH_STUBBLE], 0, my / (FH_LIP.top - FH_LIP.bottom), 1 / wide, dark);
+        k = -1;
+    }
+    const FhWindow* j = &FH_JAW[k < 0 ? 0 : k];
+    if (k >= 0 && k != FHS_STACHE) fh_layer(g_pm.fhair[k][shape][lod], head_mtx, &s_fh[0][k], 0, (minf(my, 0.02f) - jaw_drop(p, face)) / (j->top - j->bottom), 1, tint);
+    if (k >= 0 && k != FHS_STRAP) fh_layer(g_pm.lip[k][shape][lod], head_mtx, &s_fh[1][k], 0, my / (FH_LIP.top - FH_LIP.bottom), 1 / wide, tint);
+    gfx_depth(true, true);
+    gfx_blend(BLEND_OFF);
 }
 
 // ------------------------------------------------------------------ studio icons
