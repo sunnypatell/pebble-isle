@@ -28,7 +28,7 @@ typedef struct {
 
 static const Skill SK[3] = {
     {1.0f, 1.6f, 0.6f, 1.15f, 4.6f, 46, 0.8f, 0.92f, 0.45f, 0.1f, 3.5f, 0.7f, 0.1f, 0.0f, 0.25f, 0.45f, 4.5f},
-    {0.55f, 0.9f, 0.34f, 0.55f, 7.5f, 26, 0.42f, 0.5f, 0.32f, 0.45f, 6.5f, 0.2f, 0.5f, 0.6f, 0.6f, 0.85f, 3.5f},
+    {0.55f, 0.9f, 0.34f, 0.55f, 7.5f, 26, 0.42f, 0.5f, 0.32f, 0.45f, 6.5f, 0.2f, 0.5f, 0.6f, 0.9f, 0.85f, 3.5f},
     {0.3f, 0.5f, 0.19f, 0.2f, 10.5f, 12, 0.2f, 0.34f, 0.24f, 0.8f, 9.0f, 0.07f, 1.4f, 0.95f, 0.9f, 1.0f, 2.5f},
 };
 
@@ -51,7 +51,7 @@ static const Arch AR[ARCH_COUNT + 1] = {
     {"Painter", 1.0f, 0.9f, 30, 2.4f, 6.5f, 0.7f, 0.0f, 0.0f, 0.0f, 1.0f, 330},
     {"Brawler", 1.3f, 1.0f, 90, 1.8f, 6.0f, 0.9f, 0.0f, 0.35f, 0.0f, 1.0f, 250},
     {"Sniper", 1.15f, 1.0f, 60, 4.0f, 7.0f, 0.8f, 2.2f, 0.0f, 0.0f, 1.0f, 380},
-    {"Lasso", 1.05f, 0.75f, 40, 2.2f, 6.5f, 0.8f, 0.0f, 0.0f, 0.4f, 1.4f, 300},
+    {"Lasso", 1.05f, 0.75f, 40, 2.2f, 6.5f, 0.8f, 0.0f, 0.0f, 0.95f, 1.4f, 300},
     {"All-rounder", 1.2f, 0.85f, 70, 2.0f, 6.8f, 1.0f, 0.0f, 0.05f, 0.2f, 1.4f, 300},
 };
 
@@ -118,7 +118,7 @@ static bool plan_loop(int slot, Brain* b, const Player* p) {
     float best = 0, bx = 0, bz = 0, br = 2.0f;
     for (int k = 0; k < 7; k++) {
         float a = rng_range(&b->rng, 0, TAU_F), d = rng_range(&b->rng, 1.6f, 3.6f);
-        float r = rng_range(&b->rng, 1.5f, 2.0f);
+        float r = rng_range(&b->rng, 1.5f, 1.85f);
         float cx = p->x + cosf(a) * d, cz = p->z + sinf(a) * d;
         if (arena_sdf(cx, cz) > -(r + 0.7f)) continue;
         bool ok = true;
@@ -133,13 +133,13 @@ static bool plan_loop(int slot, Brain* b, const Player* p) {
         if (v > best) { best = v; bx = cx; bz = cz; br = r; }
     }
     if (best < 70) return false;
-    // start on the ring point nearest to us, go all the way round and close the loop
+    // start on the ring point nearest to us, go all the way round and a good step past the start, so it closes
     float a0 = atan2f(p->z - bz, p->x - bx), dir = rng_f(&b->rng) < 0.5f ? 1.0f : -1.0f;
     b->np = 0;
-    for (int j = 0; j <= 12 && b->np < 16; j++) {
+    for (int j = 0; j <= 13 && b->np < 16; j++) {
         float t = a0 + dir * TAU_F * j / 11.5f;
-        b->path[b->np * 2] = bx + cosf(t) * br;
-        b->path[b->np * 2 + 1] = bz + sinf(t) * br;
+        b->path[b->np * 2] = bx + cosf(t) * br * 1.05f;
+        b->path[b->np * 2 + 1] = bz + sinf(t) * br * 1.05f;
         b->np++;
     }
     b->ip = 0;
@@ -174,11 +174,11 @@ static void choose_goal(int slot, Brain* b, const Player* p) {
             return;
         }
     }
-    // loops only pay off with room to run: a rival close by would just cut the ring
+    // a loop pays off with room to run and while the ink refills: no bombs fly from one
     float nearest = 1e9f;
     for (int j = 0; j < g_pg.n; j++)
         if (j != slot) nearest = minf(nearest, d2(g_pg.pl[j].x, g_pg.pl[j].z, p->x, p->z));
-    if (ar->loop > 0 && b->goal != GOAL_LOOP && nearest > 3.0f * 3.0f && rng_f(&b->rng) < ar->loop * sk->loop_skill && plan_loop(slot, b, p)) return;
+    if (ar->loop > 0 && p->ink < 0.5f && b->goal != GOAL_LOOP && nearest > 2.4f * 2.4f && rng_f(&b->rng) < ar->loop * sk->loop_skill && plan_loop(slot, b, p)) return;
 
     float best = -1, bx = p->x, bz = p->z;
     int best_pk = -1, best_reg = -1;
@@ -371,7 +371,7 @@ void ai_update(int slot, VPad* out) {
         }
         float gd = sqrtf(d2(b->gx, b->gz, p->x, p->z));
         bool pk_gone = b->goal == GOAL_PICKUP && !g_pg.pk[b->goal_pk].alive;
-        bool loop_done = b->goal == GOAL_LOOP && (b->ip >= b->np - 1 && gd < 0.7f);
+        bool loop_done = b->goal == GOAL_LOOP && (b->ip >= b->np - 1 && gd < 0.5f);
         bool loop_busy = b->goal == GOAL_LOOP && !loop_done && b->goal_t > 0;
         if ((!loop_busy && (b->think_t <= 0 || gd < 0.9f)) || pk_gone || loop_done) {
             // easy cpus stop and look around when they reach a spot, the way a kid would
@@ -380,10 +380,14 @@ void ai_update(int slot, VPad* out) {
         }
         while (b->ip < b->np - 1) {
             float wx = b->path[b->ip * 2], wz = b->path[b->ip * 2 + 1];
-            if (d2(wx, wz, p->x, p->z) > (b->goal == GOAL_LOOP ? 0.55f * 0.55f : 0.7f * 0.7f)) break;
+            float to = d2(wx, wz, p->x, p->z);
+            // on a loop a waypoint also counts once we are past it, however wide we took the bend
+            if (to > 0.7f * 0.7f && !(b->goal == GOAL_LOOP && d2(b->path[b->ip * 2 + 2], b->path[b->ip * 2 + 3], p->x, p->z) < to)) break;
             b->ip++;
         }
-        float nx = b->path[b->ip * 2], nz = b->path[b->ip * 2 + 1];
+        // on a loop the hand leads by a waypoint or two: pointing right at the feet would slow them to a walk
+        int at = b->goal == GOAL_LOOP && b->ip + 1 < b->np ? b->ip + 1 : b->ip;
+        float nx = b->path[at * 2], nz = b->path[at * 2 + 1];
         incoming(slot, b, p);
 
         if (b->mode == HAND_NAV) {
