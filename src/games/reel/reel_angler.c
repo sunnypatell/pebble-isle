@@ -273,7 +273,7 @@ void anglers_init(const MatchSetup* s, int ladder_style) {
         A->skill = A->human ? bot_skill : s->cpu_skill;
         float spacing = 2.75f;
         // p1 on the screen's left (the pier's east); odd line-ups clear the middle rail post
-        A->at = v3(PIER_CX - (i - (n - 1) * 0.5f) * spacing + ((n & 1) ? 1.72f : 0.0f), DECK_Y, STAND_Z);
+        A->at = v3(PIER_CX - (i - (n - 1) * 0.5f) * spacing + (n == 1 ? 1.72f : n == 3 ? 0.42f : 0), DECK_Y, STAND_Z);
         A->yaw = 0;
         pose_reset(&A->pose);
         A->pose.anim = PEB_IDLE;
