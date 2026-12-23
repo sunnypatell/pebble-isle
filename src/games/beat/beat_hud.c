@@ -295,7 +295,7 @@ static void draw_grade(int i) {
         snprintf(n, sizeof n, "%d", P->combo % 1000);
         float pop = P->combo % 10 == 0 ? 1 - saturate(P->grade_t / 0.3f) : 0;
         text_font(FONT_DISPLAY);
-        text_draw(n, L.hx, L.hy + 29, 17 * (1 + 0.45f * pop), ALIGN_CENTER, color_lerp(rgb(255, 240, 222), rgb(255, 206, 96), pop), ink);
+        text_draw(n, L.hx, L.hy + (L.dy < -0.2f ? 25 : 29), 17 * (1 + 0.45f * pop), ALIGN_CENTER, color_lerp(rgb(255, 240, 222), rgb(255, 206, 96), pop), ink);
         text_font(FONT_UI);
     }
 }

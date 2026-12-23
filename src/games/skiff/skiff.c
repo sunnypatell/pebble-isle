@@ -1066,7 +1066,6 @@ static void draw_coaching(void) {
 
 static void draw_hud(void) {
     d2_begin();
-    draw_tags();
     draw_announce();
     draw_cursors();
     float lim = s_solo ? MISSION_TIME : ROUND_TIME;
@@ -1081,6 +1080,7 @@ static void draw_hud(void) {
             snprintf(r, sizeof r, "ROUND %d", s_round + 1);
             hud_banner(r, s_pt, rgb(41, 182, 236));
         }
+        draw_tags();   // over the round banner, which would cut the far boats' names in half
     } else if (s_phase == PH_PLAY && s_pt < 1.0f && s_round == 0) {
         hud_countdown(INTRO_TIME + s_pt);
     }

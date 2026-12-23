@@ -215,9 +215,9 @@ static void build_hull(void) {
     sk_cyl(v3(0, DECK_Y, PIVOT_Z), 0.15f, PIVOT_Y - DECK_Y - 0.02f, 12, rgb(150, 112, 56), true);
     sk_cyl(v3(0, DECK_Y, PIVOT_Z), 0.2f, 0.04f, 12, rgb(120, 90, 48), true);
     for (int s = -1; s <= 1; s += 2) {
-        sk_trs(m, v3(s * 0.36f, 0.52f, 0.25f), v3(0, 0, 0), v3(0.14f, 0.035f, 0.04f));
+        sk_trs(m, v3(s * 0.535f, 0.49f, 0.25f), v3(0, 0, 0), v3(0.04f, 0.035f, 0.14f));
         mb_box(m, rgb(190, 190, 186));
-        sk_trs(m, v3(s * 0.36f, 0.5f, -0.85f), v3(0, 0, 0), v3(0.14f, 0.035f, 0.04f));
+        sk_trs(m, v3(s * 0.535f, 0.49f, -0.85f), v3(0, 0, 0), v3(0.04f, 0.035f, 0.14f));
         mb_box(m, rgb(190, 190, 186));
     }
     // fenders hung over the side
@@ -230,9 +230,9 @@ static void build_hull(void) {
 
     // navigation lights: port red, starboard green, a white stern light
     mb_begin(0);
-    sk_trs(m, v3(-0.33f, 0.56f, 0.62f), v3(0, 0, 0), v3(0.035f, 0.035f, 0.035f));
+    sk_trs(m, v3(-0.495f, 0.53f, 0.62f), v3(0, 0, 0), v3(0.035f, 0.035f, 0.035f));
     mb_sphere(m, 6, 4, rgb(255, 70, 60));
-    sk_trs(m, v3(0.33f, 0.56f, 0.62f), v3(0, 0, 0), v3(0.035f, 0.035f, 0.035f));
+    sk_trs(m, v3(0.495f, 0.53f, 0.62f), v3(0, 0, 0), v3(0.035f, 0.035f, 0.035f));
     mb_sphere(m, 6, 4, rgb(90, 255, 140));
     s_m_lights = mb_end();
 

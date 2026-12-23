@@ -1234,7 +1234,9 @@ static void camera_for_frame(void) {
         fov = 34;
     } else if (s_phase == PH_TALLY || (s_phase == PH_FINISH && s_pt > 1.2f)) {
         float u = ease_in_out(saturate((s_phase == PH_TALLY ? s_pt + 1.2f : s_pt - 1.2f) / 1.4f));
-        eye = v3_lerp(eye, v3(0, 2.1f, 3.6f * g_cam_k), u);
+        // a 4:3 picture is narrower: stand back until the players at both ends fit
+        float a = maxf(1.0f, (16.0f / 9.0f) / (UI_W / 480.0f));
+        eye = v3_lerp(eye, v3(0, 2.1f * a, 3.6f * g_cam_k * a), u);
         tgt = v3_lerp(tgt, v3(0, 0.0f, 0.0f), u);
         fov = lerpf(fov, 40, u);
     }

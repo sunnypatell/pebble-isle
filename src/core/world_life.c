@@ -3148,6 +3148,11 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
         Agent* a = &L->ag[L->vis[k]];
         if (a->tier == 1) { a->tier = 2; nA--; nB++; }
     }
+    // still over: a plainer figure beats a dot, however tall
+    for (int k = nv - 1; k >= 0 && COST_T() > bt && nB < FIGB_CHUNKS * FIGB_PER; k--) {
+        Agent* a = &L->ag[L->vis[k]];
+        if (a->tier == 1) { a->tier = 2; nA--; nB++; }
+    }
     // over budget (a wide aerial): far figures become dots, the farthest dots drop out
     for (int k = nv - 1; k >= 0 && (COST_T() > bt || COST_D() > bd); k--) {
         Agent* a = &L->ag[L->vis[k]];
@@ -3562,7 +3567,9 @@ static void find_room(void) {
     s_scene += (float)cost - *w;
     *w = cost;
     s_view++;
-    float want = clampf((FRAME_TRI_CAP - s_scene) / s_nview, 1500.0f / s_nview, (float)BUDGET_T[0]);
+    // an audience gathered round a game always has bodies, even when the scene fills the frame
+    float least = s_focus_on ? 3000.0f : 1500.0f;
+    float want = clampf((FRAME_TRI_CAP - s_scene) / s_nview, least / s_nview, (float)BUDGET_T[0]);
     if (want < s_room) s_room = want;
     else if (first) s_room = s_room_age == 1 ? want : approach(s_room, want, 3.0f);
 }
@@ -3681,6 +3688,8 @@ void world_draw_life(void) {
     // far away: a shirt-coloured body and a head, as camera-facing sprites
     if (s_ndot) {
         gfx_blend(BLEND_ALPHA);
+        // clear corners must not write depth, or whatever is drawn later leaves a box there
+        gfx_alpha_cutout(true);
         gfx_quads_begin(&g_tex_dot, s_ndot * 2);
         int n = 0;
         for (int k = 0; k < s_nag && n < s_ndot; k++) {
@@ -3696,6 +3705,7 @@ void world_draw_life(void) {
             gfx_quad(v3(0, -500, 0), 0.01f, 0.01f, 0, rgba(0, 0, 0, 0));
         }
         gfx_quads_end();
+        gfx_alpha_cutout(false);
         gfx_blend(BLEND_OFF);
     }
     if (det) fence = gfx_fence();

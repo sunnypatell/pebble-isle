@@ -3558,7 +3558,7 @@ static void draw_ladder_hud(void) {
     snprintf(buf, sizeof buf, "STAGE %d / %d", s_stage + 1, (int)N_STAGES);
     text_draw(buf, x + 51, y + 12, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw("Tries", x + w - 54, y + 13, 12, ALIGN_RIGHT, rgb(100, 106, 124), NO_OUTLINE);
+    text_draw("Tries", x + w - 51, y + 13, 11, ALIGN_RIGHT, rgb(100, 106, 124), NO_OUTLINE);
     for (int k = 0; k < 3; k++) d2_circle(x + w - 42 + k * 14, y + 13, 4.5f, k < s_tries ? C_ORANGE : rgba(40, 46, 64, 50));
     draw_fit(st->goal, x + 12, y + 39, 16, w - 24, ALIGN_LEFT, rgb(40, 46, 62));
     int need, have = stage_progress(&need);
@@ -3585,7 +3585,7 @@ static void draw_stage_card(void) {
     const Stage* st = &STAGES[s_stage];
     float len = s_stage == s_stage0 ? INTRO_TIME : 1.8f;
     float a = saturate(s_pt / 0.25f) * (1 - smoothstep(len - 0.3f, len, s_pt));
-    float w = 380, h = 100, x = UI_W * 0.5f - w * 0.5f + (1 - ease_out_cubic(saturate(s_pt / 0.3f))) * 24, y = 286;
+    float w = 380, h = 100, x = UI_W * 0.5f - w * 0.5f + (1 - ease_out_cubic(saturate(s_pt / 0.3f))) * 24, y = 270;
     panel(x, y, w, h, a);
     d2_skew_rect(x, y, 150, 30, 8, with_alpha(C_NAVY, a));
     text_font(FONT_DISPLAY);
