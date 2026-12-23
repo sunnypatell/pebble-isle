@@ -478,12 +478,16 @@ static void at(Mtx m, V3 org, float x, float y, float z, float yaw, float s) {
 // corner lamps, mid posts and bunting on the far and side edges (the near edge stays open for the camera)
 static const float CORNER_P = 9.78f, MID_P = 10.78f;
 
-void art_draw_arena(V3 org, float t) {
+void art_draw_floor(V3 org) {
     Mtx m;
     at(m, org, 0, 0.0f, 0, 0, 1);
     gfx_draw_tex2(s_m[M_FLOOR], m, &s_pave, &s_grain, PAVE_UNITS, WHITE, true);
     gfx_draw_tex2(s_m[M_RING], m, &g_tex_white, &s_grain, PAVE_UNITS, WHITE, true);
     gfx_draw_tex2(s_m[M_CURB], m, &g_tex_white, &s_grain, PAVE_UNITS * 2, WHITE, true);
+}
+
+void art_draw_arena(V3 org, float t) {
+    Mtx m;
     for (int c = 0; c < 4; c++) {
         float sx = (c & 1) ? 1 : -1, sz = (c & 2) ? 1 : -1;
         at(m, org, sx * CORNER_P, 0, sz * CORNER_P, 0, 1);

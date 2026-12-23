@@ -207,6 +207,7 @@ bool  nav_free_point(float* x, float* z);
 // ---- paint_art.c: meshes, props and decal drawing ----
 void art_init(void);
 void art_free(void);
+void art_draw_floor(V3 org);
 void art_draw_arena(V3 org, float t);
 void art_draw_obstacles(V3 org, const Obstacle* obs, int n, float t, GXColor water);
 void art_prop_shadows(V3 org, const Obstacle* obs, int n);

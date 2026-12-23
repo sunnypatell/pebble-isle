@@ -99,6 +99,7 @@ bool arena_point_solid(float x, float z, float pad);
 bool arena_point_masonry(float x, float z);
 void arena_meshes_build(void);
 void arena_meshes_free(void);
+void arena_draw_basin(void);
 void arena_draw(float t);
 void arena_draw_glows(float t);
 // moves the booms for the round clock; returns true on the frame they start to swing

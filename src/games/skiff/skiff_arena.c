@@ -718,11 +718,16 @@ void arena_meshes_free(void) {
     s_m_stone = s_m_coping = s_m_iron = s_m_deck = s_m_floats = s_m_piles = s_m_glass = s_m_tyres = s_m_crates = s_m_barrels = NULL;
 }
 
-void arena_draw(float t) {
+void arena_draw_basin(void) {
     Mtx m;
     mtx_trs(m, g_org, 0, v3(1, 1, 1));
     sk_draw(s_m_stone, m, &g_tx_stone, WHITE);
     sk_draw(s_m_coping, m, &g_tx_coping, WHITE);
+}
+
+void arena_draw(float t) {
+    Mtx m;
+    mtx_trs(m, g_org, 0, v3(1, 1, 1));
     gfx_gloss(0.6f);
     gfx_cull(GX_CULL_NONE);
     gfx_draw(s_m_weed, m, WHITE);

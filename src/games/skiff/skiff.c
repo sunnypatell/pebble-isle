@@ -1165,6 +1165,13 @@ static void draw(void) {
     pf_begin();
     world_draw_sky();
     pf_mark(PF_SKY);
+    // the basin first: the island under it is then dropped before it is textured
+    V3 sun;
+    GXColor sun_col, amb;
+    gfx_sun_get(&sun, &sun_col, &amb);
+    key_light_apply();
+    arena_draw_basin();
+    gfx_sun(sun, sun_col, amb);
     world_draw_island();
     pf_mark(PF_ISLAND);
     key_light_apply();

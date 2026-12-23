@@ -190,6 +190,7 @@ void art_bake(Mesh* m, int mat, Mtx xf);  // bakes light into vertex colours (xf
 void art_lathe(V3 base, const float* r, const float* y, const GXColor* col, int n, int seg);
 void art_init(const GXColor* mallet_cols, int nmal);
 void art_free(void);
+void art_draw_table_body(void);
 void art_draw_table(void);             // table, reflections and the bodies on it
 void art_draw_bodies(void);            // pucks and mallets as they stand (shadow casters too)
 // real shadow slots for the bodies, -1 = fall back to a blob (set by puck.c before drawing)

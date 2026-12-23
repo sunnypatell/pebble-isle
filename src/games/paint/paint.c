@@ -1550,6 +1550,8 @@ static void draw_world(void) {
     gfx_viewport_full();
     gfx_camera(&cam);
     world_draw_sky();
+    // the floor first: the island under it is then dropped before it is textured
+    art_draw_floor(G.org);
     world_draw_island();
     art_draw_arena(G.org, G.phase_t + G.count_t);
     grid_draw(G.org);

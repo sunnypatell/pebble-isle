@@ -1526,6 +1526,8 @@ static void draw(void) {
     draw_shadow_casters();
     camera_for_frame();
     world_draw_sky();
+    // the table first: the island behind it is then dropped before it is textured
+    art_draw_table_body();
     world_draw_island();
     art_draw_table();
     draw_pebs();

@@ -1425,6 +1425,8 @@ static void draw(void) {
     scene_draw_casters();
     scene_camera();
     world_draw_sky();
+    // the court first: the island under it is then dropped before it is textured
+    art_draw_bed();
     world_draw_island();
     draw_world();
     world_draw_sea(0);

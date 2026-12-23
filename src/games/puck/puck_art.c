@@ -1000,6 +1000,20 @@ void art_draw_bodies(void) {
     }
 }
 
+void art_draw_table_body(void) {
+    gfx_blend(BLEND_OFF);
+    gfx_depth(true, true);
+    gfx_cull(GX_CULL_BACK);
+    tbl_tex(s_m_frame, &s_tx_walnut, 6);
+    tbl_tex(s_m_lip, &s_tx_walnut, 6);
+    gfx_gloss(0.9f);
+    tbl_draw(s_m_rod, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
+    tbl_draw(s_m_brass, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
+    gfx_gloss(0);
+    tbl_draw(s_m_chute, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
+    tbl_draw(s_m_cavity, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
+}
+
 void art_draw_table(void) {
     gfx_cull(GX_CULL_BACK);
     // deck shadow first so the legs stand in it
@@ -1008,19 +1022,11 @@ void art_draw_table(void) {
     tbl_draw(s_m_deckshade, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
-
-    tbl_tex(s_m_frame, &s_tx_walnut, 6);
-    tbl_tex(s_m_lip, &s_tx_walnut, 6);
-    gfx_gloss(0.9f);
-    tbl_draw(s_m_rod, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
-    tbl_draw(s_m_brass, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
     gfx_gloss(0.45f);
     tbl_draw(s_m_legs, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
     gfx_gloss(0);
-    tbl_draw(s_m_chute, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
 
     // the mirror world under the lacquer: sky, rails and every body, flipped through the surface
-    tbl_draw(s_m_cavity, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
     {
         Mtx w;
         local_mtx(w, v3(0, 0, 0), 0, v3(1, 1, 1));

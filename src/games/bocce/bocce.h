@@ -296,6 +296,7 @@ void hud_reset(void);
 // bocce_art.c
 void art_init(void);
 void art_free(void);
+void art_draw_bed(void);
 void art_draw_court(void);                       // sand, ropes, log, plank, footprints, grooves
 void art_draw_balls(void);                       // the balls on the sand (and in flight), with shadows
 void art_draw_ball_at(int owner, V3 p, float spin_t, float scale);   // a ball in a hand or a tray

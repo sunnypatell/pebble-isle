@@ -835,6 +835,12 @@ static void draw_local_tex(const Mesh* m, const Texture* t, const Texture* detai
     else gfx_draw_tex(m, g_court, t, tint, lit);
 }
 
+void art_draw_bed(void) {
+    gfx_blend(BLEND_OFF);
+    gfx_depth(true, true);
+    draw_local_tex(s_m_bed, &s_tx_bed, &s_tx_grain, 13, WHITE, false);
+}
+
 void art_draw_court(void) {
     if (g_ph.ngroove != s_groove_n || g_ph.groove_head != s_groove_h) {
         groove_upload();
@@ -844,7 +850,6 @@ void art_draw_court(void) {
     gfx_blend(BLEND_ALPHA);
     draw_local_tex(s_m_margin, &s_tx_ripple, &s_tx_grain, 13, WHITE, false);
     gfx_blend(BLEND_OFF);
-    draw_local_tex(s_m_bed, &s_tx_bed, &s_tx_grain, 13, WHITE, false);
     gfx_draw_soft(s_m_props, g_court, WHITE);
     gfx_draw_soft(s_m_scatter, g_court, WHITE);
     gfx_draw_soft(s_m_camp, g_court, WHITE);
