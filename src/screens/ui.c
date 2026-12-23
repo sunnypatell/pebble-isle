@@ -351,8 +351,12 @@ float ui_row_fit(const char* const* s, int n, float size, float max_w) {
     return size;
 }
 
+// the smallest capitals a small tv still shows from the sofa
+#define CAPS_MIN 14.0f
+
 float ui_caps_width(const char* s, float size) {
     char up[96];
+    size = maxf(size, CAPS_MIN);
     upper(up, sizeof up, s);
     int n = strlen(up);
     float total = 0;
@@ -362,6 +366,7 @@ float ui_caps_width(const char* s, float size) {
 
 void ui_caps(const char* s, float x, float y, float size, int align, GXColor fill) {
     char up[96];
+    size = maxf(size, CAPS_MIN);
     upper(up, sizeof up, s);
     float track = size * 0.12f, total = 0;
     int n = strlen(up);
