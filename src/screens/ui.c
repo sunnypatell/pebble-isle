@@ -83,7 +83,7 @@ static float s_own_x[MAX_PLAYERS], s_own_y[MAX_PLAYERS];
 bool ui_pointing(void) { return s_pointing; }
 
 // somebody else's d-pad doesn't take the pointer out of this player's hand
-static bool aims(int c) { return g_pad[c].ptr_valid && (s_pointing || s_aims[c]); }
+bool ui_aims(int c) { return g_pad[c].ptr_valid && (s_pointing || s_aims[c]); }
 
 // a remote held still jitters by a few pixels: only a move away from where the d-pad took over counts
 void ui_input_tick(void) {
@@ -175,7 +175,7 @@ int ui_nav(UiNav* nav) {
     float lead = -1;
     for (int c = 0; c < MAX_PLAYERS; c++) {
         const Pad* p = &g_pad[c];
-        if (!pad_ok(nav->pad, c) || !aims(c)) continue;
+        if (!pad_ok(nav->pad, c) || !ui_aims(c)) continue;
         int h = hit(nav, p->px, p->py);
         if (!can_focus(nav, h)) continue;
         float m = fabsf(p->pvx) + fabsf(p->pvy) + (h == nav->focus ? 0.6f : 0);
@@ -206,7 +206,8 @@ int ui_nav(UiNav* nav) {
             if (nf >= 0) nav->last = nf;
         } else if (g_pad[c].down & BTN_A) {
             int target = -1;
-            if (aims(c)) target = hit(nav, g_pad[c].px, g_pad[c].py);
+            bool aim = ui_aims(c);
+            if (aim) target = hit(nav, g_pad[c].px, g_pad[c].py);
             else if (nav->dpad && steers) target = nav->focus;
             if (target < 0 && nav->fallback >= 0 && nav->b[nav->fallback].enabled) target = nav->fallback;
             if (target >= 0 && target < nav->n) {
@@ -214,6 +215,7 @@ int ui_nav(UiNav* nav) {
                 if (nav->b[target].enabled) {
                     clicked = target;
                     nav->clicked_pad = c;
+                    nav->clicked_aim = aim;
                     nav->focus = target;
                     if (nav->b[target].confirm) sfx_play(SFX_UI_CONFIRM, 0.8f, 1, 0);
                     else if (!nav->quiet_click) sfx_play(SFX_UI_SELECT, 0.75f, 1, 0);

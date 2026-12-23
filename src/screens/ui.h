@@ -84,12 +84,14 @@ typedef struct {
     bool   silent;           // no hover sounds
     bool   quiet_click;      // the caller plays its own sound for a click
     int    clicked_pad;      // pad that produced the last click
+    bool   clicked_aim;      // that click came from its pointer, not from the d-pad's highlight
     int    last;             // where the d-pad picks up again after the pointer moved off
     int    fallback;         // clicked by an A that points at nothing: a screen's one way on, else -1
 } UiNav;
 
 // shared by every screen, so A never acts on a d-pad highlight while someone points somewhere else
 bool ui_pointing(void);
+bool ui_aims(int c);                   // the same for one remote
 void ui_input_tick(void);              // once per frame, from ui_frame_begin
 
 void ui_nav_init(UiNav* nav, UiBtn* b, int n, int focus, int pad);

@@ -500,7 +500,7 @@ static void pointers_update(void) {
             s_hold[c] = on_button ? -1 : DT;
             s_trail_x[c] = p->px;
             s_trail_y[c] = p->py;
-            if (!on_button && ui_pointing()) {
+            if (!on_button && ui_aims(c)) {
                 launch(p->px, p->py, any_kind(), rng_range(&s_rng, 0.8f, 1.15f));
                 input_rumble(c, 3);
             }

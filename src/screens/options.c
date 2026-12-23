@@ -185,7 +185,7 @@ static void update(void) {
     int by = maxf(0, s_nav.clicked_pad);
     if (k == O_RUMBLE) set_rumble(!g_save.rumble, by);
     if (k == O_STEADY) set_steady(!g_save.steady);
-    if (k == O_COLORS) step_colors(!s_nav.dpad && g_pad[by].px < step_x() + STEP_W * 0.5f && g_pad[by].px > step_x() - 8 ? -1 : 1);
+    if (k == O_COLORS) step_colors(s_nav.clicked_aim && g_pad[by].px < step_x() + STEP_W * 0.5f && g_pad[by].px > step_x() - 8 ? -1 : 1);
     if (k == O_ERASE) ui_confirm_open(&s_conf, "Erase all save data?", "Your Pebs, medals, records and trophies will be deleted. Your options stay. This can't be undone.", "Erase", "Cancel", true);
     if (k == O_BACK) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); app_goto(&scene_menu); }
 }
