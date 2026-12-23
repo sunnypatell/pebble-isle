@@ -129,7 +129,7 @@ static const float LAMP_X[N_LAMPS] = {4.75f, 2.85f, -2.85f, -4.75f};
 #define C_ACCENT   rgb(41, 182, 236)
 #define C_INK      rgb(28, 32, 44)
 
-enum { PH_INTRO, PH_PLAY, PH_TIMEUP, PH_CLEAR, PH_MISS, PH_TALLY, PH_DONE };
+enum { PH_INTRO, PH_PLAY, PH_TIMEUP, PH_CLEAR, PH_MISS, PH_TALLY };
 enum { TK_TIKI, TK_STONE, TK_PUFFER, TK_DUCK, TK_FISH, TK_LAMP, TK_COUNT };
 enum { MV_POP, MV_RAIL, MV_LEAP, MV_SWING };
 enum { SURF_TARGET, SURF_WHEEL, SURF_SOLID, SURF_SKY };
@@ -3181,7 +3181,6 @@ static bool update(void) {
             break;
         case PH_TALLY:
             if (s_pt >= TALLY_TIME || skip) {
-                s_phase = PH_DONE;
                 if (test_active()) {
                     test_expect(count_alive_cocos() == 0, "coconuts still alive at the end");
                     log_summary();
@@ -3331,7 +3330,7 @@ static void draw_world(void) {
         thrower_world(i, w);
         peb_draw(&s_set.peb[i], &P->pose, w);
         V3 hp;
-        if (P->cd < 0.12f && s_phase != PH_TALLY && s_phase != PH_DONE && palm(i, &hp)) {
+        if (P->cd < 0.12f && s_phase != PH_TALLY && palm(i, &hp)) {
             float k = ease_out_cubic(1 - P->cd / 0.12f);
             draw_tx(s_m_coco, hp, V(0.35f, 0.4f, 0.2f), V(k, k, k), &s_tx_wood, 2, WHITE, true);
             draw_m(s_m_band, hp, V(0.35f, 0.4f, 0.2f), V(k, k, k), PLAYER_COLORS[i]);
