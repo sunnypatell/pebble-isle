@@ -559,10 +559,14 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
 
     Mtx wh[2];
     float ka = b.limb_w * sqrtf(b.upper_arm / LIMB_LEN_UPPER_ARM);
+    // an elbow folds to 45 degrees: any tighter and the forearm goes into its own short sleeve
+    float fold = sqrtf(b.upper_arm * b.upper_arm + b.forearm * b.forearm - 1.4142f * b.upper_arm * b.forearm);
     for (int i = 0; i < 2; i++) {
         float s = i ? 1.0f : -1.0f;
         V3 sh = mtx_apply(bl, v3(s * b.shoulder_x, sy, 0));
-        V3 hand = mtx_apply(bl, r.hand[i]);
+        V3 hand = mtx_apply(bl, r.hand[i]), reach = v3_sub(hand, sh);
+        float len = v3_len(reach);
+        if (len < fold && len > 1e-4f) hand = v3_add(sh, v3_scale(reach, fold / len));
         V3 pole = mtx_apply_dir(bl, r.elbow_pole[i]), plane;
         V3 el = limb_ik(sh, &hand, b.upper_arm, b.forearm, pole, &plane);
         if (inst) inst->hand_w[i] = mtx_apply(c.root, hand);

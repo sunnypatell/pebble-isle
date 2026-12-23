@@ -321,6 +321,7 @@ static void short_sleeve(int side, int seg, int lod) {
         {F, INK_SKIN, PL_MED, 0, 0.0780f, 0.0236f, 0.0244f, 0, 0, 1}, {F, INK_SKIN, PL_FULL, 0, 0.1270f, 0.0182f, 0.0192f, 0, 0, 1},
         {F, INK_SKIN, PL_FAR, 0, 0.1490f, 0.0116f, 0.0146f, 0, 0, 1},   // ends inside the hand
     };
+    if (lod == PL_FAR) r[8].y = 0.0880f, r[8].rx = 0.0390f, r[8].rz = 0.0410f;   // no lip far away: the arm itself closes the sleeve
     loft(r, ARRAY_LEN(r), seg, lod);
 }
 
