@@ -57,12 +57,33 @@ static const float GP_PACE[3] = {17.0f, 22.0f, 26.0f};
 typedef struct { u32 magic; float best[GL_STAGES + 1]; u8 medal[GL_STAGES + 1]; } LadderSave;
 static LadderSave s_save;
 
+static bool s_ladder_read;           // s_save holds everything the card has
+
+// what was flown without a card, or with one that was out just then, counts beside what is on it
 static void ladder_load(void) {
-    memset(&s_save, 0, sizeof s_save);
-    if (storage_read(SAVE_STAGES, &s_save, sizeof s_save) != (int)sizeof s_save || s_save.magic != LADDER_MAGIC) {
+    static u32 erased;
+    if (erased != save_erased()) {
+        erased = save_erased();
+        s_ladder_read = false;
         memset(&s_save, 0, sizeof s_save);
-        s_save.magic = LADDER_MAGIC;
     }
+    if (s_ladder_read) return;
+    LadderSave card;
+    s_ladder_read = storage_read(SAVE_STAGES, &card, sizeof card) == (int)sizeof card && card.magic == LADDER_MAGIC;
+    s_save.magic = LADDER_MAGIC;
+    for (int i = 0; s_ladder_read && i <= GL_STAGES; i++) {
+        u32 bits;
+        memcpy(&bits, &card.best[i], sizeof bits);
+        bool timed = bits && bits <= 0x45610000u;   // up to an hour; as bits, since fast math can't tell a nan
+        if (timed && (s_save.best[i] <= 0 || card.best[i] < s_save.best[i])) s_save.best[i] = card.best[i];
+        if (card.medal[i] <= MEDAL_GOLD && card.medal[i] > s_save.medal[i]) s_save.medal[i] = card.medal[i];
+    }
+}
+
+static void ladder_store(void) {
+    ladder_load();
+    if (!s_ladder_read) storage_keep(SAVE_STAGES, SAVE_STAGES_UNREAD);
+    s_ladder_read = storage_write(SAVE_STAGES, &s_save, sizeof s_save);
     // no checksum here: a damaged byte must not become a medal that does not exist or a time nobody can beat
     for (int i = 0; i <= GL_STAGES; i++) {
         int cs = gl_centis(s_save.best[i]);
@@ -585,7 +606,7 @@ static void stage_result(void) {
                 if (gl_centis(eff) <= gl_centis(g.target[m])) g.medal = m + 1;
         if (s_save.best[g.stage] <= 0 || eff < s_save.best[g.stage]) s_save.best[g.stage] = eff;
         if (g.medal > s_save.medal[g.stage]) s_save.medal[g.stage] = (u8)g.medal;
-        storage_write(SAVE_STAGES, &s_save, sizeof s_save);
+        ladder_store();
         test_log("glide: stage %d result time %.2f penalty %.2f effective %.2f place %d medal %d", g.stage, r->finish_time, g.penalty, eff,
                  r->finish_place, g.medal);
         if (g.medal >= 3) fx_burst(FX_CONFETTI, v3_add(r->pos, v3(0, 3, 0)), gl_fxn(40), 8, WHITE, 0.3f);

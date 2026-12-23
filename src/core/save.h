@@ -49,6 +49,7 @@ void save_load(void);
 // fully on the card. false when there is nothing to write to
 bool save_commit(void);
 void save_reset(void);               // factory defaults, committed, and no older copy left (options "erase save")
+u32  save_erased(void);              // how often that happened: what a game loaded before it is void
 bool save_available(void);           // false without a card, or when it takes no more writes
 bool save_card(void);                // there is a card, whatever became of the last save
 bool save_busy(void);                // a save is still on its way: save_available tells how it went after that

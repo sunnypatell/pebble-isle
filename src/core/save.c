@@ -16,6 +16,7 @@
 
 SaveData g_save;
 static bool s_from_backup, s_kept;
+static u32 s_erased;
 
 static u32 crc32(const void* data, size_t n) {
     const u8* p = data;
@@ -109,6 +110,7 @@ void save_reset(void) {
     // first: a card that was out for a moment only answers again after a write
     save_commit();
     for (int i = 0; i < ARRAY_LEN(OLDER); i++) storage_remove(OLDER[i]);
+    s_erased++;
 }
 
 bool save_available(void) { return storage_available(); }
@@ -116,6 +118,7 @@ bool save_card(void) { return storage_mounted(); }
 bool save_busy(void) { return storage_busy(); }
 bool save_restored_from_backup(void) { return s_from_backup; }
 bool save_kept_unread(void) { return s_kept && !s_from_backup; }
+u32  save_erased(void) { return s_erased; }
 
 int save_record(const char* id) {
     for (int i = 0; i < RECORD_MAX; i++)
