@@ -99,7 +99,7 @@ static void s_draw(void) {
     float px = m, py = UI_TOP;
     bool ws = UI_W > 700;
     float pa = ui_appear(0.04f), pe = ease_out_cubic(pa);
-    int maxpts = 4 * g_flow.length;
+    int maxpts = 4 * g_flow.length + 4;
     float grow = ease_in_out(saturate((t - 0.55f) / 0.8f));
     float reorder = ease_in_out(saturate((t - 1.6f) / 0.45f));
     // column heads
@@ -131,7 +131,7 @@ static void s_draw(void) {
         ui_avatar(&s->peb[i], f, rx + 84, cy, 21, PLAYER_COLORS[i], ra);
         // game wins decide equal points, so they are on show beside the seat
         char tag[24];
-        int won = g_flow.wins[i] - (reorder <= 0.5f && g_flow.gained[i] == 4);
+        int won = g_flow.wins[i] - (reorder <= 0.5f && g_flow.place[i] == 1);
         int o = s->human[i] ? snprintf(tag, sizeof tag, "P%d", i + 1) : snprintf(tag, sizeof tag, "CPU");
         snprintf(tag + o, sizeof tag - o, " \xb7 %d win%s", won, won == 1 ? "" : "s");
         text_draw(names[i], rx + 116, cy - 9, nsize, ALIGN_LEFT, ui_fade(UI_INK, ra), NO_OUTLINE);
@@ -168,9 +168,11 @@ static void s_draw(void) {
             const GameDef* g = g_games[g_flow.order[s_round + 1]];
             d2_rrect(nx + 9, ny + 6, 34, 34, 4, ui_fade(g->color, na));
             if (na > 0.5f) g->draw_icon(nx + 26, ny + nh * 0.5f, 27, app_time());
-            ui_caps("Next", nx + 56, ny + nh * 0.5f, 12, ALIGN_LEFT, ui_fade(UI_ACCENT_LT, na));
-            float tx = 56 + ui_caps_width("Next", 12) + 14;
-            ui_display(g->title, nx + tx, ny + nh * 0.5f, ui_display_fit(g->title, 26, nw - tx - 16), ALIGN_LEFT, ui_fade(WHITE, na), NO_OUTLINE);
+            bool final = s_round + 1 == g_flow.length - 1;
+            if (final) ui_caps("Final game \xb7 double points", nx + 56, ny + 13, 11, ALIGN_LEFT, ui_fade(rgb(255, 214, 84), na));
+            else ui_caps("Next", nx + 56, ny + nh * 0.5f, 12, ALIGN_LEFT, ui_fade(UI_ACCENT_LT, na));
+            float tx = final ? 56 : 56 + ui_caps_width("Next", 12) + 14, ts = ui_display_fit(g->title, final ? 22 : 26, nw - tx - 16);
+            ui_display(g->title, nx + tx, ny + (final ? 31 : nh * 0.5f), ts, ALIGN_LEFT, ui_fade(WHITE, na), NO_OUTLINE);
         }
     }
     ui_button(&s_sbtn[0], last_round() ? "Final Results" : "Next Game", UI_PRIMARY, BTN_GLYPH_A, s_snav.focus == 0);

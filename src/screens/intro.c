@@ -337,13 +337,18 @@ static void draw(void) {
     float ba = saturate(t / 0.3f), be = ease_out_cubic(ba), by = BAR_Y, bh = BAR_H, bw = UI_W * 0.8f;
     if (g_flow.party) {
         char buf[32];
-        snprintf(buf, sizeof buf, "Game %d of %d", g_flow.round + 1, g_flow.length);
-        float cw = ui_display_width(buf, 20) + 34, cx = UI_W - m - cw - 8;
+        bool last = flow_last_game();
+        snprintf(buf, sizeof buf, last ? "Final game" : "Game %d of %d", g_flow.round + 1, g_flow.length);
+        float cw = ui_display_width(last ? "Double points" : buf, 20) + 34, cx = UI_W - m - cw - 8;
         bw = minf(bw, cx - 40);
         cx += (1 - be) * 60;
         ui_skew_shadow(cx, by + 8, cw, 36, 8, ba);
         d2_skew_rect(cx, by + 8, cw, 36, 8, ui_fade(UI_DARK, ba));
         ui_display(buf, cx + cw * 0.5f + 4, by + 26, 20, ALIGN_CENTER, ui_fade(WHITE, ba), NO_OUTLINE);
+        if (last) {
+            d2_skew_rect_grad(cx - 8, by + 48, cw, 30, 7, ui_fade(rgb(255, 214, 84), ba), ui_fade(UI_GOLD, ba));
+            ui_display("Double points", cx - 8 + cw * 0.5f + 3, by + 63, 20, ALIGN_CENTER, ui_fade(rgb(80, 48, 0), ba), NO_OUTLINE);
+        }
     }
     float bx = -30 - (1 - be) * bw;
     ui_skew_shadow(bx, by, bw + 30, bh, 22, ba);

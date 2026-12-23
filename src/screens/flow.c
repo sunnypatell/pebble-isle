@@ -159,6 +159,8 @@ int flow_party_points(int place, int count) {
     return 0;
 }
 
+bool flow_last_game(void) { return g_flow.party && g_flow.round == g_flow.length - 1; }
+
 void flow_finish_match(const MatchResult* r) {
     const GameDef* g = flow_game();
     MatchSetup* s = &g_flow.setup;
@@ -173,7 +175,7 @@ void flow_finish_match(const MatchResult* r) {
     }
     if (g_flow.party) {
         for (int i = 0; i < s->count; i++) {
-            g_flow.gained[i] = flow_party_points(g_flow.place[i], s->count);
+            g_flow.gained[i] = flow_party_points(g_flow.place[i], s->count) * (flow_last_game() ? 2 : 1);
             g_flow.points[i] += g_flow.gained[i];
             if (g_flow.place[i] == 1) g_flow.wins[i]++;
         }
