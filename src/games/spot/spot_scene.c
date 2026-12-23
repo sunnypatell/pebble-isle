@@ -8,17 +8,13 @@
 
 #include <stdlib.h>
 
-static Mesh *s_ring, *s_disc, *s_carousel, *s_umbrella, *s_towel, *s_tube, *s_tile, *s_cone, *s_pole, *s_bulb, *s_beam, *s_track, *s_box;
+static Mesh *s_ring, *s_disc, *s_carousel, *s_horse, *s_umbrella, *s_umbrella_cream, *s_towel, *s_tube, *s_tile, *s_cone, *s_pole, *s_bulb, *s_beam,
+    *s_track, *s_box, *s_table, *s_planter, *s_hat[2], *s_hat_stand[2];
 static Mesh *s_stall, *s_awning;
 
-// fraction of a peb's height from the feet to just under the hat brim
-#define SPOT_HEAD_SINK 0.7f
-#define TRACK_A 5.6f
-#define TRACK_B 2.4f
-
-// procedural textures for the staging props: grit for clay and fabric, slate floor tiles,
-// painted plank risers and striped beach towels. generated once at init
-static Texture s_tex_grit, s_tex_tile, s_tex_plank, s_tex_stripe;
+// procedural textures for the staging props: grit for clay, slate floor tiles, painted plank risers
+// and striped beach towels, plus the fine detail laid over them. generated once at init
+static Texture s_tex_grit, s_tex_fine, s_tex_tile, s_tex_plank, s_tex_stripe;
 static bool s_tex_ready;
 static u8 s_texbuf[64 * 64 * 4];
 
@@ -53,6 +49,13 @@ static void build_textures(void) {
             put(x, y, v, v, v);
         }
     tex_create(&s_tex_grit, 64, 64, s_texbuf, GX_TF_RGB565, true, true);
+    // the detail layer is multiplied by two: it has to centre on mid grey or it bleaches what is under it
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            float v = 128 + 34 * (0.6f * vnoise(x / 8.0f, y / 8.0f, 8) + 0.4f * hash2(x, y) - 0.5f);
+            put(x, y, v, v, v);
+        }
+    tex_create_mip(&s_tex_fine, 64, 64, s_texbuf, GX_TF_RGB565, true, 4);
     // slate floor tile with a grout edge and a soft bevel
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++) {
@@ -77,7 +80,7 @@ static void build_textures(void) {
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++) {
             int band = (y / 8) % 4;
-            float v = band == 1 ? 255 : band == 3 ? 175 : 228;
+            float v = band == 1 ? 255 : band == 3 ? 150 : 208;
             float wv = 6 * hash2(x, y);
             if (band == 1) put(x, y, v - wv, v - wv, v - wv);
             else put(x, y, v - wv, v - wv, v - wv);
@@ -117,24 +120,144 @@ static void uv_quad(float us, float vs) {
     mb_quad(a, b, c, d);
 }
 
-// flat elliptical strip between two lane offsets, y-up, at the origin
+// flat strip round the jogging loop between two lane offsets, y-up, at the origin
 static void track_strip(float in, float out, GXColor c, float y) {
-    const int seg = 72;
+    const int seg = 112;
+    static Round flat;   // zeroed: the loop laid out round the origin, unturned
     V3 n = v3(0, 1, 0);
     u16 base = mb_count();
     for (int i = 0; i <= seg; i++) {
-        float a = TAU_F * i / seg;
-        mb_vert_uv(v3(cosf(a) * (TRACK_A + in), y, sinf(a) * (TRACK_B + in)), n, c, i * 0.7f, 0.01f);
-        mb_vert_uv(v3(cosf(a) * (TRACK_A + out), y, sinf(a) * (TRACK_B + out)), n, c, i * 0.7f, (out - in) * 2.0f);
+        float yaw, s = (float)i / seg;
+        V3 a = spot_track_point(&flat, s, in, &yaw), b = spot_track_point(&flat, s, out, &yaw);
+        mb_vert_uv(v3(a.x, y, a.z), n, c, i * 0.28f, 0.01f);
+        mb_vert_uv(v3(b.x, y, b.z), n, c, i * 0.28f, (out - in) * 0.9f);
     }
     for (int i = 0; i < seg; i++) {
         u16 a = base + i * 2;
-        mb_tri(a, a + 3, a + 1);
-        mb_tri(a, a + 2, a + 3);
+        mb_tri(a, a + 1, a + 3);
+        mb_tri(a, a + 3, a + 2);
     }
 }
 
-typedef enum { DECO_UMBRELLA, DECO_TOWEL, DECO_LANTERN, DECO_BUOY, DECO_FLOWER, DECO_CONE, DECO_CRATE, DECO_STALL } DecoKind;
+static void part_ell(V3 c, float pitch, V3 rad, int su, int sv, GXColor col) {
+    Mtx m;
+    mtx_trs_local(m, c, v3(pitch, 0, 0), rad);
+    mb_sphere(m, su, sv, col);
+}
+static void part_box(V3 c, V3 size, GXColor col) {
+    Mtx m;
+    mtx_trs(m, c, 0, size);
+    mb_box(m, col);
+}
+static void part_post(V3 c, float r, float h, int seg, GXColor col) {
+    Mtx m;
+    mtx_trs(m, c, 0, v3(r, h, r));
+    mb_cylinder(m, seg, true, col);
+}
+// a tapered limb from a to b
+static void part_limb(V3 a, V3 b, float r, GXColor col) {
+    V3 d = v3_sub(b, a), z = v3_norm(d), x = v3_norm(v3_cross(fabsf(z.y) > 0.9f ? v3(1, 0, 0) : v3(0, 1, 0), z)), y = v3_cross(z, x);
+    Mtx m = {{x.x * r, d.x, y.x * r, a.x}, {x.y * r, d.y, y.y * r, a.y}, {x.z * r, d.z, y.z * r, a.z}};
+    mb_cylinder(m, 6, true, col);
+}
+
+// a carved carousel horse at the gallop, its pole at the origin, running toward +z. the saddle top is
+// 0.8 above the platform
+static void build_horse(void) {
+    const GXColor coat = rgb(232, 224, 208), dark = rgb(120, 84, 58), hoof = rgb(70, 52, 42), cloth = rgb(40, 96, 122), leather = rgb(150, 66, 46), brass = rgb(206, 168, 92);
+    part_ell(v3(0, 0.6f, -0.1f), 0, v3(0.115f, 0.135f, 0.33f), 10, 6, coat);
+    part_ell(v3(0, 0.62f, 0.12f), 0, v3(0.112f, 0.15f, 0.14f), 8, 5, coat);
+    part_ell(v3(0, 0.62f, -0.33f), 0, v3(0.12f, 0.148f, 0.14f), 8, 5, coat);
+    part_ell(v3(0, 0.84f, 0.25f), 0.5f, v3(0.06f, 0.24f, 0.09f), 8, 5, coat);
+    part_ell(v3(0, 1.03f, 0.42f), 0.6f, v3(0.052f, 0.062f, 0.14f), 8, 5, coat);
+    part_ell(v3(0, 0.95f, 0.52f), 0.6f, v3(0.042f, 0.046f, 0.06f), 6, 4, coat);
+    part_ell(v3(0, 0.9f, 0.16f), 0.5f, v3(0.024f, 0.24f, 0.06f), 6, 4, dark);
+    part_ell(v3(0, 0.5f, -0.5f), 0.55f, v3(0.035f, 0.2f, 0.05f), 6, 4, dark);
+    part_ell(v3(0, 1.06f, 0.36f), 0.6f, v3(0.057f, 0.02f, 0.07f), 6, 3, leather);
+    for (int s = -1; s <= 1; s += 2) {
+        V3 fh = v3(s * 0.07f, 0.54f, 0.16f), fk = v3(s * 0.075f, 0.38f, 0.33f), ff = v3(s * 0.075f, 0.22f, 0.2f);
+        V3 rh = v3(s * 0.075f, 0.54f, -0.36f), rk = v3(s * 0.08f, 0.34f, -0.4f), rf = v3(s * 0.08f, 0.14f, -0.56f);
+        part_limb(fh, fk, 0.045f, coat);
+        part_limb(fk, ff, 0.03f, coat);
+        part_limb(rh, rk, 0.052f, coat);
+        part_limb(rk, rf, 0.032f, coat);
+        part_ell(ff, 0.4f, v3(0.036f, 0.03f, 0.045f), 6, 3, hoof);
+        part_ell(rf, 0.6f, v3(0.036f, 0.03f, 0.045f), 6, 3, hoof);
+        Mtx m;
+        mtx_trs_local(m, v3(s * 0.03f, 1.08f, 0.33f), v3(-0.2f, 0, -s * 0.2f), v3(0.018f, 0.07f, 0.018f));
+        mb_cone(m, 5, false, coat);
+        part_ell(v3(s * 0.05f, 1.045f, 0.43f), 0, v3(0.01f, 0.014f, 0.014f), 5, 3, rgb(28, 24, 24));
+    }
+    part_ell(v3(0, 0.62f, -0.2f), 0, v3(0.128f, 0.15f, 0.15f), 10, 5, cloth);
+    part_ell(v3(0, 0.755f, -0.2f), 0, v3(0.11f, 0.045f, 0.15f), 8, 4, leather);
+    part_ell(v3(0, 0.79f, -0.33f), 0, v3(0.085f, 0.05f, 0.03f), 6, 4, leather);
+    part_ell(v3(0, 0.64f, 0.18f), 0, v3(0.118f, 0.035f, 0.13f), 8, 3, brass);
+}
+
+// the two hats that turn up in lost and found, each on a turned wooden head. the hat takes its
+// owner's colour, the stand and the trim do not
+static void build_hats(void) {
+    const GXColor wood = rgb(186, 138, 92), dark = rgb(128, 88, 58);
+    Mtx m;
+    for (int k = 0; k < 2; k++) {
+        mb_begin(0);
+        mtx_trs(m, v3(0, 0.36f, 0), 0, k ? v3(0.142f, 0.15f, 0.148f) : v3(0.14f, 0.128f, 0.15f));
+        mb_hemisphere(m, 20, 7, WHITE);
+        if (k) {
+            mtx_trs(m, v3(0, 0.365f, 0), 0, v3(1, 1.5f, 1.04f));
+            mb_torus(m, 0.137f, 0.02f, 24, 6, rgb(206, 206, 206));
+        } else {
+            // the bill: a flat tongue out over the brow
+            V3 n = v3(0, 1, 0);
+            for (int side = 0; side < 2; side++) {
+                u16 base = mb_count();
+                for (int i = 0; i <= 10; i++) {
+                    float a = -1.15f + 2.3f * i / 10, x = sinf(a), z = cosf(a), drop = 0.03f * x * x;
+                    mb_vert(v3(x * 0.136f, 0.372f - side * 0.012f, z * 0.146f), side ? v3(0, -1, 0) : n, rgb(222, 222, 222));
+                    mb_vert(v3(x * 0.142f, 0.36f - side * 0.012f - drop, z * 0.146f + 0.125f * powf(z, 0.7f)), side ? v3(0, -1, 0) : n, rgb(200, 200, 200));
+                }
+                for (int i = 0; i < 10; i++) {
+                    u16 a = base + i * 2;
+                    if (side) mb_quad(a, a + 2, a + 3, a + 1);
+                    else mb_quad(a, a + 1, a + 3, a + 2);
+                }
+            }
+            part_ell(v3(0, 0.49f, 0), 0, v3(0.016f, 0.01f, 0.016f), 6, 3, rgb(210, 210, 210));
+        }
+        s_hat[k] = mb_end(0);
+        mb_begin(0);
+        part_post(v3(0, 0, 0), 0.12f, 0.025f, 18, dark);
+        part_post(v3(0, 0.025f, 0), 0.026f, 0.2f, 10, wood);
+        part_ell(v3(0, 0.33f, 0.004f), 0, v3(0.118f, 0.145f, 0.126f), 18, 12, wood);
+        if (k) part_ell(v3(0, 0.535f, 0), 0, v3(0.042f, 0.042f, 0.042f), 10, 7, rgb(240, 240, 236));
+        s_hat_stand[k] = mb_end(0);
+    }
+}
+
+// a side table with a cloth over it
+static void build_table(void) {
+    const GXColor wood = rgb(168, 118, 76), leg = rgb(116, 80, 54), cloth = rgb(48, 84, 132), band = rgb(238, 230, 212);
+    for (int k = 0; k < 4; k++) part_box(v3((k & 1 ? 1 : -1) * 0.56f, 0.35f, (k & 2 ? 1 : -1) * 0.24f), v3(0.06f, 0.7f, 0.06f), leg);
+    part_box(v3(0, 0.72f, 0), v3(1.3f, 0.05f, 0.64f), wood);
+    // the cloth hangs down the front and over both ends
+    part_box(v3(0, 0.75f, 0), v3(1.06f, 0.014f, 0.66f), cloth);
+    part_box(v3(0, 0.55f, 0.327f), v3(1.06f, 0.41f, 0.012f), cloth);
+    part_box(v3(0, 0.4f, 0.334f), v3(1.06f, 0.05f, 0.01f), band);
+    part_box(v3(0, 0.4f, -0.327f), v3(1.06f, 0.71f - 0.02f, 0.012f), cloth);
+}
+
+// a wooden planter for the paved square
+static void build_planter(void) {
+    const GXColor wood = rgb(150, 104, 68), trim = rgb(110, 74, 50);
+    part_box(v3(0, 0.2f, 0), v3(0.86f, 0.36f, 0.4f), wood);
+    part_box(v3(0, 0.37f, 0), v3(0.94f, 0.06f, 0.48f), trim);
+    part_box(v3(0, 0.04f, 0), v3(0.9f, 0.08f, 0.44f), trim);
+    for (int k = -1; k <= 1; k++) part_box(v3(k * 0.29f, 0.2f, 0.202f), v3(0.02f, 0.3f, 0.01f), trim);
+    static const float P[7][4] = {{-0.3f, 0.02f, 0.13f, 0.15f}, {-0.14f, -0.05f, 0.15f, 0.2f}, {0.02f, 0.04f, 0.16f, 0.22f}, {0.18f, -0.04f, 0.15f, 0.19f}, {0.32f, 0.03f, 0.12f, 0.15f}, {-0.2f, 0.1f, 0.11f, 0.12f}, {0.12f, 0.11f, 0.11f, 0.12f}};
+    for (int k = 0; k < 7; k++) part_ell(v3(P[k][0], 0.42f, P[k][1]), 0, v3(P[k][2], P[k][3], P[k][2]), 7, 5, k & 1 ? rgb(74, 122, 62) : rgb(92, 142, 70));
+}
+
+typedef enum { DECO_UMBRELLA, DECO_TOWEL, DECO_LANTERN, DECO_BUOY, DECO_FLOWER, DECO_CONE, DECO_PLANTER, DECO_STALL } DecoKind;
 typedef struct { u8 kind; V3 pos; float yaw; GXColor c; } Deco;
 static Deco s_deco[24];
 static int s_ndeco;
@@ -172,16 +295,29 @@ void spot_scene_init(void) {
 
     // carousel: platform, skirt, brass poles, striped canopy and a finial
     mb_begin(0);
-    mtx_trs(m, v3(0, 0, 0), 0, v3(3.0f, 0.38f, 3.0f));
-    mb_cylinder(m, 28, true, rgb(244, 238, 226));
-    mtx_trs(m, v3(0, 0.02f, 0), 0, v3(3.08f, 0.2f, 3.08f));
-    mb_cylinder(m, 28, false, rgb(40, 92, 120));
+    mtx_trs(m, v3(0, 0, 0), 0, v3(3.0f, CAROUSEL_TOP, 3.0f));
+    mb_cylinder(m, 40, true, rgb(188, 146, 104));
+    mtx_trs(m, v3(0, 0, 0), 0, v3(3.05f, 0.3f, 3.05f));
+    mb_cylinder(m, 40, false, rgb(40, 92, 120));
+    // a brass edge and an inlaid ring on the boards
+    mtx_trs(m, v3(0, CAROUSEL_TOP - 0.03f, 0), 0, v3(1, 1, 1));
+    mb_torus(m, 3.02f, 0.045f, 40, 5, rgb(214, 178, 106));
+    for (int k = 0; k < 2; k++) {
+        float r0 = k ? 1.62f : 2.78f, r1 = r0 + 0.09f;
+        u16 base = mb_count();
+        for (int i = 0; i <= 40; i++) {
+            float a = TAU_F * i / 40;
+            mb_vert(v3(sinf(a) * r0, CAROUSEL_TOP + 0.006f, cosf(a) * r0), v3(0, 1, 0), rgb(232, 218, 190));
+            mb_vert(v3(sinf(a) * r1, CAROUSEL_TOP + 0.006f, cosf(a) * r1), v3(0, 1, 0), rgb(232, 218, 190));
+        }
+        for (int i = 0; i < 40; i++) mb_quad(base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2);
+    }
     mtx_trs(m, v3(0, 0, 0), 0, v3(0.34f, 3.4f, 0.34f));
-    mb_cylinder(m, 12, false, rgb(214, 178, 106));
-    for (int i = 0; i < 8; i++) {
-        float a = TAU_F * i / 8;
-        mtx_trs(m, v3(sinf(a) * 2.35f, 0.3f, cosf(a) * 2.35f), 0, v3(0.05f, 2.1f, 0.05f));
-        mb_cylinder(m, 6, false, rgb(214, 178, 106));
+    mb_cylinder(m, 20, false, rgb(214, 178, 106));
+    for (int i = 0; i < HORSES; i++) {
+        float a = TAU_F * i / HORSES;
+        mtx_trs(m, v3(sinf(a) * CAROUSEL_R, 0.3f, cosf(a) * CAROUSEL_R), 0, v3(0.028f, 2.12f, 0.028f));
+        mb_cylinder(m, 8, false, rgb(214, 178, 106));
     }
     // brass ring over the rider poles, with spokes up to the centre crown
     mtx_trs(m, v3(0, 2.42f, 0), 0, v3(1, 1, 1));
@@ -201,22 +337,38 @@ void spot_scene_init(void) {
     mb_sphere(m, 10, 6, rgb(214, 178, 106));
     s_carousel = mb_end(0);
 
-    mb_begin(0);
-    mtx_trs(m, v3(0, 0, 0), 0, v3(0.04f, 2.0f, 0.04f));
-    mb_cylinder(m, 6, false, rgb(250, 250, 250));
-    striped_cone(v3(0, 1.75f, 0), 1.25f, 0.5f, 12, WHITE, rgb(255, 255, 255));
-    s_umbrella = mb_end(0);
+    // a parasol of twelve bowed panels: every other one takes the colour, the rest stay cream
+    for (int half = 0; half < 2; half++) {
+        mb_begin(0);
+        for (int i = half; i < 12; i += 2)
+            for (int side = 0; side < 2; side++) {
+                u16 base = mb_count();
+                GXColor c = half ? rgb(240, 232, 214) : WHITE;
+                if (side) c = color_scale(c, 0.72f);
+                for (int j = 0; j <= 4; j++) {
+                    float u = j / 4.0f, rad = 1.3f * sinf(u * 1.5f) / sinf(1.5f), y = 2.22f - 0.5f * u * u - (side ? 0.012f : 0);
+                    for (int k = 0; k < 2; k++) {
+                        float a = TAU_F * (i + k) / 12;
+                        V3 n = v3_norm(v3(sinf(a) * u, 1.1f - 0.4f * u, cosf(a) * u));
+                        mb_vert(v3(sinf(a) * rad, y, cosf(a) * rad), side ? v3_scale(n, -1) : n, c);
+                    }
+                }
+                for (int j = 0; j < 4; j++) {
+                    u16 a = base + j * 2;
+                    if (side) mb_quad(a, a + 1, a + 3, a + 2);
+                    else mb_quad(a, a + 2, a + 3, a + 1);
+                }
+            }
+        if (half) {
+            part_post(v3(0, 0, 0), 0.035f, 2.26f, 8, rgb(236, 230, 218));
+            part_ell(v3(0, 2.27f, 0), 0, v3(0.05f, 0.06f, 0.05f), 8, 5, rgb(236, 230, 218));
+        }
+        *(half ? &s_umbrella_cream : &s_umbrella) = mb_end(0);
+    }
 
     mb_begin(0);
-    {
-        Mtx tm;
-        mtx_trs(tm, v3(0, 0, 0), 0, v3(0.95f, 1, 1.8f));
-        mb_begin(0);
-        uv_quad(1.0f, 2.0f);
-        Mesh* q = mb_end(0);
-        s_towel = q;
-        (void)tm;
-    }
+    uv_quad(1.0f, 2.0f);
+    s_towel = mb_end(0);
 
     mb_begin(0);
     mb_torus(NULL, 0.46f, 0.17f, 18, 8, WHITE);
@@ -246,14 +398,34 @@ void spot_scene_init(void) {
     mb_sphere(NULL, 10, 7, WHITE);
     s_bulb = mb_end(0);
 
-    // a resort jogging loop: clay lanes with white edge and divider lines
+    // a resort jogging loop: clay lanes, white edges and dividers, a start line on the near straight
     mb_begin(0);
-    track_strip(-0.8f, 0.8f, rgb(196, 112, 84), 0.0f);
-    track_strip(-0.85f, -0.78f, rgb(250, 246, 236), 0.006f);
-    track_strip(0.78f, 0.85f, rgb(250, 246, 236), 0.006f);
-    track_strip(-0.245f, -0.215f, rgb(236, 206, 190), 0.006f);
-    track_strip(0.215f, 0.245f, rgb(236, 206, 190), 0.006f);
+    const float half = TRACK_W * 0.5f;
+    track_strip(-half, half, rgb(190, 106, 78), 0.0f);
+    for (int k = 0; k <= TRACK_LANES; k++) {
+        bool edge = k == 0 || k == TRACK_LANES;
+        float at = -half + k * TRACK_LANE, w = edge ? 0.035f : 0.018f;
+        track_strip(at - w, at + w, edge ? rgb(248, 244, 234) : rgb(232, 196, 178), 0.008f);
+    }
+    {
+        V3 n = v3(0, 1, 0);
+        float x = -0.45f, z0 = TRACK_R - half, z1 = TRACK_R + half;
+        GXColor w = rgb(248, 244, 234);
+        u16 a = mb_vert_uv(v3(x - 0.06f, 0.012f, z0), n, w, 0, 0.01f), b = mb_vert_uv(v3(x - 0.06f, 0.012f, z1), n, w, 0, 1),
+            c = mb_vert_uv(v3(x + 0.06f, 0.012f, z1), n, w, 0.1f, 1), d = mb_vert_uv(v3(x + 0.06f, 0.012f, z0), n, w, 0.1f, 0.01f);
+        mb_quad(a, b, c, d);
+    }
     s_track = mb_end(0);
+    mb_begin(0);
+    build_horse();
+    s_horse = mb_end(0);
+    build_hats();
+    mb_begin(0);
+    build_table();
+    s_table = mb_end(0);
+    mb_begin(0);
+    build_planter();
+    s_planter = mb_end(0);
 
     mb_begin(0);
     uv_box(3.0f);
@@ -283,22 +455,32 @@ void spot_scene_init(void) {
     s_awning = mb_end(0);
     build_textures();
 
+    // a shaft of stage light: narrow at the lamp, fading to nothing at its sides and toward the floor
     mb_begin(0);
-    mtx_trs(m, v3(0, 0, 0), 0, v3(1, 1, 1));
-    mb_cone(m, 20, false, WHITE);
+    for (int j = 0; j <= 6; j++)
+        for (int i = 0; i <= 8; i++) {
+            float y = j / 6.0f, x = i / 4.0f - 1, w = lerpf(0.72f, 0.1f, y), k = (1 - x * x) * (1 - x * x) * lerpf(0.3f, 1.0f, y);
+            mb_vert(v3(x * w, y * 6.5f, 0), v3(0, 0, 1), rgba(255, 255, 255, (u8)(255 * k)));
+        }
+    for (int j = 0; j < 6; j++)
+        for (int i = 0; i < 8; i++) {
+            u16 a = j * 9 + i;
+            mb_quad(a, a + 1, a + 10, a + 9);
+        }
     s_beam = mb_end(0);
 }
 
 void spot_scene_free(void) {
     if (s_tex_ready) {
         tex_free(&s_tex_grit);
+        tex_free(&s_tex_fine);
         tex_free(&s_tex_tile);
         tex_free(&s_tex_plank);
         tex_free(&s_tex_stripe);
         s_tex_ready = false;
     }
-    Mesh** all[] = {&s_ring, &s_disc, &s_carousel, &s_umbrella, &s_towel, &s_tube, &s_tile, &s_cone, &s_pole, &s_bulb, &s_beam, &s_track, &s_box,
-                    &s_stall, &s_awning};
+    Mesh** all[] = {&s_ring, &s_disc, &s_carousel, &s_horse, &s_umbrella, &s_umbrella_cream, &s_towel, &s_tube, &s_tile, &s_cone, &s_pole, &s_bulb,
+                    &s_beam, &s_track, &s_box, &s_table, &s_planter, &s_hat[0], &s_hat[1], &s_hat_stand[0], &s_hat_stand[1], &s_stall, &s_awning};
     for (int i = 0; i < ARRAY_LEN(all); i++) {
         if (*all[i]) mesh_free(*all[i]);
         *all[i] = NULL;
@@ -322,14 +504,14 @@ static bool deco_free(V3 p, float d) {
         if (v3_dist_xz(p, spot_g.m[i].home) < d) return false;
     for (int i = 0; i < s_ndeco; i++)
         if (v3_dist_xz(p, s_deco[i].pos) < 1.6f) return false;
-    if (r->rule == R_SPEED) {
-        // keep the track lane clear
-        V3 fwd = v3(sinf(r->track_yaw), 0, cosf(r->track_yaw));
-        V3 right = v3(fwd.z, 0, -fwd.x);
-        V3 q = v3_sub(p, r->c);
-        float x = v3_dot(q, right) / (r->track_a + 1.6f), z = v3_dot(q, fwd) / (r->track_b + 1.6f);
-        if (x * x + z * z < 1.0f) return false;
-    }
+    // keep the staging clear: the track, the dance floor, the photo steps, the lost and found table
+    V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw)), right = v3(fwd.z, 0, -fwd.x), q = v3_sub(p, r->c);
+    float x = fabsf(v3_dot(q, right)), z = fabsf(v3_dot(q, fwd));
+    if (r->rule == R_SPEED && x < TRACK_L + TRACK_R + 2.4f && z < TRACK_R + 2.2f) return false;
+    if (r->dance_floor && x < (r->dance_cols * 0.5f) * DANCE_SP + 1.0f && z < (r->dance_rows * 0.5f) * DANCE_SP + 1.0f) return false;
+    if (r->photo_rows && x < r->row_w[0] * 0.5f + 1.4f && z < r->photo_rows * r->row_d * 0.5f + 1.2f) return false;
+    if (r->carousel && v3_dist_xz(p, r->c) < 4.2f) return false;
+    if (r->rule == R_LOST && v3_dist_xz(p, r->hat_pos) < 2.6f) return false;
     return true;
 }
 
@@ -363,7 +545,7 @@ void spot_scene_round_setup(void) {
     s_ndeco = 0;
     float area = 0;
     for (int i = 0; i < r->n; i++) area = maxf(area, v3_dist_xz(spot_g.m[i].home, r->c));
-    if (r->rule == R_SPEED) area = r->track_a + 1.0f;
+    if (r->rule == R_SPEED) area = TRACK_L + TRACK_R + 1.0f;
     static const GXColor stripes[] = {{44, 98, 140, 255}, {214, 96, 80, 255}, {232, 190, 96, 255}, {60, 140, 130, 255}, {236, 232, 220, 255}};
     static const GXColor flowers[] = {{236, 120, 150, 255}, {244, 210, 110, 255}, {250, 250, 245, 255}, {170, 140, 220, 255}};
     switch (r->venue) {
@@ -373,7 +555,11 @@ void spot_scene_round_setup(void) {
             break;
         case V_BAY: ring_decos(DECO_BUOY, 6, area + 1.5f, 0, &rng, stripes, 1); break;
         case V_HILL: ring_decos(DECO_FLOWER, 8, area + 0.5f, r->ground, &rng, flowers, ARRAY_LEN(flowers)); break;
-        case V_PLAZA: ring_decos(DECO_FLOWER, 5, area + 1.0f, r->ground, &rng, flowers, ARRAY_LEN(flowers)); break;
+        case V_PLAZA:
+            // paving grows no flowers: here they come in planters, set square to the camera
+            ring_decos(DECO_PLANTER, 5, area + 1.6f, r->ground, &rng, flowers, ARRAY_LEN(flowers));
+            for (int i = 0; i < s_ndeco; i++) s_deco[i].yaw = r->cam_yaw + rng_range(&rng, -0.25f, 0.25f);
+            break;
         default: break;
     }
     if (r->lanterns && r->venue != V_BAY) {
@@ -390,13 +576,11 @@ void spot_scene_round_setup(void) {
     if (r->rule == R_SPEED) {
         V3 fwd = v3(sinf(r->track_yaw), 0, cosf(r->track_yaw));
         V3 right = v3(fwd.z, 0, -fwd.x);
+        // a cone at the start of each bend
         for (int k = 0; k < 4; k++) {
-            float s = k < 2 ? 1 : -1, z = (k & 1) ? 1 : -1;
-            V3 p = v3_add(r->c, v3_add(v3_scale(right, s * r->track_a * 0.55f), v3_scale(fwd, z * 0.0f)));
-            p = v3_add(p, v3_scale(fwd, z * 0.25f * r->track_b));
-            if (k < 2) add_deco(DECO_CONE, p, 0, WHITE);
+            float side = k < 2 ? 1 : -1, z = (k & 1) ? 1 : -1;
+            add_deco(DECO_CONE, v3_add(r->c, v3_add(v3_scale(right, side * TRACK_L), v3_scale(fwd, z * 0.62f))), 0, WHITE);
         }
-        add_deco(DECO_CONE, v3_add(r->c, v3_scale(right, -r->track_a * 0.55f)), 0, WHITE);
     }
 }
 
@@ -408,11 +592,12 @@ static void draw_deco(const Deco* d, float t) {
         case DECO_UMBRELLA:
             mtx_trs(m, d->pos, d->yaw, v3(1, 1, 1));
             gfx_draw_soft(s_umbrella, m, d->c);
+            gfx_draw_soft(s_umbrella_cream, m, WHITE);
             gfx_shadow_blob(d->pos, 1.3f, 0.45f);
             break;
         case DECO_TOWEL:
             mtx_trs(m, v3(d->pos.x, d->pos.y + 0.025f, d->pos.z), d->yaw, v3(0.95f, 1, 1.8f));
-            gfx_draw_tex2(s_towel, m, &s_tex_stripe, &s_tex_grit, 3.0f, d->c, true);
+            gfx_draw_tex2(s_towel, m, &s_tex_stripe, &s_tex_fine, 3.0f, d->c, true);
             break;
         case DECO_LANTERN:
             mtx_trs(m, d->pos, 0, v3(1, 1, 1));
@@ -432,14 +617,21 @@ static void draw_deco(const Deco* d, float t) {
             mtx_trs(m, d->pos, d->yaw, v3(1, 1, 1));
             gfx_draw_soft(s_cone, m, WHITE);
             break;
-        case DECO_CRATE:
+        case DECO_PLANTER:
             mtx_trs(m, d->pos, d->yaw, v3(1, 1, 1));
-            world_draw_crate(m);
+            gfx_draw_soft(s_planter, m, WHITE);
+            gfx_shadow_blob(d->pos, 0.75f, 0.5f);
+            for (int k = -1; k <= 1; k++) {
+                Mtx l, w;
+                mtx_trs(l, v3(k * 0.27f, 0.4f + (k == 0 ? 0.08f : 0), k * 0.03f), k * 1.7f, v3(0.6f, 0.6f, 0.6f));
+                mtx_mul(w, m, l);
+                world_draw_flower(w, d->c);
+            }
             break;
         case DECO_STALL:
             mtx_trs(m, d->pos, d->yaw, v3(1, 1, 1));
             gfx_draw_soft(s_stall, m, WHITE);
-            gfx_draw_tex2(s_awning, m, &s_tex_stripe, &s_tex_grit, 2.0f, d->c, true);
+            gfx_draw_tex2(s_awning, m, &s_tex_stripe, &s_tex_fine, 2.0f, d->c, true);
             gfx_shadow_blob(d->pos, 1.2f, 0.4f);
             break;
     }
@@ -461,37 +653,46 @@ void spot_scene_draw_props(float t) {
         float h = k * 0.36f;
         Mtx s;
         mtx_trs(s, v3_add(r->row_c[k], v3(0, h * 0.5f, 0)), r->cam_yaw, v3(r->row_w[k] + 0.4f, h, r->row_d + 0.02f));
-        gfx_draw_tex2(s_box, s, &s_tex_plank, &s_tex_grit, 2.0f, k & 1 ? rgb(236, 232, 224) : rgb(220, 214, 204), true);
+        gfx_draw_tex2(s_box, s, &s_tex_plank, &s_tex_fine, 2.0f, k & 1 ? rgb(236, 232, 224) : rgb(220, 214, 204), true);
         (void)fwd;
     }
     if (r->carousel) {
-        mtx_trs(m, r->c, -r->carousel_ang, v3(1, 1, 1));
+        gfx_shadow_blob(r->c, 4.3f, 0.55f);
+        mtx_trs(m, v3(r->c.x, r->ground, r->c.z), -r->carousel_ang, v3(1, 1, 1));
         gfx_draw_soft(s_carousel, m, WHITE);
-        gfx_shadow_blob(r->c, 3.6f, 0.5f);
+        for (int k = 0; k < HORSES; k++) {
+            V3 p;
+            float yaw;
+            spot_horse(r, k, r->carousel_ang, &p, &yaw);
+            mtx_trs(m, p, yaw, v3(1, 1, 1));
+            gfx_draw_soft(s_horse, m, k & 1 ? rgb(255, 246, 232) : rgb(236, 206, 178));
+            gfx_shadow_blob(v3(p.x, r->ground + CAROUSEL_TOP - 0.015f, p.z), 0.5f, 0.5f);
+        }
     }
     if (r->dance_floor) {
         // an evening dance floor: dark slate tiles, a warm light sweeping across on the beat
         V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw));
         V3 right = v3(fwd.z, 0, -fwd.x);
-        int cols = (int)ceilf(r->dance_w / 1.45f) + 1, rows = (int)ceilf(r->dance_d / 1.45f) + 1;
-        float beats = (spot_g.phase == PH_HUNT || spot_g.phase == PH_REVEAL) ? spot_g.hunt_t / r->beat : 0;
-        float pulse = 1 - (beats - floorf(beats));
+        int cols = r->dance_cols, rows = r->dance_rows;
+        float beats = maxf(r->beats, 0), pulse = 1 - (beats - floorf(beats));
         int sweep = (int)floorf(beats) % (cols + rows);
+        // a low stage with a timber edge
+        mtx_trs(m, v3(r->c.x, r->ground + 0.032f, r->c.z), r->cam_yaw, v3(cols * DANCE_SP + 0.24f, 0.074f, rows * DANCE_SP + 0.24f));
+        gfx_draw_tex2(s_box, m, &s_tex_plank, &s_tex_fine, 2.0f, rgb(150, 106, 70), true);
         for (int z = 0; z < rows; z++)
             for (int x = 0; x < cols; x++) {
-                float lx = (x - (cols - 1) * 0.5f) * 1.45f, lz = (z - (rows - 1) * 0.5f) * 1.45f;
-                V3 p = v3_add(r->c, v3_add(v3_scale(right, lx), v3_scale(fwd, lz)));
-                p.y = r->ground + 0.01f;
-                GXColor base = (x + z) & 1 ? rgb(58, 64, 82) : rgb(70, 76, 96);
-                float lit = (x + z == sweep ? 0.5f : abs(x + z - sweep) == 1 ? 0.18f : 0.0f) * pulse;
-                mtx_trs(m, p, r->cam_yaw, v3(1.45f, 1, 1.45f));
-                gfx_draw_tex2(s_tile, m, &s_tex_tile, &s_tex_grit, 2.0f, color_lerp(base, rgb(255, 222, 166), lit), true);
+                V3 p = v3_add(r->c, v3_add(v3_scale(right, (x - (cols - 1) * 0.5f) * DANCE_SP), v3_scale(fwd, (z - (rows - 1) * 0.5f) * DANCE_SP)));
+                p.y = r->ground + 0.075f;
+                GXColor base = (x + z) & 1 ? rgb(92, 102, 130) : rgb(116, 126, 154);
+                float lit = (x + z == sweep ? 0.6f : abs(x + z - sweep) == 1 ? 0.22f : 0.0f) * pulse;
+                mtx_trs(m, p, r->cam_yaw, v3(DANCE_SP, 1, DANCE_SP));
+                gfx_draw_tex2(s_tile, m, &s_tex_tile, &s_tex_fine, 2.0f, color_lerp(base, rgb(255, 226, 172), lit), true);
             }
     }
     if (r->rule == R_SPEED) {
         // mtx_trs maps local x to right and z to fwd, matching track_point
         mtx_trs(m, v3(r->c.x, r->ground + 0.04f, r->c.z), r->track_yaw, v3(1, 1, 1));
-        gfx_draw_tex2(s_track, m, &s_tex_grit, &s_tex_grit, 3.0f, WHITE, true);
+        gfx_draw_tex2(s_track, m, &s_tex_grit, &s_tex_fine, 3.0f, WHITE, true);
     }
     if (r->rule == R_SHUFFLE) {
         for (int i = 0; i < r->n; i++) {
@@ -502,20 +703,21 @@ void spot_scene_draw_props(float t) {
         }
     }
     if (r->rule == R_LOST) {
-        // a small lost & found table; the hat rests on it (the owner's look with the head sunk
-        // through the table top, so only the hat shows)
-        const float top = 0.78f;
-        Mtx s;
-        mtx_trs(s, v3(r->hat_pos.x, r->hat_pos.y + top * 0.5f, r->hat_pos.z), r->hat_yaw, v3(0.9f, top, 0.7f));
-        gfx_draw_tex2(s_box, s, &s_tex_plank, &s_tex_grit, 2.0f, rgb(178, 132, 92), true);
-        gfx_shadow_blob(r->hat_pos, 0.7f, 0.5f);
-        // a display head wearing the hat, turning slowly on the table
-        PebPose pose;
-        pose_reset(&pose);
-        float h = peb_height(&r->poster);
-        mtx_trs(m, v3(r->hat_pos.x, r->hat_pos.y + top - h * SPOT_HEAD_SINK, r->hat_pos.z), r->hat_yaw + 0.5f * sinf(t * 0.6f), v3(1, 1, 1));
-        peb_draw_lod(&r->poster, &pose, m, 0);
+        mtx_trs(m, r->hat_pos, r->hat_yaw, v3(1, 1, 1));
+        gfx_draw_soft(s_table, m, WHITE);
+        gfx_shadow_blob(r->hat_pos, 1.05f, 0.55f);
+        // the hat turns slowly on its stand, a little larger than life so it reads from the sofa
+        mtx_trs(m, v3(r->hat_pos.x, r->hat_pos.y + 0.757f, r->hat_pos.z), r->cam_yaw + 0.7f * sinf(t * 0.7f), v3(1.5f, 1.5f, 1.5f));
+        spot_scene_draw_hat(m);
     }
+}
+
+// the hat waiting in lost and found, on its stand with the base at the origin of m
+void spot_scene_draw_hat(Mtx m) {
+    const Peb* p = &spot_g.r.lost_look;
+    int k = p->hat == 2;
+    gfx_draw_soft(s_hat_stand[k], m, WHITE);
+    gfx_draw_soft(s_hat[k], m, peb_favorite_color(p));
 }
 
 // hover rim: the same peb scaled up a few pixels, fogged flat to the player's colour and
@@ -577,9 +779,8 @@ void spot_scene_draw_crowd(void) {
     // blob shadows first so pebs sit on them
     for (int i = 0; i < r->n; i++) {
         const Member* mb = &spot_g.m[i];
-        if (mb->beh == B_SWIM || mb->beh == B_TUBE || !mb->vis) continue;
-        float y = mb->beh == B_RIDE ? r->ground + 0.4f
-                : (mb->beh == B_IDLE || mb->beh == B_SIT || mb->beh == B_DANCE || mb->beh == B_SHUFFLE) ? mb->home.y : mb->pos.y;
+        if (mb->beh == B_SWIM || mb->beh == B_TUBE || mb->beh == B_RIDE || !mb->vis) continue;
+        float y = (mb->beh == B_IDLE || mb->beh == B_SIT || mb->beh == B_DANCE || mb->beh == B_SHUFFLE) ? mb->home.y : mb->pos.y;
         float lift = maxf(0, mb->pos.y - y);
         gfx_shadow_blob(v3(mb->pos.x, y, mb->pos.z), 0.42f * (0.8f + 0.4f * mb->look.width / 255.0f) / (1 + lift), 0.6f / (1 + lift * 2));
     }
@@ -588,7 +789,7 @@ void spot_scene_draw_crowd(void) {
         int h = spot_g.pl[p].hover;
         if (h < 0 || spot_g.phase != PH_HUNT || spot_g.pl[p].frozen > 0) continue;
         const Member* mb = &spot_g.m[h];
-        float y = (mb->beh == B_SWIM || mb->beh == B_TUBE) ? r->sea_y + 0.05f : mb->beh == B_RIDE ? mb->pos.y - 0.22f : mb->pos.y;
+        float y = (mb->beh == B_SWIM || mb->beh == B_TUBE) ? r->sea_y + 0.05f : mb->beh == B_RIDE ? r->ground + CAROUSEL_TOP : mb->pos.y;
         draw_ground_ring(v3(mb->pos.x, y, mb->pos.z), 0.36f + 0.02f * sinf(spot_g.t * 8) + 0.06f * p, PLAYER_COLORS[p]);
     }
     for (int i = 0; i < r->n; i++) {
@@ -638,15 +839,19 @@ void spot_scene_draw_marks(void) {
         const Member* tg = &spot_g.m[r->target];
         float a = saturate(spot_g.pt / 0.25f) * (1 - smoothstep(r->shuffle_mark - 0.2f, r->shuffle_mark + 0.2f, spot_g.pt));
         Mtx m;
-        mtx_trs(m, v3(tg->pos.x, tg->pos.y + 6.0f, tg->pos.z), 0, v3(0.85f, -6.0f, 0.85f));
+        // just behind the one being watched, so the light never washes over the face
+        V3 back = v3(-sinf(r->cam_yaw) * 0.35f, 0, -cosf(r->cam_yaw) * 0.35f);
         gfx_blend(BLEND_ADD);
         gfx_depth(true, false);
+        gfx_quads_begin(NULL, 1);
+        gfx_quad_ground(v3(tg->pos.x, tg->pos.y + 0.045f, tg->pos.z), 1.15f, 1.15f, rgba(255, 236, 180, (u8)(120 * a)));
+        gfx_quads_end();
+        mtx_trs(m, v3_add(tg->pos, back), r->cam_yaw, v3(1, 1, 1));
         gfx_cull(GX_CULL_NONE);
-        gfx_draw_unlit(s_beam, m, rgba(255, 240, 190, (u8)(70 * a)));
+        gfx_draw_unlit(s_beam, m, rgba(255, 240, 196, (u8)(120 * a)));
         gfx_cull(GX_CULL_BACK);
         gfx_depth(true, true);
         gfx_blend(BLEND_OFF);
-        draw_ground_ring(tg->pos, 0.7f, rgba(255, 220, 90, 255));
     }
 }
 

@@ -220,7 +220,7 @@ static void check_step(void) {
     for (int i = 0; i < r->n; i++) {
         const Member* a = &G.m[i];
         answers += spot_is_answer(i);
-        float lim = maxf(r->R, maxf(r->area_x, r->track_a)) + 6.0f;
+        float lim = maxf(r->R, maxf(r->area_x, TRACK_L + TRACK_R)) + 6.0f;
         test_expect(v3_dist_xz(a->pos, r->c) < lim, "round %d: guest %d wandered off stage (%.1f)", G.round_no, i, v3_dist_xz(a->pos, r->c));
         if (a->beh != B_IDLE && a->beh != B_MILL && a->beh != B_SIT) continue;
         for (int j = i + 1; j < r->n; j++) {
@@ -715,6 +715,9 @@ static void enter_hunt(void) {
     G.pt = 0;
     G.hunt_t = 0;
     sfx_play(SFX_COUNT_GO, 0.7f, 1, 0);
+    // the dancers come in on the music's next beat (a fixed half beat in tests, so replays match)
+    float now = music_beats();
+    G.r.beats = test_active() ? -0.5f : now - floorf(now) - 1.0f;
     if (G.r.rule == R_SNAP && test_active()) {
         int changed = 0, who = -1;
         for (int i = 0; i < G.r.n; i++)
@@ -845,16 +848,18 @@ static bool update_inner(void) {
     if (G.solo) {
         float tempo = 1.0f + 0.005f * minf(G.level, 16);
         if (G.phase == PH_HUNT && G.bank < 10) tempo = 1.13f;
-        music_set_tempo(tempo);
+        G.tempo = tempo;
         // the intensity stem comes in late in the ladder and whenever the bank runs low
         music_set_layer(G.phase == PH_HUNT && G.bank < 10 ? 1.0f : saturate((G.level - 12) / 10.0f));
     } else {
         bool mp = false;
         for (int p = 0; p < G.setup.count; p++) mp |= G.pl[p].points == SPOT_WIN_POINTS - 1;
-        music_set_tempo(mp ? 1.07f : 1.0f);
+        G.tempo = mp ? 1.07f : 1.0f;
         // final rounds: match point or the last three rounds bring the intensity layer in
         music_set_layer(mp || G.round_no >= SPOT_MAX_ROUNDS - 2 ? 1.0f : 0.0f);
     }
+
+    music_set_tempo(G.tempo);
 
     switch (G.phase) {
         case PH_CARD:
@@ -1280,6 +1285,7 @@ static void init(const MatchSetup* s) {
         for (int l = 1; l < G.level && l <= LADDER_N; l++) G.seen_rule[LADDER[l - 1].rule] = true;
     }
     G.bank = BANK_START;
+    G.tempo = 1;
     G.last_rule = -1;
     if (test_active()) {
         const char* list = test_get("rules", "");

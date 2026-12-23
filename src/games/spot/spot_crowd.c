@@ -398,7 +398,8 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
         for (; idx < n; idx++) {
             V3 p = hex_take(rng, bc, bn, &bi, c, 0, area, mind);
             p.y = r->sea_y;
-            bool swim = rng_f(rng) < 0.25f + 0.45f * my;
+            // clothes under the water cannot be compared, so nobody swims while a pair is hunted
+            bool swim = r->rule != R_TWINS && rng_f(rng) < 0.25f + 0.45f * my;
             member_init(&m[idx], &looks[idx], p, face_cam(p, r->cam_yaw) + rng_range(rng, -0.7f, 0.7f), swim ? B_SWIM : B_TUBE);
             m[idx].rad = swim ? rng_range(rng, 0.3f, 0.6f + 0.4f * my) : 0.15f;
             m[idx].ang = rng_range(rng, 0, TAU_F);
@@ -414,15 +415,15 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
     // carousel at the plaza for big lively crowds
     if (r->venue == V_PLAZA && n >= 18 && my > 0.3f && r->rule != R_COUNT && r->rule != R_SNAP && rng_f(rng) < 0.75f) {
         r->carousel = true;
-        r->carousel_r = 2.35f;
         r->carousel_w = 0.32f + 0.25f * my;
-        int riders = n >= 30 ? 8 : 6;
         take(c, 3.4f);
         r->ground = ground_at(r, c.x, c.z);
-        for (int k = 0; k < riders && idx < n; k++, idx++) {
+        // eight horses; a smaller crowd leaves two of them, opposite each other, free
+        for (int k = 0; k < HORSES && idx < n; k++) {
+            if (n < 30 && k % 4 == 3) continue;
             member_init(&m[idx], &looks[idx], c, 0, B_RIDE);
-            m[idx].phase = TAU_F * k / riders;
-            m[idx].rad = r->carousel_r;
+            m[idx].slot = k;
+            idx++;
         }
         bound_disc(c, 3.6f, 12);
         area = maxf(area, sqrtf(3.6f * 3.6f + (n - idx) * 1.45f / PI_F) + 0.4f);
@@ -431,7 +432,7 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
     }
 
     // swimmers in the shallows when the sea is close to the beach clearing
-    if (r->venue == V_BEACH && r->has_sea && my > 0.25f && (r->rule == R_WANTED || r->rule == R_TWINS)) {
+    if (r->venue == V_BEACH && r->has_sea && my > 0.25f && r->rule == R_WANTED) {
         int sw = mini((int)(n * (0.08f + 0.12f * my)), 6);
         V3 sc;
         float sd = 0;
@@ -465,6 +466,8 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
             int cnt = lane ? n1 : n0;
             float rr = lane ? rr1 : rr0;
             float a0 = rng_range(rng, 0, TAU_F);
+            // one pace per lane: a faster walker would have to pass through the one in front
+            float sp = rng_range(rng, 0.8f, 1.0f + 0.3f * my);
             for (int k = 0; k < cnt && idx < n; k++, idx++) {
                 float a = a0 + TAU_F * k / cnt + rng_range(rng, -0.1f, 0.1f);
                 V3 fw = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw)), rt = v3(fw.z, 0, -fw.x);
@@ -474,7 +477,6 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
                 m[idx].home = c;
                 m[idx].rad = rr;
                 m[idx].ang = a;
-                float sp = rng_range(rng, 0.8f, 1.0f + 0.3f * my);
                 m[idx].angv = (lane ? -1.0f : 1.0f) * sp / rr;
                 m[idx].spd = sp;
             }
@@ -507,24 +509,19 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
     if (r->venue == V_BEACH && r->rule != R_COUNT && r->rule != R_SPEED) r->towels = true;
 }
 
-// dancers in tidy rows facing the camera (off the beat)
+// dancers in tidy rows facing the camera, every other row half a tile over so nobody is covered
 static void layout_dance(Round* r, Member* m, Peb* looks) {
-    int n = r->n;
-    int cols = (int)ceilf(sqrtf(n * 1.4f));
-    int rows = (n + cols - 1) / cols;
-    float sp = 1.45f;
-    V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw));
-    V3 right = v3(fwd.z, 0, -fwd.x);
+    int n = r->n, cols = (int)ceilf(sqrtf(n * 1.4f)), rows = (n + cols - 1) / cols;
+    V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw)), right = v3(fwd.z, 0, -fwd.x);
     r->dance_floor = true;
-    r->dance_w = cols * sp + 0.6f;
-    r->dance_d = rows * sp + 0.6f;
+    r->dance_cols = cols + 1;
+    r->dance_rows = rows;
     for (int i = 0; i < n; i++) {
-        int row = i / cols, col = i % cols;
-        int in_row = row == rows - 1 ? n - row * cols : cols;
-        float x = (col - (in_row - 1) * 0.5f) * sp + (row & 1 ? sp * 0.25f : 0);
-        float z = ((rows - 1) * 0.5f - row) * sp;
+        int row = i / cols, col = i % cols, in_row = row == rows - 1 ? n - row * cols : cols;
+        float x = (col - (in_row - 1) * 0.5f + ((row & 1) ? 0.5f : 0.0f) - 0.25f) * DANCE_SP;
+        float z = ((rows - 1) * 0.5f - row) * DANCE_SP;
         V3 p = v3_add(r->c, v3_add(v3_scale(right, x), v3_scale(fwd, z)));
-        p.y = ground_at(r, p.x, p.z);
+        p.y = r->ground + 0.07f;   // the floor is a low stage
         member_init(&m[i], &looks[i], p, r->cam_yaw, B_DANCE);
         bound(p, 1.6f);
     }
@@ -535,7 +532,7 @@ static void layout_photo(Round* r, Member* m, Peb* looks, Rng* rng) {
     int n = r->n;
     int rows = n <= 8 ? 2 : n <= 18 ? 3 : 4;
     int per = (n + rows - 1) / rows;
-    float sx = 1.2f, sz = 1.05f;
+    float sx = 1.02f, sz = 0.95f;
     r->photo_rows = rows;
     r->row_d = sz;
     V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw));
@@ -561,13 +558,32 @@ static void layout_photo(Round* r, Member* m, Peb* looks, Rng* rng) {
     }
 }
 
-// runners on an oval track seen broadside (quick feet)
+static float track_len(float lane) { return 4 * TRACK_L + TAU_F * (TRACK_R + lane); }
+
+// a point on the loop: s runs 0..1 round the middle lane, lane is the sideways offset from it
+V3 spot_track_point(const Round* r, float s, float lane, float* yaw) {
+    V3 fwd = v3(sinf(r->track_yaw), 0, cosf(r->track_yaw)), right = v3(fwd.z, 0, -fwd.x);
+    float d = (s - floorf(s)) * track_len(0), bend = PI_F * TRACK_R, rr = TRACK_R + lane, x, z, tx, tz;
+    if (d < 2 * TRACK_L) { x = -TRACK_L + d; z = rr; tx = 1; tz = 0; }
+    else if (d < 2 * TRACK_L + bend) {
+        float a = (d - 2 * TRACK_L) / TRACK_R;
+        x = TRACK_L + sinf(a) * rr; z = cosf(a) * rr; tx = cosf(a); tz = -sinf(a);
+    } else if (d < 4 * TRACK_L + bend) { x = TRACK_L - (d - 2 * TRACK_L - bend); z = -rr; tx = -1; tz = 0; }
+    else {
+        float a = (d - 4 * TRACK_L - bend) / TRACK_R;
+        x = -TRACK_L - sinf(a) * rr; z = -cosf(a) * rr; tx = -cosf(a); tz = sinf(a);
+    }
+    V3 tan = v3_add(v3_scale(right, tx), v3_scale(fwd, tz));
+    *yaw = atan2f(tan.x, tan.z);
+    return v3_add(r->c, v3_add(v3_scale(right, x), v3_scale(fwd, z)));
+}
+
+// runners on the loop, seen broadside (quick feet). a pace is measured along the middle lane whatever
+// lane someone is in, so whoever laps fastest is the fastest
 static void layout_track(Round* r, Member* m, Peb* looks, Rng* rng) {
     int n = r->n;
-    r->track_a = 5.6f;
-    r->track_b = 2.4f;
     r->track_yaw = r->cam_yaw;
-    float margin = lerpf(1.5f, 1.14f, r->diff);
+    float margin = lerpf(1.5f, 1.16f, r->diff);
     // distinct base speeds, then the fastest gets a clear margin over the runner-up
     float base[SPOT_MAX];
     for (int i = 0; i < n; i++) base[i] = 2.2f + 1.2f * (i / (float)maxf(1, n - 1)) + rng_range(rng, -0.05f, 0.05f);
@@ -579,19 +595,20 @@ static void layout_track(Round* r, Member* m, Peb* looks, Rng* rng) {
     for (int i = 0; i < n; i++)
         if (i != r->target) top = maxf(top, base[i]);
     base[r->target] = top * margin;
-    bool staggered = r->diff > 0.35f;
-    float start = rng_range(rng, 0, 1);
     int grid[SPOT_MAX];
     for (int i = 0; i < n; i++) grid[i] = i;
     for (int i = n - 1; i > 0; i--) {
         int j = rng_int(rng, i + 1);
         int t = grid[i]; grid[i] = grid[j]; grid[j] = t;
     }
+    // the easy ones set off together from the line in rows of three; later the field is already strung out
+    bool staggered = r->diff > 0.35f;
+    float start = rng_range(rng, 0, 1), row = 1.15f / track_len(0);   // metres to laps
     for (int i = 0; i < n; i++) {
         member_init(&m[i], &looks[i], r->c, 0, B_RUN);
         m[i].spd = base[i];
-        m[i].rad = ((grid[i] % 3) - 1) * 0.45f;
-        m[i].ang = staggered ? rng_range(rng, 0, 1) : start + (grid[i] / 3) * 0.02f;
+        m[i].rad = m[i].lane = ((grid[i] % 3) - 1) * TRACK_LANE;
+        m[i].ang = staggered ? start + (grid[i] + rng_range(rng, -0.25f, 0.25f)) / n : 0.083f - (grid[i] / 3) * row;
         m[i].phase = rng_range(rng, 0, TAU_F);
     }
     // rank by speed for the cpu model and the logs
@@ -599,13 +616,8 @@ static void layout_track(Round* r, Member* m, Peb* looks, Rng* rng) {
     for (int i = 0; i < n; i++)
         for (int j = i + 1; j < n; j++)
             if (m[r->rank[j]].spd > m[r->rank[i]].spd) { int t = r->rank[i]; r->rank[i] = r->rank[j]; r->rank[j] = t; }
-    V3 fwd = v3(sinf(r->track_yaw), 0, cosf(r->track_yaw));
-    V3 right = v3(fwd.z, 0, -fwd.x);
-    for (int k = 0; k < 16; k++) {
-        float a = TAU_F * k / 16;
-        V3 p = v3_add(r->c, v3_add(v3_scale(right, cosf(a) * (r->track_a + 0.8f)), v3_scale(fwd, sinf(a) * (r->track_b + 0.8f))));
-        bound(p, 1.3f);
-    }
+    float yaw;
+    for (int k = 0; k < 24; k++) bound(spot_track_point(r, k / 24.0f, TRACK_W * 0.5f + 0.1f, &yaw), k > 1 && k < 9 ? 0.2f : 1.3f);
 }
 
 // identical clones on marked spots for the shuffle
@@ -630,13 +642,98 @@ static void layout_shuffle(Round* r, Member* m, Peb* looks) {
 
 // ---------------------------------------------------------------- round build
 
-static void shuffle_members(Member* m, int n, Rng* rng, int* keep_a, int* keep_b) {
-    // swap looks/behaviour slots around so the answer is not always index 0
-    for (int i = n - 1; i > 0; i--) {
-        int j = rng_int(rng, i + 1);
-        Member t = m[i]; m[i] = m[j]; m[j] = t;
-        if (keep_a) { if (*keep_a == i) *keep_a = j; else if (*keep_a == j) *keep_a = i; }
-        if (keep_b) { if (*keep_b == i) *keep_b = j; else if (*keep_b == j) *keep_b = i; }
+static bool stays_put(const Member* mb) { return mb->beh == B_IDLE || mb->beh == B_SIT || mb->beh == B_MILL; }
+
+// true when an upright thing at p (radius rad, standing between y0 and y1) blocks the view of q
+static bool blocks(V3 eye, V3 q, V3 p, float rad, float y0, float y1) {
+    float dx = q.x - eye.x, dz = q.z - eye.z, l2 = dx * dx + dz * dz;
+    float t = ((p.x - eye.x) * dx + (p.z - eye.z) * dz) / maxf(l2, 1e-4f);
+    if (t <= 0 || t >= 0.985f) return false;
+    float ex = eye.x + dx * t - p.x, ez = eye.z + dz * t - p.z, y = eye.y + (q.y - eye.y) * t;
+    return ex * ex + ez * ez < rad * rad && y > y0 && y < y1;
+}
+
+// what the hunt camera sees of a guest standing at p: 0 hidden, 1 head only or body only, 2 all of them
+static int view_of(const Round* r, const Member* m, int self, V3 p, float h) {
+    V3 eye = r->cam.eye;
+    bool head = true, body = true;
+    V3 qh = v3(p.x, p.y + h * 0.86f, p.z), qb = v3(p.x, p.y + h * 0.5f, p.z);
+    for (int j = 0; j < r->n; j++) {
+        const Member* o = &m[j];
+        if (j == self || o->beh == B_RIDE || o->beh == B_RING || o->beh == B_RUN) continue;
+        float top = o->pos.y + spot_member_height(o) * (o->beh == B_SIT ? 0.72f : 1.0f);
+        head &= !blocks(eye, qh, o->pos, 0.17f, o->pos.y, top);
+        body &= !blocks(eye, qb, o->pos, 0.17f, o->pos.y, top);
+    }
+    if (r->carousel) {
+        // centre pole, platform with its riders, canopy
+        for (int k = 0; k < 2; k++) {
+            V3 q = k ? qb : qh;
+            bool hid = blocks(eye, q, r->c, 0.42f, r->ground, r->ground + 3.4f) || blocks(eye, q, r->c, 1.5f, r->ground + 3.2f, r->ground + 4.2f) ||
+                       blocks(eye, q, r->c, 2.7f, r->ground, r->ground + 1.1f);
+            if (k) body &= !hid; else head &= !hid;
+        }
+    }
+    return head + body;
+}
+
+// nobody stands exactly behind somebody else: whoever is covered takes a step to the side
+static void open_views(Round* r, Member* m, Rng* rng) {
+    V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw)), right = v3(fwd.z, 0, -fwd.x);
+    for (int pass = 0; pass < 3; pass++)
+        for (int i = 0; i < r->n; i++) {
+            Member* mb = &m[i];
+            if (!stays_put(mb) || view_of(r, m, i, mb->pos, spot_member_height(mb)) == 2) continue;
+            float side = rng_f(rng) < 0.5f ? 1 : -1;
+            for (int k = 0; k < 8; k++) {
+                V3 p = v3_add(mb->pos, v3_add(v3_scale(right, side * ((k & 1) ? -1 : 1) * (0.3f + 0.15f * (k / 2))), v3_scale(fwd, (k / 4) * 0.2f)));
+                bool ok = !(r->carousel && v3_dist_xz(p, r->c) < 3.7f) && v3_dist_xz(p, r->spot_c) < r->R;
+                for (int j = 0; j < r->n && ok; j++) ok = j == i || m[j].beh == B_RIDE || v3_dist_xz(p, m[j].pos) > 0.72f;
+                for (int l = 0; l < s_nlanes && ok; l++) {
+                    V3 q = v3_sub(p, r->c);
+                    float x = v3_dot(q, right), z = v3_dot(q, fwd) / RING_K;
+                    ok = fabsf(sqrtf(x * x + z * z) - s_lane[l]) > 0.6f;
+                }
+                if (!ok) continue;
+                p.y = ground_at(r, p.x, p.z);
+                if (view_of(r, m, i, p, spot_member_height(mb)) < 2) continue;
+                mb->pos = mb->home = mb->goal = p;
+                break;
+            }
+        }
+}
+
+static void swap_look(Member* a, Member* b) { Peb t = a->look; a->look = b->look; b->look = t; }
+
+// keeps guest i where the camera can see it, and at least apart metres from other: returns the slot it
+// ends up in. people who walk about are never hidden for long
+static int trade_place(const Round* r, Member* m, Rng* rng, int i, int other, float apart) {
+    for (int pass = 0; pass < 2; pass++) {
+        int n = r->n, start = rng_int(rng, n);
+        for (int k = -1; k < n; k++) {
+            int j = k < 0 ? i : (start + k) % n;
+            if (j == other || (k >= 0 && j == i)) continue;
+            bool seen = !stays_put(&m[j]) || view_of(r, m, j, m[j].pos, spot_member_height(&m[j])) == 2;
+            if (!seen || (pass == 0 && other >= 0 && v3_dist_xz(m[j].home, m[other].home) < apart)) continue;
+            swap_look(&m[i], &m[j]);
+            return j;
+        }
+    }
+    return i;
+}
+
+// a swimmer's clothes are under the water, so anyone who only differs from the target there stays dry
+static void dress_swimmers(Round* r, Member* m, Rng* rng) {
+    for (int i = 0; i < r->n; i++) {
+        if (m[i].beh != B_SWIM || (i != r->target && spot_look_diff(&m[i].look, &r->poster, DIFF_HEAD) >= 1.0f)) continue;
+        int start = rng_int(rng, r->n);
+        for (int k = 0; k < r->n; k++) {
+            int j = (start + k) % r->n;
+            if (m[j].beh == B_SWIM || j == r->target || spot_look_diff(&m[j].look, &r->poster, DIFF_HEAD) < 1.0f) continue;
+            swap_look(&m[i], &m[j]);
+            if (i == r->target) r->target = j;
+            break;
+        }
     }
 }
 
@@ -846,6 +943,18 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
         case R_SHUFFLE: layout_shuffle(r, m, looks); break;
         default: layout_crowd(r, m, rng, looks); break;
     }
+    if (rule == R_LOST) {
+        // the table stands at the side of the crowd so it never blocks anyone
+        V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw)), side = v3(fwd.z, 0, -fwd.x);
+        float area = 0;
+        for (int i = 0; i < n; i++) area = maxf(area, v3_dist_xz(m[i].home, r->c));
+        r->hat_pos = v3_add(r->c, v3_add(v3_scale(side, area + 1.5f), v3_scale(fwd, area * 0.3f)));
+        r->hat_pos.y = ground_at(r, r->hat_pos.x, r->hat_pos.z);
+        r->hat_yaw = r->cam_yaw - 0.35f;
+        bound(r->hat_pos, 1.5f);
+    }
+    spot_fit_camera(r);
+    open_views(r, m, rng);
     // the answer must not always sit in the first slot of a formation
     if (rule != R_SHUFFLE && rule != R_SPEED) {
         int a = r->target, b = r->twin;
@@ -858,21 +967,12 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
         }
         r->target = a;
         r->twin = b;
-        // twins should not stand side by side
-        if (rule == R_TWINS && v3_dist_xz(m[a].home, m[b].home) < 3.0f) {
-            int far = b;
-            float best = 0;
-            for (int i = 0; i < n; i++) {
-                float dd = v3_dist_xz(m[a].home, m[i].home);
-                if (i != a && dd > best) { best = dd; far = i; }
-            }
-            Peb t = m[b].look; m[b].look = m[far].look; m[far].look = t;
-            r->twin = far;
-        }
-    } else if (rule == R_SPEED) {
-        (void)shuffle_members;
+        // an answer standing behind something trades places with somebody in the open, and twins do
+        // not stand side by side
+        if (r->target >= 0) r->target = trade_place(r, m, rng, r->target, r->twin, 0);
+        if (r->twin >= 0) r->twin = trade_place(r, m, rng, r->twin, r->target, 3.0f);
+        if (rule == R_WANTED) dress_swimmers(r, m, rng);
     }
-    (void)r->target;
 
     u64 tb2 = gettime();
     // roles
@@ -893,8 +993,7 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
 
     // rule-specific state
     if (rule == R_OFFBEAT) {
-        r->beat = lerpf(0.52f, 0.42f, d);
-        r->lag = lerpf(0.5f, 0.24f, d);
+        r->lag = lerpf(0.5f, 0.28f, d);
     }
     if (rule == R_MOOD) {
         static const PebFace pairs[][2] = {{FACE_HAPPY, FACE_SAD}, {FACE_GRIN, FACE_SURPRISED}, {FACE_HAPPY, FACE_SLEEPY},
@@ -910,18 +1009,6 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
         r->shuffle_mark = 1.7f;
     }
     if (rule == R_LIGHTS) r->lanterns = true;
-    if (rule == R_LOST) {
-        V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw));
-        float area = 0;
-        for (int i = 0; i < n; i++) area = maxf(area, v3_dist_xz(m[i].home, r->c));
-        // the crate stands at the side of the crowd so it never blocks anyone
-        V3 side = v3(fwd.z, 0, -fwd.x);
-        r->hat_pos = v3_add(r->c, v3_add(v3_scale(side, area + 1.3f), v3_scale(fwd, area * 0.3f)));
-        r->hat_pos.y = ground_at(r, r->hat_pos.x, r->hat_pos.z);
-        r->hat_yaw = r->cam_yaw + 0.5f;
-        bound(r->hat_pos, 1.0f);
-    }
-
     // texts: confident, quiz-show plain
     const char* nm = r->poster.name;
     switch (rule) {
@@ -942,7 +1029,6 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
         default: break;
     }
     u64 tb3 = gettime();
-    spot_fit_camera(r);
     if (test_active())
         test_log("spot build looks=%.2fms layout=%.2fms rest=%.2fms fit=%.2fms", ticks_to_microsecs(tb1 - tb0) / 1000.0f,
                  ticks_to_microsecs(tb2 - tb1) / 1000.0f, ticks_to_microsecs(tb3 - tb2) / 1000.0f, ticks_to_microsecs(gettime() - tb3) / 1000.0f);
@@ -1057,6 +1143,7 @@ V3 spot_member_center(const Member* mb) {
     float h = spot_member_height(mb);
     V3 p = mb->pos;
     if (mb->beh == B_SWIM || mb->beh == B_TUBE) return v3(p.x, spot_g.r.sea_y + h * 0.25f, p.z);
+    if (mb->beh == B_RIDE) return v3(p.x, p.y + h * 0.25f, p.z);
     return v3(p.x, p.y + h * 0.55f, p.z);
 }
 
@@ -1085,20 +1172,11 @@ static void set_anim(Member* mb, PebAnim a) {
     if (mb->pose.anim != a) { mb->pose.anim = a; mb->pose.t = 0; }
 }
 
-static V3 track_point(const Round* r, float s, float lane, float* yaw) {
-    float a = s * TAU_F;
-    V3 fwd = v3(sinf(r->track_yaw), 0, cosf(r->track_yaw));
-    V3 right = v3(fwd.z, 0, -fwd.x);
-    float ra = r->track_a + lane, rb = r->track_b + lane;
-    V3 p = v3_add(r->c, v3_add(v3_scale(right, cosf(a) * ra), v3_scale(fwd, sinf(a) * rb)));
-    V3 tan = v3_add(v3_scale(right, -sinf(a) * ra), v3_scale(fwd, cosf(a) * rb));
-    *yaw = atan2f(tan.x, tan.z);
-    return p;
-}
-
-static float ellipse_len(const Round* r, float lane) {
-    float a = r->track_a + lane, b = r->track_b + lane;
-    return PI_F * (3 * (a + b) - sqrtf((3 * a + b) * (a + 3 * b)));
+// where horse k hangs on its pole when the carousel has turned by ang, and which way it runs
+void spot_horse(const Round* r, int k, float ang, V3* pos, float* yaw) {
+    float a = ang + TAU_F * k / HORSES;
+    *pos = v3(r->c.x + cosf(a) * CAROUSEL_R, r->ground + CAROUSEL_TOP + 0.1f * sinf(ang * 4 + k * 2.4f), r->c.z + sinf(a) * CAROUSEL_R);
+    *yaw = atan2f(-sinf(a), cosf(a));
 }
 
 // dance routine: 8 beats of bounce, spin, wave, hop. lag shifts the off-beat dancer
@@ -1115,10 +1193,33 @@ static void dance(Member* mb, float beats) {
         case 2: set_anim(mb, PEB_WAVE); hop = 0.05f * sinf(f * PI_F); mb->yaw = base + 0.45f * sinf(in2 * TAU_F); break;
         default: set_anim(mb, PEB_JUMP); hop = 0.32f * sinf(f * PI_F); mb->yaw = base; break;
     }
-    mb->pose.t = f * spot_g.r.beat;
+    mb->pose.t = f * 0.5f;
     mb->pose.squash = f < 0.15f ? -0.22f * (1 - f / 0.15f) : 0.12f * sinf(f * PI_F);
     mb->pos = v3(mb->home.x, mb->home.y + hop, mb->home.z);
     mb->pose.face = FACE_HAPPY;
+}
+
+// joggers keep to their own lane until somebody is in the way, then swing round them. the one behind
+// does most of the giving way
+static void spread_runners(Member* m, int n, float dt) {
+    static float push[SPOT_MAX];
+    const float len = track_len(0), edge = TRACK_W * 0.5f - 0.28f;
+    for (int i = 0; i < n; i++) {
+        float f = (m[i].lane - m[i].rad) * 0.9f;
+        for (int j = 0; j < n; j++) {
+            if (j == i) continue;
+            float ds = m[j].ang - m[i].ang;
+            ds = (ds - floorf(ds + 0.5f)) * len;   // metres ahead of i
+            float closing = (m[i].react == REACT_WIN ? 0 : m[i].spd) - (m[j].react == REACT_WIN ? 0 : m[j].spd);
+            float reach = 1.1f + 0.45f * maxf(0, ds > 0 ? closing : -closing);
+            float dl = m[i].rad - m[j].rad, gap = 0.6f - fabsf(dl);
+            if (fabsf(ds) > reach || gap <= 0) continue;
+            float side = fabsf(dl) > 0.02f ? signf(dl) : (m[i].lane >= m[j].lane ? 1.0f : -1.0f) * (i < j ? 1.0f : -1.0f);
+            f += side * gap * (1 - smoothstep(reach * 0.55f, reach, fabsf(ds))) * (ds > 0 ? 11.0f : 4.0f);
+        }
+        push[i] = clampf(f, -1.9f, 1.9f);
+    }
+    for (int i = 0; i < n; i++) m[i].rad = clampf(m[i].rad + push[i] * dt, -edge, edge);
 }
 
 static void separation(Member* m, int n) {
@@ -1144,13 +1245,19 @@ void spot_crowd_update(float dt) {
     bool frozen_world = spot_g.phase == PH_CARD && spot_g.first_round;
     float t = spot_g.t;
     if (r->carousel) r->carousel_ang += r->carousel_w * dt;
-    bool hunting = spot_g.phase == PH_HUNT || spot_g.phase == PH_COUNT || spot_g.phase == PH_WATCH;
-    float race_t = spot_g.phase == PH_HUNT || spot_g.phase == PH_REVEAL || spot_g.phase == PH_TIMEUP ? 1.0f : 0.0f;
+    bool racing = spot_g.phase == PH_HUNT || spot_g.phase == PH_REVEAL || spot_g.phase == PH_TIMEUP;
+    if (r->rule == R_SPEED && racing) spread_runners(m, r->n, dt);
+    if (r->dance_floor && racing) r->beats += dt * maxf(music_bpm(), 60) * spot_g.tempo / 60.0f;
 
     for (int i = 0; i < r->n; i++) {
         Member* mb = &m[i];
         PebAnim anim = PEB_IDLE;
         float spd = 0;
+        // hands placed over the animation: a pole to hold, a wave from a seat
+        V3 hand[2] = {{0, 0, 0}, {0, 0, 0}};
+        float hand_w[2] = {0, 0};
+        float wave = sinf(t * 9 + mb->phase) * 0.05f;
+        bool reacting = mb->react_t > 0 && mb->react_delay <= 0;
         mb->pose.face = mb->base_face;
         switch (mb->beh) {
             case B_IDLE:
@@ -1230,7 +1337,10 @@ void spot_crowd_update(float dt) {
             }
             case B_SWIM: {
                 if (!frozen_world) mb->ang += mb->angv * dt;
-                mb->pos = v3(mb->home.x + cosf(mb->ang) * mb->rad, r->sea_y - 0.2f + 0.04f * sinf(t * 2.4f + mb->phase), mb->home.z + sinf(mb->ang) * mb->rad);
+                // stopping to react, a swimmer treads water: upright, in up to the chest
+                mb->tread = approach(mb->tread, reacting && (mb->react == REACT_WIN || mb->react == REACT_SHRUG) ? 1.0f : 0.0f, 7);
+                float sink = lerpf(0.2f, spot_member_height(mb) * 0.6f, mb->tread);
+                mb->pos = v3(mb->home.x + cosf(mb->ang) * mb->rad, r->sea_y - sink + 0.04f * sinf(t * 2.4f + mb->phase), mb->home.z + sinf(mb->ang) * mb->rad);
                 V3 tan = v3(-sinf(mb->ang) * mb->angv, 0, cosf(mb->ang) * mb->angv);
                 mb->yaw = approach_angle(mb->yaw, atan2f(tan.x, tan.z), 4.0f);
                 anim = PEB_SWIM;
@@ -1242,44 +1352,52 @@ void spot_crowd_update(float dt) {
                 mb->pos = v3(mb->home.x + cosf(mb->ang) * mb->rad, r->sea_y - 0.06f + 0.05f * sinf(t * 1.9f + mb->phase), mb->home.z + sinf(mb->ang) * mb->rad);
                 mb->yaw = approach_angle(mb->yaw, r->cam_yaw + 0.6f * sinf(t * 0.3f + mb->phase), 1.0f);
                 mb->fidget -= dt;
-                if (mb->fidget <= 0) { mb->wait = 1.2f; mb->fidget = rng_range(rng, 3, 8); }
-                anim = mb->wait > 0 ? PEB_WAVE : PEB_SIT;
-                if (mb->wait > 0) mb->wait -= dt;
+                if (mb->fidget <= 0) { mb->wait = 1.4f; mb->fidget = rng_range(rng, 3, 8); }
+                // wave from the seat: standing up would put them through the ring
+                anim = PEB_SIT;
+                if (mb->wait > 0) {
+                    mb->wait -= dt;
+                    hand[0] = v3(-0.25f + wave, 0.42f, 0.08f);
+                    hand_w[0] = 1;
+                    mb->pose.face = FACE_HAPPY;
+                }
                 break;
             }
             case B_RIDE: {
-                float a = r->carousel_ang + mb->phase;
-                float bob = 0.22f * sinf(r->carousel_ang * 4 + mb->phase * 3);
-                mb->pos = v3(r->c.x + cosf(a) * mb->rad, r->ground + 0.42f + 0.22f + bob, r->c.z + sinf(a) * mb->rad);
-                V3 tan = v3(-sinf(a), 0, cosf(a));
-                mb->yaw = atan2f(tan.x, tan.z) + (r->carousel_w > 0 ? 0 : PI_F);
+                // side-saddle, facing out, a hand on the pole
+                float run;
+                V3 h;
+                spot_horse(r, mb->slot, r->carousel_ang, &h, &run);
+                mb->pos = v3(h.x - sinf(run) * 0.21f, h.y + 0.8f, h.z - cosf(run) * 0.21f);
+                mb->yaw = atan2f(h.x - r->c.x, h.z - r->c.z);
+                mb->pose.seat_h = 0.36f;
+                hand[0] = v3(-0.21f, 0.2f, 0.02f);
+                hand_w[0] = 1;
                 anim = PEB_SIT;
                 break;
             }
             case B_RUN: {
-                if (race_t > 0 && mb->react != REACT_WIN) mb->ang += mb->spd / ellipse_len(r, mb->rad) * dt;
+                if (racing && mb->react != REACT_WIN) mb->ang += mb->spd / track_len(0) * dt;
                 float yaw;
-                mb->pos = track_point(r, mb->ang, mb->rad, &yaw);
+                mb->pos = spot_track_point(r, mb->ang, mb->rad, &yaw);
                 mb->pos.y = ground_at(r, mb->pos.x, mb->pos.z);
                 mb->yaw = yaw;
-                anim = race_t > 0 ? PEB_RUN : PEB_IDLE;
-                spd = race_t > 0 ? mb->spd : 0;
-                if (race_t > 0) mb->pose.face = FACE_DETERMINED;
+                anim = racing ? PEB_RUN : PEB_IDLE;
+                spd = racing ? mb->spd : 0;
+                if (racing) mb->pose.face = FACE_DETERMINED;
                 break;
             }
             case B_SHUFFLE: {
                 anim = PEB_IDLE;
-                mb->yaw = approach_angle(mb->yaw, r->cam_yaw, 6.0f);
+                if (mb->spd <= 0.05f) mb->yaw = approach_angle(mb->yaw, r->cam_yaw, 9.0f);
                 // spot_g drives positions for the shuffle; walking cadence follows the move
                 if (mb->spd > 0.05f) { anim = PEB_RUN; spd = mb->spd; }
                 break;
             }
             case B_DANCE: {
-                float beats = hunting || spot_g.phase == PH_REVEAL ? spot_g.hunt_t / r->beat : -1;
-                if (spot_g.phase == PH_COUNT) beats = -1;
-                if (beats < 0) { set_anim(mb, PEB_IDLE); mb->pos = mb->home; mb->yaw = r->cam_yaw; break; }
-                dance(mb, beats - (i == r->target ? r->lag : 0));
-                mb->pose.t += 0;
+                // everyone waits for the music's next beat; someone picked out stops dancing to react
+                if (!racing || reacting) { mb->pos = mb->home; mb->yaw = approach_angle(mb->yaw, r->cam_yaw, 9); break; }
+                dance(mb, r->beats - (i == r->target ? r->lag : 0));
                 anim = mb->pose.anim;
                 break;
             }
@@ -1289,22 +1407,40 @@ void spot_crowd_update(float dt) {
         if (mb->react_t > 0 && mb->react_delay > 0) mb->react_delay -= dt;
         else if (mb->react_t > 0) {
             mb->react_t -= dt;
+            // people on a horse or in a ring react from their seat, swimmers from the water
+            bool seated = mb->beh == B_RIDE || mb->beh == B_TUBE, busy = seated || mb->beh == B_RUN || mb->beh == B_SWIM;
             switch (mb->react) {
-                case REACT_WIN: anim = PEB_CELEBRATE; mb->pose.face = FACE_GRIN; mb->yaw = approach_angle(mb->yaw, r->cam_yaw, 6); break;
-                case REACT_SHRUG: anim = PEB_IDLE; mb->pose.face = FACE_SURPRISED; mb->yaw = approach_angle(mb->yaw, r->cam_yaw, 6); break;
-                case REACT_SAD: anim = PEB_SAD; mb->pose.face = FACE_SAD; break;
-                case REACT_GASP: anim = PEB_IDLE; mb->pose.face = FACE_SURPRISED; mb->yaw = approach_angle(mb->yaw, mb->react_yaw, 5); break;
-                case REACT_CLAP: anim = PEB_CHEER; mb->pose.face = FACE_HAPPY; mb->yaw = approach_angle(mb->yaw, mb->react_yaw, 5); break;
+                case REACT_WIN:
+                    anim = seated ? PEB_SIT : mb->beh == B_SWIM ? PEB_WAVE : PEB_CELEBRATE;
+                    mb->pose.face = FACE_GRIN;
+                    if (seated) {
+                        hand[1] = v3(0.24f - wave, 0.44f, 0.06f);
+                        hand_w[1] = 1;
+                        if (mb->beh == B_TUBE) { hand[0] = v3(-0.24f + wave, 0.44f, 0.06f); hand_w[0] = 1; }
+                    }
+                    if (mb->beh != B_RIDE) mb->yaw = approach_angle(mb->yaw, r->cam_yaw, 6);
+                    break;
+                case REACT_SHRUG:
+                    if (mb->beh != B_RUN) anim = seated ? PEB_SIT : PEB_IDLE;
+                    mb->pose.face = FACE_SURPRISED;
+                    if (mb->beh != B_RIDE && mb->beh != B_RUN) mb->yaw = approach_angle(mb->yaw, r->cam_yaw, 6);
+                    break;
+                case REACT_SAD: if (!busy) anim = PEB_SAD; mb->pose.face = FACE_SAD; break;
+                case REACT_GASP: if (!busy) anim = PEB_IDLE; mb->pose.face = FACE_SURPRISED; break;
+                case REACT_CLAP: if (!busy) anim = PEB_CHEER; mb->pose.face = FACE_HAPPY; break;
                 default: break;
             }
-            if (mb->beh == B_RUN || mb->beh == B_RIDE || mb->beh == B_SWIM || mb->beh == B_TUBE) {
-                if (mb->react != REACT_WIN && mb->react != REACT_SHRUG) anim = mb->pose.anim;
-            }
-            spd = 0;
+            if ((mb->react == REACT_GASP || mb->react == REACT_CLAP) && !busy) mb->yaw = approach_angle(mb->yaw, mb->react_yaw, 5);
+            if (busy && mb->beh != B_SWIM && mb->beh != B_RUN) spd = 0;
+            if (!busy || mb->react == REACT_WIN) spd = 0;
             if (mb->react_t <= 0) mb->react = REACT_NONE;
         }
 
-        if (mb->beh != B_DANCE) {
+        for (int k = 0; k < 2; k++) {
+            if (hand_w[k] > 0) mb->pose.hand_at[k] = mb->pose.hand_w[k] < 0.05f ? hand[k] : v3_lerp(mb->pose.hand_at[k], hand[k], 0.35f);
+            mb->pose.hand_w[k] = approach(mb->pose.hand_w[k], hand_w[k], 11);
+        }
+        if (mb->beh != B_DANCE || reacting || !racing) {
             set_anim(mb, anim);
             mb->pose.speed = spd;
             mb->pose.t += dt * (frozen_world ? 0.0f : 1.0f);
@@ -1315,7 +1451,11 @@ void spot_crowd_update(float dt) {
 
     // shuffle choreography: swap pairs of clones along arcs
     if (r->rule == R_SHUFFLE) {
-        for (int i = 0; i < r->n; i++) m[i].spd = 0;
+        static V3 was[SPOT_MAX];
+        for (int i = 0; i < r->n; i++) {
+            m[i].spd = 0;
+            was[i] = m[i].pos;
+        }
         if (spot_g.phase == PH_WATCH && spot_g.pt > r->shuffle_mark) {
             float st = spot_g.pt - r->shuffle_mark;
             if (r->sw_n == 0 && r->shuffle_left > 0 && st >= r->shuffle_t) {
@@ -1351,7 +1491,14 @@ void spot_crowd_update(float dt) {
                     float arc = sinf(e * PI_F) * (0.9f + 0.15f * fabsf((float)(sa - sb)));
                     m[ma].pos = v3_add(v3_lerp(pa, pb, e), v3_scale(fwd, arc));
                     m[mbi].pos = v3_add(v3_lerp(pb, pa, e), v3_scale(fwd, -arc));
-                    m[ma].spd = m[mbi].spd = f < 1 ? 3.0f : 0;
+                    // feet and body follow the path actually covered this step
+                    for (int q = 0; q < 2; q++) {
+                        Member* w = &m[q ? mbi : ma];
+                        V3 go = v3_sub(w->pos, was[q ? mbi : ma]);
+                        float v = sqrtf(go.x * go.x + go.z * go.z) / dt;
+                        w->spd = f < 1 ? maxf(v, 0.1f) : 0;
+                        if (v > 0.4f) w->yaw = approach_angle(w->yaw, atan2f(go.x, go.z), 16);
+                    }
                 }
                 if (f >= 1) {
                     for (int k = 0; k < r->sw_n; k++) {
@@ -1393,7 +1540,8 @@ void spot_crowd_project(const Camera* cam) {
         V3 feet = mb->pos;
         if (mb->beh == B_SWIM || mb->beh == B_TUBE) feet.y = r->sea_y - 0.05f;
         V3 head = v3(mb->pos.x, mb->pos.y + h, mb->pos.z);
-        if (mb->beh == B_SIT || mb->beh == B_RIDE || mb->beh == B_TUBE) head.y -= h * 0.22f;
+        if (mb->beh == B_SIT || mb->beh == B_TUBE) head.y -= h * 0.22f;
+        if (mb->beh == B_RIDE) { head.y -= h * 0.32f; feet.y -= 0.32f; }
         if (mb->beh == B_SWIM) head.y = r->sea_y + h * 0.42f;
         float fx, fy, hx, hy, dz;
         bool a = spot_project(cam, feet, &fx, &fy, &dz);

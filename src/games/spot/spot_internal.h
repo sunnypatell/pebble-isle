@@ -17,6 +17,16 @@
 #define SPOT_PURPLE_DARK rgb(92, 48, 168)
 #define SPOT_INK rgb(52, 44, 92)
 #define SPOT_FOV 40.0f
+// the jogging loop: two straights and two half circles, TRACK_LANES lanes wide
+#define TRACK_L 3.3f                       // half a straight
+#define TRACK_R 2.5f                       // bend radius of the middle lane
+#define TRACK_LANE 0.58f
+#define TRACK_LANES 4
+#define TRACK_W (TRACK_LANE * TRACK_LANES) // full width
+#define DANCE_SP 1.45f                     // dancers and floor tiles
+#define HORSES 8
+#define CAROUSEL_R 2.35f
+#define CAROUSEL_TOP 0.38f                 // platform height
 #define SPOT_WIN_POINTS 5
 #define SPOT_MAX_ROUNDS 12
 
@@ -26,14 +36,15 @@ typedef enum { B_IDLE, B_MILL, B_RING, B_DANCE, B_SWIM, B_TUBE, B_SIT, B_RIDE, B
 typedef enum { ROLE_DECOY, ROLE_TARGET, ROLE_TWIN, ROLE_NEAR, ROLE_COUNTED, ROLE_CANDIDATE } Role;
 typedef enum { REACT_NONE, REACT_WIN, REACT_SHRUG, REACT_SAD, REACT_GASP, REACT_CLAP } React;
 typedef enum { PH_CARD, PH_COUNT, PH_WATCH, PH_HUNT, PH_REVEAL, PH_TIMEUP, PH_FINISH, PH_WIPE } Phase;
-typedef enum { DIFF_PORTRAIT, DIFF_SHAPE, DIFF_CROWD } DiffMode;
+typedef enum { DIFF_PORTRAIT, DIFF_HEAD, DIFF_SHAPE, DIFF_CROWD } DiffMode;
 typedef enum { COUNT_HATS, COUNT_OUTFIT, COUNT_BALD } CountKind;
 
 typedef struct {
     Peb look;
     PebPose pose;
     V3 pos, home, goal;
-    float yaw, rad, ang, angv, spd, phase, wait, bob, fidget, turn_to;
+    float yaw, rad, ang, angv, spd, phase, wait, fidget, turn_to;
+    float lane, tread;       // a runner's own lane; a swimmer standing upright in the water, 0..1
     u8 beh, role, slot;
     bool pickable;
     u8 react;
@@ -74,12 +85,12 @@ typedef struct {
     V3 cam_target;
     float safe_bottom;
     // rule state
-    float beat, lag;
-    float track_a, track_b, track_yaw;
+    float beats, lag;        // the dance clock in beats of the music, and how far behind the odd one is
+    float track_yaw;
     bool carousel;
-    float carousel_ang, carousel_w, carousel_r;
+    float carousel_ang, carousel_w;
     bool dance_floor;
-    float dance_w, dance_d;
+    int dance_cols, dance_rows;
     int photo_rows;
     V3 row_c[4];
     float row_w[4], row_d;
@@ -172,6 +183,7 @@ typedef struct {
     float pause_t_before;
     int fuzz_steps;
     int streak, best_streak;
+    float tempo;             // music tempo scale, so the dancers keep to it
     const char* stage_name;
     int found, winner_mask;
     float card_len, count_len;
@@ -203,6 +215,7 @@ extern SpotGame spot_g;
 
 // crowd: looks, stages, motion, projection, picking (spot_crowd.c)
 float spot_look_diff(const Peb* a, const Peb* b, DiffMode mode);
+bool  spot_shape_distinct(const Peb* p);
 void  spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec);
 void  spot_snap_apply(void);
 void  spot_crowd_update(float dt);
@@ -218,6 +231,8 @@ const char* spot_rule_title(RuleId r);
 GXColor spot_rule_color(RuleId r);
 bool  spot_is_answer(int idx);
 void  spot_fit_camera(Round* r);
+V3    spot_track_point(const Round* r, float s, float lane, float* yaw);
+void  spot_horse(const Round* r, int k, float ang, V3* pos, float* yaw);
 
 // scene: props, venue dressing, camera helpers (spot_scene.c)
 void spot_scene_init(void);
@@ -225,6 +240,7 @@ void spot_scene_free(void);
 void spot_scene_round_setup(void);
 int  spot_warm_third(void);
 void spot_scene_draw_props(float t);
+void spot_scene_draw_hat(Mtx m);
 void spot_scene_draw_crowd(void);
 void spot_scene_draw_marks(void);
 void spot_scene_draw_glows(void);
