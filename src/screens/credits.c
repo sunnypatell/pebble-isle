@@ -642,7 +642,9 @@ static void draw(void) {
     float a = ui_appear(0.1f), wide = UI_W > 700;
     d2_shadow(-500, -300, 500 + UI_W * 0.4f, UI_H + 600, 0, UI_W * 0.42f, rgba(4, 10, 26, (u8)(176 * a)));
     ui_caps("Created by", UI_MX + 6, 42, 14, ALIGN_LEFT, ui_fade(UI_ACCENT_LT, a));
+    text_font(FONT_DISPLAY);
     for (int i = 0; i < 2 * LETTERS; i++) draw_letter(i % LETTERS, i < LETTERS);
+    text_font(FONT_UI);
 
     // what this is, or the thanks while the finale is on
     float th = s_finale >= 0 ? window(s_finale, 0.2f, 0.7f, FINALE - 0.8f, FINALE - 0.2f) : 0, ta = ui_appear(0.9f) * (1 - th) * (wide ? 1 : 1 - bubble_a());
