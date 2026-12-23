@@ -31,9 +31,9 @@ static const Member CAST[] = {
     {36,    -0.62f,  1.22f,  3,       0.18f, ACT_DRINK, false, 1},
     // two with a beach ball on the right
     {11,     2.18f,  0.95f,  8,       0.28f, ACT_BALL,  false, 2},
-    {14,     3.42f,  1.50f,  7,       0.34f, ACT_BALL,  false, 2},
+    {14,     3.70f,  1.50f,  7,       0.34f, ACT_BALL,  false, 2},
     // under the umbrella behind them
-    {23,     3.38f,  3.35f,  TO_CAM,  0.0f,  ACT_SUN,   true,  3},
+    {23,     3.26f,  3.35f,  TO_CAM,  0.0f,  ACT_SUN,   true,  3},
     // down by the water, a couple watching the bay
     {2,     -3.05f,  5.45f,  TO_SEA,  0.0f,  ACT_GAZE,  false, 4},
     {12,    -2.52f,  5.70f,  TO_SEA,  0.0f,  ACT_GAZE,  false, 4},
@@ -170,7 +170,7 @@ static void init(void) {
         p->yaw = y + wrap_pi(to_cam - y) * c->open;
         if (s_gcount[c->group]++ == 0) s_gfirst[c->group] = i;
     }
-    s_umb_pos = beach_at(3.82f, 3.75f);
+    s_umb_pos = beach_at(3.70f, 3.75f);
     s_towel_pos = beach_at(-2.25f, -0.86f);
 }
 
@@ -441,10 +441,10 @@ static const Venue VENUES[] = {
     {"toss",   TIME_GOLDEN,  {60, 5.2f, 46},      {84, 4.2f, 36}},
     {"glide",  TIME_DAY,     {92, 30, 10},        {-6, 14, -8}},
     {"spot",   TIME_DAY,     {-18, 8.5f, 17},     {-46, 5, -2}},
-    {"puck",   TIME_DAY,     {88, 6.5f, 46},      {60, 7, 26}},
+    {"puck",   TIME_DAY,     {79, 6.5f, 45},      {60, 7, 26}},
     {"skiff",  TIME_SUNSET,  {30, 5, 22},         {56, 7, -20}},
     {"bocce",  TIME_GOLDEN,  {-3, 3.6f, 36},      {6, 5, 4}},
-    {"reel",   TIME_MORNING, {68, 5, 48},         {92, 4, 22}},
+    {"reel",   TIME_MORNING, {74, 5, 43.5f},      {92, 4, 22}},
     {"rapids", TIME_DAY,     {20, 9, 4},          {0, 12, -15}},
     {"beat",   TIME_SUNSET,  {-6, 3.6f, 35},      {10, 5, 8}},
 };
@@ -472,15 +472,17 @@ static void backdrop_camera(Camera* c, float t) {
         c->eye = v3_add(v3_add(v->eye, v3_scale(d, in - 0.1f)), v3_scale(side, sway * 1.2f));
         c->target = v3_add(v->target, v3_scale(side, sway * 0.6f));
     } else if (pier) {
-        // from the end of the pier back over the beach to the mountain and its waterfall
+        // from the end of the pier, past its flagpole and lamps, back over the beach to the mountain and its waterfall
         V3 p = world_spot(SPOT_PIER_END);
-        c->eye = v3(p.x + 10, p.y + 4.5f, p.z + sway * 5);
+        c->eye = v3(p.x + 6, p.y + 4.5f, p.z + sway * 5);
         c->target = v3(p.x - 40, p.y + 9, p.z - 6 + sway * 8);
     } else {
         // over the lagoon toward the waterfall, the beach on the left
         V3 b = world_spot(SPOT_BAY);
         c->eye = v3(b.x + 21, 8 + sway * 1.5f, b.z + sway * 7);
-        c->target = v3(b.x - 30, 11, b.z + 4 + sway * 6);
+        // the two tall panels leave a strip at the top: aim higher, or the waterfall ends in a stub there
+        bool tall = !strcmp(app_scene()->name, "options") || !strcmp(app_scene()->name, "records");
+        c->target = v3(b.x - 30, tall ? 15 : 11, b.z + 4 + sway * 6);
     }
     c->eye.y = maxf(c->eye.y, world_island_height(c->eye.x, c->eye.z) + 2);
     c->up = v3(0, 1, 0);

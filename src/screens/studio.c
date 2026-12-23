@@ -751,7 +751,8 @@ static void preview(float x, float y, float w, float h) {
         gfx_camera(&c);
         light();
         Mtx m;
-        mtx_trs(m, v3(0, -0.012f, 0), 0, v3(0.5f, 0.012f, 0.5f));
+        float r = minf(0.5f, 0.9f * far * half * aspect);
+        mtx_trs(m, v3(0, -0.012f, 0), 0, v3(r, 0.012f, r));
         gfx_draw_soft(s_stage, m, rgb(250, 251, 253));
         gfx_shadow_blob(v3(0, 0, 0), 0.3f, 0.5f);
         mtx_trs(m, v3(0, 0, 0), s_yaw + 0.05f * sinf(s_t * 0.6f), v3(1, 1, 1));
@@ -760,7 +761,7 @@ static void preview(float x, float y, float w, float h) {
     }
     const char* hint = su_by_pointer() ? "Drag to turn" : "[1] [2] Turn";
     float hw = hud_glyph_text_width(hint, 14);
-    d2_rrect(x + (w - hw) * 0.5f - 10, y + h - 30, hw + 20, 22, 4, rgba(255, 255, 255, 170));
+    d2_rrect(x + (w - hw) * 0.5f - 10, y + h - 30, hw + 20, 22, 4, rgba(255, 255, 255, 235));
     hud_glyph_text(hint, x + w * 0.5f, y + h - 19, 14, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
 }
 

@@ -224,7 +224,7 @@ static void draw(void) {
         int gi = wrap_i((int)roundf(s_scroll) + rel);
         float o = (float)rel - (s_scroll - roundf(s_scroll));
         float ao = minf(fabsf(o), 1);
-        draw_card(gi, cx + o * spacing() + (1 - ease_out_cubic(ca)) * 80, cy, ao, ca * (1 - 0.1f * ao), s_btn[F_CARD].hover * saturate(1 - ao * 3));
+        draw_card(gi, cx + o * spacing() + (1 - ease_out_cubic(ca)) * 80, cy, ao, ca, s_btn[F_CARD].hover * saturate(1 - ao * 3));
     }
     for (int k = 0; k < 2; k++) {
         UiBtn* b = &s_btn[k ? F_NEXT : F_PREV];
