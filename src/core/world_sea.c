@@ -923,7 +923,7 @@ static void move_chunk(SeaChunk* ch, int id, int lod) {
     ch->done = n;
 }
 
-static void move_foam(FoamCell* fc, int id, bool far, float fade) {
+static void move_foam(FoamCell* fc, int id, bool far, float fade, V3 eye) {
     int n = far ? fc->nlo : fc->n, from = 0;
     // the nearest view of the frame decides how strong it is
     if (fc->tick == s_tick && fade <= fc->fade) from = fc->done;
@@ -941,7 +941,9 @@ static void move_foam(FoamCell* fc, int id, bool far, float fade) {
         int i = (int)s;
         const f32 *a = s_surf[i], *b = s_surf[i + 1];
         s -= i;
-        float run = f->run * (a[0] + (b[0] - a[0]) * s), up = 0.06f + run;
+        // seen small, the wash up the sand is a thin bright line over a wet one, like a kerb: it lies lower there
+        float ex = f->x - eye.x, ez = f->z - eye.z, near = 1 / (1 + (ex * ex + ez * ez) * (1.0f / 1600));
+        float run = f->run * near * (a[0] + (b[0] - a[0]) * s), up = 0.06f + run;
         float q1 = 0.36f - 0.25f * run, q2 = 3.4f - 3.3f * c, q3 = q2 + 0.35f + 0.5f * c;
         p[0] = f->x - f->dx * up;
         p[1] = 0.05f + (up < 0.5f ? f->h1 * 2 * up : f->h1 + (f->h2 - f->h1) * (up - 0.5f) * (1 / 0.6f));
@@ -1000,7 +1002,13 @@ static WBox at_level(WBox b, float level) {
 }
 
 static void draw_foam(Mtx model, float level) {
-    wr_load_model(model);
+    // a hair nearer along the line of sight, or the coarser shore of the distance swallows pieces of it
+    V3 eye = wr_eye();
+    Mtx pull, m;
+    guMtxScale(pull, 0.99f, 0.99f, 0.99f);
+    guMtxTransApply(pull, pull, eye.x * 0.01f, eye.y * 0.01f, eye.z * 0.01f);
+    guMtxConcat(pull, model, m);
+    wr_load_model(m);
     chan_vertex();
     GX_SetNumTexGens(1);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY);
@@ -1022,7 +1030,7 @@ static void draw_foam(Mtx model, float level) {
         Mesh* f = far ? fc->lo : fc->m;
         if (!f->ntris) continue;
         // comes up with distance instead of switching on
-        move_foam(fc, c, far, smoothstep(reach, reach * 0.7f, d));
+        move_foam(fc, c, far, smoothstep(reach, reach * 0.7f, d), eye);
         wr_bind(f, f->pos, f->clr);
         GX_CallDispList(f->dl, f->dl_size);
         wr_count_tris(f->ntris);
