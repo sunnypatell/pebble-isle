@@ -159,6 +159,8 @@ typedef struct {
     int last_grade, why;
     float last_err;                // seconds, + = late
     float grade_t;                 // seconds since the last judgement
+    float late, lean;              // how far behind the song this player usually hits, and what is taken off for it
+    int late_n;
     int roll;                      // the roll being played, -1 none
     float roll_tick;               // next 16th of it
     bool rolling;

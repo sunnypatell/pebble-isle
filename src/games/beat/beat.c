@@ -96,7 +96,7 @@ float beat_spb(void) { return 60.0f / (B.bpm * B.tempo); }
 static float frame_s(void) { return 1.0f / (float)gfx_refresh_hz(); }
 float beat_now(void) { return B.beat - B.offset_s / beat_spb(); }
 // a human hears the song (and sees the picture) through the tv, a cpu plays straight to the clock
-static float seat_now(int i) { return B.pl[i].human && !B.pl[i].autop ? beat_now() : B.beat; }
+static float seat_now(int i) { return B.pl[i].human && !B.pl[i].autop ? beat_now() - B.pl[i].lean / beat_spb() : B.beat; }
 // a note spends about one and a half seconds on its way, a little less at a slow tempo
 float beat_approach(void) { return clampf(1.45f / beat_spb(), 2.4f, 3.6f); }
 
@@ -332,6 +332,19 @@ static bool roll_body(int i, float b) {
     return false;
 }
 
+static bool dense_at(int i, int k) {
+    const Note* n = &B.note[i][k];
+    if (k > 0 && n->beat - B.note[i][k - 1].beat <= 0.26f) return true;
+    if (k + 1 < B.nn[i] && B.note[i][k + 1].beat - n->beat <= 0.26f) return true;
+    return false;
+}
+
+// tv, ears and thumb each add a delay: whoever is late by the same amount every time is judged from there
+static void learn(Player* P, float err) {
+    P->late += (err + P->lean - P->late) / minf(++P->late_n + 2, 16);
+    P->lean = clampf(P->late, -0.08f, 0.2f) * saturate(fabsf(P->late) / 0.02f - 1);
+}
+
 // a press: the nearest open note of that stroke inside the window, else the nearest of either
 static void press(int i, int type) {
     Player* P = &B.pl[i];
@@ -359,6 +372,7 @@ static void press(int i, int type) {
         float ae = fabsf(err);
         int g = ae <= W_PERFECT ? G_PERFECT : ae <= W_GREAT ? G_GREAT : ae <= W_GOOD ? G_GOOD : G_MISS;
         judge(i, best, g, err);
+        if (P->human && !P->autop && !dense_at(i, best)) learn(P, err);
         pow = (n->flags & (NF_ACCENT | NF_SLAP | NF_UNISON)) ? 1.0f : 0.8f;
         if ((n->flags & (NF_ACCENT | NF_UNISON)) && g <= G_GREAT) g_art.flare = maxf(g_art.flare, 0.7f);
         if (n->kind == NT_ROLL && g != G_MISS) start_roll(i, best, b);
@@ -374,6 +388,10 @@ static void press(int i, int type) {
         for (int k = P->next; k < B.nn[i] && B.note[i][k].beat <= b + 0.5f; k++)
             if (!P->judged[k] && fabsf(B.note[i][k].beat - b) <= 0.5f) phrase = true;
         if (P->next > 0 && b - B.note[i][P->next - 1].beat <= 0.5f) phrase = true;
+        // so late that the note was already given up
+        int k = P->next - 1;
+        float late = k >= 0 ? (b - B.note[i][k].beat) * spb : 1;
+        if (P->human && !P->autop && P->combo == 0 && P->last_grade == G_MISS && late > W_GOOD && late < 0.25f && !dense_at(i, k)) learn(P, late);
         if (phrase && P->scoring) {
             P->strays++;
             if (P->combo >= 4) {
@@ -429,13 +447,6 @@ static void roll_update(int i) {
 }
 
 // ---------------------------------------------------------------- players
-
-static bool dense_at(int i, int k) {
-    const Note* n = &B.note[i][k];
-    if (k > 0 && n->beat - B.note[i][k - 1].beat <= 0.26f) return true;
-    if (k + 1 < B.nn[i] && B.note[i][k + 1].beat - n->beat <= 0.26f) return true;
-    return false;
-}
 
 // the bot and the cpus aim at each note with a human spread
 static void plan(int i) {
@@ -825,6 +836,7 @@ static int cmp_float(const void* a, const void* b) {
 static void calib_finish(bool keep) {
     if (keep) {
         B.offset_s = B.cal_result;
+        for (int i = 0; i < B.n; i++) B.pl[i].late = B.pl[i].lean = 0, B.pl[i].late_n = 0;
         save_store();
         sfx_play(SFX_UI_CONFIRM, 0.7f, 1.0f, 0);
     } else {
@@ -1001,10 +1013,10 @@ static void log_summary(void) {
         for (int g = 0; g < G_COUNT; g++) all += P->grade_n[g];
         int acc = all ? (all - P->grade_n[G_MISS]) * 100 / all : 0;
         test_log("beat stats slot %d %s style=%s skill=%d: score=%d acc=%d%% perfect=%d great=%d good=%d miss=%d wrong=%d strays=%d rolls=%d "
-                 "best_combo=%d unisons=%d solo=%d/%d mean_err=%.1fms place=%d",
+                 "best_combo=%d unisons=%d solo=%d/%d mean_err=%.1fms lean=%.0fms place=%d",
                  i, P->human ? "human" : "cpu", STYLE_NAME[P->brain.style], P->brain.skill, P->score, acc, P->grade_n[0], P->grade_n[1], P->grade_n[2],
                  P->grade_n[3], P->wrong, P->strays, P->roll_ticks, P->best_combo, P->unison_ok, P->solo_perfect, P->solo_notes,
-                 P->err_n ? P->err_sum / P->err_n * 1000 : 0, place_of(i));
+                 P->err_n ? P->err_sum / P->err_n * 1000 : 0, P->lean * 1000, place_of(i));
     }
     for (int i = 0; i < B.n; i++)
         if (best < 0 || B.pl[i].score > B.pl[best].score) best = i;
