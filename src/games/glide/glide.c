@@ -195,6 +195,8 @@ static void init(const MatchSetup* s) {
     g.stage = -1;
     for (int i = 0; i < MAX_PLAYERS; i++) g.r[i].wind_sfx = -1;
     world_set_time(TIME_DAY);
+    audio_ambience(AMB_SKY, false);
+    audio_ambience_volume(0.8f);
     music_set_tempo(1.0f);
     ladder_load();
     g.solo_menu = g.n == 1 && s->human[0] && !s->party;
@@ -815,6 +817,8 @@ static void shutdown(void) {
     size_t heap0 = pi_heap_used();
     for (int i = 0; i < MAX_PLAYERS; i++)
         if (g.r[i].wind_sfx >= 0) { sfx_stop(g.r[i].wind_sfx); g.r[i].wind_sfx = -1; }
+    audio_ambience_volume(1.0f);
+    audio_ambience(AMB_NONE, false);
     music_set_tempo(1.0f);
     world_set_detail(0);
     gl_render_free();

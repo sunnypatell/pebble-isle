@@ -229,6 +229,8 @@ static void init(const MatchSetup* setup) {
     s_pause_stage = test_active() && test_get_int("pausetest", 0) ? 0 : -1;
     s_updates = s_updates_seen = 0;
     world_set_time(TIME_DAY);
+    audio_ambience(AMB_BAY, false);
+    audio_ambience_volume(0.7f);
     bb_raft_reset(SHAPE_FULL);
     bb_draw_init();
     bb_ai_init();
@@ -961,6 +963,8 @@ static void format_score(int score, char* out, int out_size) { snprintf(out, out
 
 static void shutdown(void) {
     bb_draw_free();
+    audio_ambience_volume(1.0f);
+    audio_ambience(AMB_NONE, false);
     music_set_tempo(1.0f);
 }
 
