@@ -1125,11 +1125,19 @@ static void tally_camera(Camera* c) {
     int w = s_phase == PH_TALLY && !s_solo ? match_winner() : -1;
     if (w < 0 || !g_boat[w].alive) return;
     const Boat* b = &g_boat[w];
-    float u = ease_in_out(saturate(s_pt / 1.2f)), side = b->x > 0 ? -1.0f : 1.0f, turn = 0.12f * s_pt;
-    V3 eye = to_world(b->x + (2.4f + turn) * side, 2.7f, b->z + 4.6f), tgt = to_world(b->x, 0.75f, b->z);
+    // off the bow on whichever side is clear, close and low enough to see past the console and under a hat
+    static const float TRY[] = {0.6f, -0.6f, 0.9f, -0.9f, 1.2f, -1.2f, 0.25f};
+    float a = b->turret, best = -1;
+    for (int k = 0; k < ARRAY_LEN(TRY) && best < 2.8f; k++) {
+        float at = b->h + clampf(wrap_pi(b->turret - b->h), -0.8f, 0.8f) * 0.55f + TRY[k], d = 1.4f;
+        while (d < 2.8f && arena_has_room(b->x + sinf(at) * d, b->z + cosf(at) * d, 0.35f)) d += 0.2f;
+        if (d > best) { best = d; a = at; }
+    }
+    float u = ease_in_out(saturate(s_pt / 1.2f)), sx = b->x - sinf(b->h) * 0.7f, sz = b->z - cosf(b->h) * 0.7f;
+    V3 eye = to_world(sx + sinf(a) * 3.2f, 1.85f, sz + cosf(a) * 3.2f), tgt = to_world(sx, 0.95f, sz);
     c->eye = v3_lerp(s_cam.eye, eye, u);
     c->target = v3_lerp(s_cam.target, tgt, u);
-    c->fovy = lerpf(s_cam.fovy, 40.0f, u);
+    c->fovy = lerpf(s_cam.fovy, 36.0f, u);
 }
 
 // drifting banks of sea fog: soft warm-grey sheets sliding across the harbour
