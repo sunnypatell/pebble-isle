@@ -279,7 +279,7 @@ static void draw_grade(int i) {
         text_font(FONT_DISPLAY);
         float w0 = text_width(word, 18), fire = L.dx < 0 ? 1.0f : -1.0f;
         text_font(FONT_UI);
-        float w1 = sub[0] ? 5 + hud_glyph_text_width(sub, 12.5f) : 0;
+        float w1 = sub[0] ? 5 + hud_glyph_text_width(sub, 14) : 0;
         // near side: above the drum and off the hat; across the fire: beside the ring
         bool across = L.dy < -0.2f;
         float x = L.hx + (across ? fire * 25 : -fire * 10) - (fire < 0 ? w0 + w1 : 0);
@@ -287,7 +287,7 @@ static void draw_grade(int i) {
         text_font(FONT_DISPLAY);
         text_draw(word, x + w0 * 0.5f, y, size, ALIGN_CENTER, with_alpha(GRADE_COL[P->last_grade], a), with_alpha(ink, a * 0.86f));
         text_font(FONT_UI);
-        if (sub[0]) hud_glyph_text(sub, x + w0 + 5, y + 1, 12.5f, ALIGN_LEFT, rgba(255, 240, 222, (u8)(235 * a)), with_alpha(ink, a * 0.8f));
+        if (sub[0]) hud_glyph_text(sub, x + w0 + 5, y + 1, 14, ALIGN_LEFT, rgba(255, 240, 222, (u8)(235 * a)), with_alpha(ink, a * 0.8f));
     }
     // the streak counts up on the drum itself
     if (P->combo >= 8 && B.phase == PH_PLAY) {
@@ -400,7 +400,7 @@ static void draw_caption(void) {
     d2_skew_rect(UI_W * 0.5f - tw * 0.5f - 18 + slide, y + 11, tw + 36, 2.5f, 1, rgba(240, 130, 52, (u8)(230 * a)));
     text_draw(line, UI_W * 0.5f + slide, y, 21, ALIGN_CENTER, rgba(255, 238, 214, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_UI);
-    if (sub[0]) text_draw(sub, UI_W * 0.5f, y + 26, 14, ALIGN_CENTER, rgba(255, 236, 214, (u8)(240 * a)), rgba(16, 10, 6, (u8)(190 * a)));
+    if (sub[0]) text_draw(sub, UI_W * 0.5f, y + 27, 17, ALIGN_CENTER, rgba(255, 236, 214, (u8)(240 * a)), rgba(16, 10, 6, (u8)(190 * a)));
 }
 
 static void draw_together(void) {
