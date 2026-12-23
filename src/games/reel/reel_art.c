@@ -763,6 +763,7 @@ static void draw_fish_hi(const Fish* f, int slot, V3 p, float yaw, float pitch, 
     GX_InvVtxCache();
     s_tmp = *base;
     s_tmp.pos = s_inst_hi[slot];
+    s_tmp.radius = 0;
     Mtx m;
     if (SPECIES[f->sp].shape == SH_RAY) len *= 0.8f;
     // flatfish and rays are held up showing their backs
@@ -828,6 +829,7 @@ void art_draw_fish_all(void) {
         Mesh* base = s_lo[f->sp];
         s_tmp = *base;
         s_tmp.pos = s_inst[i];
+        s_tmp.radius = 0;
         float len = swim_len(f->len);
         if (SPECIES[f->sp].shape == SH_RAY) len *= 0.8f;
         // it rocks as it swims, so the flanks catch the sun and flash

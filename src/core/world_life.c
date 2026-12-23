@@ -1314,6 +1314,7 @@ static Dyn* dyn_new(Tpl* t, int count, GXColor (*rolecol)(int role)) {
         d->nslot++;
     }
     d->m = mb_end();
+    d->m->radius = 0;
     d->ntris = (int)d->m->ntris;
     return d;
 }

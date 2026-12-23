@@ -1729,6 +1729,7 @@ static void build_region(int r) {
                 vref_mark(v0, mb_count(), p->x, p->z, p->site);
             }
             rg->canopy = bake_end();
+            rg->canopy->radius = 0;
             if (rg->canopy->nverts) {
                 int n = rg->canopy->nverts;
                 rg->cbase = pi_alloc(n * 12, 8, "island props");
@@ -2118,6 +2119,7 @@ static void build_flags(void) {
             }
     }
     s_flag_mesh = mb_end();
+    s_flag_mesh->radius = 0;
 }
 
 static void build_begin(void) {

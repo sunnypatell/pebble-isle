@@ -44,6 +44,9 @@ const Camera* gfx_current_camera(void);
 void gfx_view_mtx(Mtx out);
 // world -> ui coords inside the current viewport; false when behind the camera
 bool gfx_project(V3 world, float* ux, float* uy);
+// false when a sphere in model space is certainly out of the current view. gfx_draw* ask this for every
+// mesh themselves; ask it before working out something big made of many
+bool gfx_sees(Mtx model, V3 center, float radius);
 // ui coords -> world ray through the current camera/viewport (dir is normalized)
 void gfx_unproject(float ux, float uy, V3* origin, V3* dir);
 // ui coords -> point on the horizontal plane y = plane_y; false if the ray misses it
@@ -80,7 +83,7 @@ typedef struct Mesh {
     f32* pos; f32* nrm; u8* clr; f32* uv;
     u16 nverts; u32 ntris;
     bool has_uv, compact;            // compact: packed attributes, see mesh_compact()
-    V3 center; float radius;         // bounding sphere in model space
+    V3 center; float radius;         // bounding sphere in model space; radius 0 = vertices move, always drawn
 } Mesh;
 
 #define MB_FLAT 1                    // faceted low-poly look (per-face normals)

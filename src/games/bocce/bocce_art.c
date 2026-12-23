@@ -627,7 +627,9 @@ static Mesh* build_dyn_quads(int n, bool tile_u) {
             id[k] = mb_vert_uv(v3(i * 0.001f, -5, (float)k), v3(0, 1, 0), rgba(255, 255, 255, 0), tile_u ? (float)(i + uv[k][0]) : uv[k][0], uv[k][1]);
         mb_quad(id[0], id[3], id[2], id[1]);
     }
-    return mb_end();
+    Mesh* m = mb_end();
+    m->radius = 0;
+    return m;
 }
 
 // the beach camp along the land side: umbrella poles, towels, a cool box, a slate on an easel

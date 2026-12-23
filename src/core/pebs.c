@@ -429,6 +429,12 @@ static void update_springs(PebInst* in, Mtx head_world, float dt) {
     }
 }
 
+static void settle_inst(PebInst* in, Mtx head, Mtx world, float dt) {
+    update_springs(in, head, dt);
+    in->frame = app_steps();
+    in->wpos = v3(world[0][3], world[1][3], world[2][3]);
+}
+
 static void splats(Ctx* c, const Build* b, u32 seed) {
     int n = (int)(c->paint_k * 8 + 0.5f);
     for (int i = 0; i < n; i++) {
@@ -524,7 +530,6 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     g_peb_prof_rig_us += (u32)ticks_to_microsecs(pt1 - pt0);
     g_peb_prof_n++;
 
-    if (!s_rec) lean_begin();
     Ctx c;
     c.lod = lod;
     c.sil = flags & DRAW_SILHOUETTE;
@@ -592,6 +597,12 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         mtx_mul(wh[i], c.root, m);
     }
     if (inst) inst->hand_frame = gfx_frame_count();
+    // out of the picture: only what a later frame reads is worked out
+    if (!s_rec && !gfx_sees(world, v3(r.root.x, r.root.y + 0.55f, r.root.z), 1.3f)) {
+        if (inst) settle_inst(inst, c.head, world, dt);
+        return;
+    }
+    if (!s_rec) lean_begin();
 
     guMtxCopy(up[BU_TORSO], low[BL_HIPS]);
     float lift[2][3], hem_low = (body < 2 ? -0.100f : -0.120f) * b.torso_len;
@@ -702,11 +713,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
         fr_us += (u32)ticks_to_microsecs(gettime() - pt0);
         fr_n++;
     }
-    if (inst) {
-        update_springs(inst, c.head, dt);
-        inst->frame = app_steps();
-        inst->wpos = v3(world[0][3], world[1][3], world[2][3]);
-    }
+    if (inst) settle_inst(inst, c.head, world, dt);
 }
 
 // ------------------------------------------------------------------ api: drawing

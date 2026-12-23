@@ -948,9 +948,32 @@ void mesh_free(Mesh* m) {
 
 // ---------------------------------------------------------------- drawing
 
-void gfx_load_model(Mtx model) {
-    Mtx mv, inv, nrm;
+// true only when the sphere is wholly past the near or far plane or one side of the view. a plane's
+// normal pulled back into model space gives the sphere's exact reach, however the model is scaled
+static bool outside(Mtx mv, V3 center, float radius) {
+    if (s_shadow_pass) return false;
+    V3 c = mtx_apply(mv, center);
+    float px = s_proj[0][0], py = s_proj[1][1];
+    const float P[6][4] = {{0, 0, -1, -s_cam.znear}, {-px, 0, -1, 0}, {px, 0, -1, 0}, {0, -py, -1, 0}, {0, py, -1, 0}, {0, 0, 1, s_cam.zfar}};
+    for (int k = 0; k < 6; k++) {
+        const float* n = P[k];
+        float d = n[0] * c.x + n[1] * c.y + n[2] * c.z + n[3];
+        if (d >= 0) continue;
+        V3 a = v3(n[0] * mv[0][0] + n[1] * mv[1][0] + n[2] * mv[2][0], n[0] * mv[0][1] + n[1] * mv[1][1] + n[2] * mv[2][1],
+                  n[0] * mv[0][2] + n[1] * mv[1][2] + n[2] * mv[2][2]);
+        if (d * d > radius * radius * v3_dot(a, a) * 1.02f) return true;
+    }
+    return false;
+}
+
+bool gfx_sees(Mtx model, V3 center, float radius) {
+    Mtx mv;
     guMtxConcat(s_view, model, mv);
+    return !outside(mv, center, radius);
+}
+
+static void load_view_model(Mtx mv) {
+    Mtx inv, nrm;
     GX_LoadPosMtxImm(mv, GX_PNMTX0);
     guMtxInverse(mv, inv);
     guMtxTranspose(inv, nrm);
@@ -958,6 +981,21 @@ void gfx_load_model(Mtx model) {
     GX_SetCurrentMtx(GX_PNMTX0);
     // the gloss lookup needs the view-space normal as a texture coordinate
     if (s_gloss > 0) GX_LoadTexMtxImm(nrm, GX_TEXMTX2, GX_MTX3x4);
+}
+
+void gfx_load_model(Mtx model) {
+    Mtx mv;
+    guMtxConcat(s_view, model, mv);
+    load_view_model(mv);
+}
+
+// false when none of the mesh can be on screen: the whole draw is skipped
+static bool place(const Mesh* m, Mtx model) {
+    Mtx mv;
+    guMtxConcat(s_view, model, mv);
+    if (m->radius > 0 && outside(mv, m->center, m->radius)) return false;
+    load_view_model(mv);
+    return true;
 }
 
 static void bind_mesh(const Mesh* m) {
@@ -1081,7 +1119,7 @@ static void draw_silhouette(const Mesh* m, Mtx model) {
 void gfx_draw(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
-    gfx_load_model(model);
+    if (!place(m, model)) return;
     bind_mesh(m);
     setup_toon(tint);
     draw_dl(m);
@@ -1090,7 +1128,7 @@ void gfx_draw(const Mesh* m, Mtx model, GXColor tint) {
 void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
-    gfx_load_model(model);
+    if (!place(m, model)) return;
     bind_mesh(m);
     GX_SetNumChans(1);
     chan_lambert();
@@ -1102,7 +1140,7 @@ void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint) {
 void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
-    gfx_load_model(model);
+    if (!place(m, model)) return;
     bind_mesh(m);
     GX_SetNumChans(1);
     chan_unlit(GX_COLOR0A0);
@@ -1117,7 +1155,7 @@ void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture*
                    GXColor tint, bool lit) {
     if (!m || !m->dl_size || !m->has_uv) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
-    gfx_load_model(model);
+    if (!place(m, model)) return;
     bind_mesh(m);
     GX_SetNumChans(1);
     if (lit) chan_lambert();
@@ -1149,7 +1187,7 @@ void gfx_alpha_cutout(bool on) {
 void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool lit) {
     if (!m || !m->dl_size || !m->has_uv) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
-    gfx_load_model(model);
+    if (!place(m, model)) return;
     bind_mesh(m);
     GX_SetNumChans(1);
     if (lit) chan_lambert();
