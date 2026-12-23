@@ -37,12 +37,12 @@ u32 wt_hash(int x, int z) {
     return h ^ (h >> 16);
 }
 
-static float hash01(int x, int z) { return (wt_hash(x, z) & 0xffffff) / 16777215.0f; }
+static inline float hash01(int x, int z) { return (wt_hash(x, z) & 0xffffff) / 16777215.0f; }
 
+// a million calls while the island loads, so no library floor
 static float vnoise(float x, float z) {
-    float fx0 = floorf(x), fz0 = floorf(z);
-    int ix = (int)fx0, iz = (int)fz0;
-    float fx = x - fx0, fz = z - fz0;
+    int ix = (int)x - (x < 0), iz = (int)z - (z < 0);
+    float fx = x - ix, fz = z - iz;
     fx = fx * fx * (3 - 2 * fx);
     fz = fz * fz * (3 - 2 * fz);
     float a = hash01(ix, iz), b = hash01(ix + 1, iz), c = hash01(ix, iz + 1), d = hash01(ix + 1, iz + 1);
@@ -97,8 +97,8 @@ static float smax(float a, float b, float k) {
 }
 
 static float gauss(float x, float z, float cx, float cz, float a, float s) {
-    float dx = x - cx, dz = z - cz;
-    return a * expf(-(dx * dx + dz * dz) / (2 * s * s));
+    float dx = x - cx, dz = z - cz, e = (dx * dx + dz * dz) / (2 * s * s);
+    return e > 30 ? 0 : a * expf(-e);
 }
 
 #define BAY_R 30.0f
@@ -106,6 +106,11 @@ static float gauss(float x, float z, float cx, float cz, float a, float s) {
 #define MT_Z (-26.0f)
 #define MT_H 46.0f
 #define MT_R 46.0f
+
+// noise stays within one, so where it cannot change the outcome it is never worked out
+static float islet(float L, float c, float x, float z, float ox, float amp) {
+    return c + amp * 1.001f <= L ? L : maxf(L, c + wt_noise(x * 0.3f + ox, z * 0.3f) * amp);
+}
 
 float wt_land(float x, float z) {
     float L = ellip(x, z, -34, 0, 40, 46);
@@ -117,11 +122,11 @@ float wt_land(float x, float z) {
     L = smax(L, circ(x, z, -52, 32, 14), 7);
     L += wt_noise(x * 0.06f + 3.1f, z * 0.06f - 8.2f) * 3.4f + wt_noise(x * 0.17f, z * 0.17f - 3) * 1.1f;
     // offshore islets
-    L = maxf(L, circ(x, z, -72, 58, 6.5f) + wt_noise(x * 0.3f, z * 0.3f) * 1.5f);
-    L = maxf(L, circ(x, z, 22, -75, 5.0f) + wt_noise(x * 0.3f + 9, z * 0.3f) * 1.2f);
-    L = maxf(L, circ(x, z, 64, 72, 4.0f) + wt_noise(x * 0.3f - 4, z * 0.3f) * 1.0f);
+    L = islet(L, circ(x, z, -72, 58, 6.5f), x, z, 0, 1.5f);
+    L = islet(L, circ(x, z, 22, -75, 5.0f), x, z, 9, 1.2f);
+    L = islet(L, circ(x, z, 64, 72, 4.0f), x, z, -4, 1.0f);
     float db = v3_dist_xz(v3(x, 0, z), g_spot[SPOT_BAY]) - BAY_R;
-    L = minf(L, db + wt_noise(x * 0.1f, z * 0.1f + 4) * 1.5f);
+    if (db - 1.51f < L) L = minf(L, db + wt_noise(x * 0.1f, z * 0.1f + 4) * 1.5f);
     // the marina: a sheltered cove cut into the south coast below the town
     float dh = minf(sqrtf((x + 28) * (x + 28) + (z - 41) * (z - 41)) - 9.0f, sqrtf((x + 28) * (x + 28) + (z - 52) * (z - 52)) - 6.5f);
     return minf(L, dh);
@@ -173,7 +178,7 @@ float wt_shape(float x, float z) {
     } else {
         float bw = lerpf(6.5f, 0.8f, cw);
         h = -0.3f + 1.3f * smoothstep(0, bw, L);
-        float inland = 1.8f * smoothstep(bw, bw + 22, L) + wt_noise(x * 0.07f, z * 0.07f) * 1.2f * smoothstep(bw, bw + 10, L);
+        float inland = L <= bw ? 0 : 1.8f * smoothstep(bw, bw + 22, L) + wt_noise(x * 0.07f, z * 0.07f) * 1.2f * smoothstep(bw, bw + 10, L);
         float hills = gauss(x, z, -54, -30, 15.0f, 8.5f) + gauss(x, z, 50, -40, 10.5f, 9) + gauss(x, z, 30, -36, 5, 7) +
                       gauss(x, z, 30, 45, 4, 7) + gauss(x, z, -52, 28, 4, 9) + gauss(x, z, -60, 4, 3, 8) +
                       gauss(x, z, -72, 58, 4.5f, 3) + gauss(x, z, 22, -75, 7, 2.6f) + gauss(x, z, 64, 72, 3, 2.2f);
@@ -185,8 +190,8 @@ float wt_shape(float x, float z) {
     if (d < 40) {
         // near the head the wall is a sheer cliff the waterfall pours over
         float wall = lerpf(6.0f, 1.0f, smoothstep(0.0f, 0.35f, t)), w = river_half(t);
-        float c = river_bed(t) + maxf(0, d - w) * wall + wt_noise(x * 0.4f, z * 0.4f) * 0.35f * smoothstep(w, w + 3, d);
-        h = minf(h, c);
+        float c = river_bed(t) + maxf(0, d - w) * wall;
+        if (c - 0.36f < h) h = minf(h, c + wt_noise(x * 0.4f, z * 0.4f) * 0.35f * smoothstep(w, w + 3, d));
     }
     for (int s = 0; s < ARRAY_LEN(FLATS); s++) {
         float fd = v3_dist_xz(v3(x, 0, z), FLATS[s].c);
@@ -304,36 +309,43 @@ typedef struct { GXColor col; float rock, sand; } Mat;
 
 static Mat vert_material(float x, float y, float z, V3 n) {
     Mat m;
-    float slope = 1 - n.y, nz = wt_noise(x * 0.07f, z * 0.07f);
+    // each layer is mixed only where some of it shows, and its noise worked out only where it can matter
+    float slope = 1 - n.y, nz = (y > 0.45f && y < 2) || y > 26.9f ? wt_noise(x * 0.07f, z * 0.07f) : 0;
     float sand_line = 1.05f + 0.45f * nz;
     float t, rd = poly_dist(g_river, WT_RIVER_N, x, z, &t);
-    // grass: broad meadow variation, darker and lusher up the mountain
-    float g = wt_noise(x * 0.04f + 11, z * 0.04f - 7), g2 = wt_noise(x * 0.13f - 3, z * 0.13f + 9);
-    GXColor grass = color_lerp(GRASS_B, GRASS_A, smoothstep(-0.6f, 0.2f, g));
-    grass = color_lerp(grass, GRASS_C, smoothstep(0.25f, 0.9f, g) * 0.6f);
-    grass = color_lerp(grass, GRASS_D, smoothstep(0.2f, 0.8f, g2) * 0.45f);
-    grass = color_lerp(grass, FOREST, smoothstep(7, 18, y) * (0.55f + 0.25f * g2));
-    // rock: cliffs, and bare rock taking over toward the summit
-    float rk = smoothstep(0.44f, 0.62f, slope + 0.08f * wt_noise(x * 0.2f, z * 0.2f));
-    rk = maxf(rk, smoothstep(31, 39, y + nz * 4) * 0.9f);
-    if (y < -1.0f) rk *= smoothstep(-3.0f, -1.0f, y);
-    GXColor rock = color_lerp(ROCK_A, ROCK_B, saturate(0.5f + 0.5f * wt_noise(x * 0.15f, z * 0.15f)));
-    rock = color_lerp(rock, ROCK_W, smoothstep(-0.5f, 2.0f, y) * smoothstep(5.0f, 1.0f, y) * 0.6f);
-    // weathering runs down the faces in broad warm and dark streaks
-    float streak = wt_noise(x * 0.27f + 2, z * 0.27f + y * 0.05f), warm = wt_noise(x * 0.09f - 4, y * 0.16f + z * 0.05f);
-    rock = color_scale(color_lerp(rock, rgb(176, 148, 116), 0.35f * saturate(0.4f + warm)), 1.0f + 0.16f * streak);
     // sand on beaches and the seabed, pebbles on the river bed
     float sd = 1 - smoothstep(sand_line - 0.15f, sand_line + 0.5f, y);
     if (rd < 30) sd = maxf(sd, (1 - smoothstep(wt_river_half(t), wt_river_half(t) + 1.2f, rd)) * 0.8f);
-    GXColor sand;
-    if (y < -0.2f) sand = color_lerp(SAND_WET, SAND_DEEP, smoothstep(-0.2f, -3.0f, y));
-    else sand = color_lerp(color_lerp(SAND_WET, SAND, smoothstep(-0.1f, 0.35f, y)), SAND_DRY, smoothstep(0.5f, sand_line, y) * 0.7f);
-    // the high-water mark: a soft band of damp darker sand with broken edges
-    float tide = smoothstep(0.22f, 0.36f, y) * smoothstep(0.62f, 0.46f, y) * (0.6f + 0.4f * wt_noise(x * 0.35f, z * 0.35f));
-    sand = color_scale(sand, 1.0f - 0.1f * saturate(tide));
-    // damp hollows and sun-bleached rises a few metres across
-    float damp = wt_noise(x * 0.12f + 5, z * 0.12f - 17) * 0.65f + wt_noise(x * 0.33f - 9, z * 0.33f + 2) * 0.35f;
-    if (y > 0) sand = color_lerp(sand, damp > 0 ? rgb(240, 226, 196) : rgb(178, 152, 114), fabsf(damp) * (damp > 0 ? 0.55f : 0.6f));
+    // rock: cliffs, and bare rock taking over toward the summit
+    float rk = smoothstep(0.44f, 0.62f, slope + (slope > 0.359f && slope < 0.701f ? 0.08f * wt_noise(x * 0.2f, z * 0.2f) : 0));
+    rk = maxf(rk, smoothstep(31, 39, y + nz * 4) * 0.9f);
+    if (y < -1.0f) rk *= smoothstep(-3.0f, -1.0f, y);
+    GXColor grass = GRASS_B, rock = ROCK_A, sand = SAND_WET;
+    if (sd < 1) {
+        // broad meadow variation, darker and lusher up the mountain
+        float g = wt_noise(x * 0.04f + 11, z * 0.04f - 7), g2 = wt_noise(x * 0.13f - 3, z * 0.13f + 9);
+        grass = color_lerp(GRASS_B, GRASS_A, smoothstep(-0.6f, 0.2f, g));
+        grass = color_lerp(grass, GRASS_C, smoothstep(0.25f, 0.9f, g) * 0.6f);
+        grass = color_lerp(grass, GRASS_D, smoothstep(0.2f, 0.8f, g2) * 0.45f);
+        grass = color_lerp(grass, FOREST, smoothstep(7, 18, y) * (0.55f + 0.25f * g2));
+    }
+    if (rk > 0) {
+        rock = color_lerp(ROCK_A, ROCK_B, saturate(0.5f + 0.5f * wt_noise(x * 0.15f, z * 0.15f)));
+        rock = color_lerp(rock, ROCK_W, smoothstep(-0.5f, 2.0f, y) * smoothstep(5.0f, 1.0f, y) * 0.6f);
+        // weathering runs down the faces in broad warm and dark streaks
+        float streak = wt_noise(x * 0.27f + 2, z * 0.27f + y * 0.05f), warm = wt_noise(x * 0.09f - 4, y * 0.16f + z * 0.05f);
+        rock = color_scale(color_lerp(rock, rgb(176, 148, 116), 0.35f * saturate(0.4f + warm)), 1.0f + 0.16f * streak);
+    }
+    if (sd > 0) {
+        if (y < -0.2f) sand = color_lerp(SAND_WET, SAND_DEEP, smoothstep(-0.2f, -3.0f, y));
+        else sand = color_lerp(color_lerp(SAND_WET, SAND, smoothstep(-0.1f, 0.35f, y)), SAND_DRY, smoothstep(0.5f, sand_line, y) * 0.7f);
+        // the high-water mark: a soft band of damp darker sand with broken edges
+        float tide = smoothstep(0.22f, 0.36f, y) * smoothstep(0.62f, 0.46f, y);
+        if (tide > 0) sand = color_scale(sand, 1.0f - 0.1f * saturate(tide * (0.6f + 0.4f * wt_noise(x * 0.35f, z * 0.35f))));
+        // damp hollows and sun-bleached rises a few metres across
+        float damp = y > 0 ? wt_noise(x * 0.12f + 5, z * 0.12f - 17) * 0.65f + wt_noise(x * 0.33f - 9, z * 0.33f + 2) * 0.35f : 0;
+        if (y > 0) sand = color_lerp(sand, damp > 0 ? rgb(240, 226, 196) : rgb(178, 152, 114), fabsf(damp) * (damp > 0 ? 0.55f : 0.6f));
+    }
     m.col = color_lerp(grass, sand, sd);
     m.sand = sd;
     // trails are packed earth, roads sit under their own paved ribbon

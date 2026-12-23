@@ -156,6 +156,20 @@ static float casters_vis(V3 p, V3 L, int site) {
     return vis;
 }
 
+// the highest ground in each block of cells: a ray that clears it by enough needs no closer look
+#define HB 6
+#define HBN ((WT_N + HB - 1) / HB)
+static float s_high[HBN * HBN];
+static void high_blocks(void) {
+    for (int b = 0; b < HBN * HBN; b++) {
+        int i0 = b % HBN * HB, j0 = b / HBN * HB;
+        float h = -1e9f;
+        for (int j = j0; j <= j0 + HB; j++)
+            for (int i = i0; i <= i0 + HB; i++) h = maxf(h, wt_grid(i, j));
+        s_high[b] = h + 0.001f;
+    }
+}
+
 // soft terrain visibility: the closest the sun ray passes over the ground, relative to distance
 static float terrain_vis(V3 p, V3 L) {
     if (L.y < 0.02f) return 0;
@@ -163,9 +177,13 @@ static float terrain_vis(V3 p, V3 L) {
     for (int k = 0; k < 44 && t < 170; k++) {
         V3 q = v3_add(p, v3_scale(L, t));
         if (q.y > 48) break;
-        float d = q.y - wt_height(q.x, q.z);
-        if (d < 0) return 0;
-        res = minf(res, 7.0f * d / t);
+        float gx = (q.x - WT_X0) * (1.0f / (WT_CELL * HB)), gz = (q.z - WT_X0) * (1.0f / (WT_CELL * HB));
+        bool in = gx > 0.01f && gz > 0.01f && gx < HBN - 0.01f && gz < HBN - 0.01f;
+        if (!in || (q.y - s_high[(int)gz * HBN + (int)gx]) * 7 < t * res) {
+            float d = q.y - wt_height(q.x, q.z);
+            if (d < 0) return 0;
+            res = minf(res, 7.0f * d / t);
+        }
         t += 0.8f + t * 0.09f;
     }
     return smoothstep(0, 1, res);
@@ -190,6 +208,7 @@ void wsm_init(void) {
 bool wsm_terrain_step(void) {
     if (s_tv_t >= TIME_COUNT) return true;
     u64 t0 = gettime();
+    if (!s_tv_t && !s_tv_row) high_blocks();
     while (s_tv_t < TIME_COUNT) {
         V3 L = v3_scale(v3_norm(world_palette(s_tv_t)->sun_dir), -1);
         u8* out = s_tvis[s_tv_t];
