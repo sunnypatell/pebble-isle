@@ -1013,23 +1013,24 @@ static void draw_chips(void) {
         return;
     }
     // the clock leans right, so the chips on that side stand a little further out
-    float gap = 8, h = 38, y = UI_SAFE_Y, left = UI_W * 0.5f - 80, right = UI_W * 0.5f + 84;
-    float w = minf(156, s_n == 2 ? left - UI_SAFE_X : (left - UI_SAFE_X - gap) / 2);
+    float gap = 8, h = 38, y = UI_SAFE_Y, left = UI_W * 0.5f - 80, right = UI_W * 0.5f + 90;
+    float w = minf(156, s_n == 2 ? left - UI_SAFE_X : (UI_W - UI_SAFE_X + 4 - right - gap) / 2);
     bool slim = w < 120;
+    float tab = slim ? 30 : 34;
     for (int i = 0; i < s_n; i++) {
         int col = s_n == 2 ? i + 1 : i;
         float x = col < 2 ? left - w - (1 - col) * (w + gap) : right + (col - 2) * (w + gap);
         bool out = !g_boat[i].alive && (s_phase == PH_PLAY || s_phase == PH_ROUND_END);
-        d2_shadow(x, y + 3, w, h, 3, 8, rgba(0, 10, 30, 70));
-        d2_rect_grad(x, y, w, h, out ? rgba(196, 201, 208, 246) : rgba(250, 250, 248, 246), out ? rgba(180, 186, 195, 246) : rgba(232, 236, 240, 246));
+        d2_shadow(x + 3, y + 3, w - 3, h, 3, 8, rgba(0, 10, 30, 70));
+        d2_rect_grad(x + 6, y, w - 6, h, out ? rgba(196, 201, 208, 246) : rgba(250, 250, 248, 246), out ? rgba(180, 186, 195, 246) : rgba(232, 236, 240, 246));
         GXColor c = out ? rgb(120, 124, 132) : PLAYER_COLORS[i];
-        d2_skew_rect(x - 3, y, 34, h, 8, c);
+        d2_skew_rect(x - 3, y, tab, h, 8, c);
         text_font(FONT_DISPLAY);
         char tag[8];
         snprintf(tag, sizeof tag, "P%d", i + 1);
-        text_draw(s_pl[i].human ? tag : "CPU", x + 14, y + h * 0.5f + 1, s_pl[i].human ? 17 : 12, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        text_draw(s_pl[i].human ? tag : "CPU", x + tab * 0.5f - 3, y + h * 0.5f + 1, s_pl[i].human ? 17 : 12, ALIGN_CENTER, WHITE, NO_OUTLINE);
         text_font(FONT_UI);
-        float tx = x + 42, room = w - 46;
+        float tx = x + tab + 8, room = w - tab - 12;
         const char* nm = s_set.peb[i].name;
         float ns = text_width(nm, 13) > room ? 13 * room / text_width(nm, 13) : 13;
         text_draw(nm, tx, y + 12, ns, ALIGN_LEFT, out ? rgb(92, 98, 112) : rgb(40, 46, 62), NO_OUTLINE);
@@ -1038,7 +1039,7 @@ static void draw_chips(void) {
             if (k < s_pl[i].wins) d2_circle(px, py, pr, PLAYER_COLORS_DARK[i]);
             else d2_ring(px, py, pr, 1.6f, 0, TAU_F, out ? rgb(134, 140, 152) : rgb(150, 156, 168));
         }
-        if (out) text_draw("SUNK", x + w - (slim ? 4 : 8), y + 27, slim ? 11 : 12, ALIGN_RIGHT, rgb(138, 44, 38), NO_OUTLINE);
+        if (out) text_draw("SUNK", x + w - (slim ? 3 : 8), y + 27, slim ? 11 : 12, ALIGN_RIGHT, rgb(138, 44, 38), NO_OUTLINE);
     }
 }
 
