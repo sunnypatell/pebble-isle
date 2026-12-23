@@ -621,7 +621,7 @@ static void draw_deco(const Deco* d, float t) {
             break;
         case DECO_BUOY:
             mtx_trs(m, v3(d->pos.x, -0.08f + spot_swell(d->pos.x, d->pos.z), d->pos.z), d->yaw, v3(0.5f, 0.5f, 0.5f));
-            world_draw_buoy(m, t + d->yaw);
+            world_draw_buoy(m, sinf(t * 1.6f + d->yaw));
             break;
         case DECO_FLOWER:
             mtx_trs(m, d->pos, d->yaw, v3(0.55f, 0.55f, 0.55f));

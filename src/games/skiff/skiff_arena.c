@@ -146,8 +146,8 @@ static void arena_build_lantern_quay(void) {
     }
     a->boom_at = 18.0f;
 
-    add_lamp(-3.2f, -hz + 3.0f, WALL_TOP + LAMP_H);
-    add_lamp(3.2f, hz - 3.0f, WALL_TOP + LAMP_H);
+    add_lamp(-3.75f, -hz + 3.0f, WALL_TOP + LAMP_H);   // clear of the pile the boom hangs on
+    add_lamp(3.75f, hz - 3.0f, WALL_TOP + LAMP_H);
 }
 
 // ---------------------------------------------------------------- queries
@@ -612,8 +612,8 @@ void arena_meshes_build(void) {
     float hx = ARENA_HX, hz = ARENA_HZ, t = WALL_T;
     for (int k = -3; k <= 3; k++) {
         if (k == 0) continue;
-        bollard(k * 3.9f + 0.6f, -hz - t * 0.5f + 0.1f);
-        bollard(k * 3.9f - 0.6f, hz + t * 0.5f - 0.1f);
+        bollard(k * 3.9f, -hz - t * 0.5f + 0.1f);
+        bollard(k * 3.9f, hz + t * 0.5f - 0.1f);
     }
     for (int k = -1; k <= 1; k += 2) {
         bollard(-hx - t * 0.5f, k * 4.2f);

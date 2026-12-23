@@ -1259,9 +1259,9 @@ static void icon(float cx, float cy, float size, float t) {
     d2_poly(hull, 4, rgb(186, 64, 56));
     d2_rect(cx - 28 * s, cy + 2 * s, 60 * s, 3 * s, rgb(236, 232, 222));
     d2_rect(cx - 6 * s, cy - 10 * s, 12 * s, 12 * s, rgb(226, 226, 222));
-    d2_line(cx + 14 * s, cy - 4 * s, cx + 30 * s, cy - 14 * s, 5 * s, rgb(54, 56, 60));
+    d2_line(cx + 14 * s, cy - 4 * s, cx + 30 * s, cy - 14 * s, 5 * s, rgb(150, 158, 170));
     float bob = sinf(t * 2.5f) * 2 * s;
-    d2_circle(cx + 30 * s, cy - 26 * s + bob, 6 * s, rgb(44, 44, 48));
+    d2_circle(cx + 24 * s, cy - 24 * s + bob, 6 * s, rgb(150, 158, 170));
 }
 
 static void format_missions(int score, char* out, int out_size) { snprintf(out, out_size, "%d of %d", score, (int)N_MISSIONS); }
