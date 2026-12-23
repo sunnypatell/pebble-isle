@@ -109,7 +109,8 @@ void bb_hud_round_box(int round, int target, bool sudden) {
 void bb_hud_sudden(float t) {
     float in = saturate(t / 0.12f), k = 1 + 0.45f * (1 - ease_out_cubic(saturate((t - 0.35f) / 0.35f)));
     float pulse = 0.5f + 0.5f * sinf(t * 8);
-    float w = 250 * k, h = 42 * k, x = maxf(UI_W * 0.5f - w * 0.5f - 5, 198), y = 18;   // right of the round box
+    if (bb.mode == MODE_LADDER) k = minf(k, (UI_W - 430) / 260.0f);   // between the two boxes on 4:3
+    float w = 250 * k, h = 42 * maxf(k, 1), x = maxf(UI_W * 0.5f - w * 0.5f - 5, 198), y = 18;   // right of the round box
     d2_skew_shadow(x, y + 3, w, h, 10 * k, 0, 10, rgba(40, 0, 10, (u8)(70 * in)));
     d2_skew_rect(x, y, w, h, 10 * k, with_alpha(color_lerp(rgb(206, 44, 52), rgb(236, 72, 66), pulse), in));
     if (t < 0.5f) d2_skew_rect(x, y, w, h, 10 * k, with_alpha(WHITE, in * (1 - smoothstep(0.1f, 0.5f, t))));
@@ -209,7 +210,7 @@ void bb_hud_ladder_bar(void) {
     text_draw(buf, x + 16, y + h * 0.5f, 24, ALIGN_LEFT, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
     int slots = bb.lives > 3 ? bb.lives : 3;
-    for (int k = 0; k < slots; k++) tube_icon(x + w - 26 - k * 26, y + h * 0.5f, 7.5f, PLAYER_COLORS[0], k < bb.lives ? 1.0f : 0.22f);
+    for (int k = 0; k < slots; k++) tube_icon(x + w - 26 - k * (slots > 4 ? 22 : 26), y + h * 0.5f, 7.5f, PLAYER_COLORS[0], k < bb.lives ? 1.0f : 0.22f);
 }
 
 void bb_hud_stage_card(float t) {

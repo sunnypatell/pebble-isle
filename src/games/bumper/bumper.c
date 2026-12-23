@@ -883,9 +883,10 @@ static void draw(void) {
     if (s_phase == PH_COUNT) {
         if (bb.mode == MODE_VERSUS) {
             int mp = at_match_point();
-            snprintf(buf, sizeof buf, mp >= 2 ? "FINAL ROUND" : "ROUND %d", s_round);
+            bool last = mp == bb.n;            // whoever takes it, the match is over
+            snprintf(buf, sizeof buf, last ? "FINAL ROUND" : "ROUND %d", s_round);
             text_font(FONT_DISPLAY);
-            hud_banner(buf, banner_t, mp >= 2 ? rgb(206, 44, 52) : rgb(22, 34, 62));
+            hud_banner(buf, banner_t, last ? rgb(206, 44, 52) : rgb(22, 34, 62));
             text_font(FONT_UI);
             for (int i = 0; i < bb.n && mp == 1; i++)
                 if (bb.pl[i].wins == s_target - 1)

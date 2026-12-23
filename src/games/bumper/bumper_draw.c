@@ -1022,7 +1022,7 @@ static void draw_foam(void) {
         for (int s = 0; s < bb.ring[k].n && whole[k]; s++) whole[k] = bb.ring[k].seg[s].state < SEG_DROP;
     }
     if (whole[rim] && whole[rim - 1]) foam(m_foam_rim, v3(0, 0, 0), -bb.ring[rim].off, lap, wash);
-    if (!whole[1] || !whole[0]) foam(m_foam[0], v3(0, 0, 0), 0, bb.core_r / bb.ring[0].r1, wash);
+    if ((!whole[1] || !whole[0]) && bb.ring[0].seg[0].state < SEG_DROP) foam(m_foam[0], v3(0, 0, 0), 0, bb.core_r / bb.ring[0].r1, wash);
     for (int k = 1; k < BB_RINGS; k++) {
         if (whole[k] && whole[k - 1] && (k == rim || whole[k + 1])) continue;
         for (int s = 0, n = bb.ring[k].n; s < n; s++) {

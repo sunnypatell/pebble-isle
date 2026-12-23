@@ -335,7 +335,14 @@ void bb_raft_update(float dt, bool live) {
 
 // ---------------------------------------------------------------- spawning
 
-static V3 find_spawn(V3 want) {
+static bool spawn_taken(V3 at, int n) {
+    for (int j = 0; j < n; j++)
+        if (v3_dist(flat(bb.pl[j].pos), flat(at)) < BB_TUBE_R * 2 + 0.1f) return true;
+    return false;
+}
+
+// i: how many are placed already
+static V3 find_spawn(V3 want, int i) {
     if (bb_supported_safe(want.x, want.z) && bb_edge_dist(want, NULL) > 1.2f) return want;
     V3 best = want;
     float bd = -1;
@@ -343,7 +350,7 @@ static V3 find_spawn(V3 want) {
         float a = atan2f(want.z, want.x) + (k % 2 ? 1 : -1) * (k / 2) * 0.13f;
         for (float r = 1.0f; r <= 6.2f; r += 0.6f) {
             V3 p = v3(cosf(a) * r, BB_DECK_Y, sinf(a) * r);
-            if (!bb_supported_safe(p.x, p.z)) continue;
+            if (!bb_supported_safe(p.x, p.z) || spawn_taken(p, i)) continue;
             float e = bb_edge_dist(p, NULL) - 0.15f * fabsf(r - v3_len(flat(want)));
             if (e > bd) { bd = e; best = p; }
         }
@@ -363,7 +370,7 @@ void bb_players_spawn(void) {
         p->wins = wins; p->kos = kos; p->saves = saves; p->survive = survive; p->counters = counters; p->powers = powers;
         float a = ang[i] * PI_F / 180.0f;
         V3 d = v3_add(v3_scale(bb.right, cosf(a)), v3_scale(bb.fwd, sinf(a)));
-        p->pos = find_spawn(v3_add(v3_scale(d, 4.3f), v3(0, BB_DECK_Y, 0)));
+        p->pos = find_spawn(v3_add(v3_scale(d, 4.3f), v3(0, BB_DECK_Y, 0)), i);
         p->pos.y = BB_DECK_Y;
         V3 c = v3_norm(v3(-p->pos.x, 0, -p->pos.z));
         p->face = atan2f(c.x, c.z);
