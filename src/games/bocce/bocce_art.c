@@ -32,13 +32,17 @@ V3 wc_dir(V3 d) {
 }
 V3 wc(V3 w) { return wc_dir(v3_sub(w, s_origin)); }
 
+static float beach_y(float x, float z) {
+    V3 w = cw(v3(x, 0, z));
+    return world_island_height(w.x, w.z) - s_base_y;
+}
+
 float ground_y_local(float x, float z) {
     float in = minf(minf(x - FIELD_X0, FIELD_X1 - x), minf(z - FIELD_Z0, FIELD_Z1 - z));
-    V3 w = cw(v3(x, 0, z));
-    float beach = world_island_height(w.x, w.z) - s_base_y;
-    if (in > 0.5f) return court_h(x, z);
-    // the margin mesh feathers into the beach over its last half metre
-    return lerpf(beach, court_h(x, z), smoothstep(-0.05f, 0.5f, in));
+    if (in > 1.2f) return court_h(x, z);
+    // the margin mesh feathers into the beach over its last meter and never dips under it
+    float beach = beach_y(x, z);
+    return lerpf(beach, maxf(court_h(x, z), beach), smoothstep(-0.05f, 0.5f, in));
 }
 
 // ---------------------------------------------------------------- small helpers
@@ -305,7 +309,7 @@ static GXColor bake_light(GXColor c, V3 n, float shade) {
                 (u8)clampf(c.b * lerpf(SHD[2], LIT[2], k) * hi, 0, 255), c.a);
 }
 
-static GXColor sand_col(float x, float z, float alpha) {
+static GXColor sand_col_n(float x, float z, float alpha, V3 n) {
     float wet = court_wet(x, z), path = court_path(x, z);
     GXColor c = rgb(240, 222, 188);
     c = color_lerp(c, rgb(214, 192, 152), path * 0.7f);
@@ -316,8 +320,10 @@ static GXColor sand_col(float x, float z, float alpha) {
     V3 w = cw(v3(x, 0, z));
     c = color_scale(c, ao);
     c.a = (u8)(saturate(alpha) * 255);
-    return bake_light(c, sand_n(x, z), world_shade(w.x, w.z));
+    return bake_light(c, n, world_shade(w.x, w.z));
 }
+
+static GXColor sand_col(float x, float z, float alpha) { return sand_col_n(x, z, alpha, sand_n(x, z)); }
 
 static V3 sand_n(float x, float z) {
     float gx, gz;
@@ -334,8 +340,18 @@ static void sand_patch(float x0, float z0, float x1, float z1, int nx, int nz, b
         for (int i = 0; i <= nx; i++) {
             float x = x0 + (x1 - x0) * i / nx, z = z0 + (z1 - z0) * j / nz;
             float edge = minf(minf(x - FIELD_X0, FIELD_X1 - x), minf(z - FIELD_Z0, FIELD_Z1 - z));
-            float alpha = feathered ? smoothstep(0.0f, 0.75f, edge) : 1.0f;
-            mb_vert_uv(v3(x, court_h(x, z), z), sand_n(x, z), sand_col(x, z, alpha), x / tile, z / tile);
+            float y = court_h(x, z), alpha = 1.0f;
+            V3 n = sand_n(x, z);
+            if (feathered) {
+                // toward its rim it lies on the beach and takes the beach's light: it fades, it never dips under
+                const float e = 0.25f;
+                float k = smoothstep(0.35f, 1.1f, edge);
+                alpha = smoothstep(0.0f, 0.95f, edge);
+                y = maxf(y, beach_y(x, z) + 0.012f * (1 - k));
+                V3 g = v3(beach_y(x - e, z) - beach_y(x + e, z), 2 * e, beach_y(x, z - e) - beach_y(x, z + e));
+                n = v3_norm(v3_lerp(v3_norm(g), n, k));
+            }
+            mb_vert_uv(v3(x, y, z), n, sand_col_n(x, z, alpha, n), x / tile, z / tile);
         }
     for (int j = 0; j < nz; j++)
         for (int i = 0; i < nx; i++) {
