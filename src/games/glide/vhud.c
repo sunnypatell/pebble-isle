@@ -379,14 +379,10 @@ void gl_hud_view(int vi) {
             if (!lite()) d2_skew_shadow(x + 20 * k, y2 + 2, w - 20 * k, h2, 8 * k, 0, 6, rgba(0, 10, 30, 40));
             d2_skew_rect(x + 20 * k, y2, w - 20 * k, h2, 8 * k, LIGHT);
             float pp = r->pass_t < 0.3f ? 1.0f + 0.35f * (1.0f - ease_out_back(r->pass_t / 0.3f)) : 1.0f;
-            if (!lite()) {
-                d2_ring(x + 36 * k, y2 + h2 * 0.5f, 6.5f * k * pp, 2.2f * k, 0, TAU_F, GOLDC);
-                if (r->pass_t < 0.45f) {
-                    float a0 = TAU_F * ease_out_cubic(r->pass_t / 0.45f);
-                    d2_ring(x + 36 * k, y2 + h2 * 0.5f, 6.5f * k * pp, 2.4f * k, a0, a0 + 1.1f, WHITE);
-                }
-            } else {
-                d2_rect(x + 31 * k, y2 + h2 * 0.5f - 3 * k * pp, 6 * k * pp, 6 * k * pp, GOLDC);
+            d2_ring(x + 36 * k, y2 + h2 * 0.5f, 6.5f * k * pp, 2.2f * k, 0, TAU_F, GOLDC);
+            if (!lite() && r->pass_t < 0.45f) {
+                float a0 = TAU_F * ease_out_cubic(r->pass_t / 0.45f);
+                d2_ring(x + 36 * k, y2 + h2 * 0.5f, 6.5f * k * pp, 2.4f * k, a0, a0 + 1.1f, WHITE);
             }
             text_font(FONT_UI);
             text_draw("HOOPS", x + 48 * k, y2 + h2 * 0.5f, cap(13, k), ALIGN_LEFT, CAPTION, NO_OUTLINE);
