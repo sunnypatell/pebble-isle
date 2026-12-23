@@ -14,6 +14,7 @@ static bool s_tick[MAX_PLAYERS], s_reorder_sfx, s_told;
 static float s_st;              // the standings' own clock: A takes it to the end
 static char s_news[64];
 static int s_news_of;
+static bool s_news_pair;
 #define S_END 2.05f
 
 // the table before this game goes by the wins before it
@@ -53,12 +54,13 @@ static void news(void) {
     int n = g_flow.setup.count, a = 0, b = 0, k0 = leaders(was, &b), k = leaders(now, &a), up = 0, who = -1;
     const Peb* peb = g_flow.setup.peb;
     s_news_of = a;
+    s_news_pair = k == 2;
     if (k == 2) {
         int c = a + 1;
         while (shown_rank(now, c)) c++;
-        snprintf(s_news, sizeof s_news, "%s and %s share the lead", peb[a].name, peb[c].name);
+        snprintf(s_news, sizeof s_news, "%s and %s lead", peb[a].name, peb[c].name);
     } else if (k > 2) {
-        snprintf(s_news, sizeof s_news, k == n ? "All level" : "Three share the lead");
+        snprintf(s_news, sizeof s_news, k == n ? "All tied" : "Three share the lead");
     } else if (shown_rank(was, a) > 0 || !was[a]) {
         snprintf(s_news, sizeof s_news, "%s takes the lead", peb[a].name);
     } else if (k0 > 1) {
@@ -72,7 +74,7 @@ static void news(void) {
         for (int i = 0; i < n; i++) if (i != a && now[a] - now[i] < lead) lead = now[a] - now[i];
         if (who >= 0) snprintf(s_news, sizeof s_news, "%s climbs to %s", peb[s_news_of = who].name, place[clampi(shown_rank(now, who), 0, 2)]);
         else if (lead > 0) snprintf(s_news, sizeof s_news, "%s leads by %d point%s", peb[a].name, lead, lead == 1 ? "" : "s");
-        else snprintf(s_news, sizeof s_news, "%s leads on wins", peb[a].name);
+        else snprintf(s_news, sizeof s_news, "%s has more wins", peb[a].name);
     }
 }
 
@@ -144,13 +146,16 @@ static void s_draw(void) {
     ui_header("Standings", sub);
     float m = UI_MX;
     // the news sits at the far end of the title bar, in what room the title leaves
-    float room = UI_W - 2 * m - ui_display_width("Standings", 30) - text_width(sub, 16) - 164, wsz = ui_display_fit(s_news, 21, room);
-    float wa = saturate((t - S_END) / 0.25f), ww = ui_display_width(s_news, wsz) + 40, wx = UI_W - m - ww - 8 + (1 - ease_out_cubic(wa)) * 24;
+    float room = UI_W - 2 * m - ui_display_width("Standings", 30) - text_width(sub, 16) - 164;
+    // two long names don't fit on a 4:3 set
+    const char* line = s_news_pair && ui_display_fit(s_news, 21, room) < 13 ? "Two share the lead" : s_news;
+    float wsz = ui_display_fit(line, 21, room);
+    float wa = saturate((t - S_END) / 0.25f), ww = ui_display_width(line, wsz) + 40, wx = UI_W - m - ww - 8 + (1 - ease_out_cubic(wa)) * 24;
     if (wa > 0 && wsz >= 13) {
         ui_skew_shadow(wx, UI_SAFE_Y + 5, ww, 36, 9, wa);
         d2_skew_rect(wx, UI_SAFE_Y + 5, ww, 36, 9, ui_fade(UI_DARK, wa));
         d2_skew_rect(wx - 14, UI_SAFE_Y + 5, 8, 36, 9, ui_fade(PLAYER_COLORS[s_news_of], wa));
-        ui_display(s_news, wx + ww * 0.5f + 4, UI_SAFE_Y + 23, wsz, ALIGN_CENTER, ui_fade(WHITE, wa), NO_OUTLINE);
+        ui_display(line, wx + ww * 0.5f + 4, UI_SAFE_Y + 23, wsz, ALIGN_CENTER, ui_fade(WHITE, wa), NO_OUTLINE);
     }
     float pw = UI_W - 2 * m, rowh = 66;
     float px = m, py = UI_TOP;

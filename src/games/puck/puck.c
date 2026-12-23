@@ -1623,6 +1623,6 @@ const GameDef game_puck = {
     icon,
     format_score,
     VARIANTS,
-    .goal = "First to seven goals, or the most after two minutes.",
+    .goal = "First to seven goals wins, or the most after two minutes.",
     .goal_solo = "Twelve opponents in a row. First to three goals moves on.",
 };

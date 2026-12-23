@@ -1124,6 +1124,6 @@ const GameDef game_reel = {
     icon,
     format_score,
     VARIANTS,
-    .goal = "Land the best catch before the time is up.",
+    .goal = "Catch fish for points. Most points when the clock runs out wins.",
     .goal_solo = "Catch what the pier regulars ask for, or go for the biggest haul.",
 };
