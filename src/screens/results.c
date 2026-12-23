@@ -35,8 +35,8 @@ static PebFace seat_face(PebAnim a) {
 // the buttons end flush with the board above them
 static void layout_buttons(void) {
     float h = UI_BTN_H, y = UI_BOTTOM - h, r = UI_W - UI_MX - h * 0.24f, w0 = g_flow.party ? 210 : UI_W > 700 ? 170 : 150, w1 = UI_W > 700 ? 190 : 160;
-    ui_btn(&s_btn[0], "results.next", r - w0, y, w0, h, -10);
-    ui_btn(&s_btn[1], "results.again", g_flow.party ? -1000 : r - w0 - 18 - w1, y, w1, h, -10);
+    ui_btn(&s_btn[0], "results.next", g_flow.party ? r - w0 : r - w1 - 18 - w0, y, w0, h, -10);
+    ui_btn(&s_btn[1], "results.again", g_flow.party ? -1000 : r - w1, y, w1, h, -10);
 }
 
 static const char* unlock_kind(UnlockKind k) {
@@ -104,10 +104,11 @@ static void enter(void) {
     if (s_unlock_t > 0) s_ready_t = maxf(s_ready_t, s_unlock_t + 0.5f);
     s_t = 0;
     s_shot_medal = false;
-    ui_nav_init(&s_nav, s_btn, 2, 0, -1);
+    // outside a party one more round is what most people want next
+    ui_nav_init(&s_nav, s_btn, 2, !g_flow.party, -1);
     layout_buttons();
     s_btn[1].confirm = true;
-    s_nav.fallback = 0;
+    s_nav.fallback = !g_flow.party;
     music_set_tempo(1);
     music_play(MUS_RESULTS);
     fx_clear();
@@ -442,8 +443,11 @@ static void draw(void) {
     draw_record_badge(g);
     if (s_t >= s_ready_t) {
         s_btn[0].hide = s_btn[1].hide = 1 - saturate((s_t - s_ready_t) / 0.2f);
-        ui_button(&s_btn[0], !g_flow.party ? "Games" : flow_last_game() ? "Final Results" : "Continue", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == 0);
-        if (!g_flow.party) ui_button(&s_btn[1], "Play Again", UI_SECONDARY, -1, s_nav.focus == 1);
+        if (g_flow.party) ui_button(&s_btn[0], flow_last_game() ? "Final Results" : "Continue", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == 0);
+        else {
+            ui_button(&s_btn[0], "Games", UI_SECONDARY, BTN_GLYPH_B, s_nav.focus == 0);
+            ui_button(&s_btn[1], "Play Again", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == 1);
+        }
     }
     draw_unlocks();
     draw_medal_moment(g);
