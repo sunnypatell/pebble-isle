@@ -182,7 +182,7 @@ static void draw_status(void) {
     text_font(FONT_DISPLAY);
     char b[48];
     if (G.deciding && G.end == G.ends - 1) snprintf(b, sizeof b, "DECIDER");
-    else snprintf(b, sizeof b, "END %d / %d", G.end + 1, G.ends);
+    else snprintf(b, sizeof b, "ROUND %d / %d", G.end + 1, G.ends);
     text_draw(b, x + 46, y + 11, 15, ALIGN_CENTER, C_CHALK, NO_OUTLINE);
     text_font(FONT_UI);
     // balls left for everyone: little resin dots in their colours
@@ -196,7 +196,7 @@ static void draw_status(void) {
     // the point is only settled once the balls are: a throw on its way changes nothing yet
     int pts = G.hold_pts, h_ = G.holder;
     if (G.jack_turn) {
-        text_draw("Jack to be thrown", x + 12, y + 38, 14, ALIGN_LEFT, C_SUB, NO_OUTLINE);
+        text_draw("Throwing the jack", x + 12, y + 38, 14, ALIGN_LEFT, C_SUB, NO_OUTLINE);
     } else if (h_ < 0) {
         text_draw("Nobody holds the point", x + 12, y + 38, 14, ALIGN_LEFT, C_SUB, NO_OUTLINE);
     } else {
@@ -288,12 +288,12 @@ static void draw_slate(float a) {
     char b[40];
     int last = G.phase == PH_FINISH ? G.ends - 1 : G.end;
     if (G.phase == PH_FINISH) snprintf(b, sizeof b, "FINAL");
-    else if (G.deciding && G.end == G.ends - 1) snprintf(b, sizeof b, "DECIDING END");
-    else snprintf(b, sizeof b, "END %d", G.end + 1);
+    else if (G.deciding && G.end == G.ends - 1) snprintf(b, sizeof b, "DECIDING ROUND");
+    else snprintf(b, sizeof b, "ROUND %d", G.end + 1);
     text_draw(b, x + 26, y + 32, 24, ALIGN_LEFT, with_alpha(C_CHALK, a), NO_OUTLINE);
     if (G.phase == PH_TALLY) {
         if (G.end_winner >= 0) snprintf(b, sizeof b, "+%d  %s", G.end_points, G.peb[G.end_winner].name);
-        else snprintf(b, sizeof b, G.end_void ? "Dead end" : "No score");
+        else snprintf(b, sizeof b, "No score");
         text_draw(b, x + w - 26, y + 32, 22, ALIGN_RIGHT, with_alpha(G.end_winner >= 0 ? color_lerp(PLAYER_COLORS[G.end_winner], WHITE, 0.45f) : C_CHALK, a),
                   NO_OUTLINE);
     }
@@ -382,11 +382,11 @@ void hud_draw_all(void) {
     }
     hud_scores(&G.set, labels, G.ladder ? 0 : lead);
     // end banners
-    if (G.phase == PH_INTRO) hud_banner(G.ladder ? "THE LADDER" : "END 1", G.pt - 0.6f, rgb(46, 112, 140));
+    if (G.phase == PH_INTRO) hud_banner(G.ladder ? "THE LADDER" : "ROUND 1", G.pt - 0.6f, rgb(46, 112, 140));
     else if (G.banner_t < 1.2f) {
         char t[16];
-        snprintf(t, sizeof t, "END %d", (G.end + 1) % 10);
-        const char* s = G.deciding && G.end == G.ends - 1 ? "DECIDING END" : G.end == G.ends - 1 ? "LAST END" : t;
+        snprintf(t, sizeof t, "ROUND %d", (G.end + 1) % 10);
+        const char* s = G.deciding && G.end == G.ends - 1 ? "DECIDING ROUND" : G.end == G.ends - 1 ? "LAST ROUND" : t;
         // a shorter hold than the shared banner's, over the walk to the line
         hud_banner(s, G.banner_t < 0.72f ? G.banner_t : G.banner_t + 1.0f, rgb(46, 112, 140));
     }

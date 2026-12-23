@@ -25,7 +25,7 @@ const Stage STAGES[N_STAGES] = {
     {"Slope and Gap", "Read the slope through the gap.", 3, GOAL_AROUND, -1, 0.35f, 1.15f, 11.0f, 2, {{0, 0.78f, 9.5f}, {0, 1.16f, 9.3f}}, false, 0, -1},
     {"Clear the Head", "Two rivals sit on the jack. Take the point.", 3, GOAL_CLOSEST, -1, 0, -0.5f, 9.5f, 2, {{0, -0.44f, 9.338f}, {0, -0.66f, 9.63f}},
      false, 0, -1},
-    {"Beach Champion", "Win one end against the beach champion.", 3, GOAL_END, -1, 0, 0, 0, 0, {{0}}, false, 0, -1},
+    {"Beach Champion", "Win one round against the beach champion.", 3, GOAL_END, -1, 0, 0, 0, 0, {{0}}, false, 0, -1},
 };
 
 static int s_lb[6];
