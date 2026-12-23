@@ -318,7 +318,7 @@ static void short_sleeve(int side, int seg, int lod) {
         {U, INK_SKIN, PL_FAR, 1, 0.0830f, 0.0284f, 0.0296f, 0, 0, 0.72f}, {U, INK_SKIN, PL_HERO, 0, 0.1040f, 0.0278f, 0.0290f, 0, 0, 0.95f},
         {U, INK_SKIN, PL_FULL, 0, 0.1320f, 0.0264f, 0.0276f, 0, 0, 1}, {E, INK_SKIN, PL_FAR, 0, 0, 0.0258f, 0.0270f, 0, 0, 1},
         {F, INK_SKIN, PL_FULL, 0, 0.0230f, 0.0264f, 0.0270f, 0, 0, 1}, {F, INK_SKIN, PL_HERO, 0, 0.0520f, 0.0260f, 0.0266f, 0, 0, 1},
-        {F, INK_SKIN, PL_MED, 0, 0.0780f, 0.0236f, 0.0244f, 0, 0, 1}, {F, INK_SKIN, PL_HERO, 0, 0.1270f, 0.0182f, 0.0192f, 0, 0, 1},
+        {F, INK_SKIN, PL_MED, 0, 0.0780f, 0.0236f, 0.0244f, 0, 0, 1}, {F, INK_SKIN, PL_FULL, 0, 0.1270f, 0.0182f, 0.0192f, 0, 0, 1},
         {F, INK_SKIN, PL_FAR, 0, 0.1490f, 0.0116f, 0.0146f, 0, 0, 1},   // ends inside the hand
     };
     loft(r, ARRAY_LEN(r), seg, lod);
@@ -538,7 +538,7 @@ static void shoe(int side, int lod, float sock) {
         bool opening = j == 5;
         for (int i = 0; i < seg; i++) {
             float th = TAU_F * (i + turn) / seg, w = smoothstep(0.1f, 0.9f, cosf(th));
-            V3 o = sole_line(th, 0.955f), a = v3(sinf(th) * 0.0235f, 0, -0.006f + cosf(th) * 0.0270f);
+            V3 o = sole_line(th, 0.955f), a = v3(sinf(th) * 0.0235f, 0, -0.006f + cosf(th) * (cosf(th) > 0 ? 0.0270f : 0.0235f));
             float in = lerpf(HEEL[j][0], TOE[j][0], w), y = lerpf(HEEL[j][1], TOE[j][1], w);
             V3 p = v3(lerpf(o.x, a.x, in), y, lerpf(o.z, a.z, in));
             if (j == 0) p.y += 0.0045f * powf(maxf(0, cosf(th)), 3);
