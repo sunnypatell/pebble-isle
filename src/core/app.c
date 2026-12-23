@@ -28,6 +28,7 @@ static void on_wpad_power(s32 chan) { s_power = true; }
 const Scene* app_scene(void) { return s_cur; }
 bool  app_transitioning(void) { return s_fade_dir != 0; }
 float app_time(void) { return s_frames * DT; }
+u32   app_steps(void) { return s_frames; }
 float app_scene_time(void) { return s_scene_frames * DT; }
 
 static void enter(const Scene* s) {

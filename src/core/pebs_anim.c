@@ -592,7 +592,7 @@ bool peb_hand_world(const Peb* p, V3 near, int hand, V3* out) {
 }
 
 PebInst* inst_get(const Peb* p, u32 hash, V3 wpos) {
-    u32 fr = gfx_frame_count();
+    u32 fr = app_steps();
     PebInst* best = NULL;
     float bestd = 1e9f;
     for (int i = 0; i < INST_MAX; i++) {
@@ -689,7 +689,7 @@ void rig_eval(const Peb* p, const PebPose* pose, const Build* b, PebInst* inst, 
         r->dangle = v3(0.004f * sinf(pose->t * 1.7f), 0, 0.003f * sinf(pose->t * 1.3f));
         return;
     }
-    u32 fr = gfx_frame_count();
+    u32 fr = app_steps();
     float dt = inst->frame == fr ? 0 : clampf((fr - inst->frame) * DT, 0, 0.1f);
     if (dt > 0) {
         float stride;

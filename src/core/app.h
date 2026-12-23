@@ -19,6 +19,7 @@ void  app_goto_instant(const Scene* s);
 const Scene* app_scene(void);
 bool  app_transitioning(void);
 float app_time(void);                  // seconds since boot (fixed step)
+u32   app_steps(void);                 // the same in steps; a late or 50 hz picture can hold two
 float app_scene_time(void);            // seconds since the current scene was entered
 void  app_quit(void);                  // fade out, then back to the homebrew channel / loader
 void  app_mark_ready(void);            // boot: engine systems are loaded (enables world/fx updates)

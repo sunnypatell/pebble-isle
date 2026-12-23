@@ -511,7 +511,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     if (!stateless) {
         V3 wpos = v3(world[0][3], world[1][3], world[2][3]);
         inst = inst_get(p, h, wpos);
-        u32 fr = gfx_frame_count();
+        u32 fr = app_steps();
         dt = inst->frame == fr ? 0 : clampf((fr - inst->frame) * DT, 0, 0.1f);
     }
     Rig r;
@@ -696,7 +696,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     }
     if (inst) {
         update_springs(inst, c.head, dt);
-        inst->frame = gfx_frame_count();
+        inst->frame = app_steps();
         inst->wpos = v3(world[0][3], world[1][3], world[2][3]);
     }
 }
