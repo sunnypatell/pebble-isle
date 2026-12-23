@@ -70,8 +70,8 @@ static GXColor rock_light(GXColor b, V3 n, float vis) { return shoulder(light_rg
 static GXColor mixc(GXColor a, GXColor b, float t) { return color_lerp(a, b, t); }
 
 // foam scatters what light it gets: it stays white in the violet shade of a low sun
-static GXColor foam_light(float vis) {
-    GXColor c = shoulder(light_rgb(rgb(236, 242, 238), v3(0, 1, 0), vis), 2.6f);
+GXColor foam_light(float vis) {
+    GXColor c = shoulder(light_rgb(rgb(236, 242, 238), v3(0, 1, 0), vis), 3.6f);
     u8 y = (u8)(0.3f * c.r + 0.59f * c.g + 0.11f * c.b);
     return mixc(c, rgb(y, y, y), 0.65f);
 }

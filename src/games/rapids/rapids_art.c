@@ -1323,7 +1323,7 @@ static void rock_collar(int i) {
     crs_sample(k->s, &c);
     const float* rim = s_rim[rock_shape(i)];
     float fast = saturate((c.speed - 1.0f) / 4.0f + c.rough * 0.5f), y = c.y + 0.05f, yaw = rock_yaw(i);
-    GXColor col = color_scale(light_rgb(rgb(240, 246, 244), v3(0, 1, 0), 0.35f + 0.65f * s_rock_vis[i]), art_cave_light(v3(k->x, y, k->z)));
+    GXColor col = color_scale(foam_light(0.35f + 0.65f * s_rock_vis[i]), art_cave_light(v3(k->x, y, k->z)));
     gfx_count(N * 2, 0);
     GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (N + 1) * 2);
     for (int j = 0; j <= N; j++) {
@@ -1407,7 +1407,7 @@ static void draw_foam_lines(void) {
     GXColor lit[MAX_RAFTS];
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
-        lit[i] = color_scale(light_rgb(rgb(240, 246, 244), v3(0, 1, 0), 0.35f + 0.65f * s_sunlit[i]), art_cave_light(r->p));
+        lit[i] = color_scale(foam_light(0.35f + 0.65f * s_sunlit[i]), art_cave_light(r->p));
         if (!fr_visible(r->p, 9.0f)) continue;
         raft_wake(i, lit[i]);
         if (!r->air && r->scoop_t <= 0) hull_foam(r, lit[i], s_stern[i].white);
