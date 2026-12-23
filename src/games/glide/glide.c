@@ -714,7 +714,7 @@ static void medal_panel(void) {
     // say what stands between this run and the next medal
     static const char* NEXT[3] = {"Bronze", "Silver", "Gold"};
     if (!r->finished) snprintf(line, sizeof line, "Out of time. %s target %s", NEXT[next], gb);
-    else if (!gl_flown_by_hand(r)) snprintf(line, sizeof line, "The autopilot flew part of this run.");
+    else if (!gl_flown_by_hand(r)) snprintf(line, sizeof line, "A CPU flew part of this run.");
     else if (stage_must_win() && r->finish_place != 1) snprintf(line, sizeof line, "Finish first to earn a medal.");
     else snprintf(line, sizeof line, "%s target %s%s", NEXT[next], gb, g.penalty > 0 ? "  \xb7  includes penalties" : "");
     text_draw(line, x + 130, y + 80, 15, ALIGN_LEFT, with_alpha(rgb(190, 204, 224), in), NO_OUTLINE);

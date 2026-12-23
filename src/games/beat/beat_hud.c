@@ -323,7 +323,7 @@ static void draw_tags(void) {
         char txt[16];
         if (P->scoring && (intro || role || P->autop)) {
             if (role) snprintf(txt, sizeof txt, "%s", role);
-            else if (P->autop) snprintf(txt, sizeof txt, "CPU P%d", i + 1);
+            else if (P->autop) snprintf(txt, sizeof txt, "P%d (CPU)", i + 1);
             else snprintf(txt, sizeof txt, P->human ? "P%d" : "CPU", i + 1);
             labels_add(i, x, y, txt, PLAYER_COLORS[i], WHITE, role ? 3 : 2, role ? 1.0f : 0.85f);
         } else if (role) {

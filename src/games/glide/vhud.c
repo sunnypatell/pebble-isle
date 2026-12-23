@@ -293,7 +293,8 @@ void gl_hud_view(int vi) {
     bool racing = g.phase == PH_RACE && !r->finished && !r->dnf;
     if (v->human && racing && !r->autopilot) reticle(v, k);
     if (r->autopilot && !r->finished) {
-        const char* msg = "REMOTE DISCONNECTED  \xb7  AUTOPILOT";
+        char msg[48];
+        snprintf(msg, sizeof msg, "P%d disconnected. CPU is covering.", v->racer + 1);
         float w = text_width(msg, 16 * k) + 30 * k, cx = v->x + v->w * 0.5f, y = v->y + v->h * 0.4f;
         d2_skew_rect(cx - w * 0.5f, y - 14 * k, w, 28 * k, 9 * k, rgba(14, 20, 34, 220));
         d2_skew_rect(cx - w * 0.5f, y - 14 * k, 5 * k, 28 * k, 9 * k, rgb(255, 170, 60));
