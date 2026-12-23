@@ -3,6 +3,7 @@
 // pebble isle terrain: analytic shape -> height grid -> smooth chunks with baked light
 // and a mipmapped detail texture projected from above
 #include "world_internal.h"
+#include "strip.h"
 #include <ogc/lwp_watchdog.h>
 #include "test.h"
 
@@ -453,27 +454,6 @@ static void vtxfmt(void) {
     GX_SetVtxAttrFmt(GX_VTXFMT2, GX_VA_CLR1, GX_CLR_RGBA, GX_RGBA8, 0);
 }
 
-// builder winds counter-clockwise seen from above; gx fronts are clockwise
-static void* make_dl(const u16* idx, int ntri, u32* size) {
-    u32 est = ((u32)ntri * 3 * 3 * 2 + 96 + 31) & ~31u;
-    void* dl = alloc32z(est);
-    DCInvalidateRange(dl, est);
-    GX_BeginDispList(dl, est);
-    GX_Begin(GX_TRIANGLES, GX_VTXFMT2, ntri * 3);
-    for (int t = 0; t < ntri; t++) {
-        static const int ord[3] = {0, 2, 1};
-        for (int k = 0; k < 3; k++) {
-            u16 i = idx[t * 3 + ord[k]];
-            GX_Position1x16(i);
-            GX_Color1x16(i);
-            GX_Color1x16(i);
-        }
-    }
-    GX_End();
-    *size = GX_EndDispList();
-    return dl;
-}
-
 // how much sky a vertex sees: the steepest horizon in eight directions at three ranges
 static float horizon_ao(float x, float y, float z) {
     float occ = 0;
@@ -659,7 +639,7 @@ static void rt_chunk(int k, int lod) {
     rt_cut(c, e, lod > 0, 0, 0, E, E, E, 0);
     rt_cut(c, e, lod > 0, E, E, 0, 0, 0, E);
     c->nt[lod] = s_nidx / 3;
-    if (s_nidx) c->dl[lod] = make_dl(s_idx, s_nidx / 3, &c->dl_size[lod]);
+    if (s_nidx) c->dl[lod] = strip_dl(s_idx, s_nidx / 3, NVA, 3, GX_VTXFMT2, &c->dl_size[lod]);
 }
 
 static int s_lod, s_lodi;
@@ -1224,6 +1204,13 @@ void wt_draw(void) {
     gfx_blend(BLEND_OFF);
     gfx_depth(true, true);
     gfx_cull(GX_CULL_BACK);
+    // paving first: the ground under it is then dropped before its blend stages
+    detail_begin();
+    float pk = wr_detail() >= 2 ? 0 : 45 * wr_lod();
+    if (wr_visible(g_spot[SPOT_PLAZA], PLAZA_PAVE_R))
+        draw_detail(wr_dist(g_spot[SPOT_PLAZA]) - PLAZA_PAVE_R > pk ? s_pave_plaza_far.m : s_pave_plaza.m);
+    if (wr_visible(g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 1))
+        draw_detail(wr_dist(g_spot[SPOT_LIGHTHOUSE]) - LH_TERRACE_R > pk ? s_pave_lh_far.m : s_pave_lh.m);
     Mtx id;
     mtx_identity(id);
     wr_load_model(id);
@@ -1255,12 +1242,6 @@ void wt_draw(void) {
     // text reads fill coverage through table 1
     GX_SetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_RED);
     draw_bed();
-    detail_begin();
-    float pk = wr_detail() >= 2 ? 0 : 45 * wr_lod();
-    if (wr_visible(g_spot[SPOT_PLAZA], PLAZA_PAVE_R))
-        draw_detail(wr_dist(g_spot[SPOT_PLAZA]) - PLAZA_PAVE_R > pk ? s_pave_plaza_far.m : s_pave_plaza.m);
-    if (wr_visible(g_spot[SPOT_LIGHTHOUSE], LH_TERRACE_R + 1))
-        draw_detail(wr_dist(g_spot[SPOT_LIGHTHOUSE]) - LH_TERRACE_R > pk ? s_pave_lh_far.m : s_pave_lh.m);
 }
 
 // the ground at a point, by the same rules as the vertex colours
