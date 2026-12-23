@@ -63,6 +63,12 @@ static void ladder_load(void) {
         memset(&s_save, 0, sizeof s_save);
         s_save.magic = LADDER_MAGIC;
     }
+    // no checksum here: a damaged byte must not become a medal that does not exist or a time nobody can beat
+    for (int i = 0; i <= GL_STAGES; i++) {
+        int cs = gl_centis(s_save.best[i]);
+        if (cs <= 0 || cs > 60 * 6000) s_save.best[i] = 0;
+        if (s_save.medal[i] > MEDAL_GOLD) s_save.medal[i] = MEDAL_NONE;
+    }
 }
 
 static bool stage_unlocked(int card) {
