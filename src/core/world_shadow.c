@@ -27,6 +27,7 @@ typedef struct { float x, z, base, h; u8 s[3], face; } Site;
 static Texture s_sm;
 static u8* s_tvis[TIME_COUNT];   // terrain-only soft sun visibility on the height grid
 static u8 s_face[GV * GV];       // how far the ground there is turned to the sun
+static u8 s_level[GV * GV];      // 1 on slopes a shadow can lie on .. 0 on walls, where the flat map would smear it upward
 static WCaster s_cast[MAX_CASTERS];
 static int s_ncast;
 static u16* s_cell[OCC_N * OCC_N];
@@ -194,6 +195,7 @@ bool wsm_terrain_step(void) {
         u8* out = s_tvis[s_tv_t];
         int j = s_tv_row;
         for (int i = 0; i < GV; i++) {
+            if (!s_tv_t) s_level[j * GV + i] = (u8)(smoothstep(0.45f, 0.72f, wt_grid_normal(i, j).y) * 255);
             float y = wt_grid(i, j);
             out[j * GV + i] = y < -1.2f ? 255 : (u8)(terrain_vis(v3(WT_X0 + i * WT_CELL, y + 0.25f, WT_X0 + j * WT_CELL), L) * 255);
         }
@@ -254,6 +256,33 @@ static void texel_range(float x0, float z0, float x1, float z1, int* i0, int* j0
     if (*j1 > s_win_hi) *j1 = s_win_hi;
 }
 
+// shade is laid out on level ground at the caster's foot: where the ground rises, the sun's ray meets it sooner
+static struct { bool on; float g, lx, lz, x, z, ax, az, r; } s_rise;
+
+static void rise_from(const WCaster* o, float g, float lx, float lz, float ax, float az, float len) {
+    float r = cast_reach(o);
+    s_rise.g = g; s_rise.lx = lx; s_rise.lz = lz; s_rise.x = o->c.x; s_rise.z = o->c.z; s_rise.ax = ax; s_rise.az = az; s_rise.r = r;
+    s_rise.on = false;
+    for (int k = 0; k < 9 && !s_rise.on; k++) {
+        float u = (len + r) * 0.5f * (k / 3), v = r * (k % 3 - 1);
+        s_rise.on = wt_height(o->c.x + ax * u - az * v, o->c.z + az * u + ax * v) > g + 0.3f;
+    }
+}
+
+static inline bool shade_at(int i, int j, float* x, float* z, float* op) {
+    *x = WT_X0 + (i + 0.5f) * SM_CELL;
+    *z = WT_X0 + (j + 0.5f) * SM_CELL;
+    if (!s_rise.on) return true;
+    float y = wt_height(*x, *z) - s_rise.g;
+    *op *= grid_vis(s_level, *x, *z);
+    if (y <= 0) return true;
+    // higher ground on the sunny side is never behind the caster
+    if ((*x - s_rise.x) * s_rise.ax + (*z - s_rise.z) * s_rise.az < -s_rise.r) return false;
+    *x += s_rise.lx * y;
+    *z += s_rise.lz * y;
+    return true;
+}
+
 static inline void put(u8* buf, int i, int j, float cov, float op) {
     if (cov <= 0.003f) return;
     u8 v = (u8)(255 * (1 - op * minf(cov, 1)));
@@ -272,11 +301,12 @@ static void splat_ellipse(u8* buf, float cx, float cz, float ax, float az, float
     qo *= qo; qi *= qi;
     for (int j = j0; j <= j1; j++)
         for (int i = i0; i <= i1; i++) {
-            if (covered(buf, i, j, op)) continue;
-            float dx = WT_X0 + (i + 0.5f) * SM_CELL - cx, dz = WT_X0 + (j + 0.5f) * SM_CELL - cz;
+            float dx, dz, k = op;
+            if (covered(buf, i, j, op) || !shade_at(i, j, &dx, &dz, &k)) continue;
+            dx -= cx; dz -= cz;
             float u = (dx * ax + dz * az) / a, v = (dz * ax - dx * az) / b, q2 = u * u + v * v;
             if (q2 >= qo) continue;
-            put(buf, i, j, q2 <= qi ? 1 : smoothstep(w, -w, (sqrtf(q2) - 1) * mr), op);
+            put(buf, i, j, q2 <= qi ? 1 : smoothstep(w, -w, (sqrtf(q2) - 1) * mr), k);
         }
 }
 
@@ -287,12 +317,13 @@ static void splat_stadium(u8* buf, float x0, float z0, float x1, float z1, float
     float ex = x1 - x0, ez = z1 - z0, ll = maxf(ex * ex + ez * ez, 1e-6f);
     for (int j = j0; j <= j1; j++)
         for (int i = i0; i <= i1; i++) {
-            if (covered(buf, i, j, op)) continue;
-            float px = WT_X0 + (i + 0.5f) * SM_CELL - x0, pz = WT_X0 + (j + 0.5f) * SM_CELL - z0;
+            float px, pz, k = op;
+            if (covered(buf, i, j, op) || !shade_at(i, j, &px, &pz, &k)) continue;
+            px -= x0; pz -= z0;
             float t = saturate((px * ex + pz * ez) / ll);
             float dx = px - ex * t, dz = pz - ez * t, w = lerpf(w0, w1, t), d2 = dx * dx + dz * dz;
             if (d2 >= (r + w) * (r + w)) continue;
-            put(buf, i, j, smoothstep(w, -w, sqrtf(d2) - r), op);
+            put(buf, i, j, smoothstep(w, -w, sqrtf(d2) - r), k);
         }
 }
 
@@ -313,11 +344,11 @@ static void splat_poly(u8* buf, const float* px, const float* pz, int n, float w
     texel_range(x0 - w, z0 - w, x1 + w, z1 + w, &i0, &j0, &i1, &j1);
     for (int j = j0; j <= j1; j++)
         for (int i = i0; i <= i1; i++) {
-            if (covered(buf, i, j, op)) continue;
-            float x = WT_X0 + (i + 0.5f) * SM_CELL, z = WT_X0 + (j + 0.5f) * SM_CELL, sd = -1e9f;
-            for (int k = 0; k < n && sd < w; k++) sd = maxf(sd, nx[k] * x + nz[k] * z - nd[k]);
+            float x, z, k = op, sd = -1e9f;
+            if (covered(buf, i, j, op) || !shade_at(i, j, &x, &z, &k)) continue;
+            for (int e = 0; e < n && sd < w; e++) sd = maxf(sd, nx[e] * x + nz[e] * z - nd[e]);
             if (sd >= w) continue;
-            put(buf, i, j, smoothstep(w, -w, sd), op);
+            put(buf, i, j, smoothstep(w, -w, sd), k);
         }
 }
 
@@ -346,12 +377,14 @@ static void splat_caster(u8* buf, const WCaster* o, V3 L, float ly) {
     if (o->kind == WC_ELLIPSOID) {
         float h = o->c.y - g;
         if (h < -o->ry) return;
+        rise_from(o, g, lx, lz, ax, az, lh * (h + o->ry));
         float a = sqrtf(o->r * o->r + o->ry * o->ry * lh * lh);
         float w = clampf(0.05f + 0.01f * maxf(h, 0) / ly, SM_CELL, 0.5f);
         splat_ellipse(buf, o->c.x + lx * maxf(h, 0), o->c.z + lz * maxf(h, 0), ax, az, a, o->r, w, o->op);
     } else if (o->kind == WC_CYLINDER) {
         float y0 = maxf(o->y0, g), y1 = o->y1;
         if (y1 <= y0) return;
+        rise_from(o, g, lx, lz, ax, az, lh * (y1 - g));
         float w1 = clampf(0.05f + 0.01f * (y1 - g) / ly, SM_CELL, 0.5f);
         // thin poles and trunks throw a lighter line than their opacity says: sun wraps round them
         float op = o->op * minf(1, (o->r + 0.12f) / 0.45f);
@@ -359,6 +392,7 @@ static void splat_caster(u8* buf, const WCaster* o, V3 L, float ly) {
     } else {
         float y0 = maxf(o->y0, g), y1 = o->y1;
         if (y1 <= y0) return;
+        rise_from(o, g, lx, lz, ax, az, lh * (y1 - g));
         float cs = cosf(o->yaw), sn = sinf(o->yaw), px[8], pz[8], hx[16], hz[16];
         static const float SX[4] = {-1, 1, 1, -1}, SZ[4] = {-1, -1, 1, 1};
         for (int k = 0; k < 4; k++) {
