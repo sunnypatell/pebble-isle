@@ -952,16 +952,12 @@ static void results(MatchResult* r) {
             r->score[i] = p->wins * 10 + (i == s_match_winner);
             snprintf(r->label[i], sizeof r->label[i], "%d win%s", p->wins, p->wins == 1 ? "" : "s");
         }
-        // a human champion's score: cpu level beaten, win margin and knockouts. platinum stays a ladder feat
-        int w = s_match_winner;
-        if (w >= 0 && bb.setup.human[w] && s_auto_t[w] < 3.0f) {
-            int lost = s_rounds_done - s_draws - bb.pl[w].wins;
-            int sc = 500 * (clampi(bb.setup.cpu_skill, 0, 2) + 1) + 250 * (bb.pl[w].wins - lost) + 50 * bb.pl[w].kos;
-            r->record_score = clampi(sc, 0, 2999);
-        }
     }
     test_log("record_score=%d (mode %s, champion %d)", r->record_score, bb.mode == MODE_LADDER ? "ladder" : "versus", s_match_winner);
 }
+
+// the save keeps 200 a stage
+static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, "%d of %d", score / 200, BB_STAGE_COUNT); }
 
 static void shutdown(void) {
     bb_draw_free();
@@ -983,6 +979,7 @@ const GameDef game_bumper = {
     results,
     shutdown,
     bb_draw_icon,
+    format_score,
     .goal = "Last one dry takes the round. Two rounds win it.",
     .goal_solo = "Stay dry through fifteen stages. You have three tubes.",
 };
