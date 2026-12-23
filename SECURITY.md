@@ -1,8 +1,9 @@
 # security policy
 
-pebble isle runs as unsigned homebrew on a modded wii or in an emulator. it reads and writes only its own
-folder on the sd card or usb drive (`sd:/pebble/` or `usb:/pebble/`) and, when the player asks, reads the
-console's mii database.
+pebble isle runs as unsigned homebrew on a modded wii or in an emulator. on the sd card or usb drive it reads
+and writes only its own folder (`sd:/pebble/` or `usb:/pebble/`). it reads the console's mii database, to put
+those miis on the island and in peb studio, and never writes to it. the only thing it can change on the console
+itself is the list of paired wii remotes, which the standard remote library keeps up to date.
 
 ## reporting a vulnerability
 
