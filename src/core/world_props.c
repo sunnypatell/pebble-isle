@@ -1785,7 +1785,7 @@ static void arch(int RINGS, int SIDES) {
         V3 c = v3(80 + 0.9f * sinf(th * 3), -2.5f + 12.5f * sinf(th), -35.5f - 9.5f * cosf(th));
         V3 tg = v3_norm(v3(0.9f * 3 * cosf(th * 3) * 0.2f, 12.5f * cosf(th), 9.5f * sinf(th)));
         V3 nx = v3(1, 0, 0), ny = v3_norm(v3_cross(tg, nx));
-        float r = lerpf(3.6f, 2.3f, powf(sinf(th), 0.7f));
+        float r = lerpf(3.6f, 2.3f, powf(maxf(sinf(th), 0), 0.7f));
         for (int i = 0; i <= SIDES; i++) {
             float a2 = TAU_F * (i % SIDES) / SIDES;
             V3 d = v3_add(v3_scale(nx, cosf(a2) * r * 1.35f), v3_scale(ny, sinf(a2) * r)), q = v3_add(c, d);

@@ -992,7 +992,7 @@ void wb_build_marina(void) {
 typedef struct { float len, beam, depth, free, wl; GXColor band, hull, stripe, bottom, deck; bool open; } Hull;
 
 static float hull_w(const Hull* h, float t) {
-    float w = t < 0.42f ? lerpf(0.8f, 1.0f, sinf(PI_F * 0.5f * t / 0.42f)) : powf(cosf((t - 0.42f) / 0.58f * PI_F * 0.5f), 0.75f);
+    float w = t < 0.42f ? lerpf(0.8f, 1.0f, sinf(PI_F * 0.5f * t / 0.42f)) : powf(maxf(cosf((t - 0.42f) / 0.58f * PI_F * 0.5f), 0), 0.75f);
     return h->beam * 0.5f * w;
 }
 static float hull_top(const Hull* h, float t) { return h->free + 0.22f * h->free * smoothstep(0.55f, 1.0f, t); }
