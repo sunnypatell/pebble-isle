@@ -143,12 +143,24 @@ static void leave_editor(void) {
     else go(V_ROSTER, ID_CARD + (s_index >= 0 ? s_index : 0));
 }
 
+// one nobody in the roster has yet
+static const char* fresh_name(u32 seed) {
+    for (;; seed++) {
+        const char* n = peb_random_name(seed);
+        bool taken = false;
+        for (int i = 0; i < g_save.roster_count; i++) taken |= !strcmp(g_save.roster[i].name, n);
+        if (!taken) return n;
+    }
+}
+
 static void open_editor(int index) {
     s_index = index >= 0 && index < g_save.roster_count ? index : -1;
     if (s_index >= 0) {
         s_edit = g_save.roster[index];
     } else {
-        peb_random(&s_edit, (u32)(app_time() * 1000) + g_save.roster_count * 77);
+        u32 seed = (u32)(app_time() * 1000) + g_save.roster_count * 77;
+        peb_random(&s_edit, seed);
+        snprintf(s_edit.name, sizeof s_edit.name, "%s", fresh_name(seed));
         free_parts(&s_edit);
     }
     s_orig = s_edit;
@@ -179,7 +191,7 @@ static void save_edit(void) {
         g_save.trophies[s_index] = 0;
     }
     for (int n = (int)strlen(s_edit.name); n > 0 && s_edit.name[n - 1] == ' ';) s_edit.name[--n] = 0;
-    if (!s_edit.name[0]) snprintf(s_edit.name, sizeof s_edit.name, "%s", peb_random_name(s_index * 13 + 5));
+    if (!s_edit.name[0]) snprintf(s_edit.name, sizeof s_edit.name, "%s", fresh_name(s_index * 13 + 5));
     g_save.roster[s_index] = s_edit;
     sfx_play(SFX_UI_CONFIRM, 0.8f, 1, 0);
     test_log("studio: saved slot %d (%s)", s_index, s_edit.name);
@@ -282,9 +294,9 @@ static void draw_toast(void) {
     if (s_toast_t > 2.2f) return;
     float e = ease_out_cubic(s_toast_t * 5), a = saturate(s_toast_t * 7) * (1 - smoothstep(1.9f, 2.2f, s_toast_t));
     float w = ui_display_width(s_toast, 21) + 52, h = 38, x = UI_W - UI_MX - w - 9, y = UI_SAFE_Y + 4;
-    // on 4:3 a long one takes the place of the plate beside the title instead of half covering it
+    // on 4:3 it can take the place of the plate beside the title, never half cover it
     bool over = x - 14 < s_plate_end;
-    if (over) { w += x - s_plate_x; x = s_plate_x; }
+    if (over) { w = clampf(w, s_plate_end - s_plate_x, w + x - s_plate_x); x = s_plate_x; }
     else x += (1 - e) * 30;
     ui_skew_shadow(x, y, w, h, 9, a);
     d2_skew_rect(x, y, w, h, 9, ui_fade(UI_DARK, a));
