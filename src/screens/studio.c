@@ -144,9 +144,9 @@ static void leave_editor(void) {
 }
 
 // one nobody in the roster has yet
-static const char* fresh_name(u32 seed) {
+static const char* fresh_name(u32 seed, const Peb* p) {
     for (;; seed++) {
-        const char* n = peb_random_name(seed);
+        const char* n = peb_random_name(seed, p);
         bool taken = false;
         for (int i = 0; i < g_save.roster_count; i++) taken |= !strcmp(g_save.roster[i].name, n);
         if (!taken) return n;
@@ -160,7 +160,7 @@ static void open_editor(int index) {
     } else {
         u32 seed = (u32)(app_time() * 1000) + g_save.roster_count * 77;
         peb_random(&s_edit, seed);
-        snprintf(s_edit.name, sizeof s_edit.name, "%s", fresh_name(seed));
+        snprintf(s_edit.name, sizeof s_edit.name, "%s", fresh_name(seed, &s_edit));
         free_parts(&s_edit);
     }
     s_orig = s_edit;
@@ -191,7 +191,7 @@ static void save_edit(void) {
         g_save.trophies[s_index] = 0;
     }
     for (int n = (int)strlen(s_edit.name); n > 0 && s_edit.name[n - 1] == ' ';) s_edit.name[--n] = 0;
-    if (!s_edit.name[0]) snprintf(s_edit.name, sizeof s_edit.name, "%s", fresh_name(s_index * 13 + 5));
+    if (!s_edit.name[0]) snprintf(s_edit.name, sizeof s_edit.name, "%s", fresh_name(s_index * 13 + 5, &s_edit));
     g_save.roster[s_index] = s_edit;
     sfx_play(SFX_UI_CONFIRM, 0.8f, 1, 0);
     test_log("studio: saved slot %d (%s)", s_index, s_edit.name);

@@ -153,7 +153,7 @@ static void look_crowd(Peb* p, Rng* rng, float hat_p) {
         p->hat = rng_f(rng) < hat_p ? hat_pick(rng) : 0;
         p->skin = (p->skin + rng_int(rng, 3)) % PEB_SKINS;
         p->height = (u8)clampi(p->height + rng_int(rng, 61) - 30, 40, 230);
-        snprintf(p->name, sizeof p->name, "%s", peb_random_name(rng_u32(rng)));
+        snprintf(p->name, sizeof p->name, "%s", peb_random_name(rng_u32(rng), p));
     }
     tame(p, rng);
 }
@@ -202,7 +202,7 @@ static void mutate(Peb* p, DiffMode mode, Rng* rng) {
 static void near_decoy(Peb* out, const Peb* target, DiffMode mode, int muts, Rng* rng) {
     for (int tries = 0; tries < 30; tries++) {
         *out = *target;
-        snprintf(out->name, sizeof out->name, "%s", peb_random_name(rng_u32(rng)));
+        snprintf(out->name, sizeof out->name, "%s", peb_random_name(rng_u32(rng), out));
         for (int k = 0; k < muts; k++) mutate(out, mode, rng);
         float d = spot_look_diff(out, target, mode);
         if (d >= 1.0f && d < 2.6f) return;

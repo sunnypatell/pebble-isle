@@ -31,15 +31,16 @@ const GXColor PEB_HAIR_RGB[PEB_HAIR_COLORS] = {
     {40, 33, 30, 255}, {70, 48, 36, 255}, {112, 76, 48, 255}, {136, 62, 40, 255}, {192, 110, 56, 255},
     {218, 182, 112, 255}, {146, 144, 150, 255}, {224, 222, 218, 255}, {66, 112, 178, 255}, {206, 100, 140, 255}};
 
+// * keeps a name off anyone with a beard, a mustache or stubble
 static const char* NAMES[] = {
-    "Marco", "Dana", "Theo", "Priya", "Jonas", "Lena", "Omar", "Ines", "Felix", "Hana",
-    "Rafa", "Kai", "Nadia", "Bruno", "Elena", "Yusuf", "Mila", "Tomas", "Aiko", "Diego",
-    "Ruth", "Sam", "Noor", "Ivan", "Greta", "Luca", "Zara", "Ben", "Mei", "Oscar",
-    "Lucia", "Abe", "Vera", "Hugo", "Asha", "Ken", "Rosa", "Femi", "Ada", "Nico",
-    "June", "Pablo", "Talia", "Seb", "Ingrid", "Malik", "Cleo", "Arlo", "Yuki", "Dev",
-    "Freya", "Leo", "Amara", "Wes", "Sanne", "Joel", "Rina", "Otto", "Lila", "Cyrus",
-    "Esme", "Tariq", "Nell", "Jago", "Kira", "Milo", "Saoirse", "Bo", "Anouk", "Remy",
-    "Gwen", "Idris", "Maeve", "Ravi", "Tess", "Emil", "Laila", "Finn", "Odile", "Jun"};
+    "Marco", "*Dana", "Theo", "*Priya", "Jonas", "*Lena", "Omar", "*Ines", "Felix", "*Hana",
+    "Rafa", "Kai", "*Nadia", "Bruno", "*Elena", "Yusuf", "*Mila", "Tomas", "*Aiko", "Diego",
+    "*Ruth", "Sam", "*Noor", "Ivan", "*Greta", "Luca", "*Zara", "Ben", "*Mei", "Oscar",
+    "*Lucia", "Abe", "*Vera", "Hugo", "*Asha", "Ken", "*Rosa", "Femi", "*Ada", "Nico",
+    "*June", "Pablo", "*Talia", "Seb", "*Ingrid", "Malik", "*Cleo", "Arlo", "Yuki", "Dev",
+    "*Freya", "Leo", "*Amara", "Wes", "*Sanne", "Joel", "*Rina", "Otto", "*Lila", "Cyrus",
+    "*Esme", "Tariq", "*Nell", "Jago", "*Kira", "Milo", "*Saoirse", "Bo", "*Anouk", "Remy",
+    "*Gwen", "Idris", "*Maeve", "Ravi", "*Tess", "Emil", "*Laila", "Finn", "*Odile", "Jun"};
 
 // ------------------------------------------------------------------ small helpers
 
@@ -177,10 +178,13 @@ void peb_default(Peb* p) {
     p->height = p->width = 128;
 }
 
-const char* peb_random_name(u32 seed) {
+const char* peb_random_name(u32 seed, const Peb* p) {
     u32 h = seed * 2654435761u;
     h ^= h >> 15;
-    return NAMES[h % ARRAY_LEN(NAMES)];
+    int i = h % ARRAY_LEN(NAMES);
+    bool shaven = !(p->extra & (PEB_EXTRA_BEARD | PEB_EXTRA_MUSTACHE | PEB_EXTRA_STUBBLE)) && !p->facial_hair;
+    while (!shaven && NAMES[i][0] == '*') i = (i + 1) % ARRAY_LEN(NAMES);
+    return NAMES[i] + (NAMES[i][0] == '*');
 }
 
 static int pick(Rng* r, const u8* w, int n) {
@@ -195,7 +199,6 @@ void peb_random(Peb* p, u32 seed) {
     Rng r = {seed * 2654435761u + 0x9e3779b9u};
     rng_u32(&r);
     peb_default(p);
-    snprintf(p->name, sizeof p->name, "%s", peb_random_name(seed));
     static const u8 W_OUTFIT[PEB_OUTFITS] = {10, 9, 7, 10, 10, 10, 7, 8, 8, 10, 2, 2, 6};
     static const u8 W_HAIR[PEB_HAIRS] = {5, 22, 12, 10, 16, 12, 8, 6, 5, 3, 8, 12, 8, 6, 6, 4, 6, 5, 6, 8, 3, 2, 3, 3};
     static const u8 W_HAIRC[PEB_HAIR_COLORS] = {18, 18, 14, 7, 6, 10, 8, 5, 2, 2};
@@ -229,6 +232,7 @@ void peb_random(Peb* p, u32 seed) {
     static const u32 CROPPED = 1u << 0 | 1u << 9 | 1u << 10 | 1u << 17 | 1u << 21;
     if (LONG >> p->hair & 1) p->extra &= ~(PEB_EXTRA_BEARD | PEB_EXTRA_MUSTACHE | PEB_EXTRA_STUBBLE);
     if ((CROPPED >> p->hair & 1) && (p->hat == 5 || p->hat == 6)) p->hat = 0;
+    snprintf(p->name, sizeof p->name, "%s", peb_random_name(seed, p));
 }
 
 // ------------------------------------------------------------------ ik

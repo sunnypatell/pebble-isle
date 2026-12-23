@@ -93,7 +93,7 @@ void peb_portrait(const Peb* p, PebFace face, float x, float y, float w, float h
 void peb_portrait_round(const Peb* p, PebFace face, float cx, float cy, float r, float t);
 
 // random cpu names
-const char* peb_random_name(u32 seed);
+const char* peb_random_name(u32 seed, const Peb* p);
 
 #endif
 
