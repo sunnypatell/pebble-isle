@@ -955,11 +955,6 @@ static void results(MatchResult* r) {
     test_log("record_score=%d (mode %s, champion %d)", r->record_score, bb.mode == MODE_LADDER ? "ladder" : "versus", s_match_winner);
 }
 
-static void format_score(int score, char* out, int n) {
-    // record points: 200 per ladder stage, or a versus champion's margin score
-    snprintf(out, n, "%d pts", score);
-}
-
 static void shutdown(void) {
     bb_draw_free();
     music_set_tempo(1.0f);
@@ -980,5 +975,4 @@ const GameDef game_bumper = {
     results,
     shutdown,
     bb_draw_icon,
-    format_score,
 };

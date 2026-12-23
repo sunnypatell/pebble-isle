@@ -1166,11 +1166,6 @@ static void announce(const char* txt, bool big) {
     s_ann_t = 0;
 }
 
-static void fmt_points(char* out, int n, int v) {
-    if (v >= 1000) snprintf(out, n, "%d,%03d", v / 1000, v % 1000);
-    else snprintf(out, n, "%d", v);
-}
-
 // ---------------------------------------------------------------- targets
 
 static Target* tgt_alloc(int kind, int move) {
@@ -3568,8 +3563,8 @@ static void draw_ladder_hud(void) {
         k = saturate((float)have / st->need2);
     } else {
         char a[16], b[16];
-        fmt_points(a, sizeof a, have > 0 ? have : 0);
-        fmt_points(b, sizeof b, need);
+        fmt_int(a, sizeof a, have > 0 ? have : 0);
+        fmt_int(b, sizeof b, need);
         snprintf(buf, sizeof buf, "%s / %s", a, b);
         k = saturate((float)have / need);
     }
@@ -3626,7 +3621,7 @@ static void draw_tally(void) {
         text_draw(head, x + 12, y + 13, 18, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
         float k = ease_out_cubic(saturate((s_pt - 0.3f) / 0.7f));
         char pts[16];
-        fmt_points(pts, sizeof pts, (int)(P->score * k + 0.5f));
+        fmt_int(pts, sizeof pts, (int)(P->score * k + 0.5f));
         text_draw(pts, x + w * 0.5f, y + 54, 36, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
         text_font(FONT_UI);
         text_draw(s_set.peb[i].name, x + w - 12, y + 13, 14, ALIGN_RIGHT, with_alpha(rgb(90, 96, 114), a), NO_OUTLINE);
@@ -3653,7 +3648,7 @@ static void draw_hud(void) {
     int top = 0, mask = 0;
     for (int i = 0; i < s_n; i++) top = s_pl[i].score > top ? s_pl[i].score : top;
     for (int i = 0; i < s_n; i++) {
-        fmt_points(lab[i], sizeof lab[i], (int)(s_pl[i].shown + 0.5f));
+        fmt_int(lab[i], sizeof lab[i], (int)(s_pl[i].shown + 0.5f));
         labels[i] = lab[i];
         if (top > 0 && s_pl[i].score == top && s_n > 1) mask |= 1 << i;
     }
@@ -3711,9 +3706,9 @@ static void results(MatchResult* r) {
     for (int i = 0; i < s_n; i++) {
         r->score[i] = s_pl[i].score;
         char p[16];
-        fmt_points(p, sizeof p, s_pl[i].score);
+        fmt_int(p, sizeof p, s_pl[i].score);
         if (s_ladder) snprintf(r->label[i], sizeof r->label[i], "%.9s (stage %u)", p, (unsigned)(s_stage + 1) % 100u);
-        else snprintf(r->label[i], sizeof r->label[i], "%s", p);
+        else snprintf(r->label[i], sizeof r->label[i], "%s pts", p);
     }
     r->record_score = record_of();
 }
@@ -3760,8 +3755,6 @@ static void icon(float cx, float cy, float size, float t) {
     d2_circle(ccx + 1 * s, ccy - 5 * s, 1.5f * s, rgb(54, 32, 20));
 }
 
-static void format_points(int score, char* out, int out_size) { fmt_points(out, out_size, score); }
-
 const GameDef game_toss = {
     "toss",
     "Tiki Toss",
@@ -3777,5 +3770,4 @@ const GameDef game_toss = {
     results,
     shutdown,
     icon,
-    format_points,
 };

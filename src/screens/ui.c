@@ -506,40 +506,15 @@ float ui_wrap(const char* s, float x, float y, float size, float max_w, float lh
     return n;
 }
 
-void ui_fmt_int(char* out, int n, int v) {
-    char raw[16];
-    snprintf(raw, sizeof raw, "%d", v < 0 ? -v : v);
-    int len = strlen(raw), o = 0;
-    if (v < 0 && o < n - 1) out[o++] = '-';
-    for (int i = 0; i < len && o < n - 1; i++) {
-        out[o++] = raw[i];
-        int left = len - 1 - i;
-        if (left > 0 && left % 3 == 0 && o < n - 1) out[o++] = ',';
-    }
-    out[o] = 0;
-}
-
-// each game formats its own units when it can; otherwise follow progress.c's conventions
-// (paint is tenths of a percent, glide is 600000 - finish ms)
+// each game formats its own units when it can
 void ui_fmt_record(char* out, int n, const GameDef* g, int score) {
-    char num[16];
     if (g && g->format_score) {
         g->format_score(score, out, n);
         return;
     }
-    const char* id = g ? g->id : "";
-    if (!strcmp(id, "paint")) {
-        snprintf(out, n, "%d.%d%%", score / 10, score % 10);
-    } else if (!strcmp(id, "glide")) {
-        int ms = 600000 - score;
-        if (ms < 0) ms = 0;
-        snprintf(out, n, "%d:%02d.%02d", ms / 60000, (ms / 1000) % 60, (ms / 10) % 100);
-    } else if (!strcmp(id, "spot")) {
-        snprintf(out, n, "%d %s", score, score == 1 ? "level" : "levels");
-    } else {
-        ui_fmt_int(num, sizeof num, score);
-        snprintf(out, n, "%s pts", num);
-    }
+    char num[16];
+    fmt_int(num, sizeof num, score);
+    snprintf(out, n, "%s pts", num);
 }
 
 // ---------------------------------------------------------------- little drawings

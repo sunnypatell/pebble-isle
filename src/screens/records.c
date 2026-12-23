@@ -145,7 +145,7 @@ static void draw(void) {
     const char* label[2] = {"Games played", "Parties played"};
     unsigned n[2] = {(unsigned)g_save.plays, (unsigned)g_save.party_runs};
     for (int k = 0; k < 2; k++) {
-        ui_fmt_int(buf, sizeof buf, (int)(n[k] < 999999 ? n[k] : 999999));
+        fmt_int(buf, sizeof buf, (int)(n[k] < 999999 ? n[k] : 999999));
         text_draw(label[k], sx + 18, py + 131 + k * 25, 16, ALIGN_LEFT, ui_fade(UI_INK_SOFT, sa), NO_OUTLINE);
         ui_display(buf, sx + rw - 18, py + 131 + k * 25, 24, ALIGN_RIGHT, ui_fade(UI_INK, sa), NO_OUTLINE);
     }

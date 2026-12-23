@@ -22,6 +22,19 @@ static const GXColor HUD_RED = {214, 52, 58, 255};
 static const GXColor HUD_GOLD = {246, 186, 40, 255};
 static const GXColor HUD_SHADOW = {0, 16, 40, 60};
 
+void fmt_int(char* out, int n, int v) {
+    char raw[16];
+    snprintf(raw, sizeof raw, "%d", v < 0 ? -v : v);
+    int len = strlen(raw), o = 0;
+    if (v < 0 && o < n - 1) out[o++] = '-';
+    for (int i = 0; i < len && o < n - 1; i++) {
+        out[o++] = raw[i];
+        int left = len - 1 - i;
+        if (left > 0 && left % 3 == 0 && o < n - 1) out[o++] = ',';
+    }
+    out[o] = 0;
+}
+
 static GXColor fade(GXColor c, float a) { c.a = (u8)(c.a * saturate(a)); return c; }
 static GXColor darker(GXColor c, float t) { return color_lerp(c, rgba(14, 18, 28, c.a), t); }
 static GXColor lighter(GXColor c, float t) { return color_lerp(c, rgba(255, 255, 255, c.a), t); }

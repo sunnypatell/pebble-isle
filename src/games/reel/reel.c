@@ -1062,8 +1062,9 @@ static void results(MatchResult* r) {
         Angler* A = &g_ang[i];
         int s = g_variant == VAR_TROPHY ? A->best_pts : A->score;
         r->score[i] = s;
-        if (s >= 1000) snprintf(r->label[i], sizeof r->label[i], "%d,%03d pts", s / 1000, s % 1000);
-        else snprintf(r->label[i], sizeof r->label[i], "%d pts", s);
+        char p[16];
+        fmt_int(p, sizeof p, s);
+        snprintf(r->label[i], sizeof r->label[i], "%s pts", p);
     }
 }
 

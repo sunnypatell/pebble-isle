@@ -8,6 +8,8 @@
 // shared match hud so every minigame looks and sounds consistent. all 2d: call
 // after d2_begin(). functions keep tiny internal state for their sound cues.
 
+void fmt_int(char* out, int n, int v);           // 12,345
+
 // "3, 2, 1, GO!" for t = seconds since the countdown started. plays its beeps.
 // returns true once play may begin (t >= 3)
 bool hud_countdown(float t);

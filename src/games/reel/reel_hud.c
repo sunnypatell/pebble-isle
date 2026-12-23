@@ -54,11 +54,6 @@ static int draw_wrapped(const char* s, float x, float y, float size, float w, fl
     return lines;
 }
 
-static void fmt_pts(char* out, int n, int pts) {
-    if (pts >= 1000) snprintf(out, n, "%d,%03d", pts / 1000, pts % 1000);
-    else snprintf(out, n, "%d", pts);
-}
-
 static void fmt_weight(char* out, int n, float grams, int decimals) {
     if (grams >= 999.5f) snprintf(out, n, "%.*f kg", decimals, grams * 0.001f);
     else snprintf(out, n, "%d g", (int)(grams + 0.5f));
@@ -110,7 +105,7 @@ static void draw_scorebug(void) {
         }
         text_font(FONT_DISPLAY);
         char sc[12];
-        fmt_pts(sc, sizeof sc, g_variant == VAR_TROPHY ? A->best_pts : A->score);
+        fmt_int(sc, sizeof sc, g_variant == VAR_TROPHY ? A->best_pts : A->score);
         float px = left ? x + w - 30 : x + 38;
         text_draw(sc, px, y + h * 0.5f + 1, stack ? 20 : sc[3] ? 24 : 28, ALIGN_CENTER, C_INK, NO_OUTLINE);
         text_font(FONT_UI);
@@ -560,7 +555,7 @@ static void draw_tally(void) {
         draw_fit(best, rx + 36, ry + 9, 11, cw - 120, ALIGN_LEFT, with_alpha(C_SOFT, a * e));
         text_font(FONT_DISPLAY);
         char sc[16];
-        fmt_pts(sc, sizeof sc, g_variant == VAR_TROPHY ? A->best_pts : A->score);
+        fmt_int(sc, sizeof sc, g_variant == VAR_TROPHY ? A->best_pts : A->score);
         text_draw(sc, x0 + cw - 14, ry, 22, ALIGN_RIGHT, ink, NO_OUTLINE);
         text_font(FONT_UI);
     }

@@ -134,7 +134,6 @@ float ui_display_fit(const char* s, float size, float max_w);
 // the largest size that fits a whole row or column of labels, so they all match. NULLs are skipped
 float ui_row_fit(const char* const* s, int n, float size, float max_w);
 float ui_row_display_fit(const char* const* s, int n, float size, float max_w);
-void  ui_fmt_int(char* out, int n, int v);             // 12,345
 void  ui_fmt_record(char* out, int n, const GameDef* g, int score);
 
 // ---- little drawings ----

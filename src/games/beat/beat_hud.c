@@ -407,10 +407,9 @@ static void draw_together(void) {
     float t = B.uni_t, a = together_a();
     if (a <= 0.01f) return;
     // the bonus every player just shared, on the caption's spot: clear of the flames and the grades
-    char pp[24];
-    int bonus = B.pl[0].pop_pts;
-    if (bonus >= 1000) snprintf(pp, sizeof pp, "+%d,%03d each", bonus / 1000, bonus % 1000);
-    else snprintf(pp, sizeof pp, "+%d each", bonus);
+    char num[16], pp[24];
+    fmt_int(num, sizeof num, B.pl[0].pop_pts);
+    snprintf(pp, sizeof pp, "+%s each", num);
     float s = 1 + 0.2f * (1 - ease_out_back(saturate(t / 0.25f))), cx = UI_W * 0.5f, y = CAPTION_Y;
     text_font(FONT_DISPLAY);
     float w = text_width("TOGETHER", 27) + 44;
@@ -582,8 +581,7 @@ void hud_draw_all(void) {
         int top = 0, lead = 0;
         for (int i = 0; i < B.n; i++) {
             int s = clampi(B.pl[i].score, 0, 9999999);
-            if (s >= 1000) snprintf(lab[i], sizeof lab[i], "%d,%03d", s / 1000, s % 1000);
-            else snprintf(lab[i], sizeof lab[i], "%d", s);
+            fmt_int(lab[i], sizeof lab[i], s);
             labels[i] = lab[i];
             if (s > top) top = s;
         }
