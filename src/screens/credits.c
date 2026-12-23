@@ -454,15 +454,16 @@ static void enter(void) {
     s_toast_t = -100;
     s_opened = 0;
     s_drawn = s_auto = s_flash = s_gaze_t = s_par_x = s_par_y = 0;
-    // from the seaward end of the pier over the deck to the mountain, the moon and the lighthouse
+    // from the seaward end of the pier over the deck to the mountain and the moon, the lighthouse just out of the picture
     V3 e = world_spot(SPOT_PIER_END);
     s_eye = v3(e.x + 3.2f, e.y + 1.0f, e.z + 2.2f);
-    s_aim = v3_add(s_eye, v3(-40, 9.6f, -29));
+    // on 4:3 a little further left, or the lamp stands in the text
+    s_aim = v3_add(s_eye, v3(-40, 9.6f, UI_W > 700 ? -27.5f : -26));
     V3 f = v3_norm(v3(s_aim.x - s_eye.x, 0, s_aim.z - s_eye.z)), right = v3(-f.z, 0, f.x);
     s_spot = v3_add(s_eye, v3_add(v3_scale(f, 2.9f), v3_scale(right, UI_W > 700 ? 0.82f : 0.42f)));
     s_spot.y = world_island_height(s_spot.x, s_spot.z);
     s_yaw = s_face_yaw = atan2f(s_eye.x - s_spot.x, s_eye.z - s_spot.z);
-    world_life_clear(v3_add(s_eye, v3_scale(f, 2)), 5.0f);
+    world_life_clear(v3_add(s_eye, v3_scale(f, 2)), UI_W > 700 ? 8.0f : 5.0f);
     s_peb = *peb_owner();
     pose_reset(&s_pose);
     s_act_t = 0;
