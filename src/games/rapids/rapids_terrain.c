@@ -76,6 +76,9 @@ GXColor foam_light(float vis) {
     return mixc(c, rgb(y, y, y), 0.65f);
 }
 
+// thin leaves let the light through: they are lit from every side
+GXColor leaf_light(float vis) { return shoulder(light_rgb(WHITE, v3(0, 1, 0), vis), 3.0f); }
+
 // ---------------------------------------------------------------- sun and shape
 
 static float terrain_height(float s, float d) {

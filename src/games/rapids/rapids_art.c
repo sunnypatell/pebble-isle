@@ -549,7 +549,7 @@ static void build_raft(void) {
         for (int j = 0; j <= 3; j++) {
             float t = j / 3.0f;
             V3 c = v3(out.x * len * t, rise * (2.6f * t - 2.3f * t * t), out.z * len * t), n = v3_norm(v3(out.x * t, 1, out.z * t));
-            GXColor col = color_scale(WHITE, 0.55f + 0.45f * t);
+            GXColor col = color_scale(WHITE, (0.66f + 0.34f * t) * (0.9f + 0.1f * hf(k, 4, 311)));
             mb_vert_uv(v3_sub(c, ax), n, col, 0, t);
             mb_vert_uv(v3_add(c, ax), n, col, 1, t);
         }
@@ -577,7 +577,7 @@ static void build_raft(void) {
 // ---------------------------------------------------------------- scenery placement
 
 enum { V_PALM, V_BUSH, V_FERN, V_ROCK };
-typedef struct { V3 p; float yaw, scale; u8 kind, var; } Veg;
+typedef struct { V3 p; float yaw, scale; u8 kind, var; GXColor leaf; } Veg;
 #define MAX_VEG 900
 static Veg s_veg[MAX_VEG];
 static int s_nveg;
@@ -599,6 +599,7 @@ static void add_veg(int i, int side, float e, int kind, float scale) {
     v->scale = scale * rng_range(&s_vrng, 0.8f, 1.2f);
     v->kind = (u8)kind;
     v->var = (u8)rng_int(&s_vrng, 4);
+    if (kind == V_FERN) v->leaf = leaf_light(0.3f + 0.7f * terrain_sun_vis(v3(v->p.x, v->p.y + 0.6f, v->p.z), &i));
 }
 
 static void place_scenery(void) {
@@ -1109,8 +1110,7 @@ static void draw_logs_branches(void) {
         gfx_draw_tex2(s_log, m, &g_tx_rock, &g_tx_grain, 3.0f, WHITE, true);
         gfx_shadow_blob(v3(l->x0 + dx * 0.5f, l->y - 0.1f, l->z0 + dz * 0.5f), len * 0.4f, 0.25f);
     }
-    // thin leaves let the light through: they are lit from every side
-    GXColor leaf = light_rgb(WHITE, v3(0, 1, 0), 0.9f);
+    GXColor leaf = leaf_light(0.9f);
     for (int i = 0; i < C->nbranch; i++) {
         const Branch* b = &C->branch[i];
         CSample c;
@@ -1159,7 +1159,7 @@ static void draw_scenery(void) {
             case V_FERN:
                 gfx_cull(GX_CULL_NONE);
                 gfx_alpha_cutout(true);
-                gfx_draw_tex(s_fern, m, &g_tx_fern, WHITE, true);
+                gfx_draw_tex(s_fern, m, &g_tx_fern, v->leaf, false);
                 gfx_alpha_cutout(false);
                 gfx_cull(GX_CULL_BACK);
                 break;

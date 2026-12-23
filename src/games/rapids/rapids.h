@@ -222,6 +222,7 @@ extern V3 g_sun_to;
 extern GXColor g_sun_col, g_amb_col;
 GXColor light_rgb(GXColor base, V3 n, float vis);
 GXColor foam_light(float vis);
+GXColor leaf_light(float vis);
 
 // ---- shared camera (rapids.c)
 extern Camera g_cam;
