@@ -280,9 +280,9 @@ static void draw_grade(int i) {
         float w0 = text_width(word, 18), fire = L.dx < 0 ? 1.0f : -1.0f;
         text_font(FONT_UI);
         float w1 = sub[0] ? 5 + hud_glyph_text_width(sub, 12.5f) : 0;
-        // the near pair have room above the drum; across the fire it sits to the side of the ring
+        // near side: above the drum and off the hat; across the fire: beside the ring
         bool across = L.dy < -0.2f;
-        float x = across ? L.hx + fire * 25 - (fire < 0 ? w0 + w1 : 0) : L.hx + fire * 10 - (w0 + w1) * 0.5f;
+        float x = L.hx + (across ? fire * 25 : -fire * 10) - (fire < 0 ? w0 + w1 : 0);
         float y = L.hy - (across ? 13 : 31) - 4 * ease_out_cubic(saturate(t / 0.2f));
         text_font(FONT_DISPLAY);
         text_draw(word, x + w0 * 0.5f, y, size, ALIGN_CENTER, with_alpha(GRADE_COL[P->last_grade], a), with_alpha(ink, a * 0.86f));
@@ -360,6 +360,13 @@ static void draw_fire_meter(void) {
 
 // ---------------------------------------------------------------- section calls
 
+#define CAPTION_Y (UI_SAFE_Y + 58)
+
+static float together_a(void) {
+    if (!B.uni_last_ok || B.phase != PH_PLAY) return 0;
+    return saturate(B.uni_t / 0.06f) * (1 - smoothstep(0.8f, 1.1f, B.uni_t));
+}
+
 static void draw_caption(void) {
     if (B.phase != PH_PLAY || B.sec < 0) return;
     const Section* S = &B.ch.sec[B.sec];
@@ -383,9 +390,9 @@ static void draw_caption(void) {
     } else {
         return;
     }
-    float a = saturate(t * 5) * (1 - smoothstep(2.6f, 3.2f, t));
+    float a = saturate(t * 5) * (1 - smoothstep(2.6f, 3.2f, t)) * (1 - together_a());
     if (a <= 0.01f) return;
-    float y = UI_SAFE_Y + 58;
+    float y = CAPTION_Y;
     float slide = 14 * (1 - ease_out_cubic(saturate(t * 4)));
     text_font(FONT_DISPLAY);
     float tw = text_width(line, 21);
@@ -397,18 +404,21 @@ static void draw_caption(void) {
 }
 
 static void draw_together(void) {
-    if (B.uni_t > 1.1f || !B.uni_last_ok || B.phase != PH_PLAY) return;
-    float t = B.uni_t, a = 1 - smoothstep(0.75f, 1.1f, t);
-    float s = 1 + 0.25f * (1 - ease_out_back(saturate(t / 0.25f)));
-    text_font(FONT_DISPLAY);
-    text_draw_shadowed("TOGETHER", UI_W * 0.5f, UI_H * 0.30f, 34 * s, ALIGN_CENTER, rgba(255, 222, 120, (u8)(255 * a)), rgba(90, 36, 10, (u8)(255 * a)));
-    text_font(FONT_UI);
-    // the bonus every player just shared
+    float t = B.uni_t, a = together_a();
+    if (a <= 0.01f) return;
+    // the bonus every player just shared, on the caption's spot: clear of the flames and the grades
     char pp[24];
     int bonus = B.pl[0].pop_pts;
     if (bonus >= 1000) snprintf(pp, sizeof pp, "+%d,%03d each", bonus / 1000, bonus % 1000);
     else snprintf(pp, sizeof pp, "+%d each", bonus);
-    text_draw(pp, UI_W * 0.5f, UI_H * 0.30f + 27, 15, ALIGN_CENTER, rgba(255, 236, 200, (u8)(240 * a)), rgba(40, 18, 8, (u8)(200 * a)));
+    float s = 1 + 0.2f * (1 - ease_out_back(saturate(t / 0.25f))), cx = UI_W * 0.5f, y = CAPTION_Y;
+    text_font(FONT_DISPLAY);
+    float w = text_width("TOGETHER", 27) + 44;
+    d2_skew_rect(cx - w * 0.5f, y - 15, w, 49, 12, rgba(24, 16, 12, (u8)(214 * a)));
+    d2_skew_rect(cx - w * 0.5f, y + 34, w, 2.5f, 1, rgba(255, 206, 96, (u8)(240 * a)));
+    text_draw("TOGETHER", cx, y, 27 * s, ALIGN_CENTER, rgba(255, 216, 108, (u8)(255 * a)), NO_OUTLINE);
+    text_font(FONT_UI);
+    text_draw(pp, cx, y + 22, 16, ALIGN_CENTER, rgba(255, 244, 226, (u8)(255 * a)), NO_OUTLINE);
 }
 
 static void draw_count_in(void) {
