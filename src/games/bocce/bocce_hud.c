@@ -149,6 +149,8 @@ static void draw_shot_panel(void) {
 
 static void draw_status(void) {
     if (G.phase == PH_INTRO || G.phase == PH_FINISH || G.phase == PH_TALLY || G.phase == PH_DONE) return;
+    // the stage's own card says the same while it is up
+    if (G.phase == PH_BRIEF && G.pt < 2.3f) return;
     float x = UI_SAFE_X + 6, y = UI_SAFE_Y + 6, w = 250, h = 54;
     if (G.ladder) {
         const Stage* S = &STAGES[G.stage];
@@ -342,7 +344,7 @@ static void draw_stage_result(void) {
 
 static void draw_ladder_final(float a) {
     if (a <= 0.01f) return;
-    float w = 360, h = 132, x = UI_W * 0.5f - w * 0.5f, y = 84;
+    float w = 360, h = 132, x = UI_W - UI_SAFE_X - 10 - w, y = 84;
     panel(x, y, w, h, a);
     d2_skew_rect(x, y, 150, 28, 8, with_alpha(C_SLATE, a));
     text_font(FONT_DISPLAY);

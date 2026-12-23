@@ -33,6 +33,16 @@ static V3 s_lb0[6], s_jack0;
 
 int ladder_ball(int k) { return k >= 0 && k < 6 ? s_lb[k] : -1; }
 
+// how far in front of the jack the stage's nearest thing lies
+float ladder_depth(void) {
+    const Stage* S = &STAGES[G.stage];
+    if (S->goal == GOAL_END) return 0;
+    float d = S->goal == GOAL_GUARD ? 1.0f : 0;
+    if (S->log) d = maxf(d, S->jz - S->log_z);
+    for (int k = 0; k < S->nb; k++) d = maxf(d, S->jz - S->b[k].z);
+    return d;
+}
+
 void ladder_setup(int stage) {
     const Stage* S = &STAGES[stage];
     for (int k = 0; k < 6; k++) s_lb[k] = -1;

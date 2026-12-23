@@ -16,11 +16,12 @@ static V3 s_origin, s_light_dir, s_sun_l;
 
 #define SH_MAX   32             // sphere and canopy shadows a frame
 #define TAPE_SEG 10
+#define RING_N 8
 
 static Texture s_tx_bed, s_tx_ripple, s_tx_grain, s_tx_foot, s_tx_groove, s_tx_crater, s_tx_ring, s_tx_wood, s_tx_ball[5];
 static Texture s_tx_shadow, s_tx_tape, s_tx_canvas;
 static Mesh *s_m_bed, *s_m_margin, *s_m_foot, *s_m_groove, *s_m_props, *s_m_wood, *s_m_scatter;
-static Mesh *s_m_ball[3], *s_m_shadow, *s_m_tape, *s_m_case, *s_m_camp, *s_m_canopy, *s_m_obst, *s_m_stake_sh;
+static Mesh *s_m_ball[3], *s_m_shadow, *s_m_tape, *s_m_ring, *s_m_case, *s_m_camp, *s_m_canopy, *s_m_obst, *s_m_stake_sh;
 static int s_groove_n = -1, s_groove_h = -1, s_sh_n;
 
 V3 cw(V3 l) { return mtx_apply(g_court, l); }
@@ -731,6 +732,7 @@ static void build_camp(void) {
 
 static void build_tape(void) {
     s_m_tape = build_dyn_quads(2 * TAPE_SEG, true);
+    s_m_ring = build_dyn_quads(RING_N * RING_N, true);
     // the tape's case: a palm-sized yellow drum with a dark grip band and a steel hook end
     mb_begin(0);
     mb_rounded_box(XF(v3(0, 0.032f, 0), v3(0, 0, 0), v3(1, 1, 1)), v3(0.07f, 0.064f, 0.03f), 0.014f, 3, rgb(236, 190, 40));
@@ -790,7 +792,7 @@ void art_init(void) {
 
 void art_free(void) {
     Mesh** ms[] = {&s_m_bed, &s_m_margin, &s_m_foot, &s_m_groove, &s_m_props, &s_m_wood, &s_m_scatter, &s_m_ball[0], &s_m_ball[1], &s_m_ball[2],
-                   &s_m_shadow, &s_m_tape, &s_m_case, &s_m_camp, &s_m_canopy, &s_m_obst, &s_m_stake_sh};
+                   &s_m_shadow, &s_m_tape, &s_m_ring, &s_m_case, &s_m_camp, &s_m_canopy, &s_m_obst, &s_m_stake_sh};
     for (int i = 0; i < ARRAY_LEN(ms); i++) {
         mesh_free(*ms[i]);
         *ms[i] = NULL;
@@ -1111,12 +1113,31 @@ void art_draw_tape(int a, int b, float t) {
 // ---------------------------------------------------------------- ground marks for the aim and the ladder
 
 void art_ground_ring(V3 c, float r, GXColor col) {
+    Mesh* m = s_m_ring;
+    if (!m || !m->uv) return;
+    // the ring texture's band sits at 0.76 of the patch's half size; the patch lies on the slope
+    float half = r / 0.76f;
+    for (int i = 0; i < RING_N * RING_N; i++) {
+        for (int k = 0; k < 4; k++) {
+            float u = (float)(i % RING_N + (k >> 1)) / RING_N, w = (float)(i / RING_N + ((k ^ (k >> 1)) & 1)) / RING_N;
+            f32* p = m->pos + (i * 4 + k) * 3;
+            p[0] = c.x + (u * 2 - 1) * half;
+            p[2] = c.z + (w * 2 - 1) * half;
+            p[1] = court_h(p[0], p[2]) + 0.011f;
+            m->uv[(i * 4 + k) * 2] = u;
+            m->uv[(i * 4 + k) * 2 + 1] = w;
+        }
+    }
+    memset(m->clr, 255, m->nverts * 4);
+    DCFlushRange(m->pos, m->nverts * 12);
+    DCFlushRange(m->clr, m->nverts * 4);
+    DCFlushRange(m->uv, m->nverts * 8);
+    GX_InvVtxCache();
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
-    gfx_quads_begin(&s_tx_ring, 1);
-    // the ring texture's band sits at 0.76 of the quad's half size
-    gfx_quad_ground(cw(v3(c.x, court_h(c.x, c.z) + 0.011f, c.z)), r / 0.76f, r / 0.76f, col);
-    gfx_quads_end();
+    gfx_cull(GX_CULL_NONE);
+    gfx_draw_tex(m, g_court, &s_tx_ring, col, false);
+    gfx_cull(GX_CULL_BACK);
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
 }

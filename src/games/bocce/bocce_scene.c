@@ -84,7 +84,9 @@ void aim_view_of(const Player* P, int view, View* v) {
     V3 spot = thrower_spot(P->aim.x);
     if (view == 1) {
         float bx = h.x * 0.85f + spot.x * 0.15f;
-        view_make(v, cw(v3(bx + 0.25f, 3.3f, h.z - 5.0f)), cw(v3(h.x, -0.05f, h.z + 0.6f)), 36);
+        // a stage's nearer balls stay clear of the hint along the bottom
+        float d = G.ladder ? ladder_depth() : 0;
+        view_make(v, cw(v3(bx + 0.25f, 3.3f, h.z - 5.0f - 0.5f * d)), cw(v3(h.x, -0.05f, h.z + 0.6f - 0.8f * d)), 36);
         return;
     }
     // close enough behind the line that the thrower's own head stays out of the picture
@@ -171,6 +173,14 @@ static void set_anim(PebPose* q, PebAnim a) {
     }
 }
 
+// what the last picture is centred on; alone, the player stands left of the ladder's card
+static V3 finish_centre(void) {
+    V3 c = v3(0, 0, 0);
+    for (int i = 0; i < G.n; i++) c = v3_add(c, G.pl[i].home);
+    c = v3_scale(c, 1.0f / (float)(G.n > 0 ? G.n : 1));
+    return G.ladder ? v3_add(c, v3(-0.3f, 0, -0.82f)) : c;
+}
+
 static void update_player(int i) {
     Player* P = &G.pl[i];
     PebPose* q = &P->pose;
@@ -226,9 +236,7 @@ static void update_player(int i) {
     }
     if (G.phase == PH_FINISH) {
         // everyone turns to the camera for the final picture
-        V3 c = v3(0, 0, 0);
-        for (int k = 0; k < G.n; k++) c = v3_add(c, G.pl[k].home);
-        c = v3_scale(c, 1.0f / (float)G.n);
+        V3 c = finish_centre();
         V3 e = v3(c.x + 3.0f, 0, c.z - 0.9f);
         if (anim != PEB_WALK) P->yaw = approach_angle(P->yaw, atan2f(e.x - P->at.x, e.z - P->at.z), 4.0f);
     }
@@ -343,12 +351,6 @@ void scene_draw_people(void) {
 
 // ---------------------------------------------------------------- camera
 
-static V3 finish_centre(void) {
-    V3 c = v3(0, 0, 0);
-    for (int i = 0; i < G.n; i++) c = v3_add(c, G.pl[i].home);
-    return v3_scale(c, 1.0f / (float)(G.n > 0 ? G.n : 1));
-}
-
 static void follow_shot(V3* eye, V3* tgt, float* fov, float* rate) {
     const Ball* b = &g_ph.ball[G.thrown];
     const Ball* j = &g_ph.ball[0];
@@ -392,8 +394,9 @@ void scene_camera(void) {
             break;
         }
         case PH_BRIEF: {
-            eye = cw(v3(hc.x + 1.6f, 2.0f, hc.z - 2.6f));
-            tgt = cw(v3(hc.x, 0, hc.z - 0.3f));
+            // the jack and what is laid round it sit below the stage's card
+            eye = cw(v3(hc.x + 1.9f, 2.4f, hc.z - 3.1f));
+            tgt = cw(v3(hc.x - 0.2f, 0, hc.z + 0.05f));
             fov = 40;
             rate = 2.5f;
             break;
