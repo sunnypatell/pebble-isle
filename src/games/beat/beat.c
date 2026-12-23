@@ -50,9 +50,9 @@ static const Stage STAGES[] = {
     {"Tide Line", "Land 85% of the beats.", MUS_BEAT_2, 1, 2, GOAL_ACC, 85, 1.0f, 0, false},
     {"Slap Happy", "Miss no more than 8.", MUS_BEAT_2, 1, 2, GOAL_MAXMISS, 8, 1.0f, 0, false},
     {"Riptide", "Faster. Land 88%.", MUS_BEAT_2, 2, 2, GOAL_ACC, 88, 1.06f, 0, false},
-    {"Moonlit Solo", "Solos count only PERFECT. Hit 60% of them.", MUS_BEAT_2, 2, 2, GOAL_PSOLO, 60, 1.0f, 0, true},
+    {"Moonlit Solo", "Solos count only PERFECT. Hit 50% of them.", MUS_BEAT_2, 2, 2, GOAL_PSOLO, 50, 1.0f, 0, true},
     {"Wildfire", "Land 88% of the beats.", MUS_BEAT_3, 1, 2, GOAL_ACC, 88, 1.0f, 0, false},
-    {"No Smoke", "Miss no more than 6.", MUS_BEAT_3, 2, 2, GOAL_MAXMISS, 6, 1.0f, 0, false},
+    {"No Smoke", "Miss no more than 8.", MUS_BEAT_3, 2, 2, GOAL_MAXMISS, 8, 1.0f, 0, false},
     {"Blind Fire", "Guides fade early. Land 90%.", MUS_BEAT_3, 2, 2, GOAL_ACC, 90, 1.0f, 1, false},
     {"Inferno", "Faster. Miss no more than 4.", MUS_BEAT_3, 2, 2, GOAL_MAXMISS, 4, 1.06f, 0, false},
 };
