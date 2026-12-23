@@ -97,6 +97,24 @@ const char* test_get(const char* key, const char* def) {
     return def;
 }
 
+void test_set(const char* key, const char* val) {
+    int i = 0;
+    while (i < s_nkv && strcmp(s_key[i], key)) i++;
+    if (i == MAX_KV) return;
+    if (i == s_nkv) s_nkv++;
+    snprintf(s_key[i], sizeof s_key[0], "%s", key);
+    snprintf(s_val[i], sizeof s_val[0], "%s", val);
+}
+
+bool test_item(const char* key, int i, char* out, int n) {
+    const char* s = test_get(key, "");
+    for (; i > 0 && *s; i--) { s += strcspn(s, "|"); s += *s == '|'; }
+    if (!*s || *s == '|') return false;
+    snprintf(out, n, "%.*s", (int)strcspn(s, "|"), s);
+    for (char* p = out; *p; p++) if (*p == '_') *p = ' ';
+    return true;
+}
+
 int test_get_int(const char* key, int def) {
     const char* v = test_get(key, NULL);
     return v ? atoi(v) : def;

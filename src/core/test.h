@@ -18,6 +18,9 @@ void test_init(void);                 // opens the storage and looks for a scrip
 bool test_active(void);
 const char* test_get(const char* key, const char* def);
 int  test_get_int(const char* key, int def);
+void test_set(const char* key, const char* val);   // a script changes a key on its way
+// the i-th entry of a list such as names=Ana|Mr_X, underscores read as spaces. false, and out as it was, when there is none
+bool test_item(const char* key, int i, char* out, int n);
 
 void test_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 void test_shot(const char* name);     // captures the frame currently being drawn

@@ -34,6 +34,7 @@ void devrun_default_setup(MatchSetup* s, int count, int humans) {
         // cpu slots come from the built-in cast, like the real menus, so names match what games show
         if (i < humans || peb_sample_count() == 0) peb_random(&s->peb[i], 11 + i * 13);
         else s->peb[i] = *peb_sample((3 + i * 7) % peb_sample_count());
+        test_item("names", i, s->peb[i].name, sizeof s->peb[i].name);
     }
 }
 

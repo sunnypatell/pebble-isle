@@ -31,7 +31,7 @@ static int s_sub;
 static int s_on = -1;
 static bool s_ready;
 static u32 s_last_frame = 0xffffffffu;
-static char s_names[MAX_STEPS][40];
+static char s_names[MAX_STEPS][64];
 static int s_loop_at;
 // pointer + buttons
 static float s_fx, s_fy, s_tx, s_ty, s_dur;
@@ -134,7 +134,7 @@ static void build_script(void) {
         char key[8];
         snprintf(key, sizeof key, "do%d", i);
         for (const char* p = test_get(key, ""); *p;) {
-            char tok[40];
+            char tok[64];
             int n = 0;
             while (*p == ' ') p++;
             for (; *p && *p != ' '; p++) if (n < (int)sizeof tok - 1) tok[n++] = *p;
@@ -174,7 +174,10 @@ static int ints(const char* s, int* out, int n) {
     return k;
 }
 
-static void wide_name(Peb* p) { if (test_get_int("wide", 0)) snprintf(p->name, sizeof p->name, "WWWWWWWWWW"); }
+static void given_name(Peb* p, int i) {
+    if (test_get_int("wide", 0)) snprintf(p->name, sizeof p->name, "WWWWWWWWWW");
+    test_item("names", i, p->name, sizeof p->name);
+}
 
 static void lineup(int count, int humans) {
     MatchSetup* s = &g_flow.setup;
@@ -185,9 +188,9 @@ static void lineup(int count, int humans) {
         s->human[i] = i < humans;
         s->pad[i] = i;
         bool mine = i < humans && i < g_save.roster_count;
-        s->peb[i] = mine ? g_save.roster[i] : *peb_sample(i * 5 + 2);
+        s->peb[i] = test_get_int("same", 0) ? *peb_sample(2) : mine ? g_save.roster[i] : *peb_sample(i * 5 + 2);
         g_flow.src[i] = mine ? i : -1;
-        wide_name(&s->peb[i]);
+        given_name(&s->peb[i], i);
     }
 }
 
@@ -204,7 +207,7 @@ static void run_set(const char* tok) {
         g_save.roster_count = (u8)clampi(v[0], 0, ROSTER_MAX);
         for (int i = 0; i < g_save.roster_count; i++) {
             if (i) peb_random(&g_save.roster[i], 300 + i * 7);
-            wide_name(&g_save.roster[i]);
+            given_name(&g_save.roster[i], i);
             g_save.trophies[i] = (u8)(v[1] * (i % 3));
         }
     } else if (!strncmp(tok, "stars", 5)) {
@@ -213,6 +216,17 @@ static void run_set(const char* tok) {
             g_save.medal[i] = (u8)clampi(v[0] - i * 4, 0, 4);
             if (v[1]) save_submit_record(g_games[i]->id, v[1]);
         }
+    } else if (!strncmp(tok, "with", 4) && eq) {
+        char key[16];
+        snprintf(key, sizeof key, "%.*s", (int)(eq - arg), arg);
+        test_set(key, eq + 1);
+    } else if (!strncmp(tok, "best", 4) && eq) {
+        char id[12];
+        snprintf(id, sizeof id, "%.*s", (int)(eq - arg), arg);
+        save_submit_record(id, p[0]);
+    } else if (!strncmp(tok, "played", 6)) {
+        g_save.plays = (u32)v[0];
+        g_save.party_runs = (u32)v[1];
     } else if (!strncmp(tok, "lineup", 6)) {
         lineup(v[0], v[1]);
     } else if (!strncmp(tok, "play", 4) || !strncmp(tok, "result", 6)) {
@@ -224,19 +238,14 @@ static void run_set(const char* tok) {
         memset(&r, 0, sizeof r);
         r.record_score = test_get_int("record", -1);
         snprintf(r.stat_name, sizeof r.stat_name, "%s", test_get("stat", "Points"));
-        const char* l = test_get("labels", "");
         for (int i = 0; i < 4; i++) {
-            int n = strcspn(l, "|");
             r.score[i] = p[i];
-            if (n) snprintf(r.label[i], sizeof r.label[0], "%.*s", n, l);
-            else snprintf(r.label[i], sizeof r.label[0], "%d pts", p[i]);
-            l += n;
-            if (*l) l++;
+            if (!test_item("labels", i, r.label[i], sizeof r.label[0])) snprintf(r.label[i], sizeof r.label[0], "%d pts", p[i]);
         }
         flow_finish_match(&r);
         app_goto(&scene_results);
     } else {
-        // standings:<round>,<length>=<points before> and ceremony:<points>
+        // standings:<round>,<length>=<points before> and ceremony:<points>; with:gain= and with:wins= go along
         bool end = !strncmp(tok, "ceremony", 8);
         const int* pts = end ? v : p;
         g_flow.party = true;
@@ -244,11 +253,13 @@ static void run_set(const char* tok) {
         g_flow.round = end ? 2 : v[0] - 1;
         for (int i = 0; i < g_flow.length && i < PARTY_MAX_GAMES; i++) g_flow.order[i] = i % g_game_count;
         for (int i = 0; i < MAX_PLAYERS; i++) {
-            static const int gain[4] = {0, 1, 4, 2};
+            static int gain[4], wins[4];
+            if (!i) { ints(test_get("gain", "0,1,4,2"), gain, 4); memset(wins, -1, sizeof wins); ints(test_get("wins", ""), wins, 4); }
             g_flow.prev_points[i] = pts[i];
             g_flow.gained[i] = end ? 0 : gain[i];
+            g_flow.place[i] = 4 - gain[i] + gain[i] / 4;
             g_flow.points[i] = pts[i] + g_flow.gained[i];
-            g_flow.wins[i] = pts[i] / 4;
+            g_flow.wins[i] = wins[i] >= 0 ? wins[i] : pts[i] / 4;
         }
         app_goto(end ? &scene_ceremony : &scene_standings);
     }
