@@ -911,10 +911,10 @@ void art_draw_fire_fx(void) {
     gfx_quads_begin(NULL, 3);
     gfx_quad(v3_add(o, v3(0, 0.9f, 0)), 3.6f * size, 3.0f * size, 0, rgba(255, 110, 50, (u8)clampf(26 * glow, 0, 255)));
     gfx_quad(v3_add(o, v3(0, 0.25f, 0)), 1.9f * size, 1.3f * size, 0, rgba(255, 110, 40, (u8)(70 * s_flick)));
-    gfx_quad(v3_add(o, v3(0, 0.35f, 0)), 1.0f * size, 0.9f * size, 0, rgba(255, 170, 80, (u8)(90 * s_flick)));
+    gfx_quad(v3_add(o, v3(0, 0.35f, 0)), 1.0f * size, 0.9f * size, 0, rgba(255, 156, 60, (u8)(84 * s_flick)));
     gfx_quads_end();
     gfx_depth(true, false);
-    // tongues: outer orange, inner gold, a white-hot core, each one breathing on its own. those on
+    // tongues: outer orange, inner gold, a yellow core, each one breathing on its own. those on
     // the camera's side burn in front of the logs, the rest and the core behind them: a flame at the
     // same depth as a log would be cut off along the line where the two cross
     V3 to_eye = v3_sub(gfx_current_camera()->eye, o);
@@ -933,7 +933,7 @@ void art_draw_fire_fx(void) {
                 float lick = 0.5f + 0.5f * sinf(t * (5.0f + (k % 4)) + ph * 2.1f);
                 float hgt = (layer == 0 ? 1.30f : layer == 1 ? 1.0f : 0.58f) * size * (0.62f + 0.38f * lick + 0.08f * sinf(t * 23.0f + ph));
                 float wid = (layer == 0 ? 0.52f : layer == 1 ? 0.38f : 0.26f) * (0.85f + 0.15f * sinf(t * 6.0f + ph));
-                GXColor c = layer == 0 ? rgba(255, 84, 22, 150) : layer == 1 ? rgba(255, 160, 56, 190) : rgba(255, 236, 176, 210);
+                GXColor c = layer == 0 ? rgba(255, 84, 22, 150) : layer == 1 ? rgba(255, 150, 40, 170) : rgba(255, 168, 46, 122);
                 if (front) hgt *= 0.7f, c.a = (u8)(c.a * 0.62f);
                 float s;
                 V3 at = along_sight(v3_add(o, v3(cosf(a) * rr, 0.05f + hgt * 0.5f, sinf(a) * rr)), front ? 0.6f : -0.5f, &s);
