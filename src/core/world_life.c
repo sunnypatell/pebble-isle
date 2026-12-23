@@ -90,7 +90,7 @@ typedef struct {
     u8 kind, st, tod, area;
     u8 tier, lod, seen, hide;
     u8 carry, react, shadow, look_on;
-    u8 was_real, pad2[3];  // drawn as a real character last frame
+    u8 was_real, kept, pad2[2];  // drawn as a real character last frame; still in last frame's figure slot
     s16 sk;                // this frame's cached skeleton, -1 none
     s16 fslot;             // figure slot last frame: near slots first, then far (-1 none)
     u8 fig, hair, aside, want;   // near figure last frame; hair to draw: 0 none, 1 short, 2 long
@@ -3231,50 +3231,40 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
     for (int k = 0; k < nv; k++) {
         Agent* a = &L->ag[L->vis[k]];
         if (a->tier != 1 && a->tier != 2) continue;
+        const Dyn* d = a->tier == 1 ? s_figA[a->fslot / FIGA_PER] : s_figB[(a->fslot - NA) / FIGB_PER];
+        int sl = a->tier == 1 ? a->fslot % FIGA_PER : (a->fslot - NA) % FIGB_PER;
+        a->kept = d->owner[sl] == (s16)(a - L->ag) && d->live[sl];
+    }
+    // newcomers first, then the others from where the last frame ran out: nobody stands frozen at the end of the queue
+    static u32 s_turn;
+    u32 from = nv ? s_turn % (u32)nv : 0;
+    for (int q = 0; q < nv * 2; q++) {
+        int k = q < nv ? q : (int)((from + (u32)q) % (u32)nv);
+        Agent* a = &L->ag[L->vis[k]];
+        if ((a->tier != 1 && a->tier != 2) || a->kept != (q >= nv)) continue;
+        bool A = a->tier == 1;
+        int g = A ? a->fslot : a->fslot - NA, per = A ? FIGA_PER : FIGB_PER, sl = g % per;
+        Dyn* d = A ? s_figA[g / per] : s_figB[g / per];
         s16 me = (s16)(a - L->ag);
-        Skel tmp;
-        u32 every = fig_every(a, a->dist, a->tier == 1);
-        if (a->tier == 1) {
-            Dyn* d = s_figA[a->fslot / FIGA_PER];
-            int sl = a->fslot % FIGA_PER;
-            bool kept = d->owner[sl] == me && d->live[sl];
-            if (kept && (((s_frame + (u32)me) & every) || fms > FIG_MS[det])) continue;
+        if (a->kept) {
+            if ((s_frame + (u32)me) & fig_every(a, a->dist, A)) continue;
+            if (fms > FIG_MS[det]) { s_turn = (u32)k; break; }
+        } else if (fms > FIG_MS[det] * 1.3f && t_used + 4 <= bt && (ndot || d_used < bd)) {
             // a whole new crowd at a camera cut: the late ones are sprites for a frame
-            if (!kept && fms > FIG_MS[det] * 1.3f && t_used + 4 <= bt && (ndot || d_used < bd)) {
-                dyn_clear(d, sl);
-                d->owner[sl] = -1;
-                a->tier = 4;
-                if (!ndot) d_used++;
-                ndot++;
-                t_used += 4;
-                continue;
-            }
-            fms += 0.012f;
-            fig_parts_A(a, skel_get(a, &tmp), parts);
-            dyn_write(d, sl, parts);
-            dyn_colors(d, sl, me, a->col);
-        } else {
-            int g = a->fslot - NA;
-            Dyn* d = s_figB[g / FIGB_PER];
-            int sl = g % FIGB_PER;
-            bool kept = d->owner[sl] == me && d->live[sl];
-            bool skip = kept && (((s_frame + (u32)me) & every) || fms > FIG_MS[det]);
-            if (!kept && fms > FIG_MS[det] * 1.3f && t_used + 4 <= bt && (ndot || d_used < bd)) {
-                dyn_clear(d, sl);
-                d->owner[sl] = -1;
-                a->tier = 4;
-                if (!ndot) d_used++;
-                ndot++;
-                t_used += 4;
-                continue;
-            }
-            if (!skip) {
-                fms += 0.0045f;
-                fig_parts_B(a, skel_get(a, &tmp), parts);
-                dyn_write(d, sl, parts);
-                dyn_colors(d, sl, me, a->col);
-            }
+            dyn_clear(d, sl);
+            d->owner[sl] = -1;
+            a->tier = 4;
+            if (!ndot) d_used++;
+            ndot++;
+            t_used += 4;
+            continue;
         }
+        fms += A ? 0.012f : 0.0045f;
+        Skel tmp;
+        if (A) fig_parts_A(a, skel_get(a, &tmp), parts);
+        else fig_parts_B(a, skel_get(a, &tmp), parts);
+        dyn_write(d, sl, parts);
+        dyn_colors(d, sl, me, a->col);
     }
     for (int i = 0; i < NA; i++) if (!takenA[i]) dyn_clear(s_figA[i / FIGA_PER], i % FIGA_PER);
     for (int i = 0; i < FIGB_CHUNKS * FIGB_PER; i++) if (!takenB[i]) dyn_clear(s_figB[i / FIGB_PER], i % FIGB_PER);
