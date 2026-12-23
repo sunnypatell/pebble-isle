@@ -26,9 +26,15 @@ static void load_save(void) {
     audio_set_volume(g_save.music_vol / 10.0f, g_save.sfx_vol / 10.0f);
 }
 
+// a usb drive may still have been spinning up when the save was first asked for
+static void late_drive(void) {
+    if (storage_retry()) load_save();
+}
+
 static const Stage STAGES[] = {
     {"save", load_save, NULL, 5}, {"effects", fx_init, NULL, 3}, {"characters", NULL, pebs_init_step, 1500}, {"island", NULL, world_init_step, 4200},
     {"ground detail", NULL, world_clutter_init_step, 700}, {"island life", world_life_init, NULL, 50},
+    {"late drive", late_drive, NULL, 5},
 };
 #define NSTAGES ARRAY_LEN(STAGES)
 

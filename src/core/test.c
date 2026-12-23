@@ -369,7 +369,7 @@ void test_finish_now(bool pass, const char* reason) {
 
 // ---------------------------------------------------------------- storage
 
-static const char* s_root = "sd:/pebble";
+static char s_root[16] = "sd:/pebble";
 static bool s_mounted;
 static volatile bool s_saving_ok;        // the last write is really on the card
 static volatile bool s_write_err;
@@ -389,35 +389,59 @@ static bool usb_write(sec_t at, sec_t n, const void* buf) {
     return ok;
 }
 
+#define VOLUMES 4
+
+static void volume_name(char out[8], const char* base, int i) {
+    if (i) snprintf(out, 8, "%s%d:", base, i + 1);
+    else snprintf(out, 8, "%s:", base);
+}
+
+// the fat32 partition is not always the first one, and the others carry their number in the name
+static bool use_volume(const char* base) {
+    for (int i = 0; i < VOLUMES; i++) {
+        char v[8];
+        volume_name(v, base, i);
+        if (FindDevice(v) < 0) continue;
+        snprintf(s_root, sizeof s_root, "%s/pebble", v);
+        return true;
+    }
+    return false;
+}
+
 static bool mount_sd(void) {
     s_slot = __io_wiisd;
     s_slot.writeSectors = sd_write;
-    return dvmProbeMountDiscIface("sd", &s_slot, 4, 64) && FindDevice("sd:") >= 0;
+    return dvmProbeMountDiscIface("sd", &s_slot, 4, 64) && use_volume("sd");
 }
 
 static bool mount_usb(void) {
     // hooked in place: the library recognises a drive's sector size by this interface's address
     if (!s_usb_raw) { s_usb_raw = __io_usbstorage.writeSectors; __io_usbstorage.writeSectors = usb_write; }
-    return dvmProbeMountDiscIface("usb", &__io_usbstorage, 4, 64) && FindDevice("usb:") >= 0;
+    return dvmProbeMountDiscIface("usb", &__io_usbstorage, 4, 64) && use_volume("usb");
 }
 
 static bool on_usb(void) { return s_root[0] == 'u'; }
 
 static void unmount(void) {
-    dvmUnmountVolume(on_usb() ? "usb:" : "sd:");
+    for (int i = 0; i < VOLUMES; i++) {
+        char v[8];
+        volume_name(v, on_usb() ? "usb" : "sd", i);
+        dvmUnmountVolume(v);
+    }
     if (on_usb()) __io_usbstorage.shutdown();
     else __io_wiisd.shutdown();
 }
 
 static bool storage_open(void) {
-    s_mounted = mount_sd();
     // the wii mini has no sd slot, and some players keep homebrew on a usb drive
-    if (!s_mounted && mount_usb()) { s_mounted = true; s_root = "usb:/pebble"; }
+    s_mounted = mount_sd() || mount_usb();
     if (!s_mounted) return false;
     mkdir(s_root, 0777);
     s_saving_ok = !s_write_err;
     return true;
 }
+
+bool storage_retry(void) { return !s_mounted && storage_open(); }
 
 static void storage_path(char* out, int size, const char* name) { snprintf(out, size, "%s/%.60s", s_root, name); }
 
@@ -539,8 +563,9 @@ bool storage_mounted(void) { return s_mounted; }
 bool storage_busy(void) { return s_put != s_done; }
 
 bool storage_flush(void) {
-    // bounded: a dying card can hold one command for seconds
-    for (int i = 0; s_put != s_done && i < 6000; i++) usleep(1000);
+    // bounded: a dying card can hold one command for seconds, and a sleeping drive takes its time to wake
+    int limit = on_usb() ? 20000 : 6000;
+    for (int i = 0; s_put != s_done && i < limit; i++) usleep(1000);
     return s_put == s_done;
 }
 
