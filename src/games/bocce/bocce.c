@@ -241,8 +241,7 @@ static void begin_end_flow(void) {
 static void finish_match(void) {
     G.phase = PH_FINISH;
     G.pt = 0;
-    music_set_layer(0);
-    music_set_tempo(1.0f);
+    music_finish();
     int w = 0;
     for (int i = 1; i < G.n; i++)
         if (G.pl[i].score > G.pl[w].score) w = i;
@@ -254,7 +253,6 @@ static void finish_match(void) {
         }
         fx_burst(FX_CONFETTI, cw(v3(G.pl[w].at.x, 1.4f, G.pl[w].at.z)), 40, 2.2f, PLAYER_COLORS[w], 0.05f);
     }
-    sfx_play(SFX_FANFARE, 0.7f, 1.0f, 0);
     sfx_play(SFX_APPLAUSE, 0.6f, 1.0f, 0);
     scene_react(LIFE_APPLAUSE);
 }

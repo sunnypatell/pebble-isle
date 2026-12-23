@@ -13,8 +13,9 @@
 //   s:  strum          @8 d.du.udu   (D d U u x=chuck . ring - mute)
 //   p:  pad / stabs    (empty = sustain each chord) or @8 X...x...
 //   a:  arpeggio       @16 0123 2101 (digits index chord tones upward)
-// a song may name one more section, outside the order: its count-in, two bars at 120 bpm (two beats
-// to each count) that end where the theme lands. the countdown covers the last six beats.
+// a song may name two more sections, outside the order. its count-in: two bars at 120 bpm (two beats
+// to each count) that end where the theme lands; the countdown covers the last six beats. and its
+// ending, a cadence that starts the moment a match is over and rings out. both play every part.
 // generator strings may start with vNN to scale velocities by NN/100.
 // chords: "F^7 Dm7 | Gm7 C7 | ..." one or more per bar split evenly, "." repeats the previous.
 
@@ -53,7 +54,7 @@ typedef struct {
     uint32_t seed;
     uint8_t reenter;         // after its first play the track enters at loop_from (skips a quiet intro)
     uint8_t beat_lead;       // 1 + the drum part whose hits are exported as the beat map (0 = none)
-    uint8_t count;           // 1 + the count-in section (0 = none)
+    uint8_t count, end;      // 1 + the count-in and the ending section (0 = none)
 } SongDef;
 
 AudSong* aud_compile(const SongDef* def);

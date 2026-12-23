@@ -136,6 +136,9 @@ void music_pause(bool held);             // hold the song where it is (beat cloc
 // call it again with 0 on the go itself, which is where the theme really lands
 void music_count_in(float lead);
 bool music_counting_in(void);            // from the first number to the go
+// the match is over: the song drops what it is doing and plays its own written ending, on the spot.
+// after that only a count-in or music_play brings music back
+void music_finish(void);
 
 void audio_set_volume(float music, float sfx);
 

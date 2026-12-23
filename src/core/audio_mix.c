@@ -16,7 +16,7 @@ void dsp_tables_init(void);
 // ---------------------------------------------------------------- command ring (spsc)
 
 enum { C_SFX_PLAY, C_SFX_STOP, C_SFX_LOOP, C_SFX_SET, C_MUS_PLAY, C_MUS_STOP, C_MUS_TEMPO, C_VOLUME, C_AMB, C_AMB_VOL,
-       C_MUS_LAYER, C_MUS_PAUSE, C_MUS_COUNT };
+       C_MUS_LAYER, C_MUS_PAUSE, C_MUS_COUNT, C_MUS_FINISH };
 // a held song stops where it is (beat clock included) and its voices fade out; release picks up there
 static int s_mus_held;
 static float s_mus_hold_g = 1.0f;
@@ -64,7 +64,7 @@ typedef struct {
     float uvol;                // sfx user volume (loops update it)
 } Voice;
 
-enum { PL_SONG, PL_COUNT };
+enum { PL_SONG, PL_COUNT, PL_END };
 typedef struct {
     const AudSong* song;
     int id, active, mode;
@@ -72,6 +72,7 @@ typedef struct {
     double tick, base;
     uint32_t ev, ev_end;
     int land;                  // where the count-in leads
+    double left_at;            // where in the song the ending came
     float gain, gain_target, gain_step;
     float tps;                 // ticks per sample at tempo 1
     double next_off;           // earliest pending note-off tick
@@ -110,6 +111,7 @@ static volatile float s_level;
 // producer-side state (main thread only)
 static int32_t s_next_handle = 1;
 static int s_cur_music = MUS_NONE;
+static int s_finished;                    // the current song has played its ending
 static int32_t s_cur_run;
 static volatile int s_music_ready, s_init_done;
 static int s_pend_mus = -1;               // a music_play that arrived before the songs existed
@@ -382,8 +384,9 @@ static void music_note(int owner, const AudSong* sg, const AudEvent* e, int offs
     const AudPatch* pt = &g_aud_patch[part->patch];
     if (s_solo >= 0 && e->part != s_solo) return;
     // a stem that is silent and staying silent costs nothing
-    if (part->layer == 1 && s_layer < 0.002f && s_layer_t < 0.002f) return;
-    if (part->layer == 2 && s_layer > 0.998f && s_layer_t > 0.998f) return;
+    bool stems = owner < 2 && s_pl[owner].mode == PL_SONG;
+    if (stems && part->layer == 1 && s_layer < 0.002f && s_layer_t < 0.002f) return;
+    if (stems && part->layer == 2 && s_layer > 0.998f && s_layer_t > 0.998f) return;
     float velg = powf((float)e->vel / 127.0f, pt->vel_curve);
     // per-part polyphony cap: fade the oldest voice of this part
     int count = 0;
@@ -555,7 +558,7 @@ static void player_fade(int pi, float secs) {
 static void mus_play(int id, int32_t run) {
     int cur = -1;
     for (int i = 0; i < 2; i++) if (s_pl[i].active && s_pl[i].gain_target > 0) cur = i;
-    if (cur >= 0 && s_pl[cur].id == id) { s_pl[cur].run = run; return; }
+    if (cur >= 0 && s_pl[cur].id == id && s_pl[cur].mode != PL_END) { s_pl[cur].run = run; return; }
     // reuse an idle slot, else the quieter fading one
     int slot = -1;
     for (int i = 0; i < 2 && slot < 0; i++) if (!s_pl[i].active) slot = i;
@@ -600,7 +603,7 @@ static void mus_count_in(float lead, int at) {
     const AudSong* sg = p->song;
     if (p->mode == PL_COUNT || !sg->nland || sg->count_end == sg->count_ev) return;
     // the first count of a match leads to the theme's start, a later round's to wherever it comes round next
-    double pos = p->tick - p->base;
+    double pos = p->mode == PL_END ? p->left_at : p->tick - p->base;
     p->land = 0;
     for (int i = sg->nland - 1; i > 0 && pos > sg->loop_t0; i--) if (sg->land[i].t > pos) p->land = i;
     player_break(pi, 0.07f);
@@ -612,6 +615,22 @@ static void mus_count_in(float lead, int at) {
     while (p->ev < p->ev_end && sg->ev[p->ev].t < p->tick) p->ev++;
     s_tempo = s_tempo_target = 1.0f;
     s_layer_t = 0;
+}
+
+static void mus_finish(int at) {
+    int pi = cur_player();
+    if (pi < 0 || s_pl[pi].mode == PL_END) return;
+    Player* p = &s_pl[pi];
+    const AudSong* sg = p->song;
+    if (sg->end_end == sg->end_ev) { player_fade(pi, 1.2f); return; }
+    p->left_at = p->mode == PL_SONG ? p->tick - p->base : 0;
+    player_break(pi, 0.04f);
+    p->mode = PL_END;
+    p->tps = song_tps(sg->bpm);
+    p->ev = sg->end_ev;
+    p->ev_end = sg->end_end;
+    player_jump(pi, (double)sg->count_t1 - at * (double)p->tps);
+    s_tempo = s_tempo_target = 1.0f;
 }
 
 static void mus_land(int off) {
@@ -793,6 +812,7 @@ static void process_commands(void) {
                 if (c.a > 0) mus_count_in(c.a, cmd_at(c.t));
                 else s_land_at = cmd_at(c.t);
                 break;
+            case C_MUS_FINISH: mus_finish(cmd_at(c.t)); break;
             case C_VOLUME: s_mvol_t = clampf_(c.a, 0, 1); s_svol_t = clampf_(c.b, 0, 1); break;
             case C_AMB: aud_amb_set(c.id == 0xff ? AMB_NONE : (int)c.id, c.h); break;
             case C_AMB_VOL: s_avol_t = clampf_(c.a, 0, 1); break;
@@ -968,7 +988,8 @@ static void render_block(int16_t* out) {
     for (int p = 0; p < 2; p++) {
         const AudSong* sg = s_pl[p].song;
         for (int k = 0; k < AUD_MAX_PARTS; k++)
-            pg[p][k] = sg && k < sg->nparts ? sg->part[k].vol * sg->gain * s_pl[p].gain * s_mvol * s_mus_hold_g * s_duck * lay[sg->part[k].layer % 3] : 0;
+            pg[p][k] = sg && k < sg->nparts ? sg->part[k].vol * sg->gain * s_pl[p].gain * s_mvol * s_mus_hold_g * s_duck
+                                                  * (s_pl[p].mode == PL_SONG ? lay[sg->part[k].layer % 3] : 1.0f) : 0;
     }
     for (int i = 0; i < AUD_MAX_MVOICES; i++) {
         Voice* v = &s_mv[i];
@@ -1169,9 +1190,9 @@ void aud_sfx_loop_set(int handle, float vol, float pitch, float pan) {
 void aud_music_play(int id) {
     if (!s_inited) return;
     if (id < 0 || id >= MUS_COUNT) { aud_music_stop(0.5f); return; }
-    if (id == s_cur_music) return;
+    if (id == s_cur_music && !s_finished) return;
     Cmd c = {C_MUS_PLAY, (uint8_t)id, 0, s_cur_run + 1, 0, 0, 0};
-    if (push(&c)) { s_cur_music = id; s_cur_run++; }
+    if (push(&c)) { s_cur_music = id; s_cur_run++; s_finished = 0; }
 }
 
 void aud_music_stop(float fade_seconds) {
@@ -1195,7 +1216,13 @@ void aud_music_pause(int held) {
 void aud_music_count_in(float lead) {
     if (!s_inited) return;
     Cmd c = {C_MUS_COUNT, 0, 0, 0, clampf_(finite_or(lead, 0), 0, 4), 0, 0, aud_platform_now_us()};
-    push(&c);
+    if (push(&c)) s_finished = 0;
+}
+
+void aud_music_finish(void) {
+    if (!s_inited) return;
+    Cmd c = {C_MUS_FINISH, 0, 0, 0, 0, 0, 0, aud_platform_now_us()};
+    if (push(&c)) s_finished = 1;
 }
 
 void aud_music_set_tempo(float scale) {
@@ -1320,6 +1347,7 @@ void aud_debug_reset(void) {
     s_layer = s_layer_t = 0;
     s_duck = 1.0f;
     s_cur_music = MUS_NONE;
+    s_finished = 0;
     s_pend_mus = s_land_at = -1;
     memset(s_heard, 0, sizeof s_heard);
     dl_time = dl_time_t = 10800.0f;

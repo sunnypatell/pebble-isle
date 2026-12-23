@@ -610,7 +610,6 @@ static void stage_result(void) {
         test_log("glide: stage %d result time %.2f penalty %.2f effective %.2f place %d medal %d", g.stage, r->finish_time, g.penalty, eff,
                  r->finish_place, g.medal);
         if (g.medal >= 3) fx_burst(FX_CONFETTI, v3_add(r->pos, v3(0, 3, 0)), gl_fxn(40), 8, WHITE, 0.3f);
-        if (g.medal > 0) sfx_play(SFX_FANFARE, 0.8f, 1, 0);
     }
 }
 
@@ -623,7 +622,7 @@ static void end_race(void) {
     for (int i = 0; i < g.n; i++)
         if (!g.r[i].finished) g.r[i].dnf = true;
     sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
-    music_set_tempo(1.0f);
+    music_finish();
     stage_result();
     log_summary();
 }
@@ -683,6 +682,8 @@ static bool update_inner(void) {
         case PH_END:
             gl_race_step();
             g.end_t += DT;
+            // a medal's fanfare lands on the last chord of the music's ending
+            if (g.medal > 0 && g.end_t >= 0.88f && g.end_t - DT < 0.88f) sfx_play(SFX_FANFARE, 0.8f, 1, 0);
             if (g.end_t >= END_HOLD + (g.stage >= 0 ? 1.4f : 0.0f)) return true;
             break;
     }

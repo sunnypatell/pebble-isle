@@ -1073,12 +1073,12 @@ static void after_match(void) {
         return;
     }
     s_phase = PH_FINISH;
+    music_finish();
     if (s_ladder) test_log("puck ladder: stage %d lost %d-%d", s_stage + 1, s_score[0], s_score[1]);
 }
 
 static void end_match(void) {
     s_time_up = true;
-    sfx_play(SFX_TIMEUP, 1.0f, 1.0f, 0);
     after_match();
 }
 

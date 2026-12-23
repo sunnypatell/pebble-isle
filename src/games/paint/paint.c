@@ -1343,8 +1343,8 @@ static bool update(void) {
                 G.phase_t = 0;
                 G.banner_t = 0;
                 sfx_play(SFX_WHISTLE, 0.9f, 1.0f, 0);
-                sfx_play(SFX_TIMEUP, 0.9f, 1.0f, 0);
-                if (!G.ladder) music_stop(1.2f);
+                if (G.ladder) sfx_play(SFX_TIMEUP, 0.9f, 1.0f, 0);
+                else music_finish();
                 for (int i = 0; i < G.n; i++) { G.pl[i].dash_t = 0; G.pl[i].throw_t = 0; }
             }
             break;
@@ -1431,6 +1431,7 @@ static bool update(void) {
             if (G.phase_t < DT * 1.5f) {
                 bool all = G.best_stage >= LADDER_LEN;
                 sfx_play(all ? SFX_FANFARE : SFX_WHISTLE, 0.8f, 1.0f, 0);
+                if (!all) music_finish();
                 if (all) fxb(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 80, 7.0f, WHITE, 0.3f);
                 if (test_active()) test_log("ladder: finished, stages cleared %d (best stage %d of %d), tries left %d", G.cleared, G.best_stage, LADDER_LEN, G.lives);
             }

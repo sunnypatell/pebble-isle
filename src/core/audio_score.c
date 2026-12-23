@@ -219,6 +219,13 @@ static const SecDef k_paint[] = {
         [P_EG_]  = "s:v60 @16 ................|........x.x.xxxx",
         [P_DR_]  = "d:@16 k:........x.......|x.......x....... h:........x,x,x,x,|x,x,x,x,x,x,.... s:................|....o...X.x.XXXX",
     }},
+    {"end", 2, "Em9 | Em9", {
+        [P_BR_]  = "m:o4 l16 v108 q5 (egb) r8 (f+a>d<) r8 q8 (gb>df+<)2 r8 | r1 |",
+        [P_LD_]  = "m:o5 l16 v104 q6 b r8 >d r8 q8 e2 r8 | r1 |",
+        [P_BS_]  = "m:o2 l16 v110 q6 c r8 d r8 q8 <e2 r8 | r1 |",
+        [P_EP_]  = "m:o4 l16 v70 q5 (b>e<) r8 (a>d<) r8 q8 (b>f+<)2 r8 | r1 |",
+        [P_DR_]  = "d:@16 k:x..x..x.........|................ s:x..x..X.........|................ y:......X.........|................",
+    }},
 };
 
 static const SongDef s_paint = {
@@ -232,7 +239,7 @@ static const SongDef s_paint = {
         [P_STR_] = PR(P_STRINGS, 0.30f, 0.0f, 0.36f, 0.0f, 59, 79),
         [P_BEL_] = PL(P_BELL, 0.26f, 0.30f, 0.30f, 0.18f),
     },
-    k_paint, 6, {0, 1, 2, 3, 4, -1}, 1, 0x9a1, .count = 6,
+    k_paint, 7, {0, 1, 2, 3, 4, -1}, 1, 0x9a1, .count = 6, .end = 7,
 };
 
 // ============================================================ BUMPER (bb second-line funk, 120 bpm)
@@ -289,6 +296,13 @@ static const SecDef k_bumper[] = {
         [U_TU]  = "m:o1 l8 v96 q6 r2 f r r4 | f r r4 f g a >c< |",
         [U_DR]  = "d:@16 k:........x.......|x.......x....... s:........,.o.,.o.|,.o.x.o.x.xxXXXX j:................|..x...x...x...x.",
     }},
+    {"end", 2, "Bb7 | Bb7", {
+        [U_TU]  = "m:o1 l8 v106 q5 b- r a- a q8 b-2 | r1 |",
+        [U_TP]  = "m:o4 l8 v106 q5 >d< r >c c+< q8 >d2< | r1 |",
+        [U_TB]  = "m:o4 l8 v90 q5 (fa-) r (e-g-) (eg) q8 (dgb-)2 | r1 |",
+        [U_EP]  = "m:o4 l8 v70 r2 q8 (a->dg<)2 | r1 |",
+        [U_DR]  = "d:@16 k:x...x.x.x.......|................ s:X.,,X.X.X.......|................ y:........X.......|................",
+    }},
 };
 
 static const SongDef s_bumper = {
@@ -300,7 +314,7 @@ static const SongDef s_bumper = {
         [U_DR] = P(P_DRUMS, 1.40f, 0.0f, 0.06f, 0.0f),
         [U_EG] = PR(P_EGUITAR, 0.62f, -0.40f, 0.06f, 0.0f, 60, 79),
     },
-    k_bumper, 6, {0, 1, 2, 3, 4, -1}, 1, 0xb0b, .count = 6,
+    k_bumper, 7, {0, 1, 2, 3, 4, -1}, 1, 0xb0b, .count = 6, .end = 7,
 };
 
 // ============================================================ TOSS (g major jazz shuffle, 110 bpm)
@@ -353,6 +367,14 @@ static const SecDef k_toss[] = {
         [S_ORG] = "p:v66 @8 ........|......xx",
         [S_DR]  = "d:@8 p:......x.|..x...x. e:....x.xx|x.xxx.xx r:....x...|x...x... s:........|.....xxX",
     }},
+    {"end", 2, "D7 | G69", {
+        [S_BR]  = "m:o4 l8 v96 q5 (f+a>ce<) r r4 q8 (a>de<)2 | r1 |",
+        [S_VIB] = "m:o4 l8 v104 q7 r4 a b q8 >d2< | r1 |",
+        [S_PAN] = "m:o5 l8 v70 q7 r4 a b q8 >d2< | r1 |",
+        [S_ORG] = "m:o4 l8 v72 q5 (f+>c<) r r4 q8 (b>e<)2 | r1 |",
+        [S_BS]  = "m:o2 l8 v104 q7 d4 e f+ q8 g2 | r1 |",
+        [S_DR]  = "d:@8 k:x...x...|........ s:X...X...|........ e:..xx....|........ y:....X...|........",
+    }},
 };
 
 static const SongDef s_toss = {
@@ -364,7 +386,7 @@ static const SongDef s_toss = {
         [S_BR]  = PR(P_BRASS, 0.40f, 0.30f, 0.18f, 0.0f, 57, 74),
         [S_PAN] = PL(P_STEELPAN, 0.56f, -0.10f, 0.20f, 0.12f),
     },
-    k_toss, 6, {0, 1, 2, 3, 4, -1}, 1, 0x7055, .count = 6,
+    k_toss, 7, {0, 1, 2, 3, 4, -1}, 1, 0x7055, .count = 6, .end = 7,
 };
 
 // ============================================================ GLIDE (d major lydian fusion, 105 bpm)
@@ -428,6 +450,15 @@ static const SecDef k_glide[] = {
         [G_BEL] = "m:o5 l8 v44 r1 | a b >d v50 e v56 f+ g v62 b >c+< |",
         [G_DR]  = "d:@16 h:........o,o,o,o,|o,o,o,o,x,x,x,x, r:........x.......|x.......x....... q:................|..........o.xxxx",
     }},
+    {"end", 2, "A9sus4 D^9 | D^9", {
+        [G_LD]  = "m:o5 l8 v104 q8 e4 f+ g+ a2 | r1 |",
+        [G_FL]  = "m:o4 l8 v84 q8 e4 f+ g+ a2 | r1 |",
+        [G_STR] = "p:v78",
+        [G_PAD] = "p:v60",
+        [G_BS]  = "m:o1 l2 v92 q8 a d | ^1 |",
+        [G_BEL] = "m:o5 l16 v58 r2 a b >d e f+ a b >d< | r1 |",
+        [G_DR]  = "d:@16 k:x.......x.......|................ q:....o.o.........|................ y:........o.......|................",
+    }},
 };
 
 static const SongDef s_glide = {
@@ -442,7 +473,7 @@ static const SongDef s_glide = {
         [G_BEL] = PL(P_BELL, 0.28f, 0.34f, 0.40f, 0.24f),
         [G_EP]  = PR(P_EPIANO, 0.50f, -0.30f, 0.22f, 0.0f, 55, 76),
     },
-    k_glide, 6, {0, 1, 2, 3, 4, -1}, 1, 0x611de, .count = 6,
+    k_glide, 7, {0, 1, 2, 3, 4, -1}, 1, 0x611de, .count = 6, .end = 7,
 };
 
 // ============================================================ RESULTS (f major, 116 bpm, short loop)
@@ -609,6 +640,13 @@ static const SecDef k_spot[] = {
         [O_DR]  = "d:@16 n:....x.......x... k:x.........x..... !s:........o.o.xxXX",
         [O_TK]  = SPOT_TICK,
     }},
+    {"end", 2, "Dm6 | Dm6", {
+        [O_VIB] = "m:o5 l8 v96 q5 e- d c+ r q8 (fb)2 | r1 |",
+        [O_MAR] = "m:o4 l8 v88 q5 e- d c+ r q8 (da)2 | r1 |",
+        [O_BS]  = "m:o2 l8 v104 q4 a r a r q7 d2 | r1 |",
+        [O_EP]  = "m:o4 l8 v60 r2 q8 (fa>e<)2 | r1 |",
+        [O_DR]  = "d:@16 n:....x...........|................ k:x.......x.......|................ i:........o.......|................",
+    }},
 };
 
 static const SongDef s_spot = {
@@ -624,7 +662,7 @@ static const SongDef s_spot = {
         [O_STR] = PX(P_STRINGS, 0.40f, 0.0f, 0.40f, 0.0f, 57, 79, 1),
         [O_TK]  = PX(P_DRUMS, 1.15f, 0.0f, 0.06f, 0.0f, 0, 0, 1),
     },
-    k_spot, 5, {0, 1, 2, 3, 4, -1}, 1, 0x5907,
+    k_spot, 6, {0, 1, 2, 3, 4, -1}, 1, 0x5907, .end = 6,
 };
 
 // ============================================================ SKIFF (g minor naval march, 126 bpm)
@@ -684,6 +722,14 @@ static const SecDef k_skiff[] = {
         [K_TIM] = "m:o2 l8 v96 r2 d4 r4 | d4 r4 d d v104 d d |",
         [K_DR]  = "d:@16 k:........x.......|x.......x....... s:........,.,.,.,.|o.o.o.o.xxxxXXXX",
     }},
+    {"end", 2, "Gm | Gm", {
+        [K_BR]  = "m:o5 l8 v102 q6 c8. c16 <a f+ q8 g2 | r1 |",
+        [K_FL]  = "m:o6 l8 v84 q6 c8. c16 <a f+ q8 g2 | r1 |",
+        [K_BL]  = "m:o3 l8 v96 q6 (a->ce-<)8. (a->ce-<)16 (>df+a<) (>df+a<) q8 (g>db-<)2 | r1 |",
+        [K_TU]  = "m:o1 l8 v104 q6 a-8. a-16 >d d< q8 g2 | r1 |",
+        [K_TIM] = "m:o2 l8 v96 a-8. a-16 d d g2 | r1 |",
+        [K_DR]  = "d:@16 k:x..xx.x.x.......|................ s:X..xX.X.X.......|................ y:........X.......|................",
+    }},
 };
 
 static const SongDef s_skiff = {
@@ -697,7 +743,7 @@ static const SongDef s_skiff = {
         [K_DR]  = P(P_DRUMS, 1.25f, 0.0f, 0.07f, 0.0f),
         [K_TIM] = P(P_TIMPANI, 0.80f, 0.0f, 0.18f, 0.0f),
     },
-    k_skiff, 6, {0, 1, 2, 3, 4, -1}, 1, 0x5c1ff, .count = 6,
+    k_skiff, 7, {0, 1, 2, 3, 4, -1}, 1, 0x5c1ff, .count = 6, .end = 7,
 };
 
 // ============================================================ PUCK (d major arcade funk, 140 bpm)
@@ -757,6 +803,14 @@ static const SecDef k_puck[] = {
         [Q_DR]  = "d:@16 k:........x.......|x.......x....... s:................|........xxxxXXXX",
         [Q_PC]  = "d:@16 w:........x...x...|x...x...x.x.x.x. z:........,,o,,,o,|,,o,,,o,,,o,,,o,",
     }},
+    {"end", 2, "D | D", {
+        [Q_LD]  = "m:o5 l16 v106 q6 b r8 >c+ r8 e r8. q8 f+4. | r1 |",
+        [Q_PAN] = "m:o5 l16 v96 q6 b r8 >c+ r8 e r8. q8 f+4. | r1 |",
+        [Q_BR]  = "m:o4 l16 v104 q5 (b>dg<) r8 (a>c+e<) r8 (a>c+g<) r8. q8 (a>df+<)4. | r1 |",
+        [Q_SL]  = "m:o2 l16 v108 q5 g r8 <a r8 a r8. q8 >d4. | r1 |",
+        [Q_DR]  = "d:@16 k:x..x..x...x.....|................ s:X..X..X...X.....|................ y:..........X.....|................",
+        [Q_PC]  = "d:@16 w:x..x..x...x.....|................",
+    }},
 };
 
 static const SongDef s_puck = {
@@ -770,7 +824,7 @@ static const SongDef s_puck = {
         [Q_DR]  = P(P_DRUMS, 1.25f, 0.0f, 0.06f, 0.0f),
         [Q_PC]  = P(P_DRUMS, 0.90f, 0.25f, 0.06f, 0.0f),
     },
-    k_puck, 6, {0, 1, 2, 3, 4, -1}, 1, 0x9ec7, .count = 6,
+    k_puck, 7, {0, 1, 2, 3, 4, -1}, 1, 0x9ec7, .count = 6, .end = 7,
 };
 
 // ============================================================ BONFIRE BEAT (night beach drum circle)
@@ -942,6 +996,15 @@ static const SecDef k_bocce[] = {
         [BC_DR]  = BOCCE_DRUMS,
         [BC_PC]  = BOCCE_PERC,
     }},
+    {"end", 2, "Em9 A13 D69 D69 | D69", {
+        [BC_VIB] = "m:o5 l8 v96 q8 b a c+ e f+2 | r1 |",
+        [BC_FL]  = "m:o4 l8 v72 q8 b a c+ e f+2 | r1 |",
+        [BC_NY]  = "s:v78 @16 C...C...C.......|................",
+        [BC_STR] = "p:v50",
+        [BC_BS]  = "m:o2 l4 v92 q8 e <a >d2 | ^1 |",
+        [BC_BEL] = "m:o5 l16 v48 r2 r8 a >d e f+ a8 | r1 |",
+        [BC_DR]  = "d:@16 u:x,o,x,o,x.......|................ k:x...x...x.......|................",
+    }},
 };
 
 static const SongDef s_bocce = {
@@ -956,7 +1019,7 @@ static const SongDef s_bocce = {
         [BC_BEL] = PL(P_BELL, 0.24f, 0.30f, 0.36f, 0.22f),
         [BC_PC]  = PX(P_DRUMS, 0.85f, 0.20f, 0.08f, 0.0f, 0, 0, 1),
     },
-    k_bocce, 4, {0, 1, 2, 3, -1}, 1, 0xb0cce, 1,
+    k_bocce, 5, {0, 1, 2, 3, -1}, 1, 0xb0cce, 1, .end = 5,
 };
 
 // ============================================================ RAPIDS (a major river run, 132 bpm)
@@ -1019,6 +1082,14 @@ static const SecDef k_rapids[] = {
         [RV_GT] = "s:v46 @16 ................|x.x.x.x.x.x.x.x.",
         [RV_DR] = "d:@16 k:........x.......|x.......x....... h:........x,x,x,x,|x,x,x,x,x,x,x,x, t:................|....x.x......... T:................|........x.x..... s:................|............XXXX",
     }},
+    {"end", 2, "A | A", {
+        [RV_LD]  = "m:o5 l8 v98 q7 f+ a g+ b q8 >c+2< | r1 |",
+        [RV_PAN] = "m:o4 l8 v84 q7 f+ a g+ b q8 >c+2< | r1 |",
+        [RV_BR]  = "m:o4 l8 v92 q5 (f+a>d<) r (eg+b) (eg+>d<) q8 (ea>c+<)2 | r1 |",
+        [RV_BS]  = "m:o2 l8 v104 q6 d d <e e q8 a2 | r1 |",
+        [RV_DR]  = "d:@16 k:x...x.x.x.......|................ s:X...X.X.X.......|................ y:........X.......|................",
+        [RV_DX]  = "d:@16 T:x.x.x.x.........|................",
+    }},
 };
 
 static const SongDef s_rapids = {
@@ -1032,7 +1103,7 @@ static const SongDef s_rapids = {
         [RV_DX]  = PX(P_DRUMS, 0.95f, 0.2f, 0.06f, 0.0f, 0, 0, 1),
         [RV_BR]  = PX(P_BRASS, 0.52f, 0.22f, 0.12f, 0.0f, 55, 74, 1),
     },
-    k_rapids, 6, {0, 1, 2, 3, 4, -1}, 1, 0x7a91d, .count = 6,
+    k_rapids, 7, {0, 1, 2, 3, 4, -1}, 1, 0x7a91d, .count = 6, .end = 7,
 };
 
 // ============================================================ REEL (d major, 86 bpm)
@@ -1104,6 +1175,15 @@ static const SecDef k_reel[] = {
         [FS_EP]  = "p:v34 @8 ....X---|X-------",
         [FS_DR]  = "d:@12 z:......o,,o,,|o,,o,,o,,o,, r:......o.....|o.....o.....",
     }},
+    {"end", 2, "G^9 A13 D^9 D^9 | D^9", {
+        [FS_FL]  = "m:o5 l8 v94 q8 b >d c+ e f+2 | r1 |",
+        [FS_VIB] = "m:o4 l8 v84 q7 b >d c+ e f+2 | r1 |",
+        [FS_NY]  = "s:v74 @8 D.D.D...|........",
+        [FS_BS]  = "m:o2 l4 v90 q8 g <a >d2 | ^1 |",
+        [FS_STR] = "p:v52",
+        [FS_BEL] = "m:o6 l16 v46 r2 r8 a >d e f+ a8 | r1 |",
+        [FS_DR]  = "d:@16 u:x.o.x.o.x.......|................ k:x.......x.......|................",
+    }},
 };
 
 static const SongDef s_reel = {
@@ -1119,7 +1199,7 @@ static const SongDef s_reel = {
         [FS_TK]  = PX(P_DRUMS, 1.15f, 0.0f, 0.06f, 0.0f, 0, 0, 1),
         [FS_MAR] = PX(P_MARIMBA, 0.50f, -0.20f, 0.12f, 0.04f, 62, 84, 1),
     },
-    k_reel, 6, {0, 1, 2, 3, 4, -1}, 1, 0x7ee1, .count = 6,
+    k_reel, 7, {0, 1, 2, 3, 4, -1}, 1, 0x7ee1, .count = 6, .end = 7,
 };
 
 // ============================================================ registry

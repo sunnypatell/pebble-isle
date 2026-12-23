@@ -374,7 +374,7 @@ static void end_round(void) {
     bool decisive = bb.mode == MODE_VERSUS && s_round_winner >= 0 && bb.pl[s_round_winner].wins + 1 >= s_target;
     if (decisive) bb.timescale = 0.4f;
     sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
-    music_set_tempo(1.0f);
+    music_finish();
 }
 
 static void award_versus(void) {
@@ -736,7 +736,7 @@ static bool update(void) {
                     s_pt = 0;
                     bb.match_over = true;
                     bb.cele_slot = s_match_winner;
-                    sfx_play(SFX_TIMEUP, 0.9f, 1.0f, 0);
+                    if (s_match_winner < 0) sfx_play(SFX_TIMEUP, 0.9f, 1.0f, 0);
                 }
             }
             if (s_phase == PH_ROUND_END && s_pt >= PT(2.0f)) { s_phase = PH_WIPE; s_pt = 0; }

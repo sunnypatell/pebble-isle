@@ -675,6 +675,7 @@ AudSong* aud_compile(const SongDef* def) {
     if (def->loop_from < 0) loop_t0 = loop_t1;   // a song with a real ending plays once
     if (def->count) t = compile_sec(def, &def->secs[def->count - 1], t);
     int count_t1 = t;
+    if (def->end) t = compile_sec(def, &def->secs[def->end - 1], t);
     // the chartable lead line, read from the written grid before swing and humanize touch it
     uint16_t* lead = NULL;
     int nbars = loop_t1 / BAR;
@@ -721,6 +722,8 @@ AudSong* aud_compile(const SongDef* def) {
     sg->count_ev = sg->nev;
     sg->count_end = first_event(sg, n, (uint32_t)count_t1);
     sg->count_t1 = (uint32_t)count_t1;
+    sg->end_ev = sg->count_end;
+    sg->end_end = n;
     sg->nland = nland;
     for (int i = 0; i < nland; i++) {
         sg->land[i].t = (uint32_t)land[i];

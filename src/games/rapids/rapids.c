@@ -1022,11 +1022,9 @@ static bool update(void) {
                 s_end_t = g_time;
                 close_board();
                 for (int i = 0; i < g_nraft && all; i++) s_end_t = i ? maxf(s_end_t, g_raft[i].finish_t) : g_raft[i].finish_t;
-                if (s_solo) {
-                    if (g_raft[0].finished) solo_finish();
-                    sfx_play(s_medal >= 1 ? SFX_FANFARE : SFX_TIMEUP, 0.6f, 1.0f, 0);
-                } else sfx_play(SFX_FANFARE, 0.55f, 1.0f, 0);
-                music_set_tempo(1.0f);
+                if (s_solo && g_raft[0].finished) solo_finish();
+                sfx_play(SFX_WHISTLE, 0.6f, 1.0f, 0);
+                music_finish();
                 test_log("rapids: race over at %.2fs (%s)", g_time, all ? "all finished" : "time up");
             }
             break;
@@ -1036,7 +1034,11 @@ static bool update(void) {
             phys_step(DT * 0.5f);
             phys_step(DT * 0.5f);
             g_nev = 0;
-            if (s_pt >= FINISH_HOLD) { s_phase = PH_TALLY; s_pt = 0; }
+            if (s_pt >= FINISH_HOLD) {
+                s_phase = PH_TALLY;
+                s_pt = 0;
+                sfx_play(s_solo && s_medal < 1 ? SFX_AWW : SFX_FANFARE, 0.6f, 1.0f, 0);
+            }
             break;
         case PH_TALLY:
             g_time += DT;

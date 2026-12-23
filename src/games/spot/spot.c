@@ -916,8 +916,8 @@ static bool update_inner(void) {
                     G.pt = 0;
                     G.cam_from = G.cam;
                     G.found = G.r.target;
-                    sfx_play(SFX_TIMEUP, 0.9f, 1, 0);
                     sfx_play(SFX_AWW, 0.5f, 1, 0);
+                    music_finish();
                     if (G.r.target >= 0) spot_react(G.r.target, REACT_SHRUG, 3.0f, 0);
                     if (test_active()) test_log("spot timeup level=%d rule=%s", G.level, spot_rule_name(G.r.rule));
                 }
@@ -937,6 +937,7 @@ static bool update_inner(void) {
                     G.phase = PH_FINISH;
                     G.pt = 0;
                     sfx_play(SFX_WHISTLE, 0.8f, 1, 0);
+                    music_finish();
                     log_summary();
                 } else {
                     if (G.solo) G.level++;

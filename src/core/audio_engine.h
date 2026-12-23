@@ -106,7 +106,8 @@ typedef struct {
     AudEvent* ev;
     uint32_t nev, loop_ev;
     uint32_t loop_t0, loop_t1;    // loop region in ticks; intro is [0, loop_t0)
-    uint32_t count_ev, count_end, count_t1;   // the count-in, past the loop on ticks of its own
+    // the count-in and the ending, past the loop on ticks of their own
+    uint32_t count_ev, count_end, count_t1, end_ev, end_end;
     int nland;                    // sections of the loop a count-in may land on
     struct { uint32_t t, ev; } land[AUD_MAX_LAND];
     float bpm, gain, delay_beats, rev_size;
@@ -163,6 +164,7 @@ void aud_music_stop(float fade_seconds);
 void aud_music_set_tempo(float scale);
 void aud_music_pause(int held);
 void aud_music_count_in(float lead);
+void aud_music_finish(void);
 void aud_music_set_layer(float intensity);
 const BeatMap* aud_music_beatmap(int id);
 int  aud_music_current(void);

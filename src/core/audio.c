@@ -219,6 +219,7 @@ void music_pause(bool held) { aud_music_pause(held); }
 
 void music_count_in(float lead) { s_counting = lead > 0; aud_music_count_in(lead); }
 bool music_counting_in(void) { return s_counting; }
+void music_finish(void) { aud_music_finish(); }
 MusicId music_current(void) { return (MusicId)aud_music_current(); }
 void audio_set_volume(float music, float sfx) {
     // footage: game sounds without the score, for a trailer's own soundtrack (music_mute=1)

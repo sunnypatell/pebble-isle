@@ -708,10 +708,9 @@ static void audio_loops_stop(void) {
 static void end_play(void) {
     g_phase = PH_FINISH;
     g_pt = 0;
-    sfx_play(SFX_TIMEUP, 1.0f, 1.0f, 0);
-    sfx_play(SFX_WHISTLE, 0.7f, 1.0f, 0);
+    sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
     angler_retrieve_all();
-    music_set_tempo(1.0f);
+    music_finish();
 }
 
 // a request missed costs one of the three tries and starts it over; the last one ends the run

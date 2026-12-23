@@ -3107,8 +3107,8 @@ static void end_play(bool won) {
         return;
     }
     s_phase = PH_TIMEUP;
-    sfx_play(SFX_TIMEUP, 1.0f, 1.0f, 0);
     sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
+    music_finish();
     if (test_active() && !s_ladder) test_expect(abs(s_play_frames - (int)(PLAY_TIME * 60)) <= 1, "play lasted %d frames", s_play_frames);
 }
 

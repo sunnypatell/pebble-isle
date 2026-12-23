@@ -614,7 +614,8 @@ static void end_round(void) {
     // the round that decides the match goes straight to the finish
     s_phase = match_over() ? PH_FINISH : PH_ROUND_END;
     s_pt = 0;
-    sfx_play(s_phase == PH_FINISH ? SFX_TIMEUP : SFX_WHISTLE, 0.85f, 1.0f, 0);
+    sfx_play(SFX_WHISTLE, 0.85f, 1.0f, 0);
+    if (s_phase == PH_FINISH) music_finish();
     test_log("skiff round %d: winner %d after %.1fs", s_round + 1, s_round_winner, s_clock);
 }
 
@@ -636,6 +637,7 @@ static void begin_tally(void) {
     int w = s_solo ? (s_cleared > 0 ? 0 : -1) : match_winner();
     bool all = s_solo && s_mission >= (int)N_MISSIONS;
     sfx_play(s_solo && !all ? SFX_WHISTLE : SFX_FANFARE, 0.8f, 1.0f, 0);
+    if (s_solo && !all) music_finish();
     if (w < 0 || !g_boat[w].alive || (s_solo && !all)) return;
     sfx_play(SFX_CHEER, 0.7f, 1.0f, 0);
     fx_burst(FX_CONFETTI, to_world(g_boat[w].x, 2.6f, g_boat[w].z), 60, 5.0f, WHITE, 0.2f);
