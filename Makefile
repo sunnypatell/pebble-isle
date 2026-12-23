@@ -53,6 +53,11 @@ headers:
 $(OUT)/$(TARGET).dol: $(OUT)/$(TARGET).elf
 $(OUT)/$(TARGET).elf: $(OFILES)
 
+# the about screen is rebuilt whenever the commit changes, so it never names an older one
+STAMP := $(OUT)/commit
+$(shell mkdir -p $(OUT); echo '$(PI_GIT)' | cmp -s - $(STAMP) || echo '$(PI_GIT)' > $(STAMP))
+$(OBJ)/src/screens/about.o: $(STAMP)
+
 $(OBJ)/%.o: %.c
 	@mkdir -p $(dir $@)
 	@echo $<
