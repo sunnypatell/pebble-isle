@@ -495,7 +495,7 @@ static void ring_light(bool on) {
 static void ring_solid(const GlRing* k, const RingLook* L, float dist) {
     // as many segments as it takes to look round at this size on screen
     float px = k->radius / maxf(dist * s_px, 0.001f);
-    int lod = px > 90.0f ? 0 : px > 36.0f ? 1 : px > 12.0f ? 2 : 3;
+    int lod = px > 130.0f ? 0 : px > 54.0f ? 1 : px > 20.0f ? 2 : 3;
     Mtx m;
     ring_mtx(m, k, L->drop);
     gfx_gloss(0.4f * smoothstep(24.0f, 60.0f, px));
