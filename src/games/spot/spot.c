@@ -1347,6 +1347,6 @@ const GameDef game_spot = {
     {"[PTR] Search the crowd", "[A] Pick", "Wrong picks cost you time", NULL},
     {176, 108, 255, 255}, MUS_SPOT, 1, 4,
     init, update, draw, results, shutdown, icon, format_score,
-    .goal = "Point out the right Peb before anyone else. First to five points wins.",
+    .goal = "Be first to spot the right Peb. Five points win, or four with four players.",
     .goal_solo = "Twenty crowds against one clock. Every find wins back some time.",
 };
