@@ -81,8 +81,8 @@ void lean_plain(bool gloss) {
     GX_SetNumTevStages(gloss ? 3 : 2);
 }
 
-// hair, knits and straw: the plain material times a texture (mid grey = 1). the sheen on hair is
-// scaled by that texture too, so only the brighter strands catch the sun
+// hair, knits and straw: the plain material times a texture (mid grey = 1), whose alpha scales the sheen.
+// always ends opaque, or hair turns see-through where blending was left on
 void lean_textured(int tex, bool sheen) {
     static const Texture* const T[HT_COUNT] = {NULL, &g_tex_strand, &g_tex_curl, &g_tex_knit, &g_tex_straw};
     int mat = sheen ? 4 : 3;
@@ -98,7 +98,8 @@ void lean_textured(int tex, bool sheen) {
     stage(GX_TEVSTAGE2, GX_TEXCOORD1, GX_TEXMAP1, GX_COLORNULL, GX_TEV_SWAP0);
     GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_CPREV, GX_CC_TEXC, GX_CC_ZERO);
     GX_SetTevColorOp(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_2, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaIn(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_TEXA);
+    GX_SetTevKAlphaSel(GX_TEVSTAGE2, GX_TEV_KASEL_1);
+    GX_SetTevAlphaIn(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, sheen ? GX_CA_TEXA : GX_CA_KONST);
     if (sheen) {
         stage(GX_TEVSTAGE3, TC_GLOSS, GX_TEXMAP7, GX_COLORNULL, GX_TEV_SWAP0);
         GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_TEXC, GX_CC_APREV, GX_CC_ZERO);
@@ -106,8 +107,9 @@ void lean_textured(int tex, bool sheen) {
         GX_SetTevAlphaIn(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
         stage(GX_TEVSTAGE4, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL, GX_TEV_SWAP0);
         GX_SetTevKColorSel(GX_TEVSTAGE4, GX_TEV_KCSEL_K1);
+        GX_SetTevKAlphaSel(GX_TEVSTAGE4, GX_TEV_KASEL_1);
         GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_C2, GX_CC_KONST, GX_CC_CPREV);
-        GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+        GX_SetTevAlphaIn(GX_TEVSTAGE4, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
     }
     GX_SetNumTexGens(3);
     GX_SetNumTevStages(sheen ? 5 : 3);
