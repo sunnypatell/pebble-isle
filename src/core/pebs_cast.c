@@ -34,7 +34,7 @@ static const Peb CAST[] = {
     {"Yuki",   1, 8, 2, 2, 2, 3, 4, 0, 0, 100, 100, GL},              // student
     {"Rosa",   3, 3, 1, 4, 0, 0, 6, 6, 3, 104, 142, LI},              // gardener
     {"Femi",   6, 1, 0, 0, 1, 1, 1, 0, 4, 172, 116, 0},               // sprinter
-    {"Greta",  0, 7, 1, 4, 0, 0, 6, 7, 0,  90, 132, GL | LI | BL},    // granny
+    {"Greta",  0, 7, 1, 4, 0, 0, 6, 7, 0,  90, 132, GL | LI | BL},    // grandma
     {"Omar",   5, 9, 1, 3, 1, 3, 4, 0, 0, 156, 152, MU},              // businessman
     {"Hana",   1, 7, 0, 6, 2, 1, 2, 9, 0, 110, 104, 0},               // gamer
     {"Theo",   2, 8, 1, 0, 2, 3, 1, 2, 0, 140, 140, GL},              // accountant
@@ -49,7 +49,7 @@ static const Peb CAST[] = {
     {"Aiko",   0, 11, 0, 7, 2, 4, 3, 9, 5, 120, 100, 0},              // pop star
     {"Oscar",  3, 10, 1, 4, 4, 0, 1, 7, 9, 130, 172, MU | LI},        // island mayor
     {"Noor",   4, 4, 1, 3, 2, 2, 5, 0, 0, 136, 110, 0},               // journalist
-    {"Ken",    1, 5, 1, 0, 1, 3, 4, 0, 0, 140, 126, GL},              // salaryman
+    {"Ken",    1, 5, 1, 0, 1, 3, 4, 0, 0, 140, 126, GL},              // commuter
     {"Vera",   2, 6, 2, 4, 0, 0, 6, 2, 0, 136, 100, 0},               // yoga teacher
     {"Hugo",   0, 2, 2, 2, 0, 1, 1, 4, 1, 146, 104, FR},              // cyclist
     {"Asha",   5, 8, 1, 5, 0, 0, 3, 0, 0, 130, 114, GL},              // doctor
@@ -63,13 +63,13 @@ static const Peb CAST[] = {
     {"Cleo",   6, 6, 0, 5, 0, 1, 6, 0, 0, 142, 96, 0},                // dancer
     {"Dev",    5, 3, 2, 0, 1, 3, 1, 0, 0, 140, 126, GL | ST},         // programmer
     {"Ingrid", 0, 1, 1, 0, 2, 0, 3, 5, 0, 146, 120, FR},              // hiker
-    {"Malik",  7, 5, 0, 3, 1, 4, 1, 0, 4, 210, 126, 0},               // center
+    {"Malik",  7, 5, 0, 3, 1, 4, 1, 0, 4, 210, 126, 0},               // basketball pro
     {"Lena",   1, 2, 0, 5, 0, 1, 2, 5, 0, 114, 146, BL},              // baker
     {"Luca",   2, 9, 0, 3, 3, 2, 5, 0, 0, 156, 108, ST},              // guitarist
     {"Tess",   3, 0, 0, 6, 2, 4, 4, 2, 8, 120, 114, 0},               // party host
     {"Felix",  0, 3, 1, 2, 2, 3, 4, 4, 0, 118, 100, GL | FR},         // chess club
     {"Amara",  7, 1, 2, 0, 0, 3, 3, 0, 4, 160, 100, 0},               // marathoner
-    {"Leo",    5, 4, 0, 4, 1, 0, 7, 1, 0, 146, 120, ST},              // beach bum
+    {"Leo",    5, 4, 0, 4, 1, 0, 7, 1, 0, 146, 120, ST},              // beachcomber
 };
 
 static const char* ROLES[] = {
@@ -85,7 +85,7 @@ static const char* ROLES[] = {
     "Student",
     "Gardener",
     "Sprinter",
-    "Granny",
+    "Grandma",
     "Businessman",
     "Gamer",
     "Accountant",
@@ -100,7 +100,7 @@ static const char* ROLES[] = {
     "Pop star",
     "Island mayor",
     "Journalist",
-    "Salaryman",
+    "Commuter",
     "Yoga teacher",
     "Cyclist",
     "Doctor",
@@ -114,13 +114,13 @@ static const char* ROLES[] = {
     "Dancer",
     "Programmer",
     "Hiker",
-    "Center",
+    "Basketball pro",
     "Baker",
     "Guitarist",
     "Party host",
     "Chess club",
     "Marathoner",
-    "Beach bum",
+    "Beachcomber",
 };
 
 int peb_sample_count(void) { return ARRAY_LEN(CAST); }

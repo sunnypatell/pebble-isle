@@ -187,7 +187,7 @@ static void open_editor_from(const Peb* src) {
 static void save_edit(void) {
     bool made = s_index < 0;
     if (made) {
-        if (roster_full()) { refuse("The roster is full"); return; }
+        if (roster_full()) { refuse("No room for another Peb"); return; }
         s_index = g_save.roster_count++;
         g_save.trophies[s_index] = 0;
     }
@@ -939,7 +939,7 @@ static void draw_cast(void) {
         int i = s_page * per + k;
         const Peb* p = peb_sample(i);
         if (!person(ID_CAST_CARD + k, &g, k, p, p->name, peb_sample_role(i), 20, false)) continue;
-        if (roster_full()) refuse("The roster is full");
+        if (roster_full()) refuse("No room for another Peb");
         else { sfx_play(SFX_UI_SELECT, 0.7f, 1.05f, 0); open_editor_from(p); }
     }
     if (list_footer(pages, ID_CAST_CARD)) go(V_ROSTER, ID_CAST_BTN);
@@ -984,9 +984,9 @@ static void draw_import(void) {
         bool added = in_roster(p);
         if (!person(ID_FOUND + k, &g, k, p, names[k], NULL, size, added)) continue;
         if (added) {
-            refuse("Already in your roster");
+            refuse("You already have this Peb");
         } else if (roster_full()) {
-            refuse("The roster is full");
+            refuse("No room for another Peb");
         } else {
             g_save.trophies[g_save.roster_count] = 0;
             g_save.roster[g_save.roster_count++] = *p;
@@ -1270,7 +1270,7 @@ static void enter(void) {
     } else {
         s_direct = false;
         go(V_ROSTER, g_save.roster_count ? ID_CARD : ID_NEW);
-        if (s_pending) toast("The roster is full");
+        if (s_pending) toast("No room for another Peb");
     }
     // the scene's own fade covers the first view
     s_pending = false;
