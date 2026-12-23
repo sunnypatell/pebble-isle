@@ -1274,7 +1274,7 @@ static void draw_pebs(void) {
         if (s_peb_shadow[i] >= 0) gfx_shadow_cast(s_peb_shadow[i], deck, 0.45f);
         else gfx_shadow_blob(tbl_w(v3(s_pl[i].at.x, -TABLE_H - 0.025f, s_pl[i].at.z)), 0.42f, 0.5f);
     }
-    scene_draw(s_score, s_nside, s_side_col);
+    scene_draw(s_score, s_nside, s_side_col, (const char(*)[24])s_side_name);
 }
 
 // a fast puck draws a streak tinted by whoever struck it last; the replay takes its own from the recording

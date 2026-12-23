@@ -169,7 +169,7 @@ AiOut ai_update(int slot);
 void scene_init(u32 seed, const Peb* const* fans);
 void scene_free(void);
 void scene_update(bool tally);
-void scene_draw(const int* score, int nside, const GXColor* col);
+void scene_draw(const int* score, int nside, const GXColor* col, const char (*name)[24]);
 void scene_cheer(float secs);
 
 // ---- play camera (table-local). materials bake their view-dependent sheen against it

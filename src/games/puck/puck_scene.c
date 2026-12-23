@@ -5,6 +5,7 @@
 #include "puck.h"
 #include "../../core/audio.h"
 #include "../../core/crowd.h"
+#include "../../core/draw2d.h"
 
 #define DECK_Y   (-TABLE_H)
 #define N_FLY    2
@@ -33,15 +34,15 @@ static f32 (*XF(V3 p, V3 r, V3 sc))[4] {
 static void panel_mtx(Mtx out) { mtx_trs_local(out, v3(0, 0.74f, 0.03f), v3(-0.21f, 0, 0), v3(1, 1, 1)); }
 
 static void build_board(void) {
-    GXColor wal = rgb(86, 58, 42), slate = rgb(44, 52, 50);
+    GXColor wal = rgb(150, 104, 70), slate = rgb(84, 102, 96);
     Mtx P, m;
     panel_mtx(P);
     mb_begin(0);
     // easel legs
     for (int s = -1; s <= 1; s += 2) mb_box(XF(v3(s * 0.34f, 0.55f, 0.02f), v3(-0.12f, 0, 0), v3(0.035f, 1.12f, 0.035f)), wal);
-    mb_box(XF(v3(0, 0.5f, -0.22f), v3(0.38f, 0, 0), v3(0.035f, 1.08f, 0.035f)), wal);
+    mb_box(XF(v3(0, 0.47f, -0.235f), v3(0.38f, 0, 0), v3(0.035f, 1.0f, 0.035f)), wal);
     // slate in a walnut frame with a chalk tray
-    mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, 0), v3(0.74f, 0.54f, 0.02f));
+    mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, 0), v3(0.78f, 0.58f, 0.02f));
     mtx_mul(m, P, m);
     mb_box(m, slate);
     static const float fx[4][4] = {{0, 0.29f, 0.8f, 0.035f}, {0, -0.29f, 0.8f, 0.035f}, {0.39f, 0, 0.035f, 0.6f}, {-0.39f, 0, 0.035f, 0.6f}};
@@ -113,8 +114,7 @@ void scene_init(u32 seed, const Peb* const* fans) {
     float xo = g_ph.t.xo, zo = g_ph.t.zo;
     s_board_at = v3(-(xo + 0.5f), DECK_Y, -(zo + 0.62f));
     s_board_yaw = 0.42f;
-    s_lamp_at[0] = v3(-(xo + 0.95f), DECK_Y, -(zo + 1.25f));
-    s_lamp_at[1] = v3(xo + 0.95f, DECK_Y, -(zo + 1.25f));
+    for (int i = 0; i < 2; i++) s_lamp_at[i] = v3((i ? 0.46f : -0.46f) * (xo + 0.6f), DECK_Y, -(zo + 1.35f));
     s_gull_at = v3(0.05f, DECK_Y, -(zo + 1.1f));
     // a few onlookers: one at the far corner, two at the pier rail either side of the players
     static const float fp[N_FANS][3] = {{1.0f, 0.55f, 0.6f}, {-0.64f, 0.85f, -0.25f}, {0.66f, 0.9f, 0.2f}};
@@ -179,36 +179,49 @@ static void draw_at(const Mesh* m, Mtx base, V3 p, V3 r, V3 sc, GXColor tint) {
     gfx_draw_unlit(m, w, tint);
 }
 
-static void draw_board(const int* score, int nside, const GXColor* col) {
+static void chalk_text(Mtx board, const char* s, float x, float y, float size, float room, int align) {
+    Mtx l, w;
+    mtx_trs(l, v3(x, y, 0.014f), 0, v3(1, 1, 1));
+    mtx_mul(w, board, l);
+    text_in_world(s, w, size * minf(1, room / text_width(s, size)), align, with_alpha(CHALK, 0.9f));
+}
+
+// one row per side: who, then a stroke per goal in bundles of five
+static void draw_board(const int* score, int nside, const GXColor* col, const char (*name)[24]) {
     Mtx b, P, BP;
     mtx_trs(b, s_board_at, s_board_yaw, v3(1, 1, 1));
     mtx_mul(b, g_tbl, b);
     gfx_draw_unlit(s_m_board, b, WHITE);
     panel_mtx(P);
     mtx_mul(BP, b, P);
-    float span = 0.42f / maxf((float)nside, 2.0f);
+    text_font(FONT_DISPLAY);
+    chalk_text(BP, "PIER PUCK", 0, 0.214f, 0.075f, 0.6f, ALIGN_CENTER);
+    draw_at(s_m_stroke, BP, v3(0, 0.163f, 0.014f), v3(0, 0, 0.008f), v3(0.62f, 0.007f, 0.003f), CHALK);
+    // two sides have room for the strokes under the name, more put them beside it
+    const bool two = nside <= 2;
+    const float span = 0.4f / maxf((float)nside, 2.0f), pitch = two ? 0.036f : 0.027f, tall = two ? 0.085f : 0.07f, thick = two ? 0.014f : 0.012f;
     for (int r = 0; r < nside; r++) {
         if (score[r] > s_last_count[r]) s_stroke_t[r] = 0;
         s_last_count[r] = score[r];
-        float y = 0.2f - (r + 0.5f) * span;
-        draw_at(s_m_dot, BP, v3(-0.31f, y, 0.013f), v3(0, 0, 0), v3(0.022f, 0.022f, 1), col[r]);
-        int n = score[r] < 14 ? score[r] : 14;
+        float mid = 0.148f - (r + 0.5f) * span, yn = two ? mid + 0.046f : mid, ys = two ? mid - 0.042f : mid;
+        draw_at(s_m_dot, BP, v3(-0.328f, yn, 0.013f), v3(0, 0, 0), v3(0.02f, 0.02f, 1), col[r]);
+        if (g_mode == MODE_TEAMS) draw_at(s_m_dot, BP, v3(-0.303f, yn, 0.014f), v3(0, 0, 0), v3(0.02f, 0.02f, 1), PLAYER_COLORS[r + 2]);
+        chalk_text(BP, name[r], g_mode == MODE_TEAMS ? -0.265f : -0.29f, yn, two ? 0.075f : 0.066f, two ? 0.6f : 0.27f, ALIGN_LEFT);
+        int n = clampi(score[r], 0, two ? 15 : 10);
         for (int k = 0; k < n; k++) {
             int g = k / 5, idx = k % 5;
-            float grow = k == n - 1 ? ease_out_cubic(s_stroke_t[r]) : 1;
-            float x0 = -0.25f + g * 0.155f;
+            float grow = k == n - 1 ? ease_out_cubic(s_stroke_t[r]) : 1, x0 = (two ? -0.3f : 0.03f) + g * pitch * 5.2f;
             // hand-drawn: a little lean and length variation per stroke
-            float lean = 0.06f * ((k * 7919) % 5 - 2) / 2.0f, h = 0.075f + 0.01f * ((k * 104729) % 3);
-            if (idx < 4)
-                draw_at(s_m_stroke, BP, v3(x0 + idx * 0.026f, y, 0.014f), v3(0, 0, lean), v3(0.009f, h * grow, 0.003f), CHALK);
-            else
-                draw_at(s_m_stroke, BP, v3(x0 + 0.04f, y, 0.016f), v3(0, 0, -1.05f), v3(0.009f, 0.13f * grow, 0.003f), CHALK);
+            float lean = 0.06f * ((k * 7919) % 5 - 2) / 2.0f, h = tall * (1 + 0.12f * ((k * 104729) % 3));
+            if (idx < 4) draw_at(s_m_stroke, BP, v3(x0 + idx * pitch, ys, 0.014f), v3(0, 0, lean), v3(thick, h * grow, 0.003f), CHALK);
+            else draw_at(s_m_stroke, BP, v3(x0 + 1.5f * pitch, ys, 0.016f), v3(0, 0, -1.05f), v3(thick, 4.6f * pitch * grow, 0.003f), CHALK);
         }
     }
+    text_font(FONT_UI);
 }
 
-void scene_draw(const int* score, int nside, const GXColor* col) {
-    draw_board(score, nside, col);
+void scene_draw(const int* score, int nside, const GXColor* col, const char (*name)[24]) {
+    draw_board(score, nside, col, name);
     Mtx l, w;
     gfx_gloss(0.6f);
     for (int i = 0; i < 2; i++) {
