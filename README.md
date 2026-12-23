@@ -246,9 +246,9 @@ What keeps it there:
   same pixels again.
 - **Detail follows distance.** Characters, trees and buildings have lighter versions, the crowd grows and shrinks
   to fit the scene it stands in, and anything out of view is skipped.
-- **Loading is spread out.** The island is generated in small slices behind the splash, an estimated ten to
-  twelve seconds on a console from launch to title. Nothing streams from the SD card during play.
-- **Memory stays flat.** The largest scene uses 26 MB of the 88, and every game hands all of its share back.
+- **Loading is spread out.** The island is generated in small slices behind the splash, an estimated seven to
+  nine seconds on a console from launch to title. Nothing streams from the SD card during play.
+- **Memory stays flat.** The largest scene uses about 30 MB of the 88, and every game hands all of its share back.
 
 So far the game has only run in Dolphin, and no console has timed it. If you play it on a Wii, please
 [say how it ran](https://github.com/sunnypatell/pebble-isle/issues/new?template=console_report.yml): six short

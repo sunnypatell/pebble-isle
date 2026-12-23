@@ -117,7 +117,8 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - leaving a solo run from the pause menu keeps the stages already cleared
 - the last card of a match stays up while the screen fades, where the view used to jump under it
 - nobody plays against, or is watched by, their own double, and a new peb never shares a name with one in the roster
-- names, callouts and score panels keep out of each other's way, off the match clock and inside the title-safe area
+- names, callouts, stage cards and score panels keep out of each other's way, off the countdown and the match clock and
+  inside the title-safe area
 - soft shadows, score chips and the clock keep their shape and stay readable over any scene
 - the sea and clouds keep their pace on a console left on for hours
 
@@ -128,7 +129,9 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - each piece of ground, sea and painted floor is blended with only what lies on it
 - paint panic's floor, harbor havoc's water, reel deal's sea and resting bocce balls take less than half the cpu time
   they did
-- in dolphin the splash is gone in about seven seconds instead of thirteen; it holds the name until the island is
+- what is out of the picture is never sent to the graphics chip, and the lagoon under bumper bay's raft is not shaded
+- the program is over a quarter smaller, so less has to come off the card before the first picture
+- in dolphin the splash is gone in under six seconds instead of thirteen; it holds the name until the island is
   ready, and its line shows how far along it is
 
 ### packaging and tools

@@ -13,6 +13,7 @@ The same eleven games, finished.
 - **Options for more eyes and hands.** Player colors for protanopia, deuteranopia and tritanopia, a steady camera, bigger text, and buttons for everything that needed a shake or fast tapping.
 - **All your Miis.** A Mii database copied from a console imports now (1.0.0 turned it away), and Peb Studio lists everyone in it.
 - **A dead battery no longer stops the party.** A CPU can hold the seat until that remote, or a spare one, is back.
+- **A faster start.** In Dolphin the title is there in under six seconds, where 1.0.0 took thirteen.
 - **A credits page.** The end of the pier at night, with five secrets to find.
 
 See every game in motion on the [gameplay page](https://github.com/sunnypatell/pebble-isle/blob/main/docs/GAMEPLAY.md), or read the full [changelog](https://github.com/sunnypatell/pebble-isle/blob/main/CHANGELOG.md).
