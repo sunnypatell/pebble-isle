@@ -499,8 +499,10 @@ static void finish_racer(GlRacer* r, int i) {
     r->victory_a = atan2f(r->pos.z - gC.lighthouse.z, r->pos.x - gC.lighthouse.x);
     const GlRing* fin = &gC.ring[gC.nrings - 1];
     bool win = r->finish_place == 1 && g.n > 1;
-    if (win) fx_burst(FX_CONFETTI, fin->pos, gl_fxn(46), 9, WHITE, 0.3f);
-    if (win) sfx_play(SFX_FANFARE, 0.9f, 1, pan_for(i));
+    if (win) {
+        fx_burst(FX_CONFETTI, fin->pos, gl_fxn(46), 9, WHITE, 0.3f);
+        sfx_play(SFX_FANFARE, 0.9f, 1, pan_for(i));
+    }
     if (win || g.setup.human[i]) sfx_play(SFX_CHEER, 0.6f, 1, pan_for(i));
     if (g.st && g.st->star_penalty > 0 && !r->cpu) {
         g.penalty += (gC.nstar - __builtin_popcount(r->star_mask)) * g.st->star_penalty;

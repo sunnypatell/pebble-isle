@@ -12,7 +12,7 @@
 #define CHALK    rgb(236, 234, 224)
 
 typedef struct { Peb peb; PebPose pose; V3 at; float yaw, ph; } Fan;
-typedef struct { float ang, speed, r, h, ph; V3 c; } Flyer;
+typedef struct { float ang, speed, r, ph; V3 c; } Flyer;
 
 static Mesh *s_m_board, *s_m_stroke, *s_m_dot, *s_m_lantern, *s_m_gull, *s_m_wing, *s_m_legs;
 static Fan s_fan[N_FANS];

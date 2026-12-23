@@ -1149,7 +1149,6 @@ static void draw_clock(void) {
 // the river as a ribbon across the top: gates, drops, the finish and every crew on it
 static void draw_progress(void) {
     float x0 = UI_SAFE_X + 12, x1 = UI_W - UI_SAFE_X - 12, y = UI_SAFE_Y + 62;
-    if (s_solo) y = UI_SAFE_Y + 62;
     float s0 = g_crs.start_s, s1 = g_crs.finish_s;
     d2_rrect(x0 - 4, y - 5, x1 - x0 + 8, 10, 5, rgba(10, 20, 34, 120));
     d2_rrect(x0, y - 2, x1 - x0, 4, 2, rgba(140, 200, 230, 200));

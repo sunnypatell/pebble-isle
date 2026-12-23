@@ -303,7 +303,7 @@ void sk_box_uv(V3 c, V3 size, V3 rot, GXColor col, float uv_scale) {
             p[n] = sgn * he[n];
             corner[k] = mtx_apply(m, v3(p[0], p[1], p[2]));
             // keep grain horizontal on vertical faces: u follows the longer horizontal axis
-            float ux = p[a], vy = p[b];
+            float ux, vy;
             if (n == 0) ux = p[2], vy = p[1];
             else if (n == 2) ux = p[0], vy = p[1];
             else ux = p[0], vy = p[2];

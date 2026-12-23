@@ -209,8 +209,7 @@ static void spawn_species(int sp, bool edge) {
         if (!in_water(p.x, p.z)) p = at;
         int i = spawn_one(sp, p, n > 1 ? sid : 0);
         if (i < 0) break;
-        if (edge) g_fish[i].goal = home;
-        if (edge) g_fish[i].home = home;
+        if (edge) g_fish[i].goal = g_fish[i].home = home;
     }
 }
 

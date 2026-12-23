@@ -214,7 +214,6 @@ void tex_create_mip(Texture* t, int w, int h, const u8* rgba, u8 fmt, bool repea
         if (lv + 1 == max_levels) break;
         int nw = lw / 2, nh = lh / 2;
         u8* out = (lv & 1) ? b : a;
-        if (lv >= 2) out = (lv & 1) ? b : a;
         for (int y = 0; y < nh; y++)
             for (int x = 0; x < nw; x++)
                 for (int c = 0; c < 4; c++) {

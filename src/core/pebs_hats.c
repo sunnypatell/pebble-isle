@@ -332,7 +332,7 @@ static void headphones(PartMesh* pm, int lod) {
                 for (int i = 0; i < seg; i++) {
                     const float* q = part ? SHELL[j] : CU[j];
                     float a = TAU_F * i / seg;
-                    pb_v(v3(sd * HX * q[0], -0.014f + cosf(a) * q[1] * 1.12f, -0.006f + sinf(a) * q[1]), part ? grey(q[2]) : grey(q[2]));
+                    pb_v(v3(sd * HX * q[0], -0.014f + cosf(a) * q[1] * 1.12f, -0.006f + sinf(a) * q[1]), grey(q[2]));
                 }
             for (int j = 0; j + 1 < rows; j++) {
                 if (sd > 0) pb_rows(base + j * seg, base + (j + 1) * seg, seg, true);

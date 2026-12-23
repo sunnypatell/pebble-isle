@@ -820,8 +820,10 @@ static void after_rest(void) {
     }
     // the crowd: applause for a ball on the jack, a gasp for a knife-edge or a big knock
     if (d < 0.05f || (took && b->hits > 0)) {
-        if (!last) sfx_play(SFX_APPLAUSE, 0.5f, 1.0f, 0);
-        if (!last) scene_react(LIFE_APPLAUSE);
+        if (!last) {
+            sfx_play(SFX_APPLAUSE, 0.5f, 1.0f, 0);
+            scene_react(LIFE_APPLAUSE);
+        }
         s_look_extra = 0.4f;
     } else if (h >= 0 && margin < 0.03f) {
         sfx_play(SFX_GASP, 0.55f, 1.0f, 0);
