@@ -60,7 +60,7 @@ float world_spot_yaw(int which);
 void world_set_detail(int level);
 int  world_detail(void);
 
-// ---- ground detail and island life (each lives in its own file; no-ops until it lands) ----
+// ---- ground detail (world_clutter.c) and island life (world_life.c) ----
 // small things on the ground: stones, shells, driftwood, grass, flowers. drawn by world_draw_island
 void world_clutter_init(void);
 bool world_clutter_init_step(void);          // slices of a few ms; true when finished

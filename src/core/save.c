@@ -16,9 +16,6 @@
 SaveData g_save;
 static bool s_from_backup;
 
-// the character module provides the full version once it knows every field's range
-void peb_sanitize(Peb* p) __attribute__((weak));
-
 static u32 crc32(const void* data, size_t n) {
     const u8* p = data;
     u32 c = 0xffffffffu;
@@ -57,14 +54,7 @@ static void terminate(char* s, size_t n) {
 // build with more options, a hand-edited file): force every field into range
 static void sanitize(SaveData* s) {
     if (s->roster_count > ROSTER_MAX) s->roster_count = ROSTER_MAX;
-    for (int i = 0; i < ROSTER_MAX; i++) {
-        Peb* p = &s->roster[i];
-        terminate(p->name, sizeof p->name);
-        p->skin %= PEB_SKINS; p->outfit %= PEB_OUTFITS; p->body %= PEB_BODIES;
-        p->eyes %= PEB_EYES; p->brows %= PEB_BROWS; p->mouth %= PEB_MOUTHS;
-        p->hair %= PEB_HAIRS; p->hair_color %= PEB_HAIR_COLORS; p->hat %= PEB_HATS;
-        if (peb_sanitize) peb_sanitize(p);
-    }
+    for (int i = 0; i < ROSTER_MAX; i++) peb_sanitize(&s->roster[i]);
     for (int i = 0; i < RECORD_MAX; i++) {
         terminate(s->record_id[i], sizeof s->record_id[0]);
         if (!s->record_id[i][0]) s->record[i] = -1;

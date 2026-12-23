@@ -21,17 +21,7 @@ static const char k_copyright[] =
     "https://github.com/sunnypatell/pebble-isle";
 
 extern const Scene scene_title, scene_studio, scene_gallery, scene_pebs_showcase, scene_world_showcase, scene_mtxstress, scene_texlab,
-    scene_savetest;
-// test scenes that exist only once their module is in the build
-extern const Scene scene_clutter_lab __attribute__((weak));
-extern const Scene scene_life_lab __attribute__((weak));
-extern const Scene scene_render_lab __attribute__((weak));
-extern const Scene scene_miitest;
-
-static const Scene* lab(const Scene* s, const char* name) {
-    if (!s) test_finish_now(false, name);
-    return s;
-}
+    scene_savetest, scene_miitest, scene_clutter_lab, scene_life_lab, scene_render_lab;
 
 // libogc keeps this one out of its headers
 extern void __exception_setreload(int seconds);
@@ -80,11 +70,11 @@ int main(void) {
     } else if (!strcmp(mode, "miitest")) {
         first = &scene_miitest;
     } else if (!strcmp(mode, "clutter")) {
-        first = lab(&scene_clutter_lab, "mode=clutter is not in this build");
+        first = &scene_clutter_lab;
     } else if (!strcmp(mode, "life")) {
-        first = lab(&scene_life_lab, "mode=life is not in this build");
+        first = &scene_life_lab;
     } else if (!strcmp(mode, "render")) {
-        first = lab(&scene_render_lab, "mode=render is not in this build");
+        first = &scene_render_lab;
     }
     boot_start(first);
     return 0;

@@ -14,6 +14,7 @@ float g_wt;
 static u32 s_steps;
 static TimeOfDay s_time = TIME_DAY;
 static bool s_ready;
+static int s_detail;
 
 #define C(r, g, b) {r, g, b, 255}
 #define CA(r, g, b, a) {r, g, b, a}
@@ -144,6 +145,9 @@ bool world_init_step(void) {
 void world_init(void) {
     while (!world_init_step()) {}
 }
+
+void world_set_detail(int level) { s_detail = clampi(level, 0, 2); }
+int  world_detail(void) { return s_detail; }
 
 static double s_upd_ms;
 static u32 s_upd_n;
