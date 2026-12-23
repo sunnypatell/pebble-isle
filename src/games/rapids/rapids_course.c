@@ -54,7 +54,7 @@ static const CourseDef COURSES[N_COURSES] = {
       S(SEG_POOL, TH_CANYON, 1, 28, 0, 1), S(SEG_CAVE, TH_CAVE, -1, 56, 0, 1), S(SEG_CHUTE, TH_CANYON, 1, 34, 0, 0),
       S(SEG_BEND, TH_CANYON, -1, 42, 70, 1), S(SEG_GARDEN, TH_CANYON, 1, 40, 0, 0), S(SEG_RUN, TH_CANYON, 1, 36, 0, 0),
       S(SEG_FINISH, TH_CANYON, 1, 34, 0, 0), END}},
-    {"Split Rock", "Two islands, two choices: fast and rocky or slow with gates.", TIME_GOLDEN, 82, 61, 56,
+    {"Split Rock", "Two islands: fast and rocky, or slow with gates.", TIME_GOLDEN, 82, 61, 56,
      {S(SEG_START, TH_FALLS, 1, 30, 0, 0), S(SEG_RUN, TH_CANYON, 1, 34, 0, 0), S(SEG_SPLIT, TH_CANYON, 1, 66, 0, 0),
       S(SEG_BEND, TH_FOREST, 1, 40, 70, 1), S(SEG_SPLIT, TH_FOREST, -1, 66, 0, 1), S(SEG_WAVES, TH_FOREST, 1, 34, 0, 1),
       S(SEG_BEND, TH_FOREST, -1, 40, 65, 0), S(SEG_FINISH, TH_FOREST, 1, 34, 0, 0), END}},

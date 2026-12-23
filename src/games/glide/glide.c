@@ -50,7 +50,7 @@ static const GlStage STAGES[GL_STAGES] = {
     {"Needle", "Tiny hoops. A miss costs 5 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.5f, 0, 5.0f, 0, 0, {10.0f, 14.0f, 18.0f}},
     {"Grand Tour", "Three laps against the clock.", ST_TIME, 3, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {17.5f, 22.5f, 26.5f}},
     {"Pack Race", "Win against three hard rivals.", ST_PACK, 0, 3, 2, 0, 0, 1.0f, 0, 0, 0, 0, {18.0f, 23.0f, 26.5f}},
-    {"Sky Master", "Small hoops, no boost. Miss 5 s, off-center 0.5 s.", ST_PRECISION, 3, 0, 0, 0, 1, 0.6f, 0, 5.0f, 0.5f, 0, {11.0f, 15.5f, 18.3f}},
+    {"Sky Master", "No boost. Miss 5 s, off-center 0.5 s.", ST_PRECISION, 3, 0, 0, 0, 1, 0.6f, 0, 5.0f, 0.5f, 0, {11.0f, 15.5f, 18.3f}},
 };
 static const float GP_PACE[3] = {17.0f, 22.0f, 26.0f};
 
