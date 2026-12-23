@@ -12,14 +12,16 @@ longer one with the game's own sound for the github release (build/clips/<name>.
 """
 import io
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from gallery import MATCHES, ROOT, credit, footage, run, seconds
 
 LOOPS = ROOT / "docs/assets/clips"
 LONGS = ROOT / "build/clips"
-LOOP_MAX = 2_300_000                     # thirteen of them stay under 30 mb
+LOOP_RATE = 287_000                      # bytes a second: thirteen loops of 5 seconds load as one page of 19 mb
 LONG_MAX = 9_800_000
 SIZE = (720, 405)
+CLOSE = 0.4                              # seconds at the end of a loop that dissolve into what came before its start
 
 # clip: (first second, length) of the loop, then of the longer cut
 CLIPS = {
@@ -46,11 +48,16 @@ def ffmpeg(*args, **kw):
 def loop(name):
     (at, secs), _ = CLIPS[name]
     w, h = SIZE
+    limit = LOOP_RATE * secs
 
     def frames(ms):
-        raw = ffmpeg("-ss", at, "-t", secs, "-i", footage(name), "-vf", f"fps=1000/{ms},scale={w}:{h}:flags=lanczos",
-                     "-f", "rawvideo", "-pix_fmt", "rgb24", "-", capture_output=True)
-        return [Image.frombytes("RGB", SIZE, raw[i:i + w * h * 3]) for i in range(0, len(raw), w * h * 3)]
+        near = round(CLOSE * 1000 / ms)
+        raw = ffmpeg("-ss", at - near * ms / 1000, "-t", secs + near * ms / 1000, "-i", footage(name), "-vf",
+                     f"fps=1000/{ms},scale={w}:{h}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-", capture_output=True)
+        ims = [Image.frombytes("RGB", SIZE, raw[i:i + w * h * 3]) for i in range(0, len(raw), w * h * 3)]
+        lead, ims = ims[:near], ims[near:]
+        # the last frame is then one step short of the first, so the clip has no visible seam
+        return ims[:-near] + [Image.blend(a, b, (i + 1) / (near + 1)) for i, (a, b) in enumerate(zip(ims[-near:], lead))]
 
     def pack(ims, ms, quality):
         # whole frames (kmax=1): storing only what changed leaves stale blocks in skies and water
@@ -59,16 +66,30 @@ def loop(name):
                     kmax=1, exif=credit(name))
         return out.getvalue()
 
+    def guess(ims, quality):
+        def size(im):
+            out = io.BytesIO()
+            im.save(out, "WEBP", quality=quality, method=4)
+            return out.tell()
+
+        # every frame is stored whole, so a few of them tell the size of all
+        some = ims[::7]
+        return sum(pool.map(size, some)) * len(ims) / len(some)
+
     # the smoothest rate that still looks clean, then the best quality that fits
-    for ms in (40, 50, 66):
-        ims = frames(ms)
-        lo, hi, best = (45, 90, pack(ims, ms, 45)) if ms < 66 else (1, 90, b"")
-        if len(best) <= LOOP_MAX:
-            break
-    while hi - lo > 1:
-        mid = (lo + hi) // 2
-        data = pack(ims, ms, mid)
-        lo, hi, best = (mid, hi, data) if len(data) <= LOOP_MAX else (lo, mid, best)
+    with ThreadPoolExecutor(6) as pool:
+        for ms in (40, 50, 66):
+            ims = frames(ms)
+            if guess(ims, 45) <= limit:
+                break
+        lo, hi = 1, 90
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            lo, hi = (mid, hi) if guess(ims, mid) <= limit else (lo, mid)
+    best = pack(ims, ms, lo)
+    while len(best) > limit:
+        lo -= 1
+        best = pack(ims, ms, lo)
     (LOOPS / f"{name}.webp").write_bytes(best)
     print(f"docs/assets/clips/{name}.webp  {secs:g} s, {1000 / ms:.0f} fps, quality {lo}, {len(best) / 1e6:.2f} mb", flush=True)
 
@@ -82,10 +103,12 @@ def long(name):
                "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p,"
                f"fade=in:d=0.25,fade=out:st={secs - 0.5}:d=0.5", "-c:v", "libx264", "-preset", "slow"]
     sound = ["-af", f"afade=in:d=0.25,afade=out:st={secs - 0.6}:d=0.6", "-c:a", "aac", "-b:a", "160k", "-flags:a", "+bitexact"]
-    ffmpeg(*source, *picture, "-crf", 18, *sound, raw)
+    # a quick pass at the quality that needs no limit; when that is far too big, it plans the limited one instead
+    ffmpeg(*source, *picture, "-crf", 18, "-pass", 1, "-passlogfile", log, "-an", raw)
+    if raw.stat().st_size < LONG_MAX * 1.2:
+        ffmpeg(*source, *picture, "-crf", 18, *sound, raw)
     if raw.stat().st_size > LONG_MAX:
         rate = int(LONG_MAX * 8 * 0.985 / secs - 165_000)
-        ffmpeg(*source, *picture, "-b:v", rate, "-pass", 1, "-passlogfile", log, "-an", "-f", "null", "-")
         ffmpeg(*source, *picture, "-b:v", rate, "-pass", 2, "-passlogfile", log, *sound, raw)
     # copied once more so the file names its author and nothing else
     ffmpeg("-i", raw, "-c", "copy", "-map_metadata", -1, "-fflags", "+bitexact", "-bsf:v", "filter_units=remove_types=6",
