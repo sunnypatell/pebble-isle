@@ -160,14 +160,20 @@ static u16 *s_vref, *s_vsite;
 
 #define SITE_TOP 0x8000      // shaded as the air above the prop
 
+static u32 s_vmarked;        // how far up the two tables anything is noted
+
 // the vertices of one prop: the grid vertex under it (contact darkening) and its shading site
 static void vref_mark(u16 from, u16 to, float x, float z, u16 site) {
     u16 r = (u16)wt_grid_ref(x, z);
     for (u32 v = from; v < to; v++) { s_vref[v] = r; s_vsite[v] = s_vsite[v] == SITE_TOP ? site | SITE_TOP : site; }
+    if (to > s_vmarked) s_vmarked = to;
 }
 
 // a canopy is lit from above, never dimmed by the shadow it throws itself and only halfway by a palm over it
-static void open_air(u16 from) { for (u32 v = from; v < mb_count(); v++) s_vsite[v] = SITE_TOP; }
+static void open_air(u16 from) {
+    for (u32 v = from; v < mb_count(); v++) s_vsite[v] = SITE_TOP;
+    if (mb_count() > s_vmarked) s_vmarked = mb_count();
+}
 
 // the inside of a canopy from the pole out to its rim: daylight comes through the cloth or straw
 static void lining(V3 mid, V3 a, V3 b, GXColor c) {
@@ -194,8 +200,9 @@ static Mesh* bake_end(void) {
             b->site[v] = s_vsite[v];
         }
     }
-    memset(s_vref, 0xff, 65536 * 2);
-    memset(s_vsite, 0xff, 65536 * 2);
+    memset(s_vref, 0xff, s_vmarked * 2);
+    memset(s_vsite, 0xff, s_vmarked * 2);
+    s_vmarked = 0;
     return m;
 }
 
@@ -2456,6 +2463,15 @@ int wp_props_in_circle(float x, float z, float r) {
     for (int i = 0; i < s_nprops; i++) {
         float dx = s_props[i].x - x, dz = s_props[i].z - z;
         if (dx * dx + dz * dz < r * r) n++;
+    }
+    return n;
+}
+
+int wp_props_near(float x, float z, float r, V3* out, int max) {
+    int n = 0;
+    for (int i = 0; i < s_nprops && n < max; i++) {
+        float dx = s_props[i].x - x, dz = s_props[i].z - z;
+        if (dx * dx + dz * dz < r * r) out[n++] = v3(s_props[i].x, 0, s_props[i].z);
     }
     return n;
 }

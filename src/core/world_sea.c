@@ -69,14 +69,18 @@ static float grid_x(int i) { return -SEA_EXT + i * SCELL; }
 
 // tileable value noise on a period x period lattice
 static float tnoise(float x, float y, int period) {
-    int ix = (int)floorf(x), iy = (int)floorf(y);
+    static struct { int ix, iy, period; float a, b, c, d; } memo[64];
+    int ix = floor_i(x), iy = floor_i(y);
     float fx = x - ix, fy = y - iy;
     fx = fx * fx * (3 - 2 * fx);
     fy = fy * fy * (3 - 2 * fy);
-#define TH(a, b) ((wt_hash(((a) % period + period) % period, ((b) % period + period) % period + 913) & 1023) / 511.5f - 1)
-    float v = lerpf(lerpf(TH(ix, iy), TH(ix + 1, iy), fx), lerpf(TH(ix, iy + 1), TH(ix + 1, iy + 1), fx), fy);
+    typeof(memo[0])* m = &memo[(ix + iy * 7 + period * 3) & 63];
+    if (m->ix != ix || m->iy != iy || m->period != period) {
+#define TH(a, b) (float)(wt_hash(((a) % period + period) % period, ((b) % period + period) % period + 913) & 1023)
+        *m = (typeof(memo[0])){ix, iy, period, TH(ix, iy), TH(ix + 1, iy), TH(ix, iy + 1), TH(ix + 1, iy + 1)};
 #undef TH
-    return v;
+    }
+    return lerpf(lerpf(m->a / 511.5f - 1, m->b / 511.5f - 1, fx), lerpf(m->c / 511.5f - 1, m->d / 511.5f - 1, fx), fy);
 }
 
 // ---------------------------------------------------------------- build
@@ -391,12 +395,17 @@ static void foam_cell(const Seg* segs, int nseg, int c) {
 
 // how far a point is from the walls between bubbles, tileable
 static float bubble(float u, float v, int cx, int cy, int seed) {
+    static struct { int i, j, seed; float x, y; } memo[16][64];   // a few rows of cells, by where they stand
     float fx = u * cx, fy = v * cy, f1 = 9, f2 = 9;
-    int gx = (int)floorf(fx), gy = (int)floorf(fy);
+    int gx = floor_i(fx), gy = floor_i(fy);
     for (int j = gy - 1; j <= gy + 1; j++)
         for (int i = gx - 1; i <= gx + 1; i++) {
-            u32 h = wt_hash((i % cx + cx) % cx + seed, (j % cy + cy) % cy);
-            float ox = i + 0.05f + 0.9f * (h & 1023) / 1023.0f - fx, oy = j + 0.05f + 0.9f * ((h >> 10) & 1023) / 1023.0f - fy;
+            typeof(memo[0][0])* m = &memo[(j + seed / 100) & 15][i & 63];
+            if (m->i != i || m->j != j || m->seed != seed) {
+                u32 h = wt_hash((i % cx + cx) % cx + seed, (j % cy + cy) % cy);
+                *m = (typeof(memo[0][0])){i, j, seed, (float)(h & 1023), (float)((h >> 10) & 1023)};
+            }
+            float ox = i + 0.05f + 0.9f * m->x / 1023.0f - fx, oy = j + 0.05f + 0.9f * m->y / 1023.0f - fy;
             float d = ox * ox + oy * oy;
             if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d;
         }

@@ -357,9 +357,21 @@ static bool ko_risky(float x, float z) {
            within(x, z, g_spot[SPOT_HILLTOP], 16) || within(x, z, g_pier_start, 12);
 }
 
+static V3 s_ko_near[256];   // the props around the 4 m block being refined
+static int s_ko_nnear;
+static bool ko_props(float x, float z, float r) {
+    for (int i = 0; i < s_ko_nnear; i++) {
+        float dx = s_ko_near[i].x - x, dz = s_ko_near[i].z - z;
+        if (dx * dx + dz * dz < r * r) return true;
+    }
+    return false;
+}
+
 static void ko_refine(float x0, float z0, float size) {
     s_ko_q++;
-    if (wp_props_in_circle(x0 + size * 0.5f, z0 + size * 0.5f, size * 0.7072f + 0.3f) == 0) return;
+    float x = x0 + size * 0.5f, z = z0 + size * 0.5f, r = size * 0.7072f + 0.3f;
+    if (size == 4.0f) s_ko_nnear = wp_props_near(x, z, r, s_ko_near, ARRAY_LEN(s_ko_near));
+    if (!ko_props(x, z, r)) return;
     if (size <= 0.51f) {
         int i = (int)((x0 - KO_X0) / 0.5f + 0.5f), j = (int)((z0 - KO_X0) / 0.5f + 0.5f);
         if (i >= 0 && j >= 0 && i < KO_N && j < KO_N) s_ko[(j * KO_N + i) >> 3] |= (u8)(1 << (i & 7));

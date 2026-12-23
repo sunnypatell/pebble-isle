@@ -37,16 +37,21 @@ u32 wt_hash(int x, int z) {
     return h ^ (h >> 16);
 }
 
-static inline float hash01(int x, int z) { return (wt_hash(x, z) & 0xffffff) / 16777215.0f; }
+static inline float hash24(int x, int z) { return (float)(wt_hash(x, z) & 0xffffff); }
+static inline float hash01(int x, int z) { return hash24(x, z) / 16777215.0f; }
 
-// a million calls while the island loads, so no library floor
+// a million calls while the island loads: no library floor, and a cell's corners are kept for the next call in it
 static float vnoise(float x, float z) {
+    static struct { u32 key; float a, b, c, d; } memo[64];
     int ix = (int)x - (x < 0), iz = (int)z - (z < 0);
     float fx = x - ix, fz = z - iz;
     fx = fx * fx * (3 - 2 * fx);
     fz = fz * fz * (3 - 2 * fz);
-    float a = hash01(ix, iz), b = hash01(ix + 1, iz), c = hash01(ix, iz + 1), d = hash01(ix + 1, iz + 1);
-    return lerpf(lerpf(a, b, fx), lerpf(c, d, fx), fz) * 2 - 1;
+    u32 key = (u32)(ix + 0x4000) << 16 | (u16)(iz + 0x4000);   // never 0, an empty entry, this side of 16000 cells
+    typeof(memo[0])* m = &memo[(ix + iz * 11) & 63];
+    if (m->key != key)
+        *m = (typeof(memo[0])){key, hash24(ix, iz), hash24(ix + 1, iz), hash24(ix, iz + 1), hash24(ix + 1, iz + 1)};
+    return lerpf(lerpf(m->a / 16777215.0f, m->b / 16777215.0f, fx), lerpf(m->c / 16777215.0f, m->d / 16777215.0f, fx), fz) * 2 - 1;
 }
 
 float wt_noise(float x, float z) { return vnoise(x, z) * 0.65f + vnoise(x * 2.13f + 5.3f, z * 2.13f - 1.7f) * 0.35f; }
@@ -55,24 +60,47 @@ float wt_noise(float x, float z) { return vnoise(x, z) * 0.65f + vnoise(x * 2.13
 
 typedef WtP2 P2;
 
-// distance to a polyline and the normalized position along it
-static float poly_dist(const P2* pts, int n, float x, float z, float* t_out) {
-    float best = 1e18f, best_t = 0, total = 0, acc = 0;
-    for (int i = 0; i + 1 < n; i++) total += sqrtf((pts[i + 1].x - pts[i].x) * (pts[i + 1].x - pts[i].x) + (pts[i + 1].z - pts[i].z) * (pts[i + 1].z - pts[i].z));
-    for (int i = 0; i + 1 < n; i++) {
-        P2 a = pts[i], b = pts[i + 1];
-        float abx = b.x - a.x, abz = b.z - a.z, len = sqrtf(abx * abx + abz * abz);
-        float t = saturate(((x - a.x) * abx + (z - a.z) * abz) / (len * len));
-        float dx = x - (a.x + abx * t), dz = z - (a.z + abz * t), d = dx * dx + dz * dz;
-        if (d < best) { best = d; best_t = (acc + t * len) / total; }
-        acc += len;
-    }
-    if (t_out) *t_out = best_t;
-    return sqrtf(best);
-}
-
 // the river leaves the waterfall pool and runs down a gorge into the bay
 const P2 g_river[WT_RIVER_N] = {{0, -14}, {3, -8.5f}, {6.5f, -3.5f}, {9, 0}, {12.5f, 3}};
+
+// a polyline measured once: 1e9 separates pieces
+typedef struct { float x, z, dx, dz, len, len2, acc; } Seg;
+static int measure(const P2* pts, int n, Seg* s) {
+    int k = 0;
+    float acc = 0;
+    for (int i = 0; i + 1 < n; i++) {
+        if (pts[i].x > 1e8f || pts[i + 1].x > 1e8f) { acc = 0; continue; }
+        float dx = pts[i + 1].x - pts[i].x, dz = pts[i + 1].z - pts[i].z, len = sqrtf(dx * dx + dz * dz);
+        s[k++] = (Seg){pts[i].x, pts[i].z, dx, dz, len, len * len, acc};
+        acc += len;
+    }
+    return k;
+}
+
+static float seg_dist2(const Seg* s, float x, float z, float* t) {
+    *t = saturate(((x - s->x) * s->dx + (z - s->z) * s->dz) / s->len2);
+    float dx = x - (s->x + s->dx * *t), dz = z - (s->z + s->dz * *t);
+    return dx * dx + dz * dz;
+}
+
+// distance to the river and the normalized position along it
+static float river_dist(float x, float z, float* t_out) {
+    static Seg s[WT_RIVER_N];
+    static float inv;
+    static int n;
+    if (!n) {
+        n = measure(g_river, WT_RIVER_N, s);
+        inv = 1 / (s[n - 1].acc + s[n - 1].len);
+    }
+    float best = 1e18f, at = 0, t;
+    int seg = 0;
+    for (int i = 0; i < n; i++) {
+        float d = seg_dist2(&s[i], x, z, &t);
+        if (d < best) { best = d; at = t; seg = i; }
+    }
+    *t_out = (s[seg].acc + at * s[seg].len) * inv;
+    return sqrtf(best);
+}
 
 static float river_bed(float t) { return lerpf(3.6f, -0.7f, t); }
 static float river_half(float t) { return lerpf(2.4f, 4.5f, t); }
@@ -187,7 +215,7 @@ float wt_shape(float x, float z) {
         h += (inland + hills + mountain(x, z)) * ramp;
     }
     // the gorge: a flat river bed whose walls steepen toward the waterfall at its head
-    float t, d = poly_dist(g_river, WT_RIVER_N, x, z, &t);
+    float t, d = river_dist(x, z, &t);
     if (d < 40) {
         // near the head the wall is a sheer cliff the waterfall pours over
         float wall = lerpf(6.0f, 1.0f, smoothstep(0.0f, 0.35f, t)), w = river_half(t);
@@ -228,20 +256,27 @@ static const P2 TRAIL_PTS[] = {
     {-52.5f, -38.5f}, {-44, -44}, {-36, -40}, {1e9f, 0},
 };
 
-static float multi_dist(const P2* pts, int n, float x, float z) {
-    float best = 1e9f;
-    int start = 0;
-    for (int i = 0; i <= n; i++) {
-        if (i == n || pts[i].x > 1e8f) {
-            if (i - start >= 2) best = minf(best, poly_dist(pts + start, i - start, x, z, NULL));
-            start = i + 1;
-        }
-    }
+static float segs_dist2(const Seg* s, int n, float x, float z) {
+    float best = 1e18f, t;
+    for (int i = 0; i < n; i++) best = minf(best, seg_dist2(&s[i], x, z, &t));
     return best;
 }
 
-float wt_path_dist(float x, float z) { return minf(multi_dist(TRAIL_PTS, ARRAY_LEN(TRAIL_PTS), x, z), wt_road_dist(x, z)); }
-float wt_trail_dist(float x, float z) { return multi_dist(TRAIL_PTS, ARRAY_LEN(TRAIL_PTS), x, z); }
+static float trail_dist2(float x, float z) {
+    static Seg s[ARRAY_LEN(TRAIL_PTS)];
+    static int n;
+    if (!n) n = measure(TRAIL_PTS, ARRAY_LEN(TRAIL_PTS), s);
+    return segs_dist2(s, n, x, z);
+}
+static float road_dist2(float x, float z) {
+    static Seg s[ARRAY_LEN(ROAD_PTS)];
+    static int n;
+    if (!n) n = measure(ROAD_PTS, ARRAY_LEN(ROAD_PTS), s);
+    return segs_dist2(s, n, x, z);
+}
+
+float wt_path_dist(float x, float z) { return sqrtf(minf(trail_dist2(x, z), road_dist2(x, z))); }
+float wt_trail_dist(float x, float z) { return sqrtf(trail_dist2(x, z)); }
 V3 wt_trail_dir(float x, float z) {
     float best = 1e9f, at = 0;
     for (int k = 0; k < 48; k++) {
@@ -250,7 +285,7 @@ V3 wt_trail_dir(float x, float z) {
     }
     return v3(sinf(at), 0, cosf(at));
 }
-float wt_road_dist(float x, float z) { return multi_dist(ROAD_PTS, ARRAY_LEN(ROAD_PTS), x, z); }
+float wt_road_dist(float x, float z) { return sqrtf(road_dist2(x, z)); }
 const float* wt_road_pts(int* n) { *n = ARRAY_LEN(ROAD_PTS); return &ROAD_PTS[0].x; }
 
 bool wt_in_clearing(float x, float z, float margin) {
@@ -265,7 +300,7 @@ bool wt_in_clearing(float x, float z, float margin) {
     V3 e = g_spot[SPOT_PIER_END];
     if (fabsf(x - e.x) < PIER_END_X * 0.5f + margin && fabsf(z - e.z) < PIER_END_Z * 0.5f + margin) return true;
     if (x > g_pier_start.x - margin - 1.6f && x < e.x && fabsf(z - g_pier_start.z) < PIER_W * 0.5f + margin) return true;
-    float t, rd = poly_dist(g_river, WT_RIVER_N, x, z, &t);
+    float t, rd = river_dist(x, z, &t);
     if (rd < river_half(t) + 1.0f + margin) return true;
     return wt_path_dist(x, z) < 1.6f + margin * 0.5f;
 }
@@ -283,7 +318,8 @@ float wt_height(float x, float z) {
     if (gx < 0 || gz < 0 || gx >= WT_N || gz >= WT_N) return wt_shape(x, z);
     int i = (int)gx, j = (int)gz;
     float fx = gx - i, fz = gz - j;
-    float h00 = gh(i, j), h10 = gh(i + 1, j), h01 = gh(i, j + 1), h11 = gh(i + 1, j + 1);
+    const float* g = &s_h[j * GV + i];
+    float h00 = g[0], h10 = g[1], h01 = g[GV], h11 = g[GV + 1];
     if (((i + j) & 1) == 0) {
         if (fx >= fz) return h00 + fx * (h10 - h00) + fz * (h11 - h10);
         return h00 + fz * (h01 - h00) + fx * (h11 - h01);
@@ -313,7 +349,7 @@ static Mat vert_material(float x, float y, float z, V3 n) {
     // each layer is mixed only where some of it shows, and its noise worked out only where it can matter
     float slope = 1 - n.y, nz = (y > 0.45f && y < 2) || y > 26.9f ? wt_noise(x * 0.07f, z * 0.07f) : 0;
     float sand_line = 1.05f + 0.45f * nz;
-    float t, rd = poly_dist(g_river, WT_RIVER_N, x, z, &t);
+    float t, rd = river_dist(x, z, &t);
     // sand on beaches and the seabed, pebbles on the river bed
     float sd = 1 - smoothstep(sand_line - 0.15f, sand_line + 0.5f, y);
     if (rd < 30) sd = maxf(sd, (1 - smoothstep(wt_river_half(t), wt_river_half(t) + 1.2f, rd)) * 0.8f);
@@ -680,6 +716,7 @@ static u8 tri_need(const TChunk* c, const u16* t) {
 }
 
 static void rt_chunk(int k, int lod) {
+    static u8 has[CHUNK_CELLS * CHUNK_CELLS * 2 + NSK * 2];
     TChunk* c = &s_tc[k];
     const float* e = &s_err[(k / CHUNKS) * CHUNK_CELLS * GV + (k % CHUNKS) * CHUNK_CELLS];
     const int E = CHUNK_CELLS;
@@ -687,13 +724,13 @@ static void rt_chunk(int k, int lod) {
     rt_cut(c, e, lod > 0, 0, 0, E, E, E, 0);
     rt_cut(c, e, lod > 0, E, E, 0, 0, 0, E);
     int n = c->nt[lod] = s_nidx / 3, of[N_ALL] = {0};
-    for (int t = 0; t < n; t++) c->np[lod] += !of[tri_need(c, &s_idx[t * 3])]++;
+    for (int t = 0; t < n; t++) c->np[lod] += !of[has[t] = tri_need(c, &s_idx[t * 3])]++;
     Part* p = c->part[lod] = pi_alloc(sizeof(Part) * c->np[lod], 4, "terrain");
     for (int need = 0; need < N_ALL; need++) {
         if (!of[need]) continue;
         int m = 0;
         for (int t = 0; t < n; t++)
-            if (tri_need(c, &s_idx[t * 3]) == need) memcpy(&s_pick[3 * m++], &s_idx[t * 3], 6);
+            if (has[t] == need) memcpy(&s_pick[3 * m++], &s_idx[t * 3], 6);
         *p = (Part){NULL, 0, (u16)m, (u8)need};
         p->dl = strip_dl(s_pick, m, NVA, 3, GX_VTXFMT2, &p->size);
         p++;
@@ -854,15 +891,16 @@ static void fbm_row(float* out, int y, int oct0, int octs, float gain, int seed)
 
 // broken rock: angular facets with cracks between some of them, taller than wide, the way a cliff splits
 typedef struct { float x, y, tone, crack; } Stone;
-enum { ROCK_CELLS = 26 * 19 };
+enum { ROCK_PAD = 2, ROCK_ROW = 26 + 2 * ROCK_PAD, ROCK_CELLS = ROCK_ROW * (19 + 2 * ROCK_PAD) };   // a border repeats the far side
 static const struct { int cx, cy, seed; float crack; } ROCKS[5] = {{5, 3, 5, 0.9f}, {11, 8, 9, 0.8f}, {26, 19, 14, 0.5f}, {7, 6, 21, 0.7f}, {19, 15, 26, 0.5f}};
 static Stone* s_stone;
 
 static void lay_stones(void) {
     s_stone = pi_alloc(sizeof(Stone) * 5 * ROCK_CELLS, 8, "terrain");
     for (int l = 0; l < 5; l++)
-        for (int k = 0; k < ROCKS[l].cx * ROCKS[l].cy; k++) {
-            u32 h = wt_hash(k % ROCKS[l].cx + ROCKS[l].seed * 97, k / ROCKS[l].cx + ROCKS[l].seed);
+        for (int k = 0; k < ROCK_CELLS; k++) {
+            int cx = ROCKS[l].cx, cy = ROCKS[l].cy;
+            u32 h = wt_hash((k % ROCK_ROW - ROCK_PAD + cx) % cx + ROCKS[l].seed * 97, (k / ROCK_ROW - ROCK_PAD + cy) % cy + ROCKS[l].seed);
             s_stone[l * ROCK_CELLS + k] = (Stone){0.02f + 0.96f * (h & 1023) / 1023.0f, 0.02f + 0.96f * ((h >> 10) & 1023) / 1023.0f,
                                                   (((h >> 20) & 255) / 127.5f - 1) * 0.75f, ROCKS[l].crack * (0.35f + ((h >> 13) & 127) / 127.0f)};
         }
@@ -872,12 +910,17 @@ static float facets(float u, float v, int layer) {
     int cx = ROCKS[layer].cx, cy = ROCKS[layer].cy;
     float fx = (u + 1) * cx, fy = (v + 1) * cy, f1 = 9, f2 = 9;
     int gx = (int)fx, gy = (int)fy;
-    const Stone *set = &s_stone[layer * ROCK_CELLS], *top = set;
+    const Stone *mid = &s_stone[layer * ROCK_CELLS + (gy - cy + ROCK_PAD) * ROCK_ROW + gx - cx + ROCK_PAD], *top = mid;
     float bx = gx - fx, by = gy - fy;
-    for (int j = -1; j <= 1; j++) {
-        const Stone* row = &set[((gy + j) % cy) * cx];
+    // the middle row first: it mostly settles both distances, and what cannot come closer is skipped
+    static const s8 ROWS[3] = {0, -1, 1};
+    float left = 1.25f * (0.02f - bx), right = 1.25f * (1.02f + bx), far[3] = {0, 1.05f * (0.02f - by), 1.05f * (1.02f + by)};
+    for (int q = 0; q < 3; q++) {
+        int j = ROWS[q];
+        if (far[q] >= f2) continue;
         for (int i = -1; i <= 1; i++) {
-            const Stone* s = &row[(gx + i) % cx];
+            if (i && (i < 0 ? left : right) >= f2) continue;
+            const Stone* s = &mid[j * ROCK_ROW + i];
             float ox = fabsf(bx + i + s->x), oy = fabsf(by + j + s->y), d = ox * 0.75f + oy * 0.55f;
             if (d + 0.5f * maxf(ox, oy) >= f2) continue;
             d += 0.5f * sqrtf(ox * ox + oy * oy);

@@ -171,6 +171,7 @@ static void high_blocks(void) {
 }
 
 // soft terrain visibility: the closest the sun ray passes over the ground, relative to distance
+#define SEABED_TOP (-1.6f)   // past the grid's edge the ground is all seabed, and no higher than this
 static float terrain_vis(V3 p, V3 L) {
     if (L.y < 0.02f) return 0;
     float res = 1, t = 0.8f;
@@ -179,7 +180,7 @@ static float terrain_vis(V3 p, V3 L) {
         if (q.y > 48) break;
         float gx = (q.x - WT_X0) * (1.0f / (WT_CELL * HB)), gz = (q.z - WT_X0) * (1.0f / (WT_CELL * HB));
         bool in = gx > 0.01f && gz > 0.01f && gx < HBN - 0.01f && gz < HBN - 0.01f;
-        if (!in || (q.y - s_high[(int)gz * HBN + (int)gx]) * 7 < t * res) {
+        if ((q.y - (in ? s_high[(int)gz * HBN + (int)gx] : SEABED_TOP)) * 7 < t * res) {
             float d = q.y - wt_height(q.x, q.z);
             if (d < 0) return 0;
             res = minf(res, 7.0f * d / t);

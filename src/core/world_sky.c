@@ -38,27 +38,22 @@ static const Gull GULLS[] = {
     {{-28, 0, 44}, 8, 10, 0.34f, 1.7f},
 };
 
-// periodic value noise for the cloud and cirrus textures
-static float cnoise(float x, float y, int p) {
-    int ix = (int)floorf(x), iy = (int)floorf(y);
-    float fx = x - ix, fy = y - iy;
-    fx = fx * fx * (3 - 2 * fx);
-    fy = fy * fy * (3 - 2 * fy);
-#define CH(a, b) ((wt_hash((((a) % p) + p) % p, (((b) % p) + p) % p + 333) & 1023) / 1023.0f)
-    return lerpf(lerpf(CH(ix, iy), CH(ix + 1, iy), fx), lerpf(CH(ix, iy + 1), CH(ix + 1, iy + 1), fx), fy);
-#undef CH
-}
-
 // value noise tiling at px cells across and py down (both must divide the texture)
 static float cnoise2(float x, float y, int px, int py) {
-    int ix = (int)floorf(x), iy = (int)floorf(y);
+    static struct { int ix, iy, px, py; float a, b, c, d; } memo[32];
+    int ix = floor_i(x), iy = floor_i(y);
     float fx = x - ix, fy = y - iy;
     fx = fx * fx * (3 - 2 * fx);
     fy = fy * fy * (3 - 2 * fy);
-#define CH(a, b) ((wt_hash((((a) % px) + px) % px, (((b) % py) + py) % py + 333) & 1023) / 1023.0f)
-    return lerpf(lerpf(CH(ix, iy), CH(ix + 1, iy), fx), lerpf(CH(ix, iy + 1), CH(ix + 1, iy + 1), fx), fy);
+    typeof(memo[0])* m = &memo[(ix + iy * 7 + px) & 31];
+    if (m->ix != ix || m->iy != iy || m->px != px || m->py != py) {
+#define CH(a, b) (float)(wt_hash((((a) % px) + px) % px, (((b) % py) + py) % py + 333) & 1023)
+        *m = (typeof(memo[0])){ix, iy, px, py, CH(ix, iy), CH(ix + 1, iy), CH(ix, iy + 1), CH(ix + 1, iy + 1)};
 #undef CH
+    }
+    return lerpf(lerpf(m->a / 1023.0f, m->b / 1023.0f, fx), lerpf(m->c / 1023.0f, m->d / 1023.0f, fx), fy);
 }
+static float cnoise(float x, float y, int p) { return cnoise2(x, y, p, p); }
 
 // ---------------------------------------------------------------- textures
 
@@ -213,8 +208,10 @@ static void cloud_dens_row(int y) {
         float u = (x + 0.5f) / CS, v = (y + 0.5f) / CS, d = 0;
         for (int b = 0; b < s_cnb; b++) {
             float dx = (u - s_cbx[b]) / s_cbr[b], dy = (v - s_cby[b]) / (s_cbr[b] * 0.9f);
-            float q = 1 - sqrtf(dx * dx + dy * dy);
-            if (q > 0) d += q * q * (3 - 2 * q);
+            float r2 = dx * dx + dy * dy;
+            if (r2 >= 1) continue;
+            float q = 1 - sqrtf(r2);
+            d += q * q * (3 - 2 * q);
         }
         float n = cnoise(u * 6 + s_cvar * 3, v * 6, 64) * 0.6f + cnoise(u * 14, v * 14 + s_cvar, 64) * 0.4f;
         d = d * 1.05f + (n - 0.5f) * 0.38f - 0.1f;
@@ -227,15 +224,19 @@ static void cloud_dens_row(int y) {
 // one soft style: a blurred density (no puff edges left to draw arcs), lit from the top and
 // greying smoothly toward a flat base, with a soft feathered outline
 static void cloud_light_row(int y) {
+    static float w[7][4];
+    if (!y)
+        for (int j = 0; j < 7; j++)
+            for (int i = 0; i < 4; i++) { int dy = j - 3, dx = i * 2 - 3; w[j][i] = 1.0f / (1 + dx * dx * 0.15f + dy * dy * 0.15f); }
     for (int x = 0; x < CS; x++) {
         float d = 0, wsum = 0;
         for (int dy = -3; dy <= 3; dy++)
             for (int dx = -3; dx <= 3; dx += 2) {
                 int yy = y + dy, xx = x + dx;
                 if (yy < 0 || yy >= CS || xx < 0 || xx >= CS) continue;
-                float w = 1.0f / (1 + dx * dx * 0.15f + dy * dy * 0.15f);
-                d += s_cdens[yy * CS + xx] * w;
-                wsum += w;
+                float k = w[dy + 3][(dx + 3) >> 1];
+                d += s_cdens[yy * CS + xx] * k;
+                wsum += k;
             }
         d /= wsum;
         float v = (y + 0.5f) / CS;

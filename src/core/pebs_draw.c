@@ -285,9 +285,9 @@ static void pack_verts(const Mesh* m, Packed* o, int nv_total, int at) {
 
 // greedy strips over directed edges: tri j of a strip is (v_j, v_j+1, v_j+2), every odd one
 // flipped, so the next triangle must hold the edge in the right direction
-#define EH 65536
+#define EH 65536   // slots at most: a small mesh uses and clears only the first few
 #define MAXT 16384
-static u32* s_ek;
+static u32 *s_ek, s_em;
 static u8* s_dlbuf;
 static u16 *s_idx, *s_strip, *s_singles;
 static u16* s_et;
@@ -295,15 +295,15 @@ static u8* s_used;
 
 static u32 ekey(u16 a, u16 b) { return (u32)a << 16 | b; }
 static void eput(u16 a, u16 b, u16 t) {
-    u32 k = ekey(a, b), h = (k * 2654435761u) >> 16;
-    while (s_ek[h] != 0xffffffffu) h = (h + 1) & (EH - 1);
+    u32 k = ekey(a, b), h = (k * 2654435761u) >> 16 & s_em;
+    while (s_ek[h] != 0xffffffffu) h = (h + 1) & s_em;
     s_ek[h] = k; s_et[h] = t;
 }
 static int efind(u16 a, u16 b) {
-    u32 k = ekey(a, b), h = (k * 2654435761u) >> 16;
+    u32 k = ekey(a, b), h = (k * 2654435761u) >> 16 & s_em;
     while (s_ek[h] != 0xffffffffu) {
         if (s_ek[h] == k && !s_used[s_et[h]]) return s_et[h];
-        h = (h + 1) & (EH - 1);
+        h = (h + 1) & s_em;
     }
     return -1;
 }
@@ -311,7 +311,8 @@ static int efind(u16 a, u16 b) {
 // writes strips (and leftover single triangles as one list) into d; returns bytes written.
 // slot, when given, holds each vertex's matrix and adds it before the vertex's indices
 static u32 emit(u8* d, const u16* idx, int nt, int base, int nattr, bool i8, const u8* slot) {
-    for (int i = 0; i < EH; i++) s_ek[i] = 0xffffffffu;
+    for (s_em = 255; s_em < (u32)nt * 6 && s_em < EH - 1; s_em = s_em * 2 + 1) {}
+    memset(s_ek, 0xff, (s_em + 1) * 4);
     memset(s_used, 0, nt);
     for (int t = 0; t < nt; t++) {
         eput(idx[t * 3], idx[t * 3 + 1], (u16)t);

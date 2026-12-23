@@ -113,6 +113,7 @@ float wt_height(float x, float z);      // exact rendered terrain (grid triangle
 float wt_grid(int i, int j);            // grid vertex height (clamped indices)
 float wt_land(float x, float z);        // signed distance to coast (+ inside)
 void  wt_draw(void);
+static inline int floor_i(float x) { int i = (int)x; return i - (x < i); }
 u32   wt_hash(int x, int z);
 float wt_noise(float x, float z);       // smooth value noise, ~[-1, 1]
 float wt_path_dist(float x, float z);   // distance to the nearest trail or road centerline
@@ -193,6 +194,7 @@ void  wp_add_lamp_small(V3 p);
 void  wp_add_glass(V3 c, V3 size, float yaw);   // window glass, lit at night
 void  wp_add_core(V3 c, V3 size, float yaw);    // lantern glass
 int   wp_props_in_circle(float x, float z, float r);
+int   wp_props_near(float x, float z, float r, V3* out, int max);   // where those stand
 int   wp_casters(WCaster* out, int max);
 void  wp_solids(void);                  // the big rocks among the props
 V3    wp_wake_boat(void);                 // where the circling runabout is now
