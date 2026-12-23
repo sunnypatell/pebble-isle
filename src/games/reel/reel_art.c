@@ -263,7 +263,7 @@ static void build_body(int spi, bool hi) {
         float t = sp->shape == SH_FLAT || sp->shape == SH_NEEDLE ? 0.14f : 0.105f;
         float s = profile(sh, t);
         float w = sh->wmax * s, h = sh->hmax * s;
-        float er = sh->eye * (sp->shape == SH_GROUPER || sp->shape == SH_PUFFER ? 1.0f : 1.0f);
+        float er = sh->eye;
         int es = hi ? 10 : 5;
         GXColor iris = sp->shape == SH_PUFFER || sp->shape == SH_PARROT ? rgb(240, 200, 80) : rgb(226, 214, 170);
         if (spi == SP_GOLDSNAPPER) iris = rgb(255, 236, 160);

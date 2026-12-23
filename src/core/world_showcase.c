@@ -87,7 +87,7 @@ static void check_invariants(void) {
                 }
         }
         test_expect(bad == 0, "spot %d not flat: %d samples off, worst %.3f", s, bad, worst);
-        int props = wp_props_in_circle(p.x, p.z, s == SPOT_PIER_END ? 5.0f : s == SPOT_LIGHTHOUSE ? r : r);
+        int props = wp_props_in_circle(p.x, p.z, s == SPOT_PIER_END ? 5.0f : r);
         test_expect(props == 0, "spot %d has %d props inside its clearing", s, props);
         test_log("spot %d (%.1f, %.2f, %.1f) r=%.1f flat ok=%d props=%d", s, p.x, p.y, p.z, r, bad == 0, props);
     }
