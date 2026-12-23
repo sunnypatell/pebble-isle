@@ -723,6 +723,8 @@ static void count_goals(void) {
     if (s_ngoals == n) return;
     int lead = leader_side();
     s_won = lead >= 0 && (s_score[lead] >= s_win || s_overtime);
+    // one goal from the win
+    for (int s = 0; s < s_nside && !s_won; s++) if (s_score[s] == s_win - 1) music_set_layer(0.8f);
     if (!s_won && pucks_live()) {
         if (s_last_scorer < 0) announce("Own goal. No point.");
         return;

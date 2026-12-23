@@ -400,6 +400,7 @@ static void start_fall(int i) {
     BbPlayer* p = &bb.pl[i];
     p->state = PS_FALL;
     p->fall_t = 0;
+    if (bb.n > 2 && bb_on_deck_count() == 2) music_set_layer(0.8f);
     p->charging = false;
     p->brace = false;
     V3 h = flat(p->vel);

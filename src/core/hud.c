@@ -134,6 +134,7 @@ static void timer(float sec, bool aside) {
         if (hurry && whole == 10) { sfx_play(SFX_WHISTLE, 0.45f, 1.25f, 0); music_rush(true); }
         else if (hurry && whole <= 5) sfx_play(SFX_TICK, 0.55f + 0.08f * (5 - whole), 1.0f + 0.06f * (5 - whole), 0);
         else if (hurry) sfx_play(SFX_TICK, 0.3f, 0.9f, 0);
+        else if (whole == 30 && s_tick_last > 30) music_set_layer(0.6f);
         if (whole > 10 && s_tick_last >= 0 && s_tick_last <= 10) music_rush(false);   // a new round reset the clock
         s_tick_last = whole;
     }

@@ -29,6 +29,7 @@ typedef struct {
     uint8_t lo, hi;       // register for generated parts (midi)
     uint8_t lint;         // check melody notes against the chords (tools only)
     uint8_t layer;        // 0 always, 1 intensity stem (music_set_layer), 2 calm-only
+    const char* all;      // the track of every section that writes none, count-in and ending aside
 } PartDef;
 
 typedef struct {

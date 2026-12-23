@@ -12,6 +12,8 @@
 #define PM(patch, vol, pan, rev, dly, glide) {patch, vol, pan, rev, dly, 1, glide, 0, 0, 1}
 // a stem that crossfades with music_set_layer (1 = intensity, 2 = calm-only)
 #define PX(patch, vol, pan, rev, dly, lo, hi, layer) {patch, vol, pan, rev, dly, 0, 0, lo, hi, 0, layer}
+// an intensity stem that plays one line, over the chords, right through the song
+#define PS(patch, vol, pan, rev, dly, lo, hi, all) {patch, vol, pan, rev, dly, 0, 0, lo, hi, 0, 1, all}
 
 // the theme's first seven bars (bar 8 is written per section). transposed with kN.
 #define THEME7 "r c f g a4 >c< a | g4 f4 d4. c | r d g a b-4 >d< b- | a4 g4 e2 |" \
@@ -164,7 +166,7 @@ static const SongDef s_menu = {
 };
 
 // ============================================================ PAINT (e dorian fusion-funk, 128 bpm)
-enum { P_LD_, P_BR_, P_EG_, P_EP_, P_BS_, P_DR_, P_STR_, P_BEL_ };
+enum { P_LD_, P_BR_, P_EG_, P_EP_, P_BS_, P_DR_, P_STR_, P_BEL_, P_TK_, P_SEQ_ };
 
 #define PAINT_RIFF "e8 g a r b r >d e8 r d< b8 a g | f+8 r e f+8 a8 r g f+ e8. r8 |" \
                    " e8 g a r b r >d e8 r d< b8 a g | f+8 r e f+8 a8 r b >c+8< b a g8 |" \
@@ -229,7 +231,7 @@ static const SecDef k_paint[] = {
 };
 
 static const SongDef s_paint = {
-    "paint", "Em", 128.0f, 0, 0.08f, 0.260f, 0.75f, 0.95f, 8, {
+    "paint", "Em", 128.0f, 0, 0.08f, 0.260f, 0.75f, 0.95f, 10, {
         [P_LD_]  = PM(P_LEAD, 0.66f, 0.10f, 0.14f, 0.12f, 0.025f),
         [P_BR_]  = PL(P_BRASS, 0.56f, -0.16f, 0.12f, 0.0f),
         [P_EG_]  = PR(P_EGUITAR, 0.70f, 0.42f, 0.06f, 0.0f, 60, 79),
@@ -238,12 +240,14 @@ static const SongDef s_paint = {
         [P_DR_]  = P(P_DRUMS, 1.45f, 0.0f, 0.06f, 0.0f),
         [P_STR_] = PR(P_STRINGS, 0.30f, 0.0f, 0.36f, 0.0f, 59, 79),
         [P_BEL_] = PL(P_BELL, 0.26f, 0.30f, 0.30f, 0.18f),
+        [P_TK_]  = PS(P_DRUMS, 1.00f, 0.22f, 0.06f, 0.0f, 0, 0, "d:@16 Q:x.....x.....x... q:...x.....x.x..xo j:..x...x...x...x."),
+        [P_SEQ_] = PS(P_LEAD, 0.32f, -0.30f, 0.12f, 0.10f, 57, 74, "a:v84 @16 0120120112012012"),
     },
     k_paint, 7, {0, 1, 2, 3, 4, -1}, 1, 0x9a1, .count = 6, .end = 7,
 };
 
 // ============================================================ BUMPER (bb second-line funk, 120 bpm)
-enum { U_TU, U_TP, U_TB, U_EP, U_DR, U_EG };
+enum { U_TU, U_TP, U_TB, U_EP, U_DR, U_EG, U_TK, U_ORG };
 
 #define BUMP_TUBA_A "o1 b-8. b- r8 o2 d8 f8 d8 f a- f8 | o2 b-8. a- r8 g8 f8 d8 e- d c8 |" \
                     " o2 e-8. e- r8 g8 b-8 g8 b- o3 d- o2 b-8 | o2 e-8. e- r8 d-8 c8 o1 b-8 a8 o2 c8 |" \
@@ -306,19 +310,21 @@ static const SecDef k_bumper[] = {
 };
 
 static const SongDef s_bumper = {
-    "bumper", "Bb", 120.0f, 0, 0.42f, 0.307f, 0.75f, 0.95f, 6, {
+    "bumper", "Bb", 120.0f, 0, 0.42f, 0.307f, 0.75f, 0.95f, 8, {
         [U_TU] = PL(P_TUBA, 0.95f, 0.0f, 0.04f, 0.0f),
         [U_TP] = PL(P_BRASS, 0.68f, 0.14f, 0.14f, 0.06f),
         [U_TB] = PR(P_BRASS, 0.48f, -0.24f, 0.14f, 0.0f, 53, 72),
         [U_EP] = PR(P_EPIANO, 0.46f, 0.30f, 0.12f, 0.0f, 58, 77),
         [U_DR] = P(P_DRUMS, 1.40f, 0.0f, 0.06f, 0.0f),
         [U_EG] = PR(P_EGUITAR, 0.62f, -0.40f, 0.06f, 0.0f, 60, 79),
+        [U_TK] = PS(P_DRUMS, 1.05f, -0.15f, 0.06f, 0.0f, 0, 0, "d:@16 w:x..x..x...x.x... T:......x.......x. t:.........x.x.... c:....x.......x..."),
+        [U_ORG] = PS(P_ORGAN, 0.44f, 0.22f, 0.12f, 0.0f, 62, 81, "p:v84 @8 x..x.xx.|x.xx.xx."),
     },
     k_bumper, 7, {0, 1, 2, 3, 4, -1}, 1, 0xb0b, .count = 6, .end = 7,
 };
 
 // ============================================================ TOSS (g major jazz shuffle, 110 bpm)
-enum { S_VIB, S_ORG, S_BS, S_DR, S_BR, S_PAN };
+enum { S_VIB, S_ORG, S_BS, S_DR, S_BR, S_PAN, S_TK, S_GT };
 
 #define TOSS_A_CHORDS "G^7 Em7 | Am7 D7 | Bm7 E7b9 | Am7 D7 | G^7 G7 | C^7 Cm6 | Bm7 E7b9 | Am7 D7"
 #define TOSS_A_MEL "b4 a b >d4< b4 | >c4< b a f+4 a4 | d4 c+ d f4 e4 | e2 r4 d4 |" \
@@ -378,19 +384,21 @@ static const SecDef k_toss[] = {
 };
 
 static const SongDef s_toss = {
-    "toss", "G", 110.0f, 1.0f, 0, 0.257f, 0.75f, 1.05f, 6, {
+    "toss", "G", 110.0f, 1.0f, 0, 0.257f, 0.75f, 1.05f, 8, {
         [S_VIB] = PL(P_VIBES, 0.76f, 0.14f, 0.18f, 0.10f),
         [S_ORG] = PR(P_ORGAN, 0.50f, -0.28f, 0.12f, 0.0f, 55, 74),
         [S_BS]  = PR(P_FINGERBASS, 0.90f, 0.0f, 0.02f, 0.0f, 31, 0),
         [S_DR]  = P(P_DRUMS, 1.90f, 0.0f, 0.08f, 0.0f),
         [S_BR]  = PR(P_BRASS, 0.40f, 0.30f, 0.18f, 0.0f, 57, 74),
         [S_PAN] = PL(P_STEELPAN, 0.56f, -0.10f, 0.20f, 0.12f),
+        [S_TK]  = PS(P_DRUMS, 1.35f, 0.20f, 0.08f, 0.0f, 0, 0, "d:@8 c:..x...x. Q:x..x.... q:.....x.x j:.x.x.x.x"),
+        [S_GT]  = PS(P_GUITAR, 0.62f, -0.38f, 0.08f, 0.0f, 52, 71, "s:v92 @8 D.d.D.d."),
     },
     k_toss, 7, {0, 1, 2, 3, 4, -1}, 1, 0x7055, .count = 6, .end = 7,
 };
 
 // ============================================================ GLIDE (d major lydian fusion, 105 bpm)
-enum { G_LD, G_FL, G_NY, G_PAD, G_STR, G_BS, G_DR, G_BEL, G_EP };
+enum { G_LD, G_FL, G_NY, G_PAD, G_STR, G_BS, G_DR, G_BEL, G_EP, G_TK, G_SPC };
 
 #define GLIDE_A_CHORDS "D^9 | E/D | Bm9 | G^9 | D^9 | E/D | G^9 | A9sus4 A13"
 #define GLIDE_A_MEL "a2. f+4 | g+2. b4 | >c+2 d4< b4 | a2. r4 | f+4. a >d2< | >e2 d4< b4 | >d4. c+< b4 a4 | b2 >c+2< |"
@@ -462,7 +470,7 @@ static const SecDef k_glide[] = {
 };
 
 static const SongDef s_glide = {
-    "glide", "D", 105.0f, 0, 0.06f, 0.194f, 0.75f, 1.35f, 9, {
+    "glide", "D", 105.0f, 0, 0.06f, 0.200f, 0.75f, 1.35f, 11, {
         [G_LD]  = PM(P_LEAD, 0.60f, 0.0f, 0.30f, 0.22f, 0.07f),
         [G_FL]  = PM(P_FLUTE, 0.50f, -0.20f, 0.30f, 0.16f, 0.05f),
         [G_NY]  = PR(P_NYLON, 0.95f, 0.34f, 0.18f, 0.12f, 59, 79),
@@ -472,6 +480,8 @@ static const SongDef s_glide = {
         [G_DR]  = P(P_DRUMS, 1.20f, 0.0f, 0.10f, 0.0f),
         [G_BEL] = PL(P_BELL, 0.28f, 0.34f, 0.40f, 0.24f),
         [G_EP]  = PR(P_EPIANO, 0.50f, -0.30f, 0.22f, 0.0f, 55, 76),
+        [G_TK]  = PS(P_DRUMS, 1.10f, 0.0f, 0.12f, 0.0f, 0, 0, "d:@16 T:x.....x...x..... t:........x.....x. j:..x...x...x...x. c:....x.......x..."),
+        [G_SPC] = PS(P_STRINGS, 0.70f, 0.16f, 0.34f, 0.0f, 62, 79, "a:v90 @8 02012031"),
     },
     k_glide, 7, {0, 1, 2, 3, 4, -1}, 1, 0x611de, .count = 6, .end = 7,
 };
@@ -668,7 +678,7 @@ static const SongDef s_spot = {
 // ============================================================ SKIFF (g minor naval march, 126 bpm)
 // a driving tuba ostinato and march snare under a heroic brass tune with a neapolitan turn;
 // the flute and marimba trade cheeky answers in the bridge
-enum { K_TU, K_BR, K_BL, K_FL, K_MAR, K_STR, K_DR, K_TIM };
+enum { K_TU, K_BR, K_BL, K_FL, K_MAR, K_STR, K_DR, K_TIM, K_TK, K_SPC };
 
 #define SKIFF_A_CHORDS "Gm | Gm | Eb | D7 | Gm | Cm | Ab D7 | Gm D7"
 #define SKIFF_MEL "o4 d4 g4 a b- a g | b-4 a g d4 r4 | e-4 g4 b-4. a | a4 f+4 d4 r4 |" \
@@ -733,7 +743,7 @@ static const SecDef k_skiff[] = {
 };
 
 static const SongDef s_skiff = {
-    "skiff", "Gm", 126.0f, 0, 0.12f, 0.319f, 0.75f, 0.9f, 8, {
+    "skiff", "Gm", 126.0f, 0, 0.12f, 0.319f, 0.75f, 0.9f, 10, {
         [K_TU]  = PR(P_TUBA, 0.95f, 0.0f, 0.04f, 0.0f, 31, 0),
         [K_BR]  = PL(P_BRASS, 0.70f, 0.12f, 0.14f, 0.06f),
         [K_BL]  = PR(P_BRASS, 0.50f, -0.22f, 0.12f, 0.0f, 48, 67),
@@ -742,6 +752,8 @@ static const SongDef s_skiff = {
         [K_STR] = PR(P_STRINGS, 0.30f, 0.0f, 0.40f, 0.0f, 55, 74),
         [K_DR]  = P(P_DRUMS, 1.25f, 0.0f, 0.07f, 0.0f),
         [K_TIM] = P(P_TIMPANI, 0.80f, 0.0f, 0.18f, 0.0f),
+        [K_TK]  = PS(P_DRUMS, 1.00f, 0.15f, 0.08f, 0.0f, 0, 0, "d:@16 T:x..x..x.x..x..x. j:..x...x...x...x. c:....x.......x..."),
+        [K_SPC] = PS(P_STRINGS, 0.72f, -0.18f, 0.20f, 0.0f, 55, 70, "a:v94 @16 0-000-001-110-00"),
     },
     k_skiff, 7, {0, 1, 2, 3, 4, -1}, 1, 0x5c1ff, .count = 6, .end = 7,
 };
@@ -749,7 +761,7 @@ static const SongDef s_skiff = {
 // ============================================================ PUCK (d major arcade funk, 140 bpm)
 // slap bass and a latin percussion engine under a syncopated lead hook; the steelpan takes the
 // bridge and the brass punches every turnaround
-enum { Q_SL, Q_LD, Q_PAN, Q_BR, Q_EG, Q_EP, Q_DR, Q_PC };
+enum { Q_SL, Q_LD, Q_PAN, Q_BR, Q_EG, Q_EP, Q_DR, Q_PC, Q_TK, Q_MAR };
 
 #define PUCK_A_CHORDS "D^7 | Bm7 | Em7 | A7 | D^7 | F#7 | Bm7 E9 | Em7 A7"
 #define PUCK_HOOK "r o5 a o6 d o5 a o6 e d o5 a f+ | b4 a f+ d4 r4 | r g b o6 d e d o5 b g | a4 g e c+4 e4 |" \
@@ -814,7 +826,7 @@ static const SecDef k_puck[] = {
 };
 
 static const SongDef s_puck = {
-    "puck", "D", 140.0f, 0, 0.10f, 0.297f, 0.75f, 0.8f, 8, {
+    "puck", "D", 140.0f, 0, 0.10f, 0.297f, 0.75f, 0.8f, 10, {
         [Q_SL]  = PR(P_SLAPBASS, 0.85f, 0.0f, 0.02f, 0.0f, 28, 0),
         [Q_LD]  = PL(P_LEAD, 0.52f, 0.10f, 0.16f, 0.12f),
         [Q_PAN] = PL(P_STEELPAN, 0.62f, -0.18f, 0.16f, 0.08f),
@@ -823,6 +835,8 @@ static const SongDef s_puck = {
         [Q_EP]  = PR(P_EPIANO, 0.34f, 0.30f, 0.16f, 0.0f, 55, 76),
         [Q_DR]  = P(P_DRUMS, 1.25f, 0.0f, 0.06f, 0.0f),
         [Q_PC]  = P(P_DRUMS, 0.90f, 0.25f, 0.06f, 0.0f),
+        [Q_TK]  = PS(P_DRUMS, 1.05f, -0.20f, 0.06f, 0.0f, 0, 0, "d:@16 c:....x.......x..x H:..x...x...x...x. T:..............xx"),
+        [Q_MAR] = PS(P_MARIMBA, 0.58f, -0.30f, 0.12f, 0.06f, 66, 86, "a:v80 @16 0123210121032103"),
     },
     k_puck, 7, {0, 1, 2, 3, 4, -1}, 1, 0x9ec7, .count = 6, .end = 7,
 };

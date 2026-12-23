@@ -632,7 +632,7 @@ static int ev_cmp(const void* a, const void* b) {
 static int s_prev[AUD_MAX_PARTS][6];
 
 // writes one section at tick t and returns the tick after it
-static int compile_sec(const SongDef* def, const SecDef* sec, int t) {
+static int compile_sec(const SongDef* def, const SecDef* sec, int t, bool song) {
     s_sec = sec;
     s_sec_t0 = t;
     parse_chart(sec->chords, t, sec->bars);
@@ -642,7 +642,7 @@ static int compile_sec(const SongDef* def, const SecDef* sec, int t) {
         s_track[s_ntrack++] = c;
     }
     for (int pi = 0; pi < def->nparts; pi++) {
-        const char* tr = sec->trk[pi];
+        const char* tr = sec->trk[pi] || !song ? sec->trk[pi] : def->part[pi].all;
         if (!tr || !tr[0]) continue;
         char g = 'm';
         if (tr[0] && tr[1] == ':') { g = tr[0]; tr += 2; }
@@ -677,13 +677,13 @@ AudSong* aud_compile(const SongDef* def) {
         if (oi == def->loop_from) loop_t0 = t;
         // a theme's own sections are named a, a1, a2..: a count-in lands on one of those
         if (oi >= def->loop_from && sec->name[0] == 'a' && nland < AUD_MAX_LAND) land[nland++] = t;
-        t = compile_sec(def, sec, t);
+        t = compile_sec(def, sec, t, true);
     }
     int loop_t1 = t;
     if (def->loop_from < 0) loop_t0 = loop_t1;   // a song with a real ending plays once
-    if (def->count) t = compile_sec(def, &def->secs[def->count - 1], t);
+    if (def->count) t = compile_sec(def, &def->secs[def->count - 1], t, false);
     int count_t1 = t;
-    if (def->end) t = compile_sec(def, &def->secs[def->end - 1], t);
+    if (def->end) t = compile_sec(def, &def->secs[def->end - 1], t, false);
     // the chartable lead line, read from the written grid before swing and humanize touch it
     uint16_t* lead = NULL;
     int nbars = loop_t1 / BAR;

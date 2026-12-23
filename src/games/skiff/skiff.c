@@ -119,7 +119,7 @@ float g_shake, g_time;
 static MatchSetup s_set;
 static Player s_pl[MAX_PLAYERS];
 static int s_n, s_phase, s_round, s_need, s_round_winner;
-static bool s_solo, s_time_up;
+static bool s_solo, s_time_up, s_duel;
 static int s_layout = -1;
 static int s_mission, s_lives, s_cleared, s_nboats_total;
 
@@ -302,6 +302,8 @@ static void start_place(int i, float* x, float* z, float* h) {
 }
 
 static void round_begin(void) {
+    s_duel = false;
+    music_set_layer(0);
     if (s_solo) load_layout(mission()->layout);
     g_arena.current = s_solo ? mission()->current : 0;
     boats_reset();
@@ -824,6 +826,10 @@ static bool update(void) {
             if (arena_booms_update(s_clock)) {
                 announce("The log booms are swinging shut");
                 sfx_play(SFX_FOGHORN, 0.7f, 1.0f, 0);
+            }
+            if (!s_duel && !s_solo && g_nboats > 2 && alive_count(NULL) == 2) {
+                s_duel = true;
+                music_set_layer(0.8f);
             }
             // shots already on their way can still trade; after that whoever is left is safe
             bool decided = s_solo ? craft_afloat() == 0 || !g_boat[0].alive : alive_count(NULL) <= 1;
