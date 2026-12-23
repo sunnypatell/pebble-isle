@@ -31,7 +31,8 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 ### changed
 
 - characters: remodeled hair, heads, hats and bodies, with clothes that bend with the body instead of tearing at it
-- the island: terrain, sea, sky, trees, rocks and buildings redone, so nothing repeats, shimmers or shows its grid
+- the island: terrain, sea, sky, trees, rocks and buildings redone, so nothing repeats, shimmers or shows its grid. the
+  village has a clear tennis court, a hotel that stands on its own and a stair down from the house on the slope
 - the title beach is a group of friends spending the day instead of a row of people standing about
 - menus: one grid, one text size per row, titles that are sharp at any size, and [A] only ever acts on what is lit. every
   game's card stands at its own place on the island and in its own light, and screens hand over behind an angled panel
@@ -60,15 +61,16 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 
 - paint panic: the winner is whoever holds the most floor, the solo stages climb steadily, and the controls are taught
   beside the clock. paint runs right up to the stone, and rollers and bombs are held in the hands
-- bumper bay: a round nobody wins is played again, and fewer rounds reach sudden death. rivals on the
-  ring raft no longer walk into its hole, and the best is counted in stages. a raft of trimmed planks, spray and foam
-  that behave like water, and riders who hold on
+- bumper bay: a round nobody wins is played again, fewer rounds reach sudden death, and only a round that must end the
+  match is called the final one. rivals on the ring raft no longer walk into its hole, and the best is counted in
+  stages. a raft of trimmed planks, spray and foam that behave like water, and riders who hold on
 - tiki toss: a coconut in the air at the bell still counts, and failing a stage no longer pays better than clearing it.
   the flying fish stage asks for three. a finished booth, coconuts that leave from the hand, and stages that run into
   each other without a cut
-- sky hoops: matches are four laps, rivals can be beaten, medal times are worth flying for, and stars stay collected.
-  houses, the lighthouse and the rock arch are solid, the camera never loses a glider behind them, a bump right at a
-  hoop is no longer a miss, and pilots fly in a harness with both hands on the bar
+- sky hoops: matches are four laps, rivals can be beaten, medal times are worth flying for, and stars stay collected. a
+  missed hoop costs as much as an off-center one where clean flying is the task, and the gold time on a stage's page is
+  the one it is judged by. houses, the lighthouse and the rock arch are solid, the camera never loses a glider behind
+  them, a bump right at a hoop is no longer a miss, and pilots fly in a harness with both hands on the bar
 - spot on: every question has one answer you can see, a head count ends once everybody has guessed, and four players
   race to four points, so a match always has a winner. people sit, ride and dance on things that are really there, and
   the close-up always shows the guest who was found
@@ -101,6 +103,12 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - a save that was cut off halfway is finished at the next start, one that can't be read is kept as `save.old` instead of
   being replaced, and a file marked read-only can be saved over
 - sky hoops stages flown without a card count until you quit, and erasing all save data erases them too
+- a card swapped for somebody else's while the game runs is left as it is, and one that was out for a moment keeps every
+  medal it had
+- on the players screen a press does one thing: [A] with the d-pad never turns a card on its way to a button, and one
+  player can point while another uses the d-pad
+- a peb made in the studio goes to the player who made it, whoever opened the studio
+- a spare remote shows its pointer in the pause menu and in every question the game asks
 - a record that already reaches a target lowered since 1.0.0 gets its medal
 - quitting, reset, the power button, running out of memory and even a crash all lead back to the loader
 - usb drives that need a moment to start, or keep their fat32 partition behind another one, are found

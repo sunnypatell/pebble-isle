@@ -54,7 +54,7 @@ anticipation and follow-through on character actions, hit-pause (freeze 3 to 5 f
 impacts), light camera shake, rumble (`input_rumble`), a crisp sound on every action,
 particles on impacts, score popups (`hud_popup`), a countdown (`hud_countdown`), a clear
 finish moment (`hud_banner("FINISH")` or `"TIME UP"`), the music lifting in the last 10 s
-(`music_set_tempo(1.12f)`), and matches that stay close and swingy to the end.
+(`music_rush(true)`), and matches that stay close and swingy to the end.
 
 ## depth (the tanks / balance bubble / resort standard)
 
@@ -100,7 +100,7 @@ others can choose to play on while a cpu covers for it.
 | `gfx.h` | gx renderer: camera, viewports (split screen), toon/soft/unlit/textured mesh draws, procedural mesh builder (`mb_*`), textures, billboards, blob shadows, 3d insets inside ui, `gfx_project` / `gfx_pick_plane` |
 | `draw2d.h` | antialiased 2d: rounded rects, gradients, shadows, circles, rings, stars, images, outlined text, controller glyphs, player pointers |
 | `input.h` | wii remote pads (`g_pad[chan]`): pointer in ui coords, buttons/edges, accel, shake, nunchuk, rumble. synthetic mode for test bots (`sim_*`) |
-| `audio.h` | synthesized sfx + music (`sfx_play`, `music_play`, `music_set_tempo`) |
+| `audio.h` | synthesized sfx + music (`sfx_play`, `music_play`, `music_rush`) |
 | `pebs.h` | characters: `peb_draw(peb, pose, world_mtx)`, anims, faces, portraits |
 | `crowd.h` | crowd-scale lod rendering (`peb_draw_lod`) and the built-in sample cast (`peb_sample`) used for cpus and crowds |
 | `world.h` | the island, sky, sea, times of day, props, landmark spots with guaranteed flat clearings |
