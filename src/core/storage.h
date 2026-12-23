@@ -8,6 +8,7 @@
 // persistent storage (saves, settings) under sd:/pebble/, or usb:/pebble/ without an sd card.
 // writes are copied and reach the card in the background, so they never cost a frame
 #define STORAGE_MAX 4096              // largest file that can be written
+#define STORAGE_OWNER "save.dat"      // the file that tells whose card this is
 bool storage_open(void);              // looks for a card, then a drive; false without either
 bool storage_available(void);         // false without a card, and once a write did not reach it
 bool storage_retry(void);             // one more look for a card or drive that was not ready at launch

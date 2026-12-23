@@ -17,6 +17,7 @@ static bool s_mounted;
 static volatile bool s_saving_ok;        // the last write is really on the card
 static volatile bool s_write_err;
 static volatile bool s_unsure;           // something may be there but did not read: look again before writing over it
+static volatile bool s_foreign;          // somebody else's card went in: its files are not ours to touch
 static DISC_INTERFACE s_slot;
 static FN_MEDIUM_WRITESECTORS s_usb_raw;
 
@@ -114,6 +115,8 @@ typedef struct {
     char name[32], backup[32];
     int  len;
     u32  known;                          // hash of what the card holds under this name
+    int  span;                           // how many bytes that hash covers at most
+    u32  tried;                          // hash of the last write, which may have landed although it failed
     bool pending;
     u8   data[STORAGE_MAX];
 } Job;
@@ -123,6 +126,12 @@ static volatile u32 s_put, s_done;       // jobs handed over / finished; each ha
 static mutex_t s_job_lock = LWP_MUTEX_NULL;
 static sem_t s_job_wake = LWP_SEM_NULL;
 static u8 s_writer_stack[16 * 1024] ATTRIBUTE_ALIGN(32);
+
+static Job* job_find(const char* name) {
+    for (int i = 0; i < ARRAY_LEN(s_job); i++)
+        if (!strcmp(s_job[i].name, name)) return &s_job[i];
+    return NULL;
+}
 
 static u32 hash_of(const void* data, int n) {
     const u8* p = data;
@@ -163,21 +172,33 @@ static bool replace_file(const Job* j) {
     return rename(tmp, path) == 0 && !s_write_err;
 }
 
-static bool deliver(const Job* j) {
-    if (s_saving_ok && !s_unsure && replace_file(j)) return true;
+// what lies under this name is what this session read or wrote there
+static bool still_ours(const Job* job, u32 also) {
+    static u8 there[STORAGE_MAX];
+    char path[96];
+    storage_path(path, sizeof path, job->name);
+    int n = read_file(path, there, job->span ? job->span : STORAGE_MAX);
+    u32 h = hash_of(there, n);
+    return n <= 0 || h == job->known || h == job->tried || h == also;
+}
+
+static bool deliver(Job* job, const Job* j) {
+    u32 fresh = hash_of(j->data, j->len);
+    if (s_saving_ok && !s_unsure) {
+        job->tried = fresh;
+        if (replace_file(j)) return true;
+    }
     if (test_active()) return false;     // the test log is open on this volume
     // a card that was pulled and put back stays silent until it is started again
     unmount();
     if (!(on_usb() ? mount_usb() : mount_sd())) return false;
     mkdir(s_root, 0777);
     // a different card has someone else's progress on it: leave that alone
-    static u8 there[STORAGE_MAX];
-    char path[96];
-    storage_path(path, sizeof path, j->name);
-    int n = read_file(path, there, j->len);
-    u32 h = hash_of(there, n);
-    if (n > 0 && h != j->known && h != hash_of(j->data, j->len)) return false;
+    const Job* owner = job_find(STORAGE_OWNER);
+    s_foreign = owner && !still_ours(owner, owner == job ? fresh : owner->known);
+    if (s_foreign || (job != owner && !still_ours(job, fresh))) return false;
     s_unsure = false;
+    job->tried = fresh;
     return replace_file(j);
 }
 
@@ -190,8 +211,8 @@ static void* writer_thread(void* arg) {
             if (go) { s_out = s_job[i]; s_job[i].pending = false; }
             LWP_MutexUnlock(s_job_lock);
             if (!go) continue;
-            bool ok = deliver(&s_out);
-            if (ok) s_job[i].known = hash_of(s_out.data, s_out.len);
+            bool ok = deliver(&s_job[i], &s_out);
+            if (ok) { s_job[i].known = hash_of(s_out.data, s_out.len); s_job[i].span = s_out.len; }
             s_saving_ok = ok;
             s_done++;
         }
@@ -210,8 +231,8 @@ static bool writer_start(void) {
 }
 
 static Job* job_for(const char* name) {
-    for (int i = 0; i < ARRAY_LEN(s_job); i++)
-        if (!strcmp(s_job[i].name, name)) return &s_job[i];
+    Job* j = job_find(name);
+    if (j) return j;
     for (int i = 0; i < ARRAY_LEN(s_job); i++)
         if (!s_job[i].name[0]) { snprintf(s_job[i].name, sizeof s_job[i].name, "%s", name); return &s_job[i]; }
     return NULL;
@@ -238,7 +259,7 @@ static void finish_swap(const char* name) {
 }
 
 int storage_read(const char* name, void* buf, int max) {
-    if (!s_mounted || !storage_flush()) return 0;
+    if (!s_mounted || !storage_flush() || s_foreign) return 0;
     finish_swap(name);
     char path[96];
     storage_path(path, sizeof path, name);
@@ -246,7 +267,7 @@ int storage_read(const char* name, void* buf, int max) {
     struct stat st;
     if (n == 0 && (stat(path, &st) == 0 ? st.st_size > 0 : errno != ENOENT)) s_unsure = true;
     Job* j = max <= STORAGE_MAX ? job_for(name) : NULL;
-    if (j) j->known = hash_of(buf, n);
+    if (j) { j->known = hash_of(buf, n); j->span = max; }
     return n;
 }
 
@@ -273,7 +294,7 @@ bool storage_write_safe(const char* name, const char* backup, const void* buf, i
 bool storage_write(const char* name, const void* buf, int len) { return storage_write_safe(name, NULL, buf, len); }
 
 void storage_remove(const char* name) {
-    if (!s_mounted || !storage_flush()) return;
+    if (!s_mounted || !storage_flush() || s_foreign) return;
     char path[96], tmp[104];
     storage_path(path, sizeof path, name);
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
@@ -282,7 +303,7 @@ void storage_remove(const char* name) {
 }
 
 bool storage_keep(const char* name, const char* as) {
-    if (!s_mounted || !storage_flush()) return false;
+    if (!s_mounted || !storage_flush() || s_foreign) return false;
     char path[96], to[96];
     struct stat st;
     storage_path(path, sizeof path, name);

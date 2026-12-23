@@ -10,7 +10,7 @@
 
 #define SAVE_MAGIC 0x50424c45u   // "PBLE"
 #define SAVE_VERSION 3
-#define SAVE_FILE "save.dat"
+#define SAVE_FILE STORAGE_OWNER
 #define SAVE_BACKUP "save.bak"
 #define SAVE_UNREAD "save.old"
 
