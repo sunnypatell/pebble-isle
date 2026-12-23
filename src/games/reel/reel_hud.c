@@ -145,35 +145,37 @@ static void draw_request_card(void) {
 }
 
 static void draw_request_panel(void) {
+    if (g_phase == PH_INTRO) return;   // the card says it all until then
     const Request* R = &REQUESTS[g_stage];
+    float a = g_phase == PH_PLAY ? saturate(g_pt / 0.25f) : 1;
     float w = minf(330, UI_W * 0.5f - 90 - UI_SAFE_X), x = UI_SAFE_X, y = UI_SAFE_Y;
     int lines = draw_wrapped(R->text, 0, 0, 11, w - 36, 13, WHITE, false);
     float h = 49 + lines * 13;
-    d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 12, 30, 60));
-    d2_skew_rect_grad(x, y, w, h, 8, C_PANEL, C_PANEL2);
-    d2_skew_rect(x, y, 8, h, 8, C_ACCENT);
+    d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 12, 30, (u8)(60 * a)));
+    d2_skew_rect_grad(x, y, w, h, 8, with_alpha(C_PANEL, a), with_alpha(C_PANEL2, a));
+    d2_skew_rect(x, y, 8, h, 8, with_alpha(C_ACCENT, a));
     char t[48];
     snprintf(t, sizeof t, "REQUEST %d OF %d", g_stage + 1, N_REQUESTS);
     text_font(FONT_UI);
-    text_draw(t, x + 20, y + 13, 10, ALIGN_LEFT, C_SOFT, NO_OUTLINE);
+    text_draw(t, x + 20, y + 13, 10, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
     text_font(FONT_DISPLAY);
-    text_draw(R->name, x + 20, y + 30, 19, ALIGN_LEFT, C_INK, NO_OUTLINE);
+    text_draw(R->name, x + 20, y + 30, 19, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
     text_font(FONT_UI);
-    draw_wrapped(R->text, x + 20, y + 49, 11, w - 36, 13, rgb(70, 76, 92), true);
+    draw_wrapped(R->text, x + 20, y + 49, 11, w - 36, 13, with_alpha(rgb(70, 76, 92), a), true);
     // tries left: small spools of line under the title
     for (int k = 0; k < LADDER_TRIES; k++) {
         float cx = x + w - 18 - (LADDER_TRIES - 1 - k) * 12, cy = y + 13;
         bool on = k < reel_tries();
-        d2_ring(cx, cy, 3.5f, 1.6f, 0, TAU_F, on ? rgb(214, 104, 46) : rgba(40, 50, 70, 50));
-        if (on) d2_circle(cx, cy, 1.6f, rgb(214, 104, 46));
+        d2_ring(cx, cy, 3.5f, 1.6f, 0, TAU_F, on ? with_alpha(rgb(214, 104, 46), a) : rgba(40, 50, 70, (u8)(50 * a)));
+        if (on) d2_circle(cx, cy, 1.6f, with_alpha(rgb(214, 104, 46), a));
     }
     // progress pips on the right
     int cnt = R->count;
     for (int k = 0; k < cnt && cnt <= 6; k++) {
         float cx = x + w - 18 - (cnt - 1 - k) * 15, cy = y + 30;
         bool on = k < g_req_progress;
-        d2_circle(cx, cy, 6, on ? C_ACCENT : rgba(40, 50, 70, 50));
-        if (on) d2_circle(cx, cy, 2.5f, WHITE);
+        d2_circle(cx, cy, 6, on ? with_alpha(C_ACCENT, a) : rgba(40, 50, 70, (u8)(50 * a)));
+        if (on) d2_circle(cx, cy, 2.5f, with_alpha(WHITE, a));
     }
 }
 
