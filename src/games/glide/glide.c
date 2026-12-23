@@ -11,6 +11,7 @@
 #include "../../core/input.h"
 #include "../../core/mem.h"
 #include "../../core/progress.h"
+#include "../../core/save.h"
 #include "../../core/storage.h"
 #include "../../core/test.h"
 
@@ -30,7 +31,6 @@ static void prof_add(int slot, u64 t0) { s_prof_acc[slot] += ticks_to_microsecs(
 #define GO_T      (COUNT_FROM + 3.0f)
 #define END_HOLD  2.6f
 #define DNF_AFTER 20.0f
-#define LADDER_FILE "glide_ladder.dat"
 #define LADDER_MAGIC 0x474c4431u
 
 // the ladder escalates like a missions list: learn the verbs, then combine them under pressure.
@@ -59,7 +59,7 @@ static LadderSave s_save;
 
 static void ladder_load(void) {
     memset(&s_save, 0, sizeof s_save);
-    if (storage_read(LADDER_FILE, &s_save, sizeof s_save) != (int)sizeof s_save || s_save.magic != LADDER_MAGIC) {
+    if (storage_read(SAVE_STAGES, &s_save, sizeof s_save) != (int)sizeof s_save || s_save.magic != LADDER_MAGIC) {
         memset(&s_save, 0, sizeof s_save);
         s_save.magic = LADDER_MAGIC;
     }
@@ -585,7 +585,7 @@ static void stage_result(void) {
                 if (gl_centis(eff) <= gl_centis(g.target[m])) g.medal = m + 1;
         if (s_save.best[g.stage] <= 0 || eff < s_save.best[g.stage]) s_save.best[g.stage] = eff;
         if (g.medal > s_save.medal[g.stage]) s_save.medal[g.stage] = (u8)g.medal;
-        storage_write(LADDER_FILE, &s_save, sizeof s_save);
+        storage_write(SAVE_STAGES, &s_save, sizeof s_save);
         test_log("glide: stage %d result time %.2f penalty %.2f effective %.2f place %d medal %d", g.stage, r->finish_time, g.penalty, eff,
                  r->finish_place, g.medal);
         if (g.medal >= 3) fx_burst(FX_CONFETTI, v3_add(r->pos, v3(0, 3, 0)), gl_fxn(40), 8, WHITE, 0.3f);

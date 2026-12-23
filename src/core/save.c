@@ -104,9 +104,11 @@ bool save_commit(void) {
 }
 
 void save_reset(void) {
+    static const char* const OLDER[] = {SAVE_BACKUP, SAVE_UNREAD, SAVE_STAGES, SAVE_STAGES_UNREAD};
     defaults();
-    storage_remove("glide_ladder.dat");   // stage bests and medals kept outside the save
+    // first: a card that was out for a moment only answers again after a write
     save_commit();
+    for (int i = 0; i < ARRAY_LEN(OLDER); i++) storage_remove(OLDER[i]);
 }
 
 bool save_available(void) { return storage_available(); }
@@ -236,9 +238,12 @@ void save_selftest(void) {
     save_load();
     test_expect(!memcmp(&g_save, &good, sizeof good) && !save_restored_from_backup(), "half-done swap: finished, nothing lost");
 
+    save_reset();
+    test_expect(!storage_read(SAVE_UNREAD, junk, sizeof junk) && !storage_read(SAVE_BACKUP, junk, sizeof junk), "erased: no older copy left");
+    save_load();
+    test_expect(g_save.plays == 0 && save_record("toss") == -1, "erased: starts over");
+
     storage_remove(SAVE_FILE);
-    storage_remove(SAVE_BACKUP);
-    storage_remove(SAVE_UNREAD);
     save_load();
     test_log("save: selftest finished, %u byte file", (unsigned)sizeof(SaveData));
     test_finish(true, NULL);

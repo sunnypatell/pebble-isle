@@ -10,6 +10,9 @@
 #define MEDAL_SLOTS 16
 #define BLOB_SLOTS 16
 #define GAME_BLOB_SIZE 64
+// sky hoops keeps its stages in a file of their own: they outgrew a blob
+#define SAVE_STAGES "glide_ladder.dat"
+#define SAVE_STAGES_UNREAD "glide_ladder.old"
 
 typedef struct {
     u32  magic, version;
@@ -45,7 +48,7 @@ void save_load(void);
 // writes it back in the background: the old file becomes the backup only after the new one is
 // fully on the card. false when there is nothing to write to
 bool save_commit(void);
-void save_reset(void);               // factory defaults, committed (options "erase save")
+void save_reset(void);               // factory defaults, committed, and no older copy left (options "erase save")
 bool save_available(void);           // false without a card, or when it takes no more writes
 bool save_card(void);                // there is a card, whatever became of the last save
 bool save_busy(void);                // a save is still on its way: save_available tells how it went after that
