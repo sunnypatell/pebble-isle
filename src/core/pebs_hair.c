@@ -216,7 +216,8 @@ static void strand_uv(const HB* b, V3 d, float near, float* u, float* v) {
     float psi, phi;
     flow_at(&b->flow, d, &psi, &phi);
     near = b->style == 16 ? PI_F : near * 0.999f;   // combed back: every strand runs up from the nape
-    if (b->flow.len > 0) psi *= 1.2f;
+    // from a parting the strands fall side by side, or they would all meet in a knot at the temple
+    if (b->flow.len > 0) psi = 1.2f * (psi < b->flow.len ? lerpf(b->flow.len, psi, cosf(phi)) : psi);
     else psi += TAU_F * floorf((near - psi) / TAU_F + 0.5f);
     *u = psi * (5.0f / TAU_F);
     *v = phi * 0.45f * b->s->scale;
