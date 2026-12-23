@@ -7,6 +7,8 @@
 #include "audio.h"
 #include "pebs.h"
 
+bool match_resumed(void);           // true during the first step after a pause
+
 // one participant per slot. slot i always uses PLAYER_COLORS[i] for its cursor/hud.
 typedef struct {
     int  count;                     // participants, 1..4 (cpu slots fill up to count)

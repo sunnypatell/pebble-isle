@@ -334,7 +334,7 @@ static void gather_inputs(void) {
             if (bb_pick(pd->px, pd->py, plane, &hit)) p->in.aim = hit;
             p->in.a = (pd->held & BTN_A) != 0;
             p->in.b = (pd->held & BTN_B) != 0;
-            p->in.shake = pd->shake || (pd->down & BTN_1);
+            p->in.shake |= pd->shake || (pd->down & BTN_1);   // kept through a hit pause
             if (p->in.a && !s_bot_prev_a[i] && p->state == PS_DECK) s_bot_presses[i]++;
             if (p->in.b && !s_bot_prev_b[i] && p->state == PS_DECK) s_bot_braces[i]++;
             s_bot_prev_a[i] = p->in.a;
@@ -663,6 +663,10 @@ static bool update(void) {
 
     bool live = s_phase == PH_PLAY;
     bb.fx_bonks = 0;
+    // a charge let go of in the pause menu is called off, not fired
+    if (match_resumed())
+        for (int i = 0; i < bb.n; i++)
+            if (bb.setup.human[i] && !(g_pad[bb.setup.pad[i]].held & BTN_A)) bb.pl[i].charging = false, bb.pl[i].charge = 0;
     gather_inputs();
     float dt = DT * bb.timescale;
     if (bb.hitpause > 0) {
@@ -670,6 +674,7 @@ static bool update(void) {
     } else {
         bb_raft_update(dt, live);
         bb_sim_step(dt, live);
+        for (int i = 0; i < bb.n; i++) bb.pl[i].in.shake = false;
         bb_hazards_update(dt, live);
         if (live) bb.round_t += dt;
         if (s_fuzz) s_fuzz_steps++;

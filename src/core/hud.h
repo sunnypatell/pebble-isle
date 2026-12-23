@@ -12,6 +12,7 @@ void fmt_int(char* out, int n, int v);           // 12,345
 
 // "3, 2, 1, GO!" for t = seconds since the countdown started. plays its beeps.
 // returns true once play may begin (t >= 3)
+void hud_reset(void);                   // a new match: forget the last countdown and clock
 bool hud_countdown(float t);
 // clock pill at the top center; pulses red and ticks in the last seconds, stands still while the time does
 void hud_timer(float seconds_left);

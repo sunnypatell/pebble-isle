@@ -1040,6 +1040,8 @@ static void aim_update(void) {
 
 static bool update(void) {
     s_upd_frame = gfx_frame_count();
+    // a pause calls off a throw that was being wound up
+    if (match_resumed() && G.phase == PH_AIM && cur()->human && !cur()->bot && !cur()->autop) reset_throw_state(cur());
     G.pt += DT;
     G.time += DT;
     G.frames++;

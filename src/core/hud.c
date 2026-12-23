@@ -71,6 +71,8 @@ void hud_digits(const char* s, float x, float y, float size, int align, GXColor 
     text_font(FONT_UI);
 }
 
+void hud_reset(void) { s_count_last = s_tick_last = -1; }
+
 bool hud_countdown(float t) {
     if (t < 0) return false;
     int idx = (int)floorf(t);

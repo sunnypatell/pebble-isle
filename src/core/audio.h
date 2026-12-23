@@ -121,6 +121,7 @@ void sfx_stop(int handle);
 // looping sounds (wind, engines). keep the handle and update every frame
 int  sfx_loop(SfxId id, float vol, float pitch);
 void sfx_loop_set(int handle, float vol, float pitch, float pan);
+void sfx_loops_hold(bool held);          // silences every running loop, for a pause
 
 void music_play(MusicId id);             // crossfades from the current track; no-op if id is already playing
                                          // (menu-type tracks re-enter at their loop point after the first play)

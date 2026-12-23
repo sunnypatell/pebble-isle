@@ -34,7 +34,10 @@ static void start_game(void) {
     s_running = true;
     music_play(s_g->music);
 }
-static u32 s_swallow[MAX_PLAYERS];     // buttons still down from closing the menu
+static u32 s_through[MAX_PLAYERS];     // buttons down since before the pause
+static bool s_resumed;
+
+bool match_resumed(void) { return s_resumed; }
 
 static void enter(void) {
     s_g = flow_game();
@@ -42,7 +45,8 @@ static void enter(void) {
     s_conf.open = false;
     s_lost = -1;
     s_covered = 0;
-    memset(s_swallow, 0, sizeof s_swallow);
+    s_resumed = false;
+    hud_reset();
     s_howto = false;
     s_resume_t = s_howto_end = -10;
     // autotest only: step games several times per frame so long matches fit the frame budget
@@ -60,6 +64,7 @@ static void leave(void) {
     apply_volume(1);
     audio_ambience_duck(1);
     audio_ambience_volume(1);
+    sfx_loops_hold(false);
     g_bot_paused = false;
 }
 
@@ -80,6 +85,8 @@ static void pause(void) {
     apply_volume(0.35f);
     if (s_g->hold_music_on_pause) music_pause(true);
     audio_ambience_duck(0.45f);
+    sfx_loops_hold(true);
+    for (int i = 0; i < MAX_PLAYERS; i++) s_through[i] = g_pad[i].held;
     ui_whoosh();
 }
 
@@ -89,7 +96,10 @@ static void resume(void) {
     music_pause(false);
     apply_volume(1);
     audio_ambience_duck(1);
-    for (int i = 0; i < MAX_PLAYERS; i++) s_swallow[i] = g_pad[i].held;
+    sfx_loops_hold(false);
+    s_resumed = true;
+    // the press that closed the menu is not the game's; one held all along still is
+    for (int i = 0; i < MAX_PLAYERS; i++) input_mute(i, g_pad[i].held & ~s_through[i]);
     sfx_play(SFX_UI_BACK, 0.6f, 1.1f, 0);
 }
 
@@ -129,6 +139,7 @@ static void update(void) {
     g_bot_paused = s_paused;
     if (s_done) return;
     if (s_paused) {
+        for (int i = 0; i < MAX_PLAYERS; i++) s_through[i] &= g_pad[i].held;
         if (bot_on()) bot_tick();
         layout();
         if (s_lost >= 0) {
@@ -205,18 +216,12 @@ static void update(void) {
         if (!g_pad[pad].connected) flow_step_in(i, BTN_PLUS | BTN_HOME);
         if (g_pad[pad].connected && (g_pad[pad].down & (BTN_PLUS | BTN_HOME))) { s_lost = -1; pause(); return; }
     }
-    // the press that closed the menu is not the game's until it has been let go
-    for (int i = 0; i < MAX_PLAYERS; i++) {
-        u32 held = g_pad[i].held;
-        g_pad[i].held &= ~s_swallow[i];
-        g_pad[i].down &= ~s_swallow[i];
-        g_pad[i].up &= ~s_swallow[i];
-        s_swallow[i] &= held;
-    }
     // the autotest fast-forward runs several steps in one frame: keep it out of the cpu budget
     if (s_turbo > 1) test_exempt_frame();
     for (int k = 0; k < s_turbo; k++) {
-        if (s_g->update()) { finish(); break; }
+        bool over = s_g->update();
+        s_resumed = false;
+        if (over) { finish(); break; }
         if (k < s_turbo - 1) {
             input_update();
             world_update();

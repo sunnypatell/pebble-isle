@@ -11,6 +11,7 @@ static int s_rumble[MAX_PLAYERS];
 static int s_shake_cd[MAX_PLAYERS];
 static bool s_next_shake[MAX_PLAYERS];
 static bool s_rumble_on = true;
+static u32 s_mute[MAX_PLAYERS];          // held buttons nobody gets to see until they are let go
 static u8 s_remote[MAX_PLAYERS] = {0, 1, 2, 3};   // the remote behind each pad
 static int s_idle;                 // frames since anyone touched or connected a remote
 
@@ -23,6 +24,13 @@ void input_init(void) {
         g_pad[i].py = UI_H * 0.5f;
         s_next[i] = g_pad[i];
     }
+}
+
+void input_mute(int c, u32 buttons) {
+    s_mute[c] |= buttons;
+    g_pad[c].held &= ~buttons;
+    g_pad[c].down &= ~buttons;
+    g_pad[c].up &= ~buttons;
 }
 
 void input_synthetic(bool on) { s_synth = on; }
@@ -40,6 +48,8 @@ static float sane(float v, float fallback) {
 }
 
 static void finish_pad(int c, Pad* p, u32 prev_held, float prev_x, float prev_y, bool prev_valid) {
+    s_mute[c] &= p->held;
+    p->held &= ~s_mute[c];
     p->down = p->held & ~prev_held;
     p->up = prev_held & ~p->held;
     p->pvx = (p->ptr_valid && prev_valid) ? p->px - prev_x : 0;
@@ -133,6 +143,9 @@ void input_swap(int a, int b) {
     u8 r = s_remote[a];
     s_remote[a] = s_remote[b];
     s_remote[b] = r;
+    u32 m = s_mute[a];
+    s_mute[a] = s_mute[b];
+    s_mute[b] = m;
 }
 
 void input_rumble_enable(bool on) {

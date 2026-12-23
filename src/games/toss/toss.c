@@ -1596,6 +1596,7 @@ static void award(int pl, int base, V3 at, bool big) {
     P->hits++;
     P->streak++;
     if (P->streak > P->best_streak) P->best_streak = P->streak;
+    if (P->streak > P->stage_best) P->stage_best = P->streak;
     int nm = mult_for(P->streak);
     // the points as banked: "+45 x3" read as three times 45. the streak chip carries the multiplier
     char buf[12];
@@ -3118,6 +3119,10 @@ static bool update(void) {
     s_pt += DT;
     s_time_total += DT;
     s_upd_frame = gfx_frame_count();
+    // a pause calls off a throw that was being held
+    if (match_resumed())
+        for (int i = 0; i < s_n; i++)
+            if (s_pl[i].human && !s_pl[i].bot) s_pl[i].held = false, s_pl[i].hold_t = s_pl[i].charge = 0;
     int first = (int)(s_time_total / DT + 0.5f) % s_n;
     for (int k = 0; k < s_n; k++) {
         int i = (first + k) % s_n;

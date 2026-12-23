@@ -27,6 +27,7 @@
 #include <unistd.h>
 
 #include "audio.h"
+#include "common.h"
 #include "test.h"
 #include "mem.h"
 #include "audio_backend.h"
@@ -168,9 +169,42 @@ void aud_platform_free(void* p) { pi_free(p); }
 void audio_update(void) { aud_frame(); }
 
 int sfx_play(SfxId id, float vol, float pitch, float pan) { return aud_sfx_play((int)id, vol, pitch, pan); }
-void sfx_stop(int handle) { aud_sfx_stop(handle); }
-int sfx_loop(SfxId id, float vol, float pitch) { return aud_sfx_loop((int)id, vol, pitch); }
-void sfx_loop_set(int handle, float vol, float pitch, float pan) { aud_sfx_loop_set(handle, vol, pitch, pan); }
+
+// the loops that are running, as their games last set them
+static struct { int h; float vol, pitch, pan; } s_loop[12];
+static bool s_loops_held;
+
+void sfx_stop(int handle) {
+    for (int i = 0; i < ARRAY_LEN(s_loop); i++)
+        if (s_loop[i].h == handle) s_loop[i].h = 0;
+    aud_sfx_stop(handle);
+}
+
+int sfx_loop(SfxId id, float vol, float pitch) {
+    int h = aud_sfx_loop((int)id, s_loops_held ? 0 : vol, pitch);
+    for (int i = 0; i < ARRAY_LEN(s_loop) && h > 0; i++) {
+        if (s_loop[i].h) continue;
+        s_loop[i].h = h;
+        s_loop[i].vol = vol;
+        s_loop[i].pitch = pitch;
+        s_loop[i].pan = 0;
+        break;
+    }
+    return h;
+}
+
+void sfx_loop_set(int handle, float vol, float pitch, float pan) {
+    for (int i = 0; i < ARRAY_LEN(s_loop); i++)
+        if (s_loop[i].h == handle) { s_loop[i].vol = vol; s_loop[i].pitch = pitch; s_loop[i].pan = pan; }
+    aud_sfx_loop_set(handle, s_loops_held ? 0 : vol, pitch, pan);
+}
+
+void sfx_loops_hold(bool held) {
+    s_loops_held = held;
+    for (int i = 0; i < ARRAY_LEN(s_loop); i++)
+        if (s_loop[i].h) aud_sfx_loop_set(s_loop[i].h, held ? 0 : s_loop[i].vol, s_loop[i].pitch, s_loop[i].pan);
+}
+
 void music_play(MusicId id) {
     // a new track starts at its own tempo, whatever the last match's final seconds did
     if (id != music_current()) aud_music_set_tempo(1.0f);
