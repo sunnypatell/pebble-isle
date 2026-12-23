@@ -21,6 +21,9 @@ u32  gfx_refreshes(void);            // counts on in real time, also while a fra
 void gfx_init(void);
 void gfx_frame_begin(void);
 void gfx_frame_end(void);
+// a mark in the draw stream: wait on it before rewriting vertices an earlier view may still be drawing
+u16  gfx_fence(void);
+void gfx_fence_wait(u16 fence);
 void gfx_clear_color(GXColor c);     // background for the next frame
 
 // ---- 3d ----

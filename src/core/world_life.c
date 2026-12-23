@@ -3559,6 +3559,9 @@ static void find_room(void) {
 
 void world_draw_life(void) {
     if (!s_ready || gfx_in_shadow_pass() || s_lab_off) return;
+    // split screen rewrites the same figures for every view: the last one must be drawn first
+    static u16 fence;
+    gfx_fence_wait(fence);
     u64 t0 = gettime();
     int det = clampi(world_detail(), 0, 2);
     float lk = wr_lod();
@@ -3682,6 +3685,7 @@ void world_draw_life(void) {
         gfx_quads_end();
         gfx_blend(BLEND_OFF);
     }
+    if (det) fence = gfx_fence();
     // everything life submitted in this view
     s_tris = pt + tris + (s_nshadow ? (u32)s_shadow->ntris : 0) + (u32)nb * 2 + (u32)s_ndot * 4;
     s_life_acc += s_tris;

@@ -499,6 +499,18 @@ void gfx_frame_end(void) {
     s_frames++;
 }
 
+static u16 s_fence;
+u16 gfx_fence(void) {
+    if (!++s_fence) s_fence = 1;
+    GX_SetDrawSync(s_fence);
+    return s_fence;
+}
+
+void gfx_fence_wait(u16 fence) {
+    if (!fence) return;
+    while ((u16)(s_fence - GX_GetDrawSync()) > (u16)(s_fence - fence)) {}
+}
+
 // ---------------------------------------------------------------- camera
 
 void gfx_viewport(float x, float y, float w, float h) {
