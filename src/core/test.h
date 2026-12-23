@@ -11,6 +11,7 @@
 //
 // common keys: mode=flow|game|menu|studio|world|gallery  game=<id>  seed=<n>
 //              max_frames=<n>  shot_every=<frames>  players=<n>  humans=<n>
+//              shots=0: no screenshots, each one holds the game for two frames (recordings)
 
 void test_init(void);                 // mounts the sd card; call once at boot
 bool test_active(void);

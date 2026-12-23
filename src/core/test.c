@@ -160,7 +160,7 @@ void test_shot_flow(const char* name) {
 }
 
 void test_shot(const char* name) {
-    if (!s_active || s_npending >= MAX_PENDING || s_shots_muted) return;
+    if (!s_active || s_npending >= MAX_PENDING || s_shots_muted || !test_get_int("shots", 1)) return;
     const Scene* sc = app_scene();
     if (!s_shot_from_flow && sc && !strcmp(sc->name, "match") && !strcmp(test_get("mode", ""), "flow")) {
         // every match is the same scene: a scene clock that went backwards means a new one
