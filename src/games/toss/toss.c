@@ -3469,9 +3469,9 @@ static void draw_announce(void) {
     float a = saturate(s_ann_t / 0.2f) * (1 - smoothstep(3.4f, 3.8f, s_ann_t));
     float slide = (1 - ease_out_cubic(saturate(s_ann_t / 0.3f))) * 30;
     if (s_ann_big) text_font(FONT_DISPLAY);
-    float size = s_ann_big ? 30 : 19, w = hud_glyph_text_width(s_ann, size) + 56, h = s_ann_big ? 44 : 34;
+    float size = s_ann_big ? 25 : 19, w = hud_glyph_text_width(s_ann, size) + 56, h = 34;
     // over the front board, where nothing stands and nobody points
-    float x = UI_W * 0.5f - w * 0.5f + slide, y = s_ann_big ? 294 : 301;
+    float x = UI_W * 0.5f - w * 0.5f + slide, y = 288;
     d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 10, 30, (u8)(70 * a)));
     if (s_ann_big) {
         d2_skew_rect_grad(x, y, w, h, 10, with_alpha(rgb(255, 216, 110), a), with_alpha(rgb(232, 168, 48), a));
@@ -3586,7 +3586,7 @@ static void draw_stage_card(void) {
     const Stage* st = &STAGES[s_stage];
     float len = s_stage == s_stage0 ? INTRO_TIME : 1.8f;
     float a = saturate(s_pt / 0.25f) * (1 - smoothstep(len - 0.3f, len, s_pt));
-    float w = 380, h = 100, x = UI_W * 0.5f - w * 0.5f + (1 - ease_out_cubic(saturate(s_pt / 0.3f))) * 24, y = 270;
+    float w = 380, h = 100, x = UI_W * 0.5f - w * 0.5f + (1 - ease_out_cubic(saturate(s_pt / 0.3f))) * 24, y = s_stage == s_stage0 ? 270 : 200;
     panel(x, y, w, h, a);
     d2_skew_rect(x, y, 150, 30, 8, with_alpha(C_NAVY, a));
     text_font(FONT_DISPLAY);

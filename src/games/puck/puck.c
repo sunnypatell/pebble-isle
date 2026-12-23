@@ -15,6 +15,7 @@
 #include "../../core/mem.h"
 #include "../../core/test.h"
 #include "../../core/world.h"
+#include "../../core/world_life.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -369,7 +370,12 @@ static void build_match(int mode) {
             sim_hold(P->pad, 0);
         }
     }
-    for (int i = 0; i < s_nmal; i++) stand_spot(i, &s_pl[i].at, &s_pl[i].yaw);
+    Peb who[MAX_MALLETS];
+    for (int i = 0; i < s_nmal; i++) {
+        stand_spot(i, &s_pl[i].at, &s_pl[i].yaw);
+        who[i] = *peb_of(i);
+    }
+    world_life_players(who, s_nmal);
     for (int s = 0; s < s_nside; s++) {
         s_side_col[s] = PLAYER_COLORS[s];
         if (mode == MODE_TEAMS) snprintf(s_side_name[s], sizeof s_side_name[s], "%.10s & %.10s", peb_of(s)->name, peb_of(s + 2)->name);
@@ -1408,7 +1414,9 @@ static void draw_tally(void) {
     for (int s = 0; s < s_nside; s++) {
         float a = saturate((s_pt - 0.3f - s * 0.1f) / 0.3f);
         if (a <= 0) continue;
-        float x = UI_W * 0.5f - row * 0.5f + s * (w + gap), y = UI_H * 0.5f - 30 + (1 - a) * 12;
+        // three stand left, right and behind the table: each card belongs under its own player, clear of the bodies
+        int col = s_nside == 3 && s ? 3 - s : s;
+        float x = UI_W * 0.5f - row * 0.5f + col * (w + gap), y = (s_nside == 3 ? 326 : UI_H * 0.5f - 30) + (1 - a) * 12;
         d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(90 * a)));
         d2_rrect(x, y, w, h, 6, with_alpha(rgb(250, 250, 248), a));
         d2_skew_rect(x, y, w * 0.45f, 26, 7, with_alpha(place[s] == 1 ? s_side_col[s] : rgb(96, 102, 118), a));
