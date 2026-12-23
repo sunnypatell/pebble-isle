@@ -1675,13 +1675,18 @@ static void draw_stage_card(void) {
     text_font(FONT_DISPLAY);
     text_draw(buf, x + 28, y + 172, 26, ALIGN_LEFT, with_alpha(ink, a), NO_OUTLINE);
     text_font(FONT_UI);
-    float rx = x + 28;
+    char rival[3][48];
+    float rx = x + 28, tw = 1;
     for (int k = 0; k < st->nrivals; k++) {
         static const char* SKN[3] = {"Easy", "Normal", "Hard"};
-        snprintf(buf, sizeof buf, "%s  %s %s", G.setup.peb[k + 1].name, SKN[st->skill[k]], ai_arch_name(st->arch[k]));
+        snprintf(rival[k], sizeof rival[k], "%s  %s %s", G.setup.peb[k + 1].name, SKN[st->skill[k]], ai_arch_name(st->arch[k]));
+        tw += text_width(rival[k], 15);
+    }
+    float rs = 15 * minf(1, (w - 36 - st->nrivals * 34) / tw);
+    for (int k = 0; k < st->nrivals; k++) {
         skew_bar(rx, y + 194, 8, 22, PLAYER_COLORS[k + 1], a);
-        text_draw(buf, rx + 14, y + 205, 15, ALIGN_LEFT, rgba(40, 46, 64, (u8)(220 * a)), NO_OUTLINE);
-        rx += text_width(buf, 15) + 34;
+        text_draw(rival[k], rx + 14, y + 205, rs, ALIGN_LEFT, rgba(40, 46, 64, (u8)(220 * a)), NO_OUTLINE);
+        rx += text_width(rival[k], rs) + 34;
     }
     for (int k = 0; k < 3; k++) {
         float px = x + w - 30 - k * 22, py = y + 36;
