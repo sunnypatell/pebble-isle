@@ -531,14 +531,14 @@ def main():
     if a.video > 0:
         clips = sorted((user / "Dump" / "Frames").glob("*.avi"), key=lambda p: p.stat().st_size)
         if clips:
-            # one edit-ready file: picture and the game's own sound, lightly compressed
+            # one file: the picture as dolphin wrote it (every frame a key frame) and the game's own sound
             cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clips[-1])]
             if (out / "audio.wav").exists():
                 # the sound dump can start seconds before the picture, so the two are lined up at their ends;
                 # dolphin stops with the last 40 ms or so of pictures unwritten (timed on countdown ticks)
                 lead = media_seconds(out / "audio.wav") - media_seconds(clips[-1]) - 0.04
                 cmd += ["-ss" if lead > 0 else "-itsoffset", f"{abs(lead):.4f}", "-i", str(out / "audio.wav"), "-c:a", "aac", "-b:a", "256k", "-shortest"]
-            cmd += ["-c:v", "libx264", "-preset", "slow", "-crf", "14", "-pix_fmt", "yuv420p", str(out / "video.mp4")]
+            cmd += ["-c:v", "copy", str(out / "video.mp4")]
             subprocess.run(cmd, check=False)
             print(f"video: {out / 'video.mp4'}")
         else:
