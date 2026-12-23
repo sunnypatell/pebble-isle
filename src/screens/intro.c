@@ -253,15 +253,15 @@ static void draw_variant(float a) {
 
 // a solo player sees what there is to beat where the others would stand
 static void draw_goals(float x, float y, float w, float rh, float t) {
-    static const char* const CPUS[] = {"Beat Easy CPUs", "Beat Normal CPUs", "Beat Hard CPUs"};
     const GameDef* g = flow_game();
     Medal md = progress_medal(g->id), next = md >= MEDAL_PLATINUM ? MEDAL_PLATINUM : (Medal)(md + 1);
+    // playing alone, the next medal is the first with a target to reach: the others are won in a match
+    while (next < MEDAL_PLATINUM && progress_target(g->id, next) < 0) next++;
     int rec = save_record(g->id), target = progress_target(g->id, next);
     char best[24] = "None yet", goal[24], cap[24];
     if (rec >= 0) ui_fmt_record(best, sizeof best, g, rec);
     if (md == next) snprintf(goal, sizeof goal, "All medals");
-    else if (target >= 0) ui_fmt_record(goal, sizeof goal, g, target);
-    else snprintf(goal, sizeof goal, "%s", CPUS[clampi(next - 1, 0, 2)]);
+    else ui_fmt_record(goal, sizeof goal, g, target);
     snprintf(cap, sizeof cap, md == next ? "Complete" : "Next: %s", progress_medal_name(next));
     const char* text[] = {best, goal};
     float size = ui_row_fit(text, 2, 17, w - 72 - 14);
