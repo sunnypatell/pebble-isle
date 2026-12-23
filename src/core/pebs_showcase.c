@@ -365,7 +365,7 @@ static void page_random(float t) {
         pose_reset(&pose);
         pose.t = t + k;
         float x = (k % 9 - 4) * 0.78f + (k / 9) * 0.39f, z = -(k / 9) * 0.9f;
-        place(&p, &pose, x, z, 0, 0);
+        place(&p, &pose, x, z, 0, peb_lod_for(v3(x, 0.5f, z)));
     }
     caption("peb_random: curated random combos");
 }
