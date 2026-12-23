@@ -71,6 +71,7 @@ typedef enum {
     SFX_SAND_THUD,        // a heavy ball landing in dry sand: a soft low thump and a spray of grains
     SFX_SAND_ROLL,        // a ball rolling through sand (loop): low rumble with sparse crunches
     SFX_TAPE,             // a measuring tape running out: quick metal ticks over the blade's hiss
+    SFX_NOTE,             // one soft bell note, c6 at pitch 1: play tunes with the pitch
     SFX_COUNT
 } SfxId;
 

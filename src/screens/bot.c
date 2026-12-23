@@ -11,7 +11,7 @@
 #include <stdlib.h>
 
 typedef enum { B_WAIT_SCENE, B_WAIT, B_SHOT, B_CLICK, B_MOVE, B_PRESS, B_WAIT_COND, B_FP_PICK, B_DRAG, B_CALL, B_LOOP, B_FINISH,
-               B_PAD, B_LINK, B_AIM, B_MASH, B_SET } BKind;
+               B_PAD, B_LINK, B_AIM, B_DRAW, B_MASH, B_SET } BKind;
 typedef bool (*BFn)(void);
 typedef struct {
     BKind kind;
@@ -154,6 +154,7 @@ static void build_script(void) {
             else if (!strcmp(tok, "on")) add(B_LINK, NULL, f, 1, NULL, 5);
             else if (!strcmp(tok, "off")) add(B_LINK, NULL, f, 0, NULL, 5);
             else if (!strcmp(tok, "aim")) add(B_AIM, s, f, 0, NULL, 5);
+            else if (!strcmp(tok, "draw")) add(B_DRAW, s, 0, 0, NULL, 5);
             else if (!strcmp(tok, "mash")) add(B_MASH, NULL, f, comma ? btn_named(comma + 1) : 0, NULL, f + 5);
             else { *(arg - 1) = ':'; add(B_SET, name("%s", tok), 0, 0, NULL, 5); }
         }
@@ -196,7 +197,7 @@ static void run_set(const char* tok) {
     ints(arg, v, 4);
     if (eq) ints(eq + 1, p, 4);
     if (!strncmp(tok, "go:", 3)) {
-        static const Scene* const all[] = {&scene_title, &scene_menu, &scene_players, &scene_freeplay, &scene_records, &scene_options};
+        static const Scene* const all[] = {&scene_title, &scene_menu, &scene_players, &scene_freeplay, &scene_records, &scene_options, &scene_credits};
         for (int i = 0; i < ARRAY_LEN(all); i++) if (!strcmp(all[i]->name, arg)) app_goto(all[i]);
     } else if (!strncmp(tok, "roster", 6)) {
         g_save.roster_count = (u8)clampi(v[0], 0, ROSTER_MAX);
@@ -530,6 +531,15 @@ static bool run_step(BStep* st) {
             ints(st->s, v, 2);
             sim_point(s_who, (float)v[0], (float)v[1]);
             return true;
+        }
+        case B_DRAW: {
+            // a held down all the way there: several in a row are one stroke
+            int v[2] = {0};
+            ints(st->s, v, 2);
+            if (!s_sub) { begin_move((float)v[0], (float)v[1]); s_sub = 1; s_sub_t = 0; }
+            s_hold = BTN_A;
+            s_hold_frames = 3;
+            return move_done();
         }
         case B_MASH:
             if (s_step_t < st->f) { mash(st->btn); return false; }

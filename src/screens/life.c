@@ -191,9 +191,6 @@ static float drift(u32 seed, float t) {
     return lerpf(hash_f(seed, k), hash_f(seed, k + 1), f * f * (3 - 2 * f)) * 2 - 1;
 }
 
-// up between a and b, down between c and d
-static float window(float x, float a, float b, float c, float d) { return smoothstep(a, b, x) * (1 - smoothstep(c, d, x)); }
-
 static void look_at(const Person* p, V3 at, PebPose* o) {
     float a = wrap_pi(yaw_to(p->pos, at) - p->now_yaw), d = v3_dist_xz(p->pos, at);
     o->look_x = clampf(a / 0.9f, -1, 1);

@@ -7,7 +7,7 @@
 
 #include <stdio.h>
 
-enum { M_PARTY, M_FREE, M_STUDIO, M_RECORDS, M_OPTIONS, M_COUNT };
+enum { M_PARTY, M_FREE, M_STUDIO, M_RECORDS, M_OPTIONS, M_CREDITS, M_COUNT };
 static UiBtn s_btn[M_COUNT];
 static UiNav s_nav;
 static UiConfirm s_quit, s_notice;
@@ -16,19 +16,20 @@ static int s_last_focus = M_PARTY;
 static float s_info_t;
 static int s_info_shown = -1;
 
-static const char* TITLE[M_COUNT] = {"Party Mode", "Free Play", "Peb Studio", "Records", "Options"};
+static const char* TITLE[M_COUNT] = {"Party Mode", "Free Play", "Peb Studio", "Records", "Options", "Credits"};
 static const char* SUB[M_COUNT] = {
     "Play through every game and crown a champion.",
     "Pick any game and play it on its own.",
     "Create and edit the Pebs you play as.",
     "Medals, stars and best scores.",
-    "Sound volume, credits and save data."};
+    "Sound volume, version info and save data.",
+    "Who made this, and a sky full of secrets."};
 
 static void layout(void) {
-    float x = UI_MX, y0 = 98, h = 52, gap = 10;
+    float x = UI_MX, y0 = 94, h = 45, gap = 8;
     float w = UI_W > 700 ? 330 : 280;
     for (int i = 0; i < M_COUNT; i++) {
-        static const char* ids[M_COUNT] = {"menu.party", "menu.freeplay", "menu.studio", "menu.records", "menu.options"};
+        static const char* ids[M_COUNT] = {"menu.party", "menu.freeplay", "menu.studio", "menu.records", "menu.options", "menu.credits"};
         ui_btn(&s_btn[i], ids[i], x, y0 + i * (h + gap), w, h, 0.05f + i * 0.04f);
     }
 }
@@ -90,6 +91,7 @@ static void update(void) {
         case M_STUDIO: studio_open_roster(&scene_menu); break;
         case M_RECORDS: app_goto(&scene_records); break;
         case M_OPTIONS: app_goto(&scene_options); break;
+        case M_CREDITS: app_goto(&scene_credits); break;
     }
 }
 
@@ -108,6 +110,14 @@ static void icon(int i, float cx, float cy, float s, GXColor c) {
             break;
         case M_RECORDS: d2_star(cx, cy, s * 0.48f, 0, c); break;
         case M_OPTIONS: ui_gear(cx, cy, s * 0.42f, 0, c, ui_fade(UI_DARK, c.a / 255.0f)); break;
+        case M_CREDITS:
+            // a firework: eight rays round a spark
+            for (int k = 0; k < 8; k++) {
+                float a = k * PI_F / 4, r = (k & 1 ? 0.4f : 0.5f) * s;
+                d2_line(cx + sinf(a) * s * 0.2f, cy - cosf(a) * s * 0.2f, cx + sinf(a) * r, cy - cosf(a) * r, 2.6f, c);
+            }
+            d2_circle(cx, cy, 2.2f, c);
+            break;
     }
 }
 

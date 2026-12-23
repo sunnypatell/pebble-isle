@@ -50,6 +50,9 @@
 static inline GXColor ui_lighten(GXColor c, float t) { return color_lerp(c, rgba(255, 255, 255, c.a), t); }
 static inline GXColor ui_darken(GXColor c, float t) { return color_lerp(c, rgba(14, 18, 28, c.a), t); }
 static inline GXColor ui_fade(GXColor c, float a) { c.a = (u8)(c.a * saturate(a)); return c; }
+// up between a and b, down between c and d
+static inline float window(float x, float a, float b, float c, float d) { return smoothstep(a, b, x) * (1 - smoothstep(c, d, x)); }
+
 // ---- buttons ----
 typedef struct {
     const char* id;          // autotest target name

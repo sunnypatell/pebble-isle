@@ -39,7 +39,7 @@ typedef struct {
 extern Flow g_flow;
 
 extern const Scene scene_title, scene_menu, scene_players, scene_freeplay, scene_intro, scene_match,
-    scene_results, scene_standings, scene_ceremony, scene_records, scene_options;
+    scene_results, scene_standings, scene_ceremony, scene_records, scene_options, scene_credits;
 
 const GameDef* flow_game(void);
 void flow_begin_session(bool party, int lead_pad);

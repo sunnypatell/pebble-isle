@@ -1863,6 +1863,14 @@ static int s_gate_chime(float* o, float sr) {
     return n;
 }
 
+static int s_note(float* o, float sr) {
+    int n = (int)(1.3f * sr);
+    add_bell(o, n, sr, 0.0f, 1046.5f, 0.8f, 0.42f, 0.4f);
+    add_bell(o, n, sr, 0.0f, 1048.6f, 0.25f, 0.5f, 0.2f);
+    dsp_fade(o, n, 0, (int)(0.25f * sr));
+    return n;
+}
+
 // ---------------------------------------------------------------- fishing
 
 // rod swish: a fast band sweep with the line hissing off the spool
@@ -2163,6 +2171,7 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_SAND_THUD]    = {s_sand_thud,    16000, 0.300f, 0.05f, 0,     3, 0, 2, 0.06f},
     [SFX_SAND_ROLL]    = {s_sand_roll,    16000, 0.200f, 0.02f, 0,     2, 1, 1, 0.00f},
     [SFX_TAPE]         = {s_tape,         32000, 0.220f, 0.04f, 0,     2, 0, 1, 0.03f},
+    [SFX_NOTE]         = {s_note,         32000, 0.170f, 0.26f, 0,     6, 0, 1, 0.00f},
     [AMBX_HALYARD]     = {s_halyard,      24000, 0.342f, 0.15f, 0,     3, 0, 2, 0.05f},
     [SFX_DRUM_CENTRE]  = {s_drum_centre,  32000, 0.386f, 0.05f, 0,     6, 0, 3, 0.015f},
     [SFX_DRUM_RIM]     = {s_drum_rim,     32000, 0.381f, 0.05f, 0,     6, 0, 3, 0.015f},
