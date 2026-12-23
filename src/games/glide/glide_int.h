@@ -205,6 +205,7 @@ typedef struct {
     const GlStage* st;
     char stage_name[32], stage_goal[64];
     bool no_boost;
+    float plain_lap;       // lap length with plain hoops: every stage's times come from it
     float penalty, target[3];
     int medal, sel_hover, sel_press;
     float sel_t, sel_fade, intro_fade;

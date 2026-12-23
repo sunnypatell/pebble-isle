@@ -632,7 +632,7 @@ static void miss_ring(GlRacer* r, int i) {
     if (g.st && g.st->miss_penalty > 0 && !r->cpu) {
         g.penalty += g.st->miss_penalty;
         char t[24];
-        snprintf(t, sizeof t, "MISS  +%.0f s", g.st->miss_penalty);
+        snprintf(t, sizeof t, "MISS  +%g s", g.st->miss_penalty);
         gl_pop(r, t, rgb(190, 196, 210), 0.8f);
     } else {
         gl_pop(r, "MISS", rgb(190, 196, 210), 0.7f);
@@ -862,7 +862,7 @@ static void stars_step(GlRacer* r, int i) {
             char t[32];
             snprintf(t, sizeof t, "STAR %d / %d", __builtin_popcount(r->star_mask), gC.nstar);
             gl_pop(r, t, rgb(255, 214, 110), 0.95f);
-        } else {
+        } else if (!g.no_boost) {
             gl_pop(r, "BOOST FULL", rgb(255, 214, 110), 0.95f);
         }
         fx_burst(FX_SPARK, st->pos, gl_fxn(18), 8.0f, rgb(255, 226, 150), 0.45f);

@@ -37,15 +37,15 @@ static void prof_add(int slot, u64 t0) { s_prof_acc[slot] += ticks_to_microsecs(
 // paces are units/s with penalties in: a first-timer's good run, a decent player's usual one, then practice
 static const GlStage STAGES[GL_STAGES] = {
     {"First Flight", "Fly one clean lap.", ST_TIME, 1, 0, 0, 0, 0, 1.25f, 0, 0, 0, 0, {15.0f, 22.0f, 27.0f}},
-    {"Hoop Rhythm", "Off-center hoops cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {12.0f, 15.5f, 18.5f}},
+    {"Hoop Rhythm", "Missed or off-center hoops cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 1.5f, 1.5f, 0, {12.0f, 15.5f, 18.5f}},
     {"Island Lap", "Two laps against the clock.", ST_TIME, 2, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.5f}},
     {"Thermal Rider", "Boost is off. Ride the thermals.", ST_TIME, 1, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {16.0f, 19.5f, 22.5f}},
     {"Duel: The Ace", "Beat a rival who flies a perfect line.", ST_DUEL, 2, 1, 1, STYLE_ACE, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.0f}},
     {"Star Hunt", "Each missed star costs 5 s.", ST_STARS, 1, 0, 0, 0, 0, 1.0f, 0, 0, 0, 5.0f, {10.0f, 13.5f, 16.5f}},
     {"Narrow Hoops", "Small hoops. A miss costs 4 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.65f, 0, 4.0f, 0, 0, {11.5f, 16.5f, 21.0f}},
-    {"Slalom", "Weave through offset hoops.", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {17.0f, 22.0f, 25.5f}},
+    {"Slalom", "Weave through offset hoops.", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {16.8f, 21.8f, 25.2f}},
     {"Pure Lines", "Two laps, no boost.", ST_TIME, 2, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {16.0f, 19.0f, 22.0f}},
-    {"Golden Chain", "Two laps. Off-center hoops cost 2 s.", ST_CHAIN, 2, 0, 0, 0, 0, 1.0f, 0, 0, 2.0f, 0, {11.5f, 14.0f, 16.8f}},
+    {"Golden Chain", "Two laps. Missed or off-center: +2 s.", ST_CHAIN, 2, 0, 0, 0, 0, 1.0f, 0, 2.0f, 2.0f, 0, {11.5f, 14.0f, 16.8f}},
     {"Duel: The Booster", "Outrun an aggressive booster.", ST_DUEL, 2, 1, 2, STYLE_BOOSTER, 0, 1.0f, 0, 0, 0, 0, {18.0f, 23.0f, 26.5f}},
     {"Needle", "Tiny hoops. A miss costs 5 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.5f, 0, 5.0f, 0, 0, {10.0f, 14.0f, 18.0f}},
     {"Grand Tour", "Three laps against the clock.", ST_TIME, 3, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {17.5f, 22.5f, 26.5f}},
@@ -84,7 +84,7 @@ static void ladder_load(void) {
 static void ladder_store(void) {
     ladder_load();
     if (!s_ladder_read) storage_keep(SAVE_STAGES, SAVE_STAGES_UNREAD);
-    s_ladder_read = storage_write(SAVE_STAGES, &s_save, sizeof s_save);
+    storage_write(SAVE_STAGES, &s_save, sizeof s_save);
 }
 
 static bool stage_unlocked(int card) {
@@ -115,18 +115,15 @@ static void layout_views(void) {
 // and the results screen names them); only extra ladder rivals are cast here
 static void cast_pebs(void) {
     int count = peb_sample_count();
-    int used[MAX_PLAYERS], nu = 0;
     for (int i = 0; i < g.n; i++) {
         if (i < g.setup.count) { g.peb[i] = g.setup.peb[i]; continue; }
         int pick = (int)((g.setup.seed * 7u + i * 11u) % (u32)(count > 0 ? count : 1));
         for (int tries = 0; tries < count; tries++) {
             bool dup = false;
-            for (int u = 0; u < nu; u++)
-                if (used[u] == pick) dup = true;
+            for (int j = 0; j < i; j++) dup |= !strncmp(g.peb[j].name, peb_sample(pick)->name, sizeof g.peb[j].name);
             if (!dup) break;
             pick = (pick + 1) % count;
         }
-        used[nu++] = pick;
         g.peb[i] = *peb_sample(pick);
     }
 }
@@ -153,8 +150,8 @@ static void start_race(int stage) {
         snprintf(g.stage_goal, sizeof g.stage_goal, "The full race against the clock, %d laps.", gC.laps);
     }
     if (g.stage >= 0) {
-        // medal targets from the stage pace and this island's lap length
-        for (int m = 0; m < 3; m++) g.target[m] = gC.laps * gC.lap_len / (g.st ? g.st->pace[m] : GP_PACE[m]);
+        // medal targets from the stage pace and the lap of this island's plain course, as the stage page shows them
+        for (int m = 0; m < 3; m++) g.target[m] = gC.laps * g.plain_lap / (g.st ? g.st->pace[m] : GP_PACE[m]);
         test_log("glide: stage %d '%s' laps %d targets bronze %.1f silver %.1f gold %.1f", g.stage, g.stage_name, gC.laps, g.target[0],
                  g.target[1], g.target[2]);
     }
@@ -197,11 +194,14 @@ static void init(const MatchSetup* s) {
     g.solo_menu = g.n == 1 && s->human[0] && !s->party;
     g.fuzz = test_active() && test_get_int("fuzz", 0) != 0;
     int key = test_active() ? test_get_int("stage", -1) : -1;
+    if (key >= 0 || g.solo_menu) {
+        gl_course_build(s->seed, 1.0f, 0.0f);
+        g.plain_lap = gC.lap_len;
+    }
     if (key >= 0) {
         start_race(clampi(key, 0, GL_STAGES));
     } else if (g.solo_menu) {
         // stage select over a slow flyby of the course
-        gl_course_build(s->seed, 1.0f, 0.0f);
         cast_pebs();
         gl_racers_init();
         gl_render_init();
@@ -363,7 +363,7 @@ static void select_draw(void) {
     {
         const GlStage* st = ci > 0 ? &STAGES[ci - 1] : NULL;
         int laps = st && st->laps ? st->laps : gC.laps;
-        float gold = laps * gC.lap_len / (st ? st->pace[2] : GP_PACE[2]);
+        float gold = laps * g.plain_lap / (st ? st->pace[2] : GP_PACE[2]);
         char gb[16], bb[16], line[64];
         gl_format_time(gb, sizeof gb, gold);
         if (s_save.best[ci] > 0) {
@@ -659,7 +659,7 @@ static bool update_inner(void) {
             gl_race_step();
             if (!g.final_lap_music) {
                 for (int i = 0; i < g.n; i++)
-                    if (g.r[i].lap == gC.laps - 1 && !g.final_lap_music) {
+                    if (g.r[i].lap == gC.laps - 1 && (gC.laps > 1 || g.r[i].next_ring >= gC.nrings - 3) && !g.final_lap_music) {
                         g.final_lap_music = true;
                         music_rush(true);
                     }
