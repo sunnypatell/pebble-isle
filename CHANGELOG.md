@@ -37,8 +37,8 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - everybody keeps their seat and their peb between games, parties and trips to the menu, and a peb just made is the one
   its maker plays as
 - [A] plays a game again and [B] goes back to the others
-- the pointer: a third steadier when it rests, half the delay when it moves, and still there at the edge of the screen.
-  one shake counts once, and a soft one counts too
+- the pointer: steadier when the hand rests, quicker when it moves, and still there at the edge of the screen. one shake
+  counts once, and a soft one counts too
 - music: songs count the players in, tighten when a match does, turn up for the last stretch and end on their own last
   chord. bells, coins and fanfares play in tune with them, and the sounds that repeat the most got more takes
 - rivals: the cpu personalities in each game win about as often as each other, no seat has an edge, and normal is a

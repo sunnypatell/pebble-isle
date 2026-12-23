@@ -56,7 +56,7 @@ Drum around the fire and keep it burning.
 
 <img src="./assets/clips/beat.webp" alt="Four drummers stand round a bonfire at night. Sunny plays a solo in the spotlight, then the solo passes round the circle." width="720" height="405">
 
-Strike as each beat reaches your drum: **A** for the center, **B** for the rim. Hold **A** through a roll. Before a song, **1** opens the timing setup for a TV that lags.
+Strike as each beat reaches your drum: **A** for the center, **B** for the rim. Hold **A** through a roll. The drums learn how late your TV is from your first hits. For one that lags more than that, **1** opens a timing setup before the song.
 
 [Bonfire Beat, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/beat.mp4)
 
