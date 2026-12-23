@@ -163,7 +163,7 @@ static float walk(Layer* l, float every, float tau) {
 
 static void behave(Layer* l) {
     float amp = 0, lo = 60, hi = 500;
-    l->t += BLKS;
+    if ((l->t += BLKS) >= 1000) l->t -= 1000;   // whole turns of every rate below; an endless sum slows down and stops
     switch (l->kind) {
         case L_SURF_NEAR: {
             // a wave: swell -> crash -> fizzing wash -> calm, with random spacing and strength
