@@ -70,6 +70,7 @@ ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock 
 ## Screenshots
 
 Captured from the game running in Dolphin, with the owner's own Peb as player one against CPU rivals.
+See every game in motion on the [gameplay page](docs/GAMEPLAY.md).
 
 <table>
 <tr><td width="50%"><img src="./docs/assets/shots/paint.jpg" alt="Paint Panic: four players splat the plaza red, blue, yellow and green, with Sunny in the lead on 31 percent."><br><sub><b>Paint Panic</b></sub></td><td width="50%"><img src="./docs/assets/shots/bumper.jpg" alt="Bumper Bay: Sunny and Rosa fight over the last of a crumbling pontoon, with two rivals already in the bright blue water."><br><sub><b>Bumper Bay</b></sub></td></tr>
