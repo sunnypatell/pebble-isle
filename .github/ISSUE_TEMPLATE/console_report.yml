@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
+name: Played on a real console
+description: How it ran on your Wii or Wii U, good or bad.
+body:
+  - type: input
+    id: console
+    attributes:
+      label: Console
+      description: The model number is on the label underneath.
+      placeholder: Wii RVL-001, PAL
+    validations:
+      required: true
+  - type: dropdown
+    id: picture
+    attributes:
+      label: Picture
+      options:
+        - 480i (composite, the cable in the box)
+        - 480p (component)
+        - 576i at 50 Hz
+        - Wii U over HDMI
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: speed
+    attributes:
+      label: Did it stay smooth
+      options:
+        - Always
+        - Slowed down now and then
+        - Slowed down a lot
+        - Did not start
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: What you played, and where it slowed down
+      placeholder: |
+        Bumper Bay with 4 players, smooth
+        River Run dropped for a second at the big falls
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown in the Homebrew Channel.
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Loading time, Mii import, saves on a card or USB drive, how the pointer felt, a photo of the screen.

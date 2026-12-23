@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Sunny Patel. All rights reserved.
 name: Idea
 description: A game, a mechanic, a Peb Studio option or anything that would make Pebble Isle better.
-labels: ["idea"]
+labels: ["enhancement"]
 body:
   - type: textarea
     id: idea

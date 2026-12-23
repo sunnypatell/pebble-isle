@@ -246,8 +246,9 @@ What keeps it there:
   twelve seconds on a console from launch to title. Nothing streams from the SD card during play.
 - **Memory stays flat.** The largest scene uses 26 MB of the 88, and every game hands all of its share back.
 
-So far the game has only run in Dolphin, and no console has timed it. If you play it on a Wii, an
-[issue](https://github.com/sunnypatell/pebble-isle/issues) saying which model it was and how it ran is very welcome.
+So far the game has only run in Dolphin, and no console has timed it. If you play it on a Wii, please
+[say how it ran](https://github.com/sunnypatell/pebble-isle/issues/new?template=console_report.yml): six short
+questions, and good news is as useful as bad.
 
 ## Architecture
 
