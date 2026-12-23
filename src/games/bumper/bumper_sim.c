@@ -306,11 +306,12 @@ void bb_raft_update(float dt, bool live) {
 
     if (!live) return;
     if (!bb.sudden) {
-        float t0 = bb.shrink_at, t1 = bb.shrink_at + 6.0f;
+        // ring 3 follows ring 4 by six seconds; a small raft starts without ring 4, so it goes first
+        bool small = bb.mode == MODE_LADDER && bb.stage->shape == SHAPE_SMALL;
+        float t0 = bb.shrink_at, t1 = bb.shrink_at + (small ? 0.0f : 6.0f);
         if (bb.round_t >= t0 && bb.round_t >= bb.shrink_t) {
             int k = solid_count(4) ? 4 : (bb.round_t >= t1 ? 3 : -1);
             if (k == 4 && bb.round_t >= t1 && solid_count(3) && rng_f(&bb.rng) < 0.4f) k = 3;
-            if (k < 0 && !solid_count(4) && solid_count(3) == 0 && bb.round_t >= t1 + 10) k = 2;
             if (k >= 0 && pick_and_warn(k)) bb.shrink_t = bb.round_t + (k == 4 ? 0.7f : 0.8f);
             else bb.shrink_t = bb.round_t + 0.5f;
         }
