@@ -33,7 +33,7 @@ static const u32 BUDGET_T[3] = {10000, 4000, 1400};
 // once when a heavy game needs the room and coming back slowly so figures never flicker
 #define FRAME_TRI_CAP 52000.0f
 static float s_room = 8000, s_scene;
-static u32 s_room_frame, s_life_acc, s_life_prev, s_world_mark, s_world_view[4];
+static u32 s_room_frame = 0xfffffff0u, s_life_acc, s_life_prev, s_world_mark, s_world_view[4];
 static int s_room_age;                   // frames this scene has been drawn
 static int s_view, s_nview = 1;
 static const int BUDGET_D[3] = {240, 90, 30};
@@ -3257,15 +3257,6 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
         if (a->kept) {
             if ((s_frame + (u32)me) & fig_every(a, a->dist, A)) continue;
             if (fms > FIG_MS[det]) { s_turn = (u32)k; break; }
-        } else if (fms > FIG_MS[det] * 1.3f && t_used + 4 <= bt && (ndot || d_used < bd)) {
-            // a whole new crowd at a camera cut: the late ones are sprites for a frame
-            dyn_clear(d, sl);
-            d->owner[sl] = -1;
-            a->tier = 4;
-            if (!ndot) d_used++;
-            ndot++;
-            t_used += 4;
-            continue;
         }
         fms += A ? 0.012f : 0.0045f;
         Skel tmp;
