@@ -34,11 +34,11 @@ MATCHES = {
     "rapids": ("River Run", f"{FOUR} game=rapids seed=12 variant=9 bot_skill=2", "5d75c2ad"),
     "beat": ("Bonfire Beat", f"{FOUR} game=beat seed=12 variant=3", "b22cefbe"),
     "toss": ("Tiki Toss", f"{FOUR} game=toss seed=12 bot_skill=2", "3eeb2844"),
-    "puck": ("Pier Puck", f"{FOUR} game=puck seed=12 bot_skill=2", ""),
-    "skiff": ("Harbor Havoc", f"{TWO} game=skiff seed=12 bot_skill=2", ""),
+    "puck": ("Pier Puck", f"{FOUR} game=puck seed=12 bot_skill=2", "b2e6c6d3"),
+    "skiff": ("Harbor Havoc", f"{TWO} game=skiff seed=3 bot_skill=2", "feec6ca0"),
     "bocce": ("Beach Bocce", f"{TWO} game=bocce seed=12 variant=1 bot_skill=2", "edcd9541"),
     "reel": ("Reel Deal", f"{FOUR} game=reel seed=12 variant=1 bot_skill=2", "16e11674"),
-    "spot": ("Spot On!", f"{FOUR} game=spot seed=12 bot_skill=2", ""),
+    "spot": ("Spot On!", f"{FOUR} game=spot seed=12 bot_skill=1", "10a88f46"),
     "studio": ("Peb Studio", "mode=studio studio_demo=1", NO_DIGEST),
     "credits": ("Credits", "mode=flow 'do1=scene:title go:credits scene:credits wait:2 aim:600,80 wait:0.3' "
                 "'do2=draw:645,212 draw:526,124 draw:674,124 draw:555,212 draw:600,80 wait:0.4' "
@@ -50,7 +50,7 @@ MATCHES = {
 # picture: the second to cut
 SHOTS = {
     "paint": 72.3, "bumper": 66.6, "glide": 68.8, "rapids": 15.45, "beat": 54.2, "toss": 57.2,
-    "puck": 42.2, "skiff": 35.2, "bocce": 43.9, "reel": 45.2, "spot": 94.6, "studio": 34.6,
+    "puck": 42.2, "skiff": 27.0, "bocce": 43.9, "reel": 45.2, "spot": 94.6, "studio": 34.6,
 }
 
 
