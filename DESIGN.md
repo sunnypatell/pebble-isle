@@ -14,9 +14,8 @@ it: smooth silhouettes, mip-mapped textures with real detail, crisp type, clean 
 ## the look (v2: grown-up, not childish)
 
 - **clean and believable.** smooth soft shading (the ramp shader with a soft terminator,
-  softness ~0.35+), natural resort lighting, atmospheric fog toward the horizon. no thick
-  cartoon outlines: none on terrain, sea, sky or props; characters get at most a barely-there
-  edge in a darker shade of the part color.
+  softness ~0.35+), natural resort lighting, atmospheric fog toward the horizon. no cartoon
+  outlines anywhere: shape comes from light, shadow and color.
 - **pebs:** grounded proportions (head ~1/3 of height), real but simple limbs, clean minimal
   faces (simple eyes, natural brows, small nose, understated mouth). expressions read clearly
   but stay restrained; big exaggeration is saved for big moments. a cast of everyday people,
@@ -86,7 +85,7 @@ others can choose to play on while a cpu covers for it.
 
 ## structure
 
-- a match is 60 to 120 s. the menus/party flow (src/screens) show the intro card; the game
+- a match is about one to two and a half minutes. the menus/party flow (src/screens) show the intro card; the game
   itself runs countdown, play, the finish banner (~2 s) and then returns `true` from `update`.
 - 1 to 4 participants. cpu slots fill the rest, with skill 0 (easy), 1 (normal) and 2 (hard).
   cpu ai must feel human: reaction delays, imperfect aim scaled by skill, no cheating
@@ -98,7 +97,7 @@ others can choose to play on while a cpu covers for it.
 
 | header | what |
 |---|---|
-| `gfx.h` | gx renderer: camera, viewports (split screen), toon/soft/unlit/textured mesh draws, inverted-hull outlines, procedural mesh builder (`mb_*`), textures, billboards, blob shadows, 3d insets inside ui, `gfx_project` / `gfx_pick_plane` |
+| `gfx.h` | gx renderer: camera, viewports (split screen), toon/soft/unlit/textured mesh draws, procedural mesh builder (`mb_*`), textures, billboards, blob shadows, 3d insets inside ui, `gfx_project` / `gfx_pick_plane` |
 | `draw2d.h` | antialiased 2d: rounded rects, gradients, shadows, circles, rings, stars, images, outlined text, controller glyphs, player pointers |
 | `input.h` | wii remote pads (`g_pad[chan]`): pointer in ui coords, buttons/edges, accel, shake, nunchuk, rumble. synthetic mode for test bots (`sim_*`) |
 | `audio.h` | synthesized sfx + music (`sfx_play`, `music_play`, `music_set_tempo`) |
