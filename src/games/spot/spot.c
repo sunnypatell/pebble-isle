@@ -1003,7 +1003,7 @@ static void draw_world_labels(void) {
     // the lost & found crate gets a small sign
     if (r->rule == R_LOST && G.phase != PH_REVEAL) {
         float x, y, z;
-        if (spot_project(&G.cam, v3(r->hat_pos.x, r->hat_pos.y + 1.2f, r->hat_pos.z), &x, &y, &z))
+        if (spot_project(&G.cam, v3(r->hat_pos.x, r->hat_pos.y + 1.85f, r->hat_pos.z), &x, &y, &z))
             safe_label(300, x, y, "LOST & FOUND", rgb(36, 42, 56), WHITE, 8, 1);
     }
     // winner tags over the found guest

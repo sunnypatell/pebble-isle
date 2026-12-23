@@ -196,7 +196,7 @@ static void build_horse(void) {
 // the two hats that turn up in lost and found, each on a turned wooden head. the hat takes its
 // owner's colour, the stand and the trim do not
 static void build_hats(void) {
-    const GXColor wood = rgb(186, 138, 92), dark = rgb(128, 88, 58);
+    const GXColor wood = rgb(214, 176, 130), dark = rgb(150, 108, 74);
     Mtx m;
     for (int k = 0; k < 2; k++) {
         mb_begin(0);
@@ -235,7 +235,7 @@ static void build_hats(void) {
 
 // a side table with a cloth over it
 static void build_table(void) {
-    const GXColor wood = rgb(168, 118, 76), leg = rgb(116, 80, 54), cloth = rgb(48, 84, 132), band = rgb(238, 230, 212);
+    const GXColor wood = rgb(186, 138, 94), leg = rgb(140, 100, 70), cloth = rgb(244, 238, 224), band = rgb(52, 108, 158);
     for (int k = 0; k < 4; k++) part_box(v3((k & 1 ? 1 : -1) * 0.56f, 0.35f, (k & 2 ? 1 : -1) * 0.24f), v3(0.06f, 0.7f, 0.06f), leg);
     part_box(v3(0, 0.72f, 0), v3(1.3f, 0.05f, 0.64f), wood);
     // the cloth hangs down the front and over both ends
@@ -497,12 +497,12 @@ void spot_scene_fog(void) {
 
 // ---------------------------------------------------------------- dressing
 
-static bool deco_free(V3 p, float d) {
+static bool deco_free(V3 p, float d, float gap) {
     const Round* r = &spot_g.r;
     for (int i = 0; i < r->n; i++)
         if (v3_dist_xz(p, spot_g.m[i].home) < d) return false;
     for (int i = 0; i < s_ndeco; i++)
-        if (v3_dist_xz(p, s_deco[i].pos) < 1.6f) return false;
+        if (v3_dist_xz(p, s_deco[i].pos) < gap) return false;
     // keep the staging clear: the track, the dance floor, the photo steps, the lost and found table
     V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw)), right = v3(fwd.z, 0, -fwd.x), q = v3_sub(p, r->c);
     float x = fabsf(v3_dot(q, right)), z = fabsf(v3_dot(q, fwd));
@@ -532,7 +532,11 @@ static void ring_decos(DecoKind k, int n, float rad, float y, Rng* rng, const GX
         float rr = rad + rng_range(rng, 0, 1.4f);
         V3 p = v3(r->c.x + sinf(a) * rr, y, r->c.z + cosf(a) * rr);
         if (k != DECO_BUOY && world_island_height(p.x, p.z) < y - 0.6f) continue;
-        if (!deco_free(p, 1.2f)) continue;
+        // a towel needs level sand from end to end
+        bool level = true;
+        for (int q = 0; q < 4 && k == DECO_TOWEL; q++) level &= fabsf(world_island_height(p.x + (q < 2 ? q * 2 - 1 : 0), p.z + (q > 1 ? q * 2 - 5 : 0)) - y) < 0.05f;
+        if (!level) continue;
+        if (!deco_free(p, 1.2f, k == DECO_TOWEL ? 2.1f : k == DECO_BUOY ? 4.0f : 1.6f)) continue;
         add_deco(k, p, rng_range(rng, 0, TAU_F), pal[rng_int(rng, npal)]);
         placed++;
     }
@@ -552,7 +556,7 @@ void spot_scene_round_setup(void) {
             ring_decos(DECO_UMBRELLA, 3, area + 1.2f, r->ground, &rng, stripes, ARRAY_LEN(stripes));
             if (r->towels) ring_decos(DECO_TOWEL, 3, area + 0.6f, r->ground, &rng, stripes, ARRAY_LEN(stripes));
             break;
-        case V_BAY: ring_decos(DECO_BUOY, 6, area + 1.5f, 0, &rng, stripes, 1); break;
+        case V_BAY: ring_decos(DECO_BUOY, 4, area + 1.8f, 0, &rng, stripes, 1); break;
         case V_HILL: ring_decos(DECO_FLOWER, 8, area + 0.5f, r->ground, &rng, flowers, ARRAY_LEN(flowers)); break;
         case V_PLAZA:
             // paving grows no flowers: here they come in planters, set square to the camera
@@ -645,6 +649,11 @@ static void draw_ground_ring(V3 p, float rad, GXColor c) {
 void spot_scene_draw_props(float t) {
     const Round* r = &spot_g.r;
     Mtx m;
+    // the island and the people keep their colours in shade: fill these props' dark sides to match
+    V3 sun;
+    GXColor col, amb;
+    gfx_sun_get(&sun, &col, &amb);
+    gfx_sun(sun, color_scale(col, 0.66f), color_scale(amb, 2.5f));
     for (int i = 0; i < s_ndeco; i++) draw_deco(&s_deco[i], t);
     for (int k = 1; k < r->photo_rows; k++) {
         // painted risers behind the front row
@@ -707,6 +716,7 @@ void spot_scene_draw_props(float t) {
         mtx_trs(m, v3(r->hat_pos.x, r->hat_pos.y + 0.757f, r->hat_pos.z), r->cam_yaw + 0.7f * sinf(t * 0.7f), v3(1.5f, 1.5f, 1.5f));
         spot_scene_draw_hat(m);
     }
+    gfx_sun(sun, col, amb);
 }
 
 // the hat waiting in lost and found, on its stand with the base at the origin of m
