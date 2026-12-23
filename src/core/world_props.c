@@ -1317,7 +1317,7 @@ static void place_landmark_props(void) {
         float a = 0.5f + i * 2.0f;
         add_prop(P_LAMP, h.x + sinf(a) * 7.3f, h.z + cosf(a) * 7.3f, a, 1, i, 0);
     }
-    add_prop(P_BENCH, h.x - 7.2f, h.z + 2.2f, -PI_F * 0.5f, 1, 0, 0);
+    add_prop(P_BENCH, h.x - 6.2f, h.z + 2.0f, -PI_F * 0.5f, 1, 0, 0);
     add_prop(P_VIEWER, h.x - 7.4f, h.z - 2.0f, -PI_F * 0.5f, 1, 0, 0);
     add_prop(P_WINDSOCK, h.x + 3.0f, h.z - 7.6f, 0, 1, 0, 0);
     // lighthouse terrace gate
