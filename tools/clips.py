@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
+# Copyright (c) 2026 Sunny Patel. All rights reserved.
+"""gameplay clips, each one a stretch of a real match, whole frames only.
+
+  python tools/clips.py --fresh        record everything again, then cut every clip
+  python tools/clips.py reel paint     cut these two again
+  python tools/clips.py --sheet reel   a contact sheet with times, for choosing the moments
+
+two cuts of each: a short silent loop for docs/GAMEPLAY.md (docs/assets/clips/<name>.webp) and a
+longer one with the game's own sound for the github release (build/clips/<name>.mp4).
+"""
+import io
+import subprocess
+from PIL import Image
+from gallery import MATCHES, ROOT, credit, footage, run, seconds
+
+LOOPS = ROOT / "docs/assets/clips"
+LONGS = ROOT / "build/clips"
+LOOP_MAX = 2_300_000                     # thirteen of them stay under 30 mb
+LONG_MAX = 9_800_000
+SIZE = (720, 405)
+
+# clip: (first second, length) of the loop, then of the longer cut
+CLIPS = {
+    "paint": ((64.9, 8.0), (60.0, 25.3)),
+    "bumper": ((62.0, 8.2), (45.0, 25.2)),
+    "glide": ((47.3, 8.5), (43.0, 25.0)),
+    "rapids": ((15.3, 8.0), (10.0, 28.0)),
+    "beat": ((52.9, 8.4), (52.8, 26.0)),
+    "toss": ((50.0, 8.0), (38.6, 24.6)),
+    "puck": ((40.0, 8.0), (35.0, 25.0)),
+    "skiff": ((34.9, 8.1), (32.2, 20.0)),
+    "bocce": ((42.9, 7.8), (42.7, 25.0)),
+    "reel": ((38.1, 8.4), (31.0, 28.0)),
+    "spot": ((90.0, 8.0), (80.0, 25.0)),
+    "studio": ((22.0, 8.0), (11.6, 29.6)),
+    "credits": ((10.8, 10.0), (1.9, 23.6)),
+}
+
+
+def ffmpeg(*args, **kw):
+    return subprocess.run(["ffmpeg", "-y", "-v", "error", *map(str, args)], check=True, **kw).stdout
+
+
+def loop(name):
+    (at, secs), _ = CLIPS[name]
+    w, h = SIZE
+
+    def frames(ms):
+        raw = ffmpeg("-ss", at, "-t", secs, "-i", footage(name), "-vf", f"fps=1000/{ms},scale={w}:{h}:flags=lanczos",
+                     "-f", "rawvideo", "-pix_fmt", "rgb24", "-", capture_output=True)
+        return [Image.frombytes("RGB", SIZE, raw[i:i + w * h * 3]) for i in range(0, len(raw), w * h * 3)]
+
+    def pack(ims, ms, quality):
+        # whole frames (kmax=1): storing only what changed leaves stale blocks in skies and water
+        out = io.BytesIO()
+        ims[0].save(out, "WEBP", save_all=True, append_images=ims[1:], duration=ms, loop=0, quality=quality, method=4,
+                    kmax=1, exif=credit(name))
+        return out.getvalue()
+
+    # the smoothest rate that still looks clean, then the best quality that fits
+    for ms in (40, 50, 66):
+        ims = frames(ms)
+        lo, hi, best = (45, 90, pack(ims, ms, 45)) if ms < 66 else (1, 90, b"")
+        if len(best) <= LOOP_MAX:
+            break
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        data = pack(ims, ms, mid)
+        lo, hi, best = (mid, hi, data) if len(data) <= LOOP_MAX else (lo, mid, best)
+    (LOOPS / f"{name}.webp").write_bytes(best)
+    print(f"docs/assets/clips/{name}.webp  {secs:g} s, {1000 / ms:.0f} fps, quality {lo}, {len(best) / 1e6:.2f} mb", flush=True)
+
+
+def long(name):
+    _, (at, secs) = CLIPS[name]
+    raw, log, out = LONGS / f"{name}.raw.mp4", LONGS / name, LONGS / f"{name}.mp4"
+    source = ["-ss", at, "-t", secs, "-i", footage(name)]
+    # the recording carries sd colour, players expect hd colour at this size
+    picture = ["-vf", "fps=60000/1001,scale=1920:1080:flags=lanczos:in_color_matrix=bt601:out_color_matrix=bt709,"
+               "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709,format=yuv420p,"
+               f"fade=in:d=0.25,fade=out:st={secs - 0.5}:d=0.5", "-c:v", "libx264", "-preset", "slow"]
+    sound = ["-af", f"afade=in:d=0.25,afade=out:st={secs - 0.6}:d=0.6", "-c:a", "aac", "-b:a", "160k", "-flags:a", "+bitexact"]
+    ffmpeg(*source, *picture, "-crf", 18, *sound, raw)
+    if raw.stat().st_size > LONG_MAX:
+        rate = int(LONG_MAX * 8 * 0.985 / secs - 165_000)
+        ffmpeg(*source, *picture, "-b:v", rate, "-pass", 1, "-passlogfile", log, "-an", "-f", "null", "-")
+        ffmpeg(*source, *picture, "-b:v", rate, "-pass", 2, "-passlogfile", log, *sound, raw)
+    # copied once more so the file names its author and nothing else
+    ffmpeg("-i", raw, "-c", "copy", "-map_metadata", -1, "-fflags", "+bitexact", "-bsf:v", "filter_units=remove_types=6",
+           "-metadata", f"title=Pebble Isle: {MATCHES[name][0]}", "-metadata", "artist=Sunny Patel",
+           "-metadata", "copyright=(c) 2026 Sunny Patel", "-movflags", "+faststart", out)
+    for scrap in (raw, *LONGS.glob(f"{name}-0.log*")):
+        scrap.unlink()
+    print(f"build/clips/{name}.mp4  {seconds(out):.1f} s, {out.stat().st_size / 1e6:.2f} mb", flush=True)
+
+
+def cut(name):
+    LOOPS.mkdir(parents=True, exist_ok=True)
+    LONGS.mkdir(parents=True, exist_ok=True)
+    loop(name)
+    long(name)
+
+
+if __name__ == "__main__":
+    run(__doc__, CLIPS, cut, jobs=3)
