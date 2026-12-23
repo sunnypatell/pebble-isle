@@ -20,6 +20,9 @@ typedef struct {
     const Skill* k;
     int style, target;
     float think, wx, wz, orbit, err_x, err_z, dodge_t, dodge_x, dodge_z, fire_wait;
+    float via_x, via_z;            // the next point on the way there
+    float side;                    // which way it is going round whatever is ahead
+    float about, about_t;          // coming about: the way it turns, and for how long yet
     float grace;                   // holds fire this long after the start
     float ax, az;                  // smoothed aim point, so a cpu turret swings like a hand on the pointer
     int kind, leg;
@@ -29,6 +32,7 @@ typedef struct {
 } Brain;
 
 static Brain s_br[MAX_BOATS];
+static int s_seen, s_left, s_row;      // what the route grid was made for, how many of its rows are out of date, the last one done
 static const char* STYLE_NAME[ST_COUNT] = {"Hunter", "Sniper", "Trickster", "Brawler"};
 
 const char* ai_style_name(int style) { return STYLE_NAME[clampi(style, 0, ST_COUNT - 1)]; }
@@ -42,10 +46,111 @@ void ai_init(int i, int skill, int style, u32 seed) {
     b->k = &SKILLS[clampi(skill, 0, 2)];
     b->style = style;
     b->target = -1;
-    b->orbit = (i & 1) ? 1.0f : -1.0f;
+    b->orbit = b->side = (i & 1) ? 1.0f : -1.0f;
     b->think = br(b, 0.1f, 0.4f);
     b->ax = g_boat[i].aim_x;
     b->az = g_boat[i].aim_z;
+    s_seen = -1;
+    s_row = 0;
+}
+
+static bool moored(const Boat* o) { return o->alive && (o->kind == BK_GUNBUOY || o->kind == BK_MORTAR); }
+
+static bool within(float dx, float dz, float r) { return dx * dx + dz * dz < r * r; }
+
+// crates, barrels, closed booms and moored craft stop a hull as well as stone does, and a skipper goes round live mines
+static bool hull_fits(const Boat* me, float x, float z, float r) {
+    for (int j = 0; j < g_nboats; j++)
+        if (&g_boat[j] != me && moored(&g_boat[j]) && within(x - g_boat[j].x, z - g_boat[j].z, r + 1.0f)) return false;
+    for (int k = 0; me && k < MAX_MINES; k++)
+        if (g_mine[k].used && g_mine[k].t > MINE_ARM - 0.5f && within(x - g_mine[k].x, z - g_mine[k].z, r + 1.2f)) return false;
+    return arena_has_room(x, z, r);
+}
+
+static bool open_water(const Boat* me, float h, float reach) {
+    float s = sinf(h), c = cosf(h);
+    for (float d = 1.0f; d < reach + 0.9f; d += 0.9f)
+        if (!hull_fits(me, me->x + s * minf(d, reach), me->z + c * minf(d, reach), 0.72f)) return false;
+    return true;
+}
+
+// ---- the way there: the basin on a grid of one unit
+
+#define COLS 28
+#define ROWS 17
+static u8 s_shut[ROWS * COLS];     // cells no hull fits in
+
+static int cell_of(float x, float z) { return clampi((int)(z + ROWS * 0.5f), 0, ROWS - 1) * COLS + clampi((int)(x + COLS * 0.5f), 0, COLS - 1); }
+static float cell_x(int k) { return k % COLS - COLS * 0.5f + 0.5f; }
+static float cell_z(int k) { return k / COLS - ROWS * 0.5f + 0.5f; }
+
+// a row a frame from when a crate goes, a moored craft sinks or a boom moves
+void ai_look_around(void) {
+    int now = g_arena.nobs;
+    for (int i = 0; i < g_arena.nobs; i++) now += g_arena.obs[i].kind == OB_BOOM ? (int)(g_arena.obs[i].yaw * 40) * 1024 : g_arena.obs[i].alive * 64;
+    for (int j = 0; j < g_nboats; j++) now += moored(&g_boat[j]) * 7;
+    if (now != s_seen) s_seen = now, s_left = ROWS;
+    if (s_left <= 0) return;
+    s_left--;
+    s_row = (s_row + 1) % ROWS;
+    for (int k = s_row * COLS; k < (s_row + 1) * COLS; k++) s_shut[k] = !hull_fits(NULL, cell_x(k), cell_z(k), 0.8f);
+}
+
+static bool sees(const Boat* me, float x, float z) {
+    float dx = x - me->x, dz = z - me->z, l = sqrtf(dx * dx + dz * dz);
+    for (float d = 1.0f; d < l; d += 0.5f)
+        if (s_shut[cell_of(me->x + dx * d / l, me->z + dz * d / l)]) return false;
+    return true;
+}
+
+// breadth first from the waypoint back to the boat, then along that as far as it can see
+static void find_way(Brain* b, const Boat* me) {
+    static const s8 DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DZ[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+    static s8 came[ROWS * COLS];
+    static u16 open[ROWS * COLS];
+    b->via_x = b->wx;
+    b->via_z = b->wz;
+    if (sees(me, b->wx, b->wz)) return;
+    memset(came, -1, sizeof came);
+    int goal = cell_of(b->wx, b->wz), here = cell_of(me->x, me->z), n = 1;
+    open[0] = (u16)goal;
+    came[goal] = 8;
+    for (int k = 0; k < n && came[here] < 0; k++) {
+        int x = open[k] % COLS, z = open[k] / COLS;
+        for (int d = 0; d < 8; d++) {
+            int a = x + DX[d], c = z + DZ[d], q = c * COLS + a;
+            if (a < 0 || c < 0 || a >= COLS || c >= ROWS || came[q] >= 0 || (s_shut[q] && q != here)) continue;
+            if (d > 3 && (s_shut[z * COLS + a] || s_shut[c * COLS + x])) continue;
+            came[q] = (s8)d;
+            open[n++] = (u16)q;
+        }
+    }
+    for (int k = here, step = 0; came[k] >= 0 && came[k] < 8; step++) {
+        k -= DZ[came[k]] * COLS + DX[came[k]];
+        if (step && !sees(me, cell_x(k), cell_z(k))) break;
+        b->via_x = cell_x(k);
+        b->via_z = cell_z(k);
+    }
+}
+
+// the open heading closest to the one wanted, but slow to change sides: it goes round things instead of dithering
+static void steer_clear(Brain* b, const Boat* me, float* gx, float* gz, float reach) {
+    static const s8 FAN[] = {0, 1, 2, 3, -1, 4, -2, 5, -3, 6, -4, -5};
+    float want = atan2f(*gx, *gz);
+    for (int k = 0; k < ARRAY_LEN(FAN); k++) {
+        float h = want + FAN[k] * 0.42f * b->side;
+        if (!open_water(me, h, reach)) continue;
+        if (FAN[k] < 0) b->side = -b->side;
+        // a bow lying against something can't swing through it: come about the other way, and see it through
+        float turn = wrap_pi(h - me->h), s = turn > 0 ? 1.0f : -1.0f, l = me->h + s * 0.4f, r = me->h - s * 0.4f;
+        b->about_t -= DT;
+        if (fabsf(turn) < 0.9f) b->about_t = 0;
+        else if (b->about_t <= 0 && !hull_fits(me, me->x + sinf(l), me->z + cosf(l), 0.7f) && hull_fits(me, me->x + sinf(r), me->z + cosf(r), 0.7f)) b->about = -s, b->about_t = 1.4f;
+        if (b->about_t > 0) h = me->h + b->about * 1.3f;
+        *gx = sinf(h);
+        *gz = cosf(h);
+        return;
+    }
 }
 
 // is the straight path between two points free of anything a ball would hit?
@@ -144,26 +249,26 @@ static void think(int i) {
     b->target = pick_target(i);
     b->think = br(b, b->k->think_lo, b->k->think_hi);
     if (b->target < 0) {
-        b->wx = 0;
-        b->wz = 0;
+        b->wx = b->via_x = 0;
+        b->wz = b->via_z = 0;
         return;
     }
     Boat* t = &g_boat[b->target];
     // hold a fighting distance on a slow orbit around the mark
     float keep = b->k->keep * (b->style == ST_SNIPER ? 1.25f : b->style == ST_BRAWLER ? 0.6f : 1.0f) * (b->kind == BK_HUNTER ? 1.6f : 1.0f);
-    float dx = me->x - t->x, dz = me->z - t->z, d = sqrtf(dx * dx + dz * dz) + 1e-4f;
+    float dx = me->x - t->x, dz = me->z - t->z;
     if (br(b, 0, 1) < (b->kind == BK_HUNTER ? 0.3f : 0.15f)) b->orbit = -b->orbit;
     float ang = atan2f(dx, dz) + b->orbit * 0.7f;
     float wx = t->x + sinf(ang) * keep, wz = t->z + cosf(ang) * keep;
     wx = clampf(wx, -ARENA_HX + 2.0f, ARENA_HX - 2.0f);
     wz = clampf(wz, -ARENA_HZ + 2.0f, ARENA_HZ - 2.0f);
-    for (int tries = 0; tries < 4 && arena_point_solid(wx, wz, 1.2f); tries++) {
+    for (int tries = 0; tries < 4 && !hull_fits(me, wx, wz, 1.2f); tries++) {
         wx = clampf(wx + br(b, -3, 3), -ARENA_HX + 2.0f, ARENA_HX - 2.0f);
         wz = clampf(wz + br(b, -3, 3), -ARENA_HZ + 2.0f, ARENA_HZ - 2.0f);
     }
     b->wx = wx;
     b->wz = wz;
-    (void)d;
+    find_way(b, me);
     // aim: lead the mark by its velocity, with a skill-scaled error that refreshes each think
     float mx, mz;
     boat_muzzle(me, &mx, &mz);
@@ -231,14 +336,20 @@ void ai_update(int i, AiOut* out) {
     if (!me->alive) return;
     b->think -= DT;
     if (b->think <= 0) think(i);
-    float dx = b->wx - me->x, dz = b->wz - me->z, d = sqrtf(dx * dx + dz * dz);
-    // never sit still under fire: at the waypoint, keep circling it
+    float dx = b->wx - me->x, dz = b->wz - me->z, d = sqrtf(dx * dx + dz * dz), gx, gz;
     if (d < 1.5f) {
-        dx = -dz * b->orbit + dx;
-        dz = (b->wx - me->x) * b->orbit + dz;
-        d = sqrtf(dx * dx + dz * dz) + 1e-4f;
+        // never sit still under fire: at the waypoint, keep circling it
+        gx = dx - dz * b->orbit;
+        gz = dz + dx * b->orbit;
+        d = sqrtf(gx * gx + gz * gz);
+    } else {
+        gx = b->via_x - me->x;
+        gz = b->via_z - me->z;
+        if (gx * gx + gz * gz < 1.2f) find_way(b, me);
     }
-    float gx = d > 0.3f ? dx / d : 0, gz = d > 0.3f ? dz / d : 0;
+    float gl = sqrtf(gx * gx + gz * gz);
+    gx = gl > 0.3f ? gx / gl : 0;
+    gz = gl > 0.3f ? gz / gl : 0;
     // mission hunters never slow down: a moving target is a hard target
     float throttle = clampf(d / 2.5f, b->kind == BK_HUNTER ? 0.85f : 0.5f + 0.15f * (b->k->dodge > 0.5f), 1.0f);
     // incoming fire beats everything else
@@ -281,18 +392,8 @@ void ai_update(int i, AiOut* out) {
             throttle = maxf(throttle, 0.7f);
         }
     }
-    // feelers ahead keep the bow off the stonework
-    float fx = sinf(me->h), fz = cosf(me->h);
-    float look = 1.6f + me->speed * 0.45f;
-    if (arena_point_solid(me->x + fx * look, me->z + fz * look, 0.6f)) {
-        float lx = me->x + sinf(me->h - 0.8f) * look, lz = me->z + cosf(me->h - 0.8f) * look;
-        float rx = me->x + sinf(me->h + 0.8f) * look, rz = me->z + cosf(me->h + 0.8f) * look;
-        bool lb = arena_point_solid(lx, lz, 0.6f), rb = arena_point_solid(rx, rz, 0.6f);
-        float turn = (!lb && rb) ? -1.2f : (lb && !rb) ? 1.2f : (b->orbit > 0 ? 1.6f : -1.6f);
-        gx = sinf(me->h + turn);
-        gz = cosf(me->h + turn);
-        throttle = maxf(throttle, 0.6f);
-    }
+    steer_clear(b, me, &gx, &gz, b->dodge_t > 0 ? 2.4f : clampf(gl + 0.5f, 1.2f, 3.2f));
+    if (!open_water(me, me->h, 1.6f + me->speed * 0.3f)) throttle = minf(throttle, 0.6f);
     out->dx = gx * throttle;
     out->dz = gz * throttle;
     // swing the aim toward the planned shot like a hand on the pointer
@@ -320,7 +421,7 @@ void ai_update(int i, AiOut* out) {
     if (b->target >= 0 && me->mine_cd <= 0) {
         Boat* t = &g_boat[b->target];
         float rx = t->x - me->x, rz = t->z - me->z, dd = sqrtf(rx * rx + rz * rz);
-        bool behind = (rx * fx + rz * fz) < -0.3f * dd;
+        bool behind = rx * sinf(me->h) + rz * cosf(me->h) < -0.3f * dd;
         float p = b->k->mine_p * (b->style == ST_TRICKSTER ? 1.4f : 1.0f);
         if (behind && dd < 5.5f && br(b, 0, 1) < p * DT * 2.0f) out->mine = true;
     }
@@ -362,7 +463,8 @@ void enemy_update(int i, AiOut* out) {
     out->az = b->az;
     if (!me->alive) return;
     b->think -= DT;
-    if (b->think <= 0) {
+    bool thought = b->think <= 0;
+    if (thought) {
         b->target = pick_target(i);
         b->think = br(b, 0.35f, 0.7f);
         if (b->target >= 0) {
@@ -380,11 +482,15 @@ void enemy_update(int i, AiOut* out) {
     }
     if (b->kind == BK_DINGHY) {
         // a slow beat between its mooring and the turn point
-        float tx = b->leg ? b->px : b->sx, tz = b->leg ? b->pz : b->sz;
-        float dx = tx - me->x, dz = tz - me->z, d = sqrtf(dx * dx + dz * dz);
-        if (d < 1.2f) b->leg ^= 1;
-        out->dx = d > 0.01f ? dx / d * 0.8f : 0;
-        out->dz = d > 0.01f ? dz / d * 0.8f : 0;
+        b->wx = b->leg ? b->px : b->sx;
+        b->wz = b->leg ? b->pz : b->sz;
+        if (thought) find_way(b, me);
+        if ((b->wx - me->x) * (b->wx - me->x) + (b->wz - me->z) * (b->wz - me->z) < 2) b->leg ^= 1;
+        float dx = b->via_x - me->x, dz = b->via_z - me->z, d = sqrtf(dx * dx + dz * dz);
+        steer_clear(b, me, &dx, &dz, clampf(d + 0.5f, 1.2f, 3.2f));
+        float l = sqrtf(dx * dx + dz * dz) + 1e-4f;
+        out->dx = dx / l * 0.8f;
+        out->dz = dz / l * 0.8f;
     } else if (b->kind == BK_MORTAR) {
         float dx = b->sx - me->x, dz = b->sz - me->z;
         out->dx = clampf(dx * 0.3f, -0.5f, 0.5f);

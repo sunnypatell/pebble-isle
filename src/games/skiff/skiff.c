@@ -766,6 +766,7 @@ static bool update(void) {
     }
     pf_begin();
     s_pf_n++;
+    ai_look_around();
     for (int i = 0; i < s_n; i++) {
         player_input(i);
         // the helm and the trigger only answer once the round is on

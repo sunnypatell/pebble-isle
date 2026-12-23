@@ -91,6 +91,8 @@ void arena_current(float x, float z, float* vx, float* vz);
 float arena_shallow(float x, float z);
 // pushes a circle out of solid boat geometry; returns true with the contact normal if it touched
 bool arena_push_circle(float* x, float* z, float r, float* nx, float* nz, int* hit_obs);
+// is a circle clear of everything that stops a boat?
+bool arena_has_room(float x, float z, float r);
 // first obstacle a moving ball touches this step: returns its index (or -1) and the reflect normal
 int  arena_ball_hit(float x, float z, float r, float* nx, float* nz);
 bool arena_point_solid(float x, float z, float pad);
@@ -197,6 +199,7 @@ enum { ST_HUNTER, ST_SNIPER, ST_TRICKSTER, ST_BRAWLER, ST_COUNT };
 typedef struct { float dx, dz, ax, az; bool fire, mine; } AiOut;
 void ai_init(int i, int skill, int style, u32 seed);
 void ai_update(int i, AiOut* out);
+void ai_look_around(void);         // once a frame, before the brains: where a hull has room
 // mission craft: each kind gets its own brain; px/pz is a dinghy's patrol turn point
 void ai_init_kind(int i, int kind, float px, float pz, u32 seed);
 void enemy_update(int i, AiOut* out);

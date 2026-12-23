@@ -220,6 +220,18 @@ bool arena_push_circle(float* x, float* z, float r, float* nx, float* nz, int* h
     return any;
 }
 
+bool arena_has_room(float x, float z, float r) {
+    for (int i = 0; i < g_arena.nobs; i++) {
+        const Obstacle* o = &g_arena.obs[i];
+        float dx = x - o->x, dz = z - o->z, reach = o->r + r, cx, cz;
+        if (!o->alive || !o->solid_boat || dx * dx + dz * dz > reach * reach) continue;
+        bool in;
+        closest(o, x, z, &cx, &cz, &in);
+        if (in || (x - cx) * (x - cx) + (z - cz) * (z - cz) < r * r) return false;
+    }
+    return true;
+}
+
 int arena_ball_hit(float x, float z, float r, float* nx, float* nz) {
     for (int i = 0; i < g_arena.nobs; i++) {
         const Obstacle* o = &g_arena.obs[i];
