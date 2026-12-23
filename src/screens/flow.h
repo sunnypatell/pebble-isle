@@ -85,6 +85,10 @@ V3   life_sea_dir(void);
 void life_cheer(void);
 void life_menu_camera(Camera* c, float t);
 
+// the place and the light of the game picked: behind its card, and round the podium after it
+TimeOfDay venue_time(void);
+void venue_push(float k);           // 0..1: the card's camera sets off for the place
+
 // a game's control lines in one column and one size. t reveals them in turn, still freezes the icons
 void goals_draw(const GameDef* g, float x, float y, float w, float rh, float t, int from);   // solo: the best (0) and the next medal (1)
 void howto_draw(const GameDef* g, float x, float y, float w, float h, float size, float t, float a, bool still);

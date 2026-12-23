@@ -433,11 +433,45 @@ void life_menu_camera(Camera* c, float t) {
     c->zfar = 500;
 }
 
+// where on the island a game is played, and in what light. the drums get dusk: night leaves faces black
+typedef struct { char id[8]; TimeOfDay time; V3 eye, target; } Venue;
+static const Venue VENUES[] = {
+    {"paint",  TIME_DAY,     {-15, 9.5f, 14},     {-40, 4.5f, 4}},
+    {"bumper", TIME_DAY,     {61, 8, 2},          {10, 11, 6}},
+    {"toss",   TIME_GOLDEN,  {60, 5.2f, 46},      {84, 4.2f, 36}},
+    {"glide",  TIME_DAY,     {92, 30, 10},        {-6, 14, -8}},
+    {"spot",   TIME_DAY,     {-18, 8.5f, 17},     {-46, 5, -2}},
+    {"puck",   TIME_DAY,     {88, 6.5f, 46},      {60, 7, 26}},
+    {"skiff",  TIME_SUNSET,  {30, 5, 22},         {56, 7, -20}},
+    {"bocce",  TIME_GOLDEN,  {-3, 3.6f, 36},      {6, 5, 4}},
+    {"reel",   TIME_MORNING, {68, 5, 48},         {92, 4, 22}},
+    {"rapids", TIME_DAY,     {20, 9, 4},          {0, 12, -15}},
+    {"beat",   TIME_SUNSET,  {-6, 3.6f, 35},      {10, 5, 8}},
+};
+
+static const Venue* venue(void) {
+    const char* id = flow_game()->id;
+    for (int i = 0; i < ARRAY_LEN(VENUES); i++) if (!strcmp(VENUES[i].id, id)) return &VENUES[i];
+    return &VENUES[0];
+}
+
+TimeOfDay venue_time(void) { return venue()->time; }
+
+static float s_venue_push;
+void venue_push(float k) { s_venue_push = k; }
+
 // postcard drifts over real landmarks for the screens whose ui covers most of the frame
 static void backdrop_camera(Camera* c, float t) {
     bool pier = !strcmp(app_scene()->name, "players") || !strcmp(app_scene()->name, "standings");
     float sway = sinf(t * 0.035f);
-    if (pier) {
+    if (!strcmp(app_scene()->name, "intro")) {
+        // the place the next game is played at, a slow step closer
+        const Venue* v = venue();
+        V3 d = v3_sub(v->target, v->eye), side = v3_norm(v3(-d.z, 0, d.x));
+        float in = 0.1f * ease_out_cubic(saturate(app_scene_time() / 2.5f)) + 0.22f * s_venue_push;
+        c->eye = v3_add(v3_add(v->eye, v3_scale(d, in - 0.1f)), v3_scale(side, sway * 1.2f));
+        c->target = v3_add(v->target, v3_scale(side, sway * 0.6f));
+    } else if (pier) {
         // from the end of the pier back over the beach to the mountain and its waterfall
         V3 p = world_spot(SPOT_PIER_END);
         c->eye = v3(p.x + 10, p.y + 4.5f, p.z + sway * 5);

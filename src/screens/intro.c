@@ -32,7 +32,7 @@ static void enter(void) {
     s_quit.open = false;
     s_arrow_hot[0] = s_arrow_hot[1] = 0;
     ui_music(MUS_MENU);
-    ui_set_time(TIME_DAY);
+    ui_set_time(venue_time());
 }
 
 // a seat whose remote is gone never holds the others up: the match has a cpu cover for it
@@ -329,7 +329,11 @@ static void draw(void) {
     const MatchSetup* s = &g_flow.setup;
     bool ws = UI_W > 700, modes = variant_shown();
     float t = app_scene_time() * speed(), m = UI_MX;
-    ui_backdrop(0.95f);
+    // everyone is in: the card clears the view and the camera sets off for the place
+    float off = s_go_t < 0 ? 0 : saturate((app_time() - s_go_t - 0.12f) / 0.36f), away = off * off * UI_W;
+    venue_push(off * off);
+    ui_backdrop(0.95f * (1 - 0.7f * off));
+    if (off > 0) d2_safe_exempt(true);
     GXColor c = g->color;
 
     // title bar in the game's color. in a party the round sits to its right
@@ -340,7 +344,7 @@ static void draw(void) {
         snprintf(buf, sizeof buf, last ? "Final game" : "Game %d of %d", g_flow.round + 1, g_flow.length);
         float cw = ui_display_width(last ? "Double points" : buf, 20) + 34, cx = UI_W - m - cw - 8;
         bw = minf(bw, cx - 40);
-        cx += (1 - be) * 60;
+        cx += (1 - be) * 60 + away;
         ui_skew_shadow(cx, by + 8, cw, 36, 8, ba);
         d2_skew_rect(cx, by + 8, cw, 36, 8, ui_fade(UI_DARK, ba));
         ui_display(buf, cx + cw * 0.5f + 4, by + 26, 20, ALIGN_CENTER, ui_fade(WHITE, ba), NO_OUTLINE);
@@ -349,11 +353,11 @@ static void draw(void) {
             ui_display("Double points", cx - 8 + cw * 0.5f + 3, by + 63, 20, ALIGN_CENTER, ui_fade(rgb(80, 48, 0), ba), NO_OUTLINE);
         }
     }
-    float bx = -30 - (1 - be) * bw;
+    float bx = -30 - (1 - be) * bw - away;
     ui_skew_shadow(bx, by, bw + 30, bh, 22, ba);
     d2_skew_rect_grad(bx, by, bw + 30, bh, 22, ui_fade(ui_lighten(c, 0.08f), ba), ui_fade(ui_darken(c, 0.24f), ba));
     d2_skew_rect(bx + bw + 40, by, 11, bh, 22, ui_fade(WHITE, ba));
-    float is = bh - 24, ix = m + (1 - be) * -200, iy = by + 12, tx = ix + is + 18, room = bw - (m + is + 18) - 8;
+    float is = bh - 24, ix = m + (1 - be) * -200 - away, iy = by + 12, tx = ix + is + 18, room = bw - (m + is + 18) - 8;
     d2_rrect(ix, iy, is, is, 5, rgba(255, 255, 255, (u8)(240 * ba)));
     if (ba > 0.5f) g->draw_icon(ix + is * 0.5f, iy + is * 0.5f, is * 0.78f, app_time());
     float ts = 16;
@@ -363,18 +367,20 @@ static void draw(void) {
     ui_display(g->title, tx, by + (lines > 1 ? 30 : 37), ui_display_fit(g->title, lines > 1 ? 42 : 48, room), ALIGN_LEFT, ui_fade(WHITE, ba), NO_OUTLINE);
     ui_wrap_n(pitch, tx + 2, by + (lines > 1 ? 60 : 71), ts, room, 19, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 240), ba), 2);
 
-    if (modes) draw_variant(saturate((t - 0.1f) / 0.25f));
+    if (modes) draw_variant(saturate((t - 0.1f) / 0.25f) * (1 - saturate(off * 2)));
 
     // how to play beside the lineup
     float py = by + bh + 12 + (modes ? MODE_H + 11 : 0), ph = UI_BOTTOM - UI_BTN_H - 12 - py, gap = 12;
     float pa = saturate((t - 0.15f) / 0.25f), pe = ease_out_cubic(pa), lw = ws ? 294 : 194, hw = UI_W - 2 * m - gap - lw;
-    float hx = m - (1 - pe) * 40, lx = m + hw + gap + (1 - pe) * 40;
+    float hx = m - (1 - pe) * 40 - away, lx = m + hw + gap + (1 - pe) * 40 + away;
     ui_panel(hx, py, hw, ph, UI_R, pa);
     ui_target("intro.howto", hx, py, hw, ph);
     ui_tag("How to play", hx, py + 12, pa);
     howto_draw(g, hx, py + 44, hw, ph - 50, 19, t - 0.3f, 1, false);
-    ui_panel(lx, py, lw, ph, UI_R, pa);
-    draw_lineup(lx, py, lw, ph, t);
+    if (lx < UI_W) {
+        ui_panel(lx, py, lw, ph, UI_R, pa);
+        draw_lineup(lx, py, lw, ph, t);
+    }
 
     // prompt
     float qa = saturate((t - 0.5f) / 0.25f), qe = ease_out_cubic(qa);
@@ -394,7 +400,7 @@ static void draw(void) {
     float pulse = 0.84f + 0.16f * sinf(app_time() * 3.0f);
     if (go) ui_display("Here we go", x + w * 0.5f + 5, y + h * 0.5f, 26, ALIGN_CENTER, ui_fade(WHITE, qa), NO_OUTLINE);
     else hud_glyph_text(msg, x + w * 0.5f + 5, y + h * 0.5f, 19, ALIGN_CENTER, ui_fade(WHITE, qa * pulse), NO_OUTLINE);
-    ui_footer(g_flow.party ? "[B] Quit" : "[B] Back");
+    if (!go) ui_footer(g_flow.party ? "[B] Quit" : "[B] Back");
     ui_confirm_draw(&s_quit);
     ui_remote_overlays();
     for (int i = 0; i < s->count; i++)

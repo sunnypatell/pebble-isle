@@ -95,7 +95,6 @@ static void s_enter(void) {
     s_sbtn[0].confirm = true;
     s_snav.fallback = 0;
     ui_music(MUS_MENU);
-    ui_set_time(TIME_DAY);
     int total = 0;
     for (int i = 0; i < g_flow.setup.count; i++) total += g_flow.points[i];
     test_expect(total >= 0, "party points are non-negative");
