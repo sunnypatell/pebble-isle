@@ -938,13 +938,16 @@ static void move_chunk(SeaChunk* ch, int id, int lod) {
     ch->done = n;
 }
 
+static u16 s_foam_fence;
+
 static void move_foam(FoamCell* fc, int id, bool far, float fade, V3 eye) {
     int n = far ? fc->nlo : fc->n, from = 0;
     // the nearest view of the frame decides how strong it is
     if (fc->tick == s_tick && fade <= fc->fade) from = fc->done;
     // far lace can do with every other frame
     if (from >= n || (far && s_tick - fc->tick == 1 && fc->done >= n && ((s_tick + id) & 1))) return;
-    if (fc->tick == s_tick) GX_InvVtxCache();
+    if (fc->tick == s_tick && !from) gfx_fence_wait(s_foam_fence);   // an earlier view still draws these points
+    GX_InvVtxCache();
     float t = g_wt * (1.0f / SURF_T), ka = fade * g_wp.sea_foam.a;
     t -= floorf(t);
     for (int q = from; q < n; q++) {
@@ -1052,6 +1055,7 @@ static void draw_foam(Mtx model, float level) {
         wr_count_tris(f->ntris);
         wr_stat(WS_FOAM, f);
     }
+    s_foam_fence = gfx_fence();
     gfx_cull(GX_CULL_BACK);
 }
 

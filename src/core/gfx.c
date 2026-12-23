@@ -406,6 +406,8 @@ void gfx_init(void) {
     if (g_rmode->viTVMode & VI_NON_INTERLACE) VIDEO_WaitVSync();
 
     void* fifo = pi_alloc(FIFO_SIZE, 32, "gx fifo");
+    // zeroes still in the cache could be written back over the first commands
+    DCFlushRange(fifo, FIFO_SIZE);
     GX_Init(fifo, FIFO_SIZE);
     GX_SetCopyClear(s_clear, GX_MAX_Z24);
     GX_SetViewport(0, 0, g_rmode->fbWidth, g_rmode->efbHeight, 0, 1);
