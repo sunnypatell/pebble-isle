@@ -601,7 +601,7 @@ static void find_furniture(void) {
             // market stall canopy: a vendor behind the counter, shoppers in front of it
             float gy = o->y0 - 2.3f;
             V3 v = local_pt(x, z, o->yaw, 0.3f, -0.2f), s = local_pt(x, z, o->yaw, -0.45f, 1.55f), s2 = local_pt(x, z, o->yaw, 0.65f, 1.7f);
-            seat_add(v.x, gy, v.z, o->yaw, SK_VENDOR, area_of(x, z));
+            seat_add(v.x, maxf(gy, world_island_height(v.x, v.z)), v.z, o->yaw, SK_VENDOR, area_of(x, z));
             seat_add(s.x, world_island_height(s.x, s.z), s.z, o->yaw + PI_F + 0.15f, SK_SHOPPER, area_of(x, z));
             seat_add(s2.x, world_island_height(s2.x, s2.z), s2.z, o->yaw + PI_F - 0.25f, SK_SHOPPER, area_of(x, z));
         } else if (o->kind == WC_BOX && o->y1 - o->y0 > 6.0f && o->hx > 2.0f && o->hx < 2.7f && o->hz > 1.8f && o->hz < 2.15f) {
@@ -3587,14 +3587,18 @@ void world_draw_life(void) {
     draw_towels(lk, &tris, &draws);
     // critters: written first so their cost is known before the people are budgeted
     u64 tc0 = gettime();
+    Dyn* crit[4] = {s_dGull, s_dCrab, s_dFly, s_dFish};
     if (det < 2) {
         write_gulls(cam, lk);
         write_crabs(cam, lk);
         write_flies(cam, lk);
         write_fish(cam);
+    } else {
+        // one left over from a closer picture would hang in the air
+        for (int i = 0; i < 4; i++)
+            for (int s = 0; s < crit[i]->nslot; s++) dyn_clear(crit[i], s);
     }
     s_ms_crit = lerpf(s_ms_crit, ticks_to_microsecs(gettime() - tc0) / 1000.0f, 0.3f);
-    Dyn* crit[4] = {s_dGull, s_dCrab, s_dFly, s_dFish};
     u32 crit_t = 0;
     int crit_d = 0;
     for (int i = 0; i < 4; i++)

@@ -265,10 +265,15 @@ static void villa(V3 p, float yaw, float W, float D, int floors, int style) {
     plinth(xf, 0, W, D, foot);
     wb_box_xf(xf, v3(0, H * 0.5f + 0.06f, 0), v3(W, H, D), 0, wall);
     wb_box_xf(xf, v3(0, 0.2f, 0), v3(W + 0.06f, 0.28f, D + 0.06f), 0, color_scale(wall, 0.86f));
-    // steps down from the door when the plinth is tall on that side
+    // a door high above the slope gets a landing and a solid flight along the wall, down to the grass
     float drop = fy - world_island_height(p.x + sinf(yaw) * (D * 0.5f + 0.9f), p.z + cosf(yaw) * (D * 0.5f + 0.9f));
-    for (int k = 1; k < (int)(drop / 0.2f) && k < 8; k++)
-        wb_box_xf(xf, v3(0, -k * 0.2f, D * 0.5f + 0.42f + k * 0.28f), v3(1.3f, 0.2f, 0.3f), 0, k & 1 ? STONE_B : color_scale(STONE_B, 0.94f));
+    for (int k = 0; drop > 0.4f && k < 24; k++) {
+        float lx = k ? -0.8f - (k - 0.5f) * 0.28f : 0, top = 0.1f - k * 0.2f, lz = D * 0.5f + 0.55f;
+        V3 at = mtx_apply(xf, v3(lx, 0, lz));
+        float h = fy + top - world_island_height(at.x, at.z) + 0.4f;
+        if (h < 0.45f) break;
+        wb_box_xf(xf, v3(lx, top - h * 0.5f, lz), v3(k ? 0.28f : 1.6f, h, 1.1f), 0, k & 1 ? STONE_B : color_scale(STONE_B, 0.94f));
+    }
     for (int f = 0; f < floors; f++) {
         float y = f * fh + 1.35f;
         if (f == 0) {
@@ -386,8 +391,11 @@ static void cafe(V3 p, float yaw) {
     wb_box_xf(xf, v3(0, H + 0.6f, D * 0.5f + 0.21f), v3(1.6f, 0.12f, 0.02f), 0, rgb(240, 238, 232));
 }
 
+// level with the shoppers in front: the back goes into the hill
+static float stall_floor(float x, float z, float yaw) { return world_island_height(x + sinf(yaw) * 1.4f, z + cosf(yaw) * 1.4f) + 0.25f; }
+
 static void market_stall(V3 p, float yaw) {
-    float y = ground_max(p.x, p.z, 1.8f), low = ground_min(p.x, p.z, 1.9f);
+    float y = stall_floor(p.x, p.z, yaw), low = ground_min(p.x, p.z, 1.9f);
     Mtx xf;
     mtx_trs(xf, v3(p.x, y, p.z), yaw, v3(1, 1, 1));
     if (g_wb_lod >= 2) {
@@ -427,7 +435,7 @@ static void market_stall(V3 p, float yaw) {
 }
 
 static const struct { float a, r; int kind; float w, d; int floors, style; } B[] = {
-        {0.72f, 20.4f, 0, 4.6f, 3.6f, 1, 0}, {-0.45f, 20.6f, 0, 4.2f, 3.8f, 2, 1}, {-1.3f, 20.4f, 0, 5.0f, 3.6f, 1, 2},
+        {0.72f, 20.4f, 0, 4.6f, 3.6f, 1, 0}, {-0.85f, 20.4f, 0, 5.0f, 3.6f, 1, 2},
         {-2.05f, 20.6f, 0, 4.4f, 3.8f, 2, 3}, {1.85f, 20.8f, 1, 0, 0, 0, 0}, {2.62f, 17.1f, 2, 0, 0, 0, 0},
         {3.2f, 21.6f, 0, 4.2f, 3.6f, 2, 4},
 };
@@ -518,7 +526,7 @@ int wb_town_casters(WCaster* o, int max, const u16* site) {
             y0 = fy - 1;
         } else {
             // market stall: the striped canopy and the counter
-            float y = ground_max(x, z, 1.8f);
+            float y = stall_floor(x, z, yaw);
             o[n++] = (WCaster){v3(x, 0, z), 0, 0, y + 2.3f, y + 2.75f, 1.75f, 1.2f, yaw, 0.9f, WC_BOX, site[i]};
             if (n < max) o[n++] = (WCaster){v3(x + sinf(yaw) * 0.7f, 0, z + cosf(yaw) * 0.7f), 0, 0, y, y + 1.0f, 1.45f, 0.25f, yaw, 1.0f, WC_BOX, site[i]};
             continue;

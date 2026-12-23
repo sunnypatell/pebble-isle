@@ -1279,7 +1279,7 @@ static void place_landmark_props(void) {
             float a = GATES[i] + s * 0.17f;
             add_prop(P_LAMP, c.x + sinf(a) * 16.0f, c.z + cosf(a) * 16.0f, a, 1, i, 0);
         }
-    static const float BENCH_A[] = {-0.1f, -0.9f, -1.75f, 1.62f, 2.25f, 2.7f};
+    static const float BENCH_A[] = {-0.1f, -1.12f, -1.75f, 1.62f, 2.25f, 2.87f};
     for (int i = 0; i < ARRAY_LEN(BENCH_A); i++) {
         float a = BENCH_A[i];
         add_prop(P_BENCH, c.x + sinf(a) * 16.1f, c.z + cosf(a) * 16.1f, a + PI_F, 1, i, 0);
