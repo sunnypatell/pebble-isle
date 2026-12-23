@@ -466,8 +466,12 @@ static void far_cards(V3 c, float hw, float hh, float yaw, int n, GXColor col, f
     }
 }
 
+static void fir(V3 p, float yaw, float s, u32 seed, int cards) {
+    far_cards(v3_add(p, v3(0, 2.45f * s, 0)), 1.72f * s, 2.5f * s, yaw, cards, wb_vary(rgb(92, 142, 86), seed, 0.12f), 0.504f, 0.004f, 0.996f, 0.996f);
+}
+
 static void far_leaves(V3 p, u8 kind, float yaw, float s, u32 seed) {
-    if (kind == 0) far_cards(v3_add(p, v3(0, 2.45f * s, 0)), 1.72f * s, 2.5f * s, yaw, 3, wb_vary(rgb(92, 142, 86), seed, 0.12f), 0.504f, 0.004f, 0.996f, 0.996f);
+    if (kind == 0) fir(p, yaw, s, seed, 3);
     else if (kind == 1) {
         GXColor g = wb_vary(rgb(138, 180, 88), seed, 0.14f);
         far_cards(v3_add(p, v3(0, 3.05f * s, 0)), 2.15f * s, 1.85f * s, yaw, 3, g, 0.0f, 0.02f, 0.5f, 0.46f);
@@ -853,7 +857,7 @@ void world_draw_buoy(Mtx xf, float bob) {
 
 #define REG 11
 #define REG_SIZE (-2.0f * WT_X0 / REG)
-typedef struct { Mesh* big; Mesh* far; Mesh* xfar; Mesh* small; Mesh* grass; Mesh* canopy; Mesh* rocks; Mesh* rocks_far; Mesh* trunks; Mesh* trees; Mesh* core[2]; WBox box, sbox, gbox; f32* cbase; float* cw; float* cph; u32 seen; } Region;
+typedef struct { Mesh* big; Mesh* far; Mesh* xfar; Mesh* small; Mesh* grass; Mesh* canopy; Mesh* rocks; Mesh* rocks_far; Mesh* trunks; Mesh* trees; Mesh* firs; Mesh* core[2]; WBox box, sbox, gbox; f32* cbase; float* cw; float* cph; u32 seen; } Region;
 static Texture s_tex_grass_card;
 static Region s_reg[REG * REG];
 
@@ -905,38 +909,6 @@ static void add_prop(PropKind k, float x, float z, float yaw, float s, u32 seed,
     if (k == P_ROCK) s_nrocks++;
 }
 
-// conifer: a straight trunk under four layered skirts whose rims are jagged and drooping
-static void pine_geo(V3 p, float yaw, float s, u32 seed, bool lod) {
-    GXColor g = wb_vary(rgb(46, 84, 52), seed, 0.12f);
-    if (lod) return;
-    wb_pole(v3_add(p, v3(0, -0.2f, 0)), v3_add(p, v3(0, 1.6f * s, 0)), 0.18f * s, 0.11f * s, 6, rgb(98, 76, 58), rgb(110, 86, 64), false);
-    // four drooping tiers with jagged rims, smooth-shaded: light tips, dark heart and underside
-    const int N = 12;
-    for (int k = 0; k < 4; k++) {
-        float y0 = (0.85f + k * 1.0f) * s, r = (1.75f - 0.36f * k) * s, hgt = (1.55f - 0.12f * k) * s;
-        GXColor tc = wb_vary(color_scale(g, 0.92f + 0.05f * k), wt_hash(k, (int)seed), 0.05f);
-        u16 apex = mb_vert(v3_add(p, v3(0, y0 + hgt, 0)), v3(0, 1, 0), color_lerp(tc, rgb(120, 150, 90), 0.18f));
-        u16 rim0 = mb_count();
-        for (int i = 0; i < N; i++) {
-            float a2 = yaw + k * 0.4f + TAU_F * i / N, rr = (i & 1) ? r * 0.72f : r;
-            V3 d = v3(sinf(a2), 0, cosf(a2));
-            V3 pos = v3_add(p, v3(d.x * rr, y0 - ((i & 1) ? 0 : 0.22f * s), d.z * rr));
-            V3 nrm = v3_norm(v3_add(v3_scale(d, 0.75f), v3(0, 0.65f, 0)));
-            mb_vert(pos, nrm, (i & 1) ? color_scale(tc, 0.82f) : color_lerp(tc, rgb(112, 140, 84), 0.25f));
-        }
-        u16 under = mb_vert(v3_add(p, v3(0, y0 + 0.15f * s, 0)), v3(0, -1, 0), color_scale(tc, 0.55f));
-        u16 urim = mb_count();
-        for (int i = 0; i < N; i++) {
-            float a2 = yaw + k * 0.4f + TAU_F * i / N, rr = (i & 1) ? r * 0.72f : r;
-            mb_vert(v3_add(p, v3(sinf(a2) * rr, y0 - ((i & 1) ? 0 : 0.22f * s), cosf(a2) * rr)), v3(0, -1, 0), color_scale(tc, 0.62f));
-        }
-        for (int i = 0; i < N; i++) {
-            mb_tri(apex, rim0 + i, rim0 + (i + 1) % N);
-            mb_tri(under, urim + (i + 1) % N, urim + i);
-        }
-    }
-}
-
 // broadleaf: a tapered trunk with two limbs; its canopy is built separately as leaf cards
 static void tree_trunk(V3 p, float yaw, float s, bool lod) {
     GXColor bark = rgb(104, 84, 64), bark2 = rgb(122, 100, 76);
@@ -978,6 +950,44 @@ static void tree_canopy(V3 p, float yaw, float s, u32 seed, float* sway_w, float
             }
         }
     }
+    *nv = mb_count();
+}
+
+// a shrub: three clumps of the same leaves, every third one in flower
+static void bush_canopy(V3 p, float yaw, float s, u32 seed, float* sway_w, float* sway_ph, int* nv) {
+    static const float CL[3][4] = {{0, 0.38f, 0, 0.66f}, {0.4f, 0.26f, 0.12f, 0.46f}, {-0.3f, 0.24f, 0.32f, 0.42f}};
+    GXColor g = wb_vary(rgb(98, 140, 66), seed, 0.16f);
+    float ph = h01(seed) * TAU_F, cy = cosf(yaw), sy = sinf(yaw);
+    for (int c = 0; c < 3; c++) {
+        V3 cc = v3_add(p, v3((CL[c][0] * cy + CL[c][2] * sy) * s, CL[c][1] * s, (-CL[c][0] * sy + CL[c][2] * cy) * s));
+        float sz = CL[c][3] * s;
+        GXColor col = color_scale(g, c ? 0.86f : 1.0f);
+        for (int q = 0; q < 3; q++) {
+            float a = yaw + c * 1.1f + q * PI_F / 3;
+            V3 ax = v3(sinf(a) * sz, 0, cosf(a) * sz), ay = q == 2 ? v3(cosf(a) * sz, 0.35f * sz, -sinf(a) * sz) : v3(0, sz * 0.8f, 0);
+            V3 n = v3_norm(v3(cosf(a) * 0.3f, 1, -sinf(a) * 0.3f));
+            u16 b = mb_vert_uv(v3_sub(v3_sub(cc, ax), ay), n, color_scale(col, 0.8f), 0.08f, 0.98f);
+            mb_vert_uv(v3_sub(v3_add(cc, ax), ay), n, color_scale(col, 0.8f), 0.98f, 0.98f);
+            mb_vert_uv(v3_add(v3_add(cc, ax), ay), n, col, 0.98f, 0.08f);
+            mb_vert_uv(v3_add(v3_sub(cc, ax), ay), n, col, 0.08f, 0.08f);
+            mb_quad(b, b + 1, b + 2, b + 3);
+        }
+    }
+    if (seed % 3 == 2)
+        for (int i = 0; i < 9; i++) {
+            u32 h = wt_hash(i, (int)seed + 55);
+            float a = TAU_F * (i + 0.6f * h01(h)) / 9, e = 0.35f + 0.9f * h01(h >> 4), r = (0.06f + 0.03f * h01(h >> 9)) * s;
+            V3 n = v3(sinf(a) * cosf(e), sinf(e), cosf(a) * cosf(e)), x = v3(cosf(a) * r, 0, -sinf(a) * r), y = v3_scale(v3_cross(n, v3_norm(x)), r);
+            V3 c = v3_add(p, v3(n.x * 0.6f * s, (0.3f + n.y * 0.55f) * s, n.z * 0.6f * s));
+            GXColor pk = i % 3 ? rgb(214, 92, 138) : rgb(238, 134, 168);
+            // the sheet's solid corner
+            u16 b = mb_vert_uv(v3_sub(c, x), n, pk, 0.02f, 0.02f);
+            mb_vert_uv(v3_sub(c, y), n, pk, 0.02f, 0.02f);
+            mb_vert_uv(v3_add(c, x), n, pk, 0.02f, 0.02f);
+            mb_vert_uv(v3_add(c, y), n, pk, 0.02f, 0.02f);
+            mb_quad(b, b + 1, b + 2, b + 3);
+        }
+    for (int v = *nv; v < mb_count(); v++) { sway_w[v] = 0.03f * s; sway_ph[v] = ph; }
     *nv = mb_count();
 }
 
@@ -1145,8 +1155,8 @@ static void emit_prop(const Prop* p, bool lod) {
     Mtx xf;
     V3 pos = v3(p->x, p->y, p->z);
     s_emit_lod = lod;
-    if (lod && p->kind != P_PALM && p->kind != P_ROCK && p->kind != P_STACK && p->kind != P_BUSH && p->kind != P_PALAPA &&
-        p->kind != P_PINE && p->kind != P_TREE && p->kind != P_UMBRELLA && p->kind != P_LOUNGER && p->kind != P_LIFEGUARD &&
+    if (lod && p->kind != P_PALM && p->kind != P_ROCK && p->kind != P_STACK && p->kind != P_PALAPA &&
+        p->kind != P_TREE && p->kind != P_UMBRELLA && p->kind != P_LOUNGER && p->kind != P_LIFEGUARD &&
         p->kind != P_LAMP && p->kind != P_FLAGPOLE) return;
     switch (p->kind) {
         case P_PALM: {
@@ -1164,10 +1174,7 @@ static void emit_prop(const Prop* p, bool lod) {
             s_rock_lod = false;
             break;
         }
-        case P_BUSH:
-            mtx_trs(xf, v3_add(pos, v3(0, -0.12f, 0)), p->yaw, v3(p->s, p->s, p->s));
-            if (!lod) bush_geo(xf, (int)(p->seed % 3), p->seed, false);
-            break;
+        case P_BUSH: case P_PINE: break;   // leaf cards, in meshes of their own
         case P_FLOWERS: {
             static const GXColor PET[5] = {{236, 118, 136, 255}, {246, 244, 236, 255}, {240, 196, 80, 255}, {170, 128, 214, 255}, {236, 144, 96, 255}};
             for (int i = 0; i < 6; i++) {
@@ -1194,7 +1201,6 @@ static void emit_prop(const Prop* p, bool lod) {
         case P_BARREL: barrel_geo(pos, p->yaw); break;
         case P_VIEWER: viewer_geo(pos, p->yaw); break;
         case P_WINDSOCK: windsock_geo(pos); break;
-        case P_PINE: pine_geo(pos, p->yaw, p->s, p->seed, lod); break;
         case P_TREE: tree_trunk(pos, p->yaw, p->s, lod); break;
         case P_CAFE: cafe_table(pos, p->yaw, p->seed); break;
         case P_UMBRELLA: umbrella_geo(pos, p->yaw, p->seed); break;
@@ -1661,7 +1667,7 @@ static void build_region(int r) {
                     if (p->small != (layer == 1)) continue;
                     bool rock = p->kind == P_ROCK || p->kind == P_STACK, palm = p->kind == P_PALM;
                     if (layer >= 4 ? !(layer == 6 ? palm : rock) : (rock && layer != 3) || (palm && !layer)) continue;
-                    if (layer == 3 && p->kind != P_PALM && p->kind != P_PINE && p->kind != P_TREE && p->kind != P_STACK &&
+                    if (layer == 3 && p->kind != P_PALM && p->kind != P_TREE && p->kind != P_STACK &&
                         p->kind != P_UMBRELLA && p->kind != P_PALAPA && p->kind != P_LIFEGUARD && p->kind != P_FLAGPOLE &&
                         !(p->kind == P_ROCK && p->s > 2.2f)) continue;
                     float px = clampf(p->x, WT_X0, -WT_X0 - 0.01f), pz = clampf(p->z, WT_X0, -WT_X0 - 0.01f);
@@ -1696,18 +1702,27 @@ static void build_region(int r) {
                 vref_mark(v0, mb_count(), p->x, p->z, p->site);
             }
             rg->trees = bake_end();
-            // broadleaf canopies: cutout leaf cards, swayed per vertex while near the camera
+            mb_begin(0);
+            for (int i = 0; i < s_nprops; i++) {
+                Prop* p = &s_props[i];
+                if (p->kind != P_PINE || region_of(p->x, p->z) != r || mb_count() > 60000) continue;
+                u16 v0 = mb_count();
+                fir(v3(p->x, p->y, p->z), p->yaw, p->s, p->seed, 5);
+                vref_mark(v0, mb_count(), p->x, p->z, p->site);
+            }
+            rg->firs = bake_end();
+            // broadleaf canopies and shrubs: cutout leaf cards, swayed per vertex while near the camera
             static float sw[65536], sp[65536];
             mb_begin(0);
             int nv = 0;
             for (int i = 0; i < s_nprops; i++) {
                 Prop* p = &s_props[i];
-                if (p->kind != P_TREE) continue;
+                if (p->kind != P_TREE && p->kind != P_BUSH) continue;
                 float px = clampf(p->x, WT_X0, -WT_X0 - 0.01f), pz = clampf(p->z, WT_X0, -WT_X0 - 0.01f);
                 if (px < x0 || px >= x0 + REG_SIZE || pz < z0 || pz >= z0 + REG_SIZE) continue;
                 if (mb_count() > 60000) break;
                 u16 v0 = mb_count();
-                tree_canopy(v3(p->x, p->y, p->z), p->yaw, p->s, p->seed, sw, sp, &nv);
+                (p->kind == P_TREE ? tree_canopy : bush_canopy)(v3(p->x, p->y, p->z), p->yaw, p->s, p->seed, sw, sp, &nv);
                 vref_mark(v0, mb_count(), p->x, p->z, p->site);
             }
             rg->canopy = bake_end();
@@ -2196,13 +2211,14 @@ void wp_draw(void) {
                 gfx_draw_unlit(pm, id, WHITE);
                 wr_stat(far ? WS_PROPS_FAR : WS_PROPS, pm);
             }
-            if (far && rg->trees->ntris) {
+            Mesh* woods = far ? rg->trees : rg->firs;
+            if (woods->ntris) {
                 gfx_alpha_cutout(true);
                 gfx_cull(GX_CULL_NONE);
-                gfx_draw_tex(rg->trees, id, &s_tex_far, WHITE, false);
+                gfx_draw_tex(woods, id, &s_tex_far, WHITE, false);
                 gfx_cull(GX_CULL_BACK);
                 gfx_alpha_cutout(false);
-                wr_stat(WS_PROPS_FAR, rg->trees);
+                wr_stat(far ? WS_PROPS_FAR : WS_PROPS, woods);
             }
             for (int k = 0; k < 2 && !xfar; k++)
                 if ((!k || !far) && rg->core[k]->ntris) {
