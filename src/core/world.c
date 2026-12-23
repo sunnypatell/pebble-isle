@@ -242,24 +242,42 @@ const WorldPalette* world_palette(int t) { return &PALETTES[clampi(t, 0, TIME_CO
 GXColor world_sky_top(void) { return g_wp.sky_top; }
 GXColor world_sky_horizon(void) { return g_wp.sky_horizon; }
 
+static bool s_sky_due;
+
 void world_draw_sky(void) {
     wr_begin_view();
     // re-assert lighting each frame: games and insets may have changed it
     gfx_sun(g_wp.sun_dir, g_wp.sun_col, g_wp.amb);
+    wr_fog_restore();
+    s_sky_due = true;
+}
+
+// after the ground: the chip never fills the sky it covers
+void world_sky_flush(void) {
+    if (!s_sky_due) return;
+    s_sky_due = false;
+    V3 dir;
+    GXColor col, amb;
+    gfx_sun_get(&dir, &col, &amb);
+    gfx_sun(g_wp.sun_dir, g_wp.sun_col, g_wp.amb);
+    wr_begin_view();
     wk_draw();
     wr_fog_restore();
+    gfx_sun(dir, col, amb);
 }
 
 void world_draw_island(void) {
     wr_begin_view();
     wr_fog_restore();
     wt_draw();
+    world_sky_flush();
     wp_draw();
     world_draw_clutter();
     world_draw_life();
 }
 
 void world_draw_sea(float level) {
+    world_sky_flush();
     wr_begin_view();
     wr_fog_restore();
     ws_draw(level);

@@ -891,15 +891,17 @@ static bool water_vis(const Chunk* ch) { return fr_visible(ch->c, ch->wr); }
 // far enough that its nearest point is well into the haze
 static bool chunk_far(const Chunk* ch) { return v3_dist(ch->c, g_fr.eye) - ch->r * 0.6f > 52.0f; }
 
-void terrain_draw_hills(float alpha) {
+void terrain_draw_hills(float alpha, bool behind) {
     Mtx m;
     mtx_trs(m, g_fr.eye, 0, v3(1, 1, 1));
     gfx_fog_off();
     gfx_blend(BLEND_ALPHA);
-    gfx_depth(false, false);
+    gfx_backdrop(behind);
+    gfx_depth(behind, false);
     gfx_cull(GX_CULL_NONE);
     gfx_draw_unlit(s_hills, m, rgba(255, 255, 255, (u8)(alpha * 255)));
     gfx_cull(GX_CULL_BACK);
+    gfx_backdrop(false);
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
 }

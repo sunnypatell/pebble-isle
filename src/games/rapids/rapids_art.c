@@ -1549,9 +1549,14 @@ void art_update(void) {
     update_mist();
 }
 
-void art_draw_scene(void) {
+void art_draw_scene(bool walled) {
     cost_frame();
     terrain_draw_opaque();
+    if (walled) {
+        world_sky_flush();
+        terrain_draw_hills(1, true);
+        scene_fog();
+    }
     draw_rocks();
     draw_logs_branches();
     draw_scenery();

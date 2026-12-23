@@ -1387,9 +1387,9 @@ static void draw(void) {
     world_draw_sky();
     float open = open_water();
     if (open > 0) world_draw_sea(0.0f);
-    if (open < 1) terrain_draw_hills(1.0f - open);
+    if (open > 0 && open < 1) terrain_draw_hills(1.0f - open, false);
     scene_fog();   // after the sky and the sea, which bring their own haze
-    art_draw_scene();
+    art_draw_scene(open <= 0);
     fx_draw();
     art_draw_effects();
     CSample cs;

@@ -21,7 +21,8 @@ GXColor world_sky_horizon(void);
 
 // draw order for a typical frame: gfx_camera -> world_draw_sky -> opaque stuff
 // (world_draw_island / your arena / characters) -> world_draw_sea -> particles -> 2d
-void world_draw_sky(void);                   // sky dome, sun/moon, clouds; uses the current camera
+void world_draw_sky(void);                   // sky dome, sun/moon, clouds; filled in once the ground is drawn
+void world_sky_flush(void);                  // fills it in now, for scenes that draw no island
 void world_draw_sea(float level);            // ocean to the horizon with waves and shore foam
 void world_draw_island(void);                // the hub island: terrain, palms, huts, pier, lighthouse
 float world_island_height(float x, float z); // terrain height (sea level = 0), for placing things

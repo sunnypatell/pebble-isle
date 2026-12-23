@@ -187,7 +187,7 @@ void art_init(void);
 void art_free(void);
 void art_shadow_pass(void);
 void art_update(void);               // wakes, spray, mist: once per simulation step
-void art_draw_scene(void);           // banks, bed, rocks, props, rafts, water, after the sky
+void art_draw_scene(bool walled);    // banks, bed, rocks, props, rafts, water; walled: the sky and hills too
 void art_draw_effects(void);         // mist, spray, light shafts (after particles)
 void art_raft_pose(int i, int crew, PebPose* out);
 void art_set_crew(int i, const Peb* stern, const Peb* bow);
@@ -208,7 +208,7 @@ float rn_noise2(float x, float y, u32 seed);
 float rn_fbm2(float x, float y, int oct, u32 seed);
 void  terrain_build(void);
 void  terrain_free(void);
-void  terrain_draw_hills(float alpha);
+void  terrain_draw_hills(float alpha, bool behind);   // behind: only where nothing stands yet
 void  terrain_draw_opaque(void);
 void  terrain_draw_water(void);
 void  terrain_draw_falls(void);

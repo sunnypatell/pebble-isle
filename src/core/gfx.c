@@ -521,6 +521,11 @@ void gfx_viewport(float x, float y, float w, float h) {
     GX_SetScissor(ix, iy, (int)(w * sx + 0.5f), (int)(h * sy + 0.5f));
 }
 
+void gfx_backdrop(bool on) {
+    float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
+    GX_SetViewport(s_vp[0] * sx, s_vp[1] * sy, s_vp[2] * sx, s_vp[3] * sy, on ? 1 : 0, 1);
+}
+
 void gfx_viewport_full(void) { gfx_viewport(0, 0, UI_W, UI_H); }
 
 void gfx_viewport_get(float* x, float* y, float* w, float* h) {

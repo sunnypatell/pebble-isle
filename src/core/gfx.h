@@ -34,6 +34,7 @@ typedef struct {
 } Camera;
 
 void gfx_viewport(float x, float y, float w, float h);   // ui units, for split screen
+void gfx_backdrop(bool on);      // while on, everything lands behind whatever is already there
 void gfx_viewport_full(void);
 void gfx_viewport_get(float* x, float* y, float* w, float* h);   // current viewport, ui units
 void gfx_camera(const Camera* cam);  // aspect comes from the current viewport

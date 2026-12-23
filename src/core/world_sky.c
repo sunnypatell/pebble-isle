@@ -621,7 +621,8 @@ void wk_draw(void) {
     float R = clampf(cam->zfar * 0.8f, 20.0f, 1200.0f);
     Mtx m;
     gfx_fog_off();
-    gfx_depth(false, false);
+    gfx_backdrop(true);
+    gfx_depth(true, false);
     gfx_cull(GX_CULL_NONE);
     mtx_trs(m, eye, 0, v3(R, R, R));
     V3 f = v3_norm(v3_sub(cam->target, eye));
@@ -655,7 +656,7 @@ void wk_draw(void) {
     draw_bank(eye, R * 0.95f);
     draw_cirrus(eye, R * 0.9f);
 
-    // clouds: sorted far to near; alpha-tested depth so the island still sorts against them
+    // clouds: sorted far to near
     int order[NCLOUDS];
     float dist[NCLOUDS];
     for (int i = 0; i < NCLOUDS; i++) {
@@ -665,7 +666,6 @@ void wk_draw(void) {
     for (int i = 1; i < NCLOUDS; i++)
         for (int j = i; j > 0 && dist[order[j]] > dist[order[j - 1]]; j--) { int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t; }
     gfx_blend(BLEND_ALPHA);
-    gfx_depth(true, false);
     for (int k = 0; k < NCLOUDS; k++) {
         Cloud* c = &s_clouds[order[k]];
         V3 p = c->p;
@@ -685,6 +685,7 @@ void wk_draw(void) {
         fake.ntris = 10;
         wr_stat(WS_CLOUDS, &fake);
     }
+    gfx_backdrop(false);
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
     wr_fog_restore();
