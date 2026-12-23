@@ -458,6 +458,7 @@ static Mesh* build_ping(void) {
 #define FOAM_RIM  0.8f     // how far foam reaches from the rim of the raft
 #define FOAM_HOLE 0.5f     // and into a hole in the deck
 #define FOAM_IN   0.12f    // it starts that far under the planks
+#define FOAM_HUB  0.35f    // and turns its corners about a point that far in
 #define FOAM_TILE 3.2f     // units of edge per texture repeat
 
 // one more step along a foam edge: a point on the wall and how far the foam reaches from it, joined to the step before
@@ -474,14 +475,16 @@ static void foam_arc(float r, float w, float a0, float a1, int segs, float u0, f
     }
 }
 
-// round a corner, fanning out from one point under the planks
+// round a corner: a fan about a point so far under the planks that nobody sees the lace pinch together there
 static void foam_corner(V3 at, V3 from, V3 to, float u0, float u1) {
-    V3 up = v3(0, 1, 0), in = v3_sub(at, v3_scale(v3_add(v3_norm(from), v3_norm(to)), FOAM_IN));
-    for (int i = 1; i <= 4; i++) {
+    V3 up = v3(0, 1, 0), in = v3_sub(at, v3_scale(v3_add(v3_norm(from), v3_norm(to)), FOAM_HUB));
+    float v = -2.8f * FOAM_HUB / (v3_len(from) + v3_len(to));
+    for (int i = 0; i <= 4; i++) {
         float t = i / 4.0f, a = t * PI_F * 0.5f, u = lerpf(u0, u1, t);
-        u16 q = mb_vert_uv(in, up, WHITE, u, 0), o = mb_vert_uv(v3_add(at, v3_add(v3_scale(from, cosf(a)), v3_scale(to, sinf(a)))), up, WHITE, u, 1);
+        u16 q = mb_vert_uv(in, up, WHITE, u, v), o = mb_vert_uv(v3_add(at, v3_add(v3_scale(from, cosf(a)), v3_scale(to, sinf(a)))), up, WHITE, u, 1);
         mb_quad(q - 2, o - 2, o, q);
     }
+    foam_step(at, to, u1, true);
 }
 
 static Mesh* build_foam_ring(float r, float w, int segs, float tiles) {
@@ -1044,7 +1047,7 @@ static void draw_crowns(void) {
             float r = p->size * (jet ? 0.26f + 0.12f * t : 0.5f + 0.75f * ease_out_cubic(t));
             Mtx m;
             mtx_trs(m, bb_world(p->at), i * 2.1f + jet, v3(r, h, r));
-            gfx_draw_tex(m_crown, m, &s_foam_tex, rgba(255, 255, 255, (u8)(250 * (1 - smoothstep(0.5f, 1, t)))), false);
+            gfx_draw_tex(m_crown, m, &s_foam_tex, rgba(255, 255, 255, (u8)(250 * (jet ? smoothstep(0, 0.3f, t) : 1) * (1 - smoothstep(0.5f, 1, t)))), false);
         }
     }
     gfx_cull(GX_CULL_BACK);
