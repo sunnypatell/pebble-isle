@@ -1179,8 +1179,6 @@ static void draw_boat(int i, float t) {
     mtx_mul(w, m, l);
     gfx_draw(s_m_turret, w, WHITE);
     gfx_gloss(0.0f);
-    // the skipper's sliver of shadow isn't worth a second full character draw
-    if (sil) return;
     // pennant snapping in the breeze
     float flap = sinf(t * 9 + i) * 0.25f + b->speed * 0.04f;
     sk_trs(l, v3(-0.3f, 1.2f, -1.08f), v3(0, flap, 0), v3(1, 1, 1));
