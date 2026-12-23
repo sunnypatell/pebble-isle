@@ -34,10 +34,10 @@ META = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <short_description>Island party games for 1-4 players</short_description>
   <long_description>Eleven pointer party games at an island resort, starring the Pebs.
 Paint Panic, Bumper Bay, Tiki Toss, Sky Hoops, Spot On!, Harbor Havoc, Pier Puck, Bonfire Beat,
-Beach Bocce, River Run and Reel Deal, with a party mode, medals and a solo ladder in every game.
+Beach Bocce, River Run and Reel Deal, with a party mode, medals and a solo challenge in every game.
 Make your own Peb in Peb Studio or bring your Miis, then play solo or with up to three friends.
 
-Controls: Wii Remote pointer + A/B. Saves to sd:/pebble/ (or usb:/pebble/).
+Controls: one Wii Remote for each player. Saves to the pebble folder on an SD card or USB drive.
 
 Copyright (c) 2026 Sunny Patel. All rights reserved. See LICENSE.txt and THIRD_PARTY_NOTICES.md.</long_description>
 </app>
