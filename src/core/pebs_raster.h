@@ -89,13 +89,4 @@ void fr_extra(int kind, const FaceSpec* f, FaceTarget* t);
 enum { FR_FH_STACHE, FR_FH_BEARD, FR_FH_SHORT, FR_FH_GOATEE, FR_FH_CHIN, FR_FH_STRAP, FR_FH_STUBBLE, FR_FH_COUNT };
 void fr_fhair(int kind, bool lip, int w, int h, float yaw, float top, float bottom, uint8_t* rgba);
 
-typedef struct {
-    float ex, ey;           // right eye center is (-ex, ey), left (+ex, ey)
-    float range_x, range_y; // how far a pupil may wander inside the eye
-    bool  open[2];          // which eyes show pupils for this face state
-} FrEyeInfo;
-void fr_eye_info(const FaceSpec* f, FrEyeInfo* out);
-// horizontal tile period for gaze tiles (distance between the eyes)
-float fr_eye_period(int eye_style);
-
 #endif

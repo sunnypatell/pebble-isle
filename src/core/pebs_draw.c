@@ -215,13 +215,12 @@ void lean_draw(const Mesh* m, Mtx model, GXColor tint) {
 #include "mem.h"
 #include "test.h"
 
-static u32 s_mem_used, s_mem_peak;
+static u32 s_mem_used;
 
 void* pebs_alloc(u32 size, u32 align) {
     // pi_alloc zero-fills and stops loudly on exhaustion
     void* p = pi_alloc((size + 31) & ~31u, align < 32 ? 32 : align, "pebs");
     s_mem_used += size;
-    if (s_mem_used > s_mem_peak) s_mem_peak = s_mem_used;
     return p;
 }
 
@@ -232,7 +231,6 @@ void pebs_free(void* p, u32 size) {
 }
 
 u32 pebs_mem_used(void) { return s_mem_used; }
-u32 pebs_mem_peak(void) { return s_mem_peak; }
 
 // ------------------------------------------------------------------ mirrored pairs
 // left and right limbs share one draw: both meshes' vertices sit in one array set and

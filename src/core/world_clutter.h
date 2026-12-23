@@ -17,7 +17,5 @@ bool world_clutter_relight_step(void);   // the last slice of a time change; tru
 
 // what the last world_draw_clutter call submitted (budgets, lab logs)
 void world_clutter_stats(u32* tris, u32* draws);
-// bytes kept after init (meshes, arrays, atlas)
-u32  world_clutter_bytes(void);
 
 #endif

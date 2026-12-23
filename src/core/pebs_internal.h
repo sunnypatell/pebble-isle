@@ -197,9 +197,6 @@ void facial_hair_draw(const Peb* p, PebFace face, int lod, Mtx head_mtx, GXColor
 bool face_init_step(u32 budget_us);     // builds sprites for up to budget_us; true when done
 // studio icons: one feature group on skin (0 eyes, 1 brows, 2 mouth) in a 2d rect, from the sprites
 void face_icon_draw(int kind, const Peb* p, float x, float y, float w, float h, GXColor tint);
-u32 face_sprite_bytes(void);
-u32 face_tris_last_frame(void);
-u32 face_rasters_last_frame(void);
 
 // ---- direct drawing for menus (studio thumbnails): pick lods, no per-instance state
 enum { DRAW_STATELESS = 1, DRAW_BUST = 2, DRAW_SILHOUETTE = 4 };
@@ -234,7 +231,6 @@ u32 pebs_draws_last_frame(void);
 void* pebs_alloc(u32 size, u32 align);
 void  pebs_free(void* p, u32 size);
 u32   pebs_mem_used(void);
-u32   pebs_mem_peak(void);
 void  face_cache_selftest(void);
 
 const char* peb_sample_role(int i);   // "the coach", "grandpa"...

@@ -840,7 +840,6 @@ void world_draw_palm(Mtx xf, float sway) {
 
 void world_draw_rock(Mtx xf, int variant) { gfx_draw(s_rock[variant & 3], xf, WHITE); }
 void world_draw_bush(Mtx xf, int variant) { gfx_draw(s_bush[((variant % 3) + 3) % 3], xf, WHITE); }
-void world_draw_cloud(Mtx xf) { wk_cloud_draw(xf, 0); }
 void world_draw_flower(Mtx xf, GXColor petals) {
     gfx_draw(s_flower_base, xf, WHITE);
     gfx_draw(s_flower_petals, xf, petals);

@@ -40,7 +40,6 @@ enum { SPOT_BEACH, SPOT_PLAZA, SPOT_PIER_END, SPOT_LIGHTHOUSE, SPOT_HILLTOP, SPO
 void world_draw_palm(Mtx xf, float sway);
 void world_draw_rock(Mtx xf, int variant);
 void world_draw_bush(Mtx xf, int variant);
-void world_draw_cloud(Mtx xf);
 void world_draw_flower(Mtx xf, GXColor petals);
 void world_draw_crate(Mtx xf);
 void world_draw_buoy(Mtx xf, float bob);

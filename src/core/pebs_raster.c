@@ -1115,20 +1115,6 @@ void fr_pupil(int style, FaceTarget* t, float cx, float cy) {
     pupil_at(style % FR_EYE_STYLES, cx, cy, 1, NO_SDF);
 }
 
-float fr_eye_period(int style) { return 2 * EYES[style % FR_EYE_STYLES].ex; }
-
-void fr_eye_info(const FaceSpec* f, FrEyeInfo* out) {
-    const EyeStyle* st = &EYES[f->eyes % FR_EYE_STYLES];
-    out->ex = st->ex; out->ey = st->ey;
-    float rx = st->white ? st->rx : st->mrx, ry = st->white ? st->ry : st->mry;
-    out->range_x = fmaxf(0, rx - st->prx) * 0.62f;
-    out->range_y = fmaxf(0, ry - st->pry * 0.6f) * 0.4f;
-    for (int s = 0; s < 2; s++) {
-        EyeState es = eye_state(f, s ? 1 : -1);
-        out->open[s] = es.mode == 0;
-    }
-}
-
 // ------------------------------------------------------------------ sprites
 
 void fr_eye_metrics(int style, FrEyeMetrics* m) {

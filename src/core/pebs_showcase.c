@@ -795,7 +795,7 @@ static void draw(void) {
     u64 t0 = gettime();
     draw_inner();
     float ms = ticks_to_microsecs(gettime() - t0) / 1000.0f;
-    if (ms > 8.0f) test_log("slow draw %.2f ms (page %d, t %.2f, rasters %u)", ms, s_page, s_pt, (unsigned)face_rasters_last_frame());
+    if (ms > 8.0f) test_log("slow draw %.2f ms (page %d, t %.2f)", ms, s_page, s_pt);
 }
 
 static void draw_inner(void) {

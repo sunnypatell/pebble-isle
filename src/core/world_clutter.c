@@ -2089,8 +2089,6 @@ void world_clutter_stats(u32* tris, u32* draws) {
     if (draws) *draws = s_last_draws;
 }
 
-u32 world_clutter_bytes(void) { return s_bytes; }
-
 typedef struct { int cell; float d; u8 lvl, max; } Vis;
 
 // levels: 0 far, 1..4 the first n tiers, decals from level 3

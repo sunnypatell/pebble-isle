@@ -711,9 +711,6 @@ void face_icon_draw(int kind, const Peb* p, float x, float y, float w, float h, 
 
 // ------------------------------------------------------------------ checks
 
-u32 face_tris_last_frame(void) { return 0; }
-u32 face_rasters_last_frame(void) { return 0; }
-u32 face_sprite_bytes(void) { return s_bytes; }
 
 // the sprite set is fixed at boot: drawing every expression of many faces allocates nothing
 void face_cache_selftest(void) {

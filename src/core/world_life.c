@@ -3733,14 +3733,6 @@ void world_life_init(void) {
              ticks_to_microsecs(gettime() - t0) / 1000.0f);
 }
 
-void world_life_stats(u32* tris, u32* draws, float* ms) {
-    if (tris) *tris = s_tris;
-    if (draws) *draws = s_draws;
-    if (ms) *ms = s_ms_upd + s_ms_draw;
-}
-
-u32 world_life_bytes(void) { return s_bytes; }
-
 int world_life_population(void) {
     int n = 0;
     for (int i = 0; i < s_nag; i++) n += agent_active(&L->ag[i]);
