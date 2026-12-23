@@ -793,7 +793,7 @@ static void scoop(int i) {
     crs_sample(s, &c);
     r->vx = c.tx * c.speed;
     r->vz = c.tz * c.speed;
-    popup(i, "+3.0s", rgb(255, 140, 120));
+    popup(i, "+3 s", rgb(255, 140, 120));
     sfx_play(SFX_WHISTLE, 0.35f, 1.3f, 0);
     test_log("rapids: slot %d scooped at s=%.1f, dropped at %.1f", i, r->s, s);
 }
@@ -1391,7 +1391,7 @@ static void draw_tally(float a) {
         text_draw(s_set.peb[i].name, x + 78, ry, 15, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
         char tb[16], buf[16];
         if (r->finished) fmt_time(adjusted_time(i), tb, sizeof tb);
-        else snprintf(tb, sizeof tb, "DNF");
+        else snprintf(tb, sizeof tb, "Out of time");
         text_draw(tb, x + w - 168, ry, 14, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
         snprintf(buf, sizeof buf, "%d", s_pl[i].gates);
         text_draw(buf, x + w - 100, ry, 14, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
@@ -1425,7 +1425,7 @@ static void draw_hud(void) {
             const Raft* r = &g_raft[i];
             if (s_phase >= PH_FINISH) snprintf(lb[i], sizeof lb[i], "%s  %d pts", ordinal(s_pl[i].rank), s_pl[i].pts);
             else if (s_phase == PH_COUNT) snprintf(lb[i], sizeof lb[i], "0 gates");
-            else if (r->penalty > 0) snprintf(lb[i], sizeof lb[i], "%s  +%.0fs", ordinal(s_pl[i].place), r->penalty);
+            else if (r->penalty > 0) snprintf(lb[i], sizeof lb[i], "%s  +%.0f s", ordinal(s_pl[i].place), r->penalty);
             else snprintf(lb[i], sizeof lb[i], "%s  %d gate%s", ordinal(s_pl[i].place), r->gates, r->gates == 1 ? "" : "s");
             labels[i] = lb[i];
             if ((s_phase >= PH_FINISH ? s_pl[i].rank : s_pl[i].place) == 1 && s_phase > PH_COUNT) lead_mask |= 1 << i;

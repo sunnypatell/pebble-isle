@@ -427,7 +427,7 @@ void gl_hud_view(int vi) {
         float t = out_of_time ? g.end_t : g.race_t - r->finish_time;
         float in = ease_out_cubic(t / 0.35f);
         char big[16], tb[16];
-        if (out_of_time) snprintf(tb, sizeof tb, "DNF");
+        if (out_of_time) snprintf(tb, sizeof tb, "Out of time");
         else gl_format_time(tb, sizeof tb, r->finish_time + g.penalty);
         // the finish banner crosses the middle of the screen: stay clear of it
         float cx = v->x + v->w * 0.5f, cy = v->y + v->h * (g.nviews == 1 ? 0.7f : v->y > 0 ? 0.62f : 0.42f);

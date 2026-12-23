@@ -704,7 +704,7 @@ static void medal_panel(void) {
     text_font(FONT_DISPLAY);
     static const char* NAMES[4] = {"NO MEDAL", "BRONZE", "SILVER", "GOLD"};
     text_draw(NAMES[g.medal], x + 130, y + 40, 34, ALIGN_LEFT, with_alpha(WHITE, in), NO_OUTLINE);
-    char tb[16] = "DNF", gb[16], line[64];
+    char tb[16] = "", gb[16], line[64];
     const GlRacer* r = &g.r[0];
     if (r->finished) gl_format_time(tb, sizeof tb, r->finish_time + g.penalty);
     int next = g.medal < 3 ? g.medal : 2;
@@ -804,7 +804,7 @@ static void results(MatchResult* out) {
             if (g.stage <= 0 && gl_flown_by_hand(r) && (best < 0 || gl_centis(t) * 10 < best)) best = gl_centis(t) * 10;
         } else {
             out->score[i] = (int)(r->progress * 100.0f) * MAX_PLAYERS + MAX_PLAYERS - r->place;
-            snprintf(out->label[i], sizeof out->label[i], "DNF");
+            snprintf(out->label[i], sizeof out->label[i], "Out of time");
         }
     }
     out->record_score = best >= 0 ? (600000 - best > 1 ? 600000 - best : 1) : -1;

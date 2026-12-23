@@ -557,7 +557,7 @@ static void pass_ring(GlRacer* r, int i, float dist) {
     if (!perfect && !r->cpu && g.st && g.st->imperfect_penalty > 0) {
         g.penalty += g.st->imperfect_penalty;
         char t[24];
-        snprintf(t, sizeof t, "+%.1f S", g.st->imperfect_penalty);
+        snprintf(t, sizeof t, "+%.1f s", g.st->imperfect_penalty);
         gl_pop(r, t, rgb(255, 140, 110), 0.85f);
     }
     r->boost_meter = minf(1.0f, r->boost_meter + gain);
@@ -626,7 +626,7 @@ static void miss_ring(GlRacer* r, int i) {
     if (g.st && g.st->miss_penalty > 0 && !r->cpu) {
         g.penalty += g.st->miss_penalty;
         char t[24];
-        snprintf(t, sizeof t, "MISS  +%.0f S", g.st->miss_penalty);
+        snprintf(t, sizeof t, "MISS  +%.0f s", g.st->miss_penalty);
         gl_pop(r, t, rgb(190, 196, 210), 0.8f);
     } else {
         gl_pop(r, "MISS", rgb(190, 196, 210), 0.7f);

@@ -303,7 +303,7 @@ void spot_ui_bank(void) {
     }
     if (spot_g.bank_delta != 0 && spot_g.bank_flash > 0) {
         char d[16];
-        snprintf(d, sizeof d, "%+.0fs", spot_g.bank_delta);
+        snprintf(d, sizeof d, "%+.0f s", spot_g.bank_delta);
         float age = 1.0f - spot_g.bank_flash;
         text_font(FONT_DISPLAY);
         hud_popup(x + w + 32, y + h + 24, d, spot_g.bank_delta > 0 ? rgb(120, 230, 150) : rgb(255, 110, 100), age);

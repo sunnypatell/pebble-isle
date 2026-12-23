@@ -1670,8 +1670,8 @@ static void draw_stage_card(void) {
     text_font(FONT_UI);
     text_draw(st->brief, x + 28, y + 126, 19, ALIGN_LEFT, rgba(40, 46, 64, (u8)(200 * a)), NO_OUTLINE);
     d2_rect(x + 28, y + 148, w - 56, 1, rgba(40, 46, 64, (u8)(40 * a)));
-    if (st->nrivals == 0) snprintf(buf, sizeof buf, "GOAL  %.0f%% in %.0fs", st->target, st->time);
-    else snprintf(buf, sizeof buf, "GOAL  win with %.0f%%+ in %.0fs", st->target, st->time);
+    if (st->nrivals == 0) snprintf(buf, sizeof buf, "GOAL  %.0f%% in %.0f s", st->target, st->time);
+    else snprintf(buf, sizeof buf, "GOAL  win with %.0f%%+ in %.0f s", st->target, st->time);
     text_font(FONT_DISPLAY);
     text_draw(buf, x + 28, y + 172, 26, ALIGN_LEFT, with_alpha(ink, a), NO_OUTLINE);
     text_font(FONT_UI);
