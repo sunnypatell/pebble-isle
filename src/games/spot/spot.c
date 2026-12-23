@@ -366,7 +366,7 @@ static void begin_reveal(int winners, int found) {
         G.bank_flash = 1;
         G.cleared++;
         if (G.solves < ARRAY_LEN(G.solve_times)) G.solve_times[G.solves++] = G.hunt_t;
-        if (tag) popup(0, fx, fy - 10, tag, rgb(255, 230, 140));
+        if (tag && G.cleared % 5) popup(0, fx, fy - 10, tag, rgb(255, 230, 140));
         if (G.cleared % 5 == 0) sfx_play(SFX_FANFARE, 0.8f, 1, 0);
         if (test_active())
             test_log("spot solve level=%d rule=%s t=%.2f bank=%.1f bonus=%.0f diff=%.2f n=%d", G.level, spot_rule_name(r->rule),
@@ -521,19 +521,25 @@ static void read_players(void) {
 
 // ---------------------------------------------------------------- camera
 
+static bool fanfare_on(void) { return G.phase == PH_REVEAL && G.solo && G.winner_mask && G.cleared % 5 == 0; }
+
 static void update_camera(void) {
     Round* r = &G.r;
     if ((G.phase == PH_REVEAL || G.phase == PH_TIMEUP) && (G.found >= 0 || G.r.rule != R_COUNT)) {
         int f = G.found >= 0 ? G.found : r->target;
         if (f < 0) { G.cam = r->cam; return; }
         V3 fc = spot_member_center(&G.m[f]);
-        float dist = 6.0f;
-        if (r->rule == R_TWINS && r->twin >= 0) {
+        float dist = 6.0f, drop = 0;
+        // the banner of every fifth stage crosses the middle of the picture: the guest stands below it
+        if (fanfare_on()) drop = 1.25f;
+        else if (r->rule == R_TWINS && r->twin >= 0) {
             V3 o = spot_member_center(&G.m[f == r->target ? r->twin : r->target]);
             float sep = v3_dist(fc, o);
             fc = v3_lerp(fc, o, 0.5f);
-            dist = maxf(6.0f, sep * 1.3f + 2.0f);
+            dist = maxf(6.0f, sep * 1.5f + 2.3f);
+            drop = -0.05f * dist;   // the nearer twin clears the stage chip at the bottom
         }
+        if (G.phase == PH_TIMEUP) drop -= 0.35f;   // the result card lies across the lower half
         fc.y += 0.15f;
         V3 dir = v3_sub(G.cam_from.eye, fc);
         dir.y = 0;
@@ -550,6 +556,8 @@ static void update_camera(void) {
         float out = sqrtf(maxf(0.1f, 1.0f - up * up)) * 1.0f;
         z.eye = v3(fc.x + sinf(yaw) * dist * out, fc.y + dist * up, fc.z + cosf(yaw) * dist * out);
         z.target = fc;
+        z.eye.y += drop;
+        z.target.y += drop;
         float e = ease_in_out(saturate(G.pt / 1.0f));
         G.cam.eye = v3_lerp(G.cam_from.eye, z.eye, e);
         G.cam.target = v3_lerp(G.cam_from.target, z.target, e);
@@ -1209,7 +1217,7 @@ static void draw_inner(void) {
     if (G.phase == PH_HUNT || G.phase == PH_COUNT || G.phase == PH_REVEAL)
         spot_ui_reminder(G.phase == PH_COUNT ? saturate(G.pt / 0.3f) : G.phase == PH_REVEAL ? 1 - saturate((G.pt - 1.6f) / 0.4f) : 1);
     spot_ui_shuffle_hint();
-    float btn_a = G.phase == PH_HUNT ? 1 : G.phase == PH_COUNT ? saturate(G.pt / 0.4f) : G.phase == PH_REVEAL ? 1 - saturate((G.pt - 1.8f) / 0.4f) : 0;
+    float btn_a = G.phase == PH_HUNT ? 1 : G.phase == PH_COUNT ? saturate(G.pt / 0.4f) : G.phase == PH_REVEAL ? 1 - saturate((G.pt - (fanfare_on() ? 0.2f : 1.8f)) / 0.4f) : 0;
     spot_ui_buttons(btn_a);
     draw_scores();
     spot_ui_bank();

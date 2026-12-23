@@ -534,6 +534,19 @@ static void add_deco(DecoKind k, V3 p, float yaw, GXColor c) {
     s_ndeco++;
 }
 
+// from the hunt camera two posts in one line read as a single post with two lamps
+static bool lamp_in_line(V3 p) {
+    const Camera* cam = &spot_g.r.cam;
+    float x, y, z, ox, oy, oz;
+    if (!spot_project(cam, v3(p.x, p.y + 2.12f, p.z), &x, &y, &z)) return false;
+    for (int i = 0; i < s_ndeco; i++) {
+        const Deco* d = &s_deco[i];
+        if (d->kind != DECO_LANTERN || !spot_project(cam, v3(d->pos.x, d->pos.y + 2.12f, d->pos.z), &ox, &oy, &oz)) continue;
+        if (fabsf(x - ox) < 48) return true;
+    }
+    return false;
+}
+
 // props go around the back and sides of the crowd so they frame it without hiding anyone
 static void ring_decos(DecoKind k, int n, float rad, float y, Rng* rng, const GXColor* pal, int npal) {
     const Round* r = &spot_g.r;
@@ -548,6 +561,7 @@ static void ring_decos(DecoKind k, int n, float rad, float y, Rng* rng, const GX
         for (int q = 0; q < 4 && k == DECO_TOWEL; q++) level &= fabsf(world_island_height(p.x + (q < 2 ? q * 2 - 1 : 0), p.z + (q > 1 ? q * 2 - 5 : 0)) - y) < 0.05f;
         if (!level) continue;
         if (!deco_free(p, 1.2f, k == DECO_TOWEL ? 2.1f : k == DECO_BUOY ? 4.0f : 1.6f)) continue;
+        if (k == DECO_LANTERN && lamp_in_line(p)) continue;
         add_deco(k, p, rng_range(rng, 0, TAU_F), pal[rng_int(rng, npal)]);
         placed++;
     }
