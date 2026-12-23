@@ -148,7 +148,7 @@ static void draw_shot_panel(void) {
 // ---------------------------------------------------------------- top-left: the end and the point
 
 static void draw_status(void) {
-    if (G.phase == PH_INTRO || G.phase == PH_FINISH || G.phase == PH_TALLY || G.phase == PH_DONE) return;
+    if (G.phase == PH_INTRO || G.phase == PH_FINISH || G.phase == PH_TALLY) return;
     // the stage's own card says the same while it is up
     if (G.phase == PH_BRIEF && G.pt < 2.3f) return;
     float x = UI_SAFE_X + 6, y = UI_SAFE_Y + 6, w = 250, h = 54;

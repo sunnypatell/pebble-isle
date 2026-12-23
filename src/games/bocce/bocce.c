@@ -581,6 +581,11 @@ static void aim_input(Player* P, const Pad* pad) {
     P->yaw_goal = atan2f(P->aim.x - P->at.x, P->aim.z - P->at.z);
     P->yaw = approach_angle(P->yaw, P->yaw_goal, 10.0f);
     plan_power(P);
+    if (!pad->connected) {
+        // a remote that drops out mid-swing has not let go of the ball
+        reset_throw_state(P);
+        return;
+    }
     bool a = (pad->held & BTN_A) != 0, b = (pad->held & BTN_B) != 0;
     // A: hold to run the needle up and back, release on the mark
     if (!P->swinging && !P->charging && (pad->down & BTN_A)) {
@@ -1105,12 +1110,10 @@ static bool update(void) {
             break;
         case PH_FINISH:
             phys_step();
-            if (G.pt >= FINISH_TIME) {
-                G.phase = PH_DONE;
-                return true;
-            }
+            // the last card stays up through the fade
+            if (G.pt >= FINISH_TIME) return true;
             break;
-        default: return true;
+        default: break;
     }
     scene_update();
     update_audio();
@@ -1465,7 +1468,6 @@ static void results(MatchResult* r) {
              "tapes=%d match_s=%.1f",
              G.n, first, STYLE_NAME[G.pl[first].style], G.pl[0].score, G.pl[1].score, G.pl[2].score, G.pl[3].score,
              second >= 0 ? G.pl[first].score - G.pl[second].score : 0, G.lead_changes, s_swings, G.ends, s_throws_total, s_slowmo_n, s_tapes_n, G.time);
-    extern int g_phys_forced, g_phys_forced_state;
     test_log("bocce budget: tris_peak=%u draws_peak=%u forced_settles=%d (last %x)", (unsigned)s_tris_peak, (unsigned)s_draws_peak, g_phys_forced, g_phys_forced_state);
     if (G.ladder) test_log("bocce ladder result: cleared=%d reached=%d", G.cleared, G.stage + 1);
     if (s_pause_at > 0) test_expect(s_pause_step == 4, "pause script stopped at step %d", s_pause_step);

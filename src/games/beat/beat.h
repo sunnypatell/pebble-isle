@@ -139,7 +139,7 @@ extern ArtState g_art;
 
 enum { G_PERFECT, G_GREAT, G_GOOD, G_MISS, G_COUNT, G_STRAY = G_COUNT };   // a stray is only ever shown
 enum { WHY_NONE, WHY_CENTER, WHY_RIM };     // a miss by the wrong stroke: what the note wanted
-enum { PH_WAIT, PH_PLAY, PH_OUTRO, PH_CALIB, PH_STAGE, PH_STAGE_END, PH_DONE };
+enum { PH_WAIT, PH_PLAY, PH_OUTRO, PH_CALIB, PH_STAGE, PH_STAGE_END };
 // judgement windows either side of a note, seconds
 #define W_PERFECT 0.035f
 #define W_GREAT   0.070f
@@ -212,6 +212,7 @@ typedef struct {
     bool ladder;
     int stage, stage0, cleared, ladder_total;
     bool stage_won, stage_failed;
+    bool over;                     // the match is done; the last card stays up through the fade
     float out_t;                   // seconds since the song let go, for the camera and the fireworks
     int sparse;                    // guides fade before the drum
     bool perfect_solo;
@@ -251,7 +252,6 @@ void art_free(void);
 void art_update(void);                         // fixed step: embers, smoke, flicker, dancers, fireworks
 void art_burst(int seat, int type, float pow);  // hit juice at a drum
 void art_firework(float pow);                   // launch one shell over the sea
-float art_flicker(void);                       // current fire brightness, ~0.8..1.1
 void art_draw_shadow_casters(void);            // before the frame's first gfx_camera
 void art_draw_scene(void);                     // camera already set: world, circle, fire, pebs
 void art_draw_fire_fx(void);                   // transparent pass: flames, embers, smoke, fireworks

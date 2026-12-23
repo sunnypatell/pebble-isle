@@ -53,7 +53,6 @@ static V3 s_lantern[N_LANTERN];
 static int s_nlantern;
 
 V3 circ_w(V3 p) { return mtx_apply(g_circle, p); }
-float art_flicker(void) { return s_flick; }
 
 // ---------------------------------------------------------------- light
 

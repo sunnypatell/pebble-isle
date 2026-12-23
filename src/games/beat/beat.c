@@ -1257,7 +1257,7 @@ static void outro_or_next(void) {
         end_stage(stage_goal_met());
         return;
     }
-    B.phase = PH_DONE;
+    B.over = true;
     if (test_active()) log_summary();
 }
 
@@ -1375,13 +1375,12 @@ static bool update_inner(void) {
                 if (B.stage_won && B.stage + 1 < (int)N_STAGES) {
                     begin_stage(B.stage + 1);
                 } else {
-                    B.phase = PH_DONE;
+                    B.over = true;
                     if (B.cleared > save_area()->best_stage) save_store();
                     if (test_active()) log_summary();
                 }
             }
             break;
-        case PH_DONE: return true;
         default: break;
     }
     if (B.phase == PH_CALIB) g_art.heat = approach(g_art.heat, 0.3f, 1.0f);
@@ -1392,7 +1391,7 @@ static bool update_inner(void) {
     checks();
     s_prof[7] += prof_ms(c1, c2);
     s_prof[8] += prof_ms(c2, gettime());
-    return B.phase == PH_DONE;
+    return B.over;
 }
 
 // ---------------------------------------------------------------- camera and drawing

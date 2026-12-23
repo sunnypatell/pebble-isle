@@ -116,6 +116,7 @@ int   court_surface(float x, float z);
 bool  court_inside(float x, float z, float r);   // between the ropes, past the short line, short of the log
 
 void phys_reset(void);
+extern int g_phys_forced, g_phys_forced_state;   // balls stopped by force, for the log
 void phys_set_obstacle(bool on, float x, float z);
 // the trunk at dx along it: how far it bends off its axis and how thick it is there. the drawn wood
 // and the wood the balls hit are the same
@@ -152,7 +153,7 @@ int  pred_ball(void);
 enum { STYLE_LAGGER, STYLE_BOMBER, STYLE_BLOCKER, STYLE_GAMBLER, STYLE_COUNT };
 extern const char* const STYLE_NAME[STYLE_COUNT];
 
-enum { PH_INTRO, PH_BRIEF, PH_WALK, PH_AIM, PH_ROLL, PH_LOOK, PH_MEASURE, PH_TALLY, PH_STAGE, PH_FINISH, PH_DONE };
+enum { PH_INTRO, PH_BRIEF, PH_WALK, PH_AIM, PH_ROLL, PH_LOOK, PH_MEASURE, PH_TALLY, PH_STAGE, PH_FINISH };
 
 typedef struct {
     bool human, bot, autop;
