@@ -58,8 +58,6 @@ static void parse(void) {
     if (!s_nviews) s_views[s_nviews++] = 0;
 }
 
-int wp_props_in_circle(float x, float z, float r);
-
 static void check_invariants(void) {
     static const int LAND[] = {SPOT_BEACH, SPOT_PLAZA, SPOT_LIGHTHOUSE, SPOT_HILLTOP, SPOT_PIER_END};
     for (int k = 0; k < ARRAY_LEN(LAND); k++) {

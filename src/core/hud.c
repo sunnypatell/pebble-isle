@@ -240,7 +240,7 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
 }
 
 bool hud_banner(const char* text, float t, GXColor color) {
-    if (t < 0 || t > 2.2f) return t <= 2.2f && t >= 0;
+    if (t < 0 || t > 2.2f) return false;
     float in = ease_out_cubic(saturate(t / 0.24f)), out = ease_in_cubic(saturate((t - 1.75f) / 0.4f));
     float y = UI_H * 0.42f, h = 112;
     float x = (1 - in) * -UI_W * 1.1f + out * UI_W * 1.1f;

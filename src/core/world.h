@@ -63,7 +63,7 @@ int  world_detail(void);
 // ---- ground detail (world_clutter.c) and island life (world_life.c) ----
 // small things on the ground: stones, shells, driftwood, grass, flowers. drawn by world_draw_island
 void world_clutter_init(void);
-bool world_clutter_init_step(void);          // slices of a few ms; true when finished
+bool world_clutter_init_step(void);          // slices of a few ms; true when finished, and nothing is drawn until then
 void world_draw_clutter(void);
 // people, boats and animals going about their day. drawn by world_draw_island
 void world_life_init(void);

@@ -287,6 +287,12 @@ bool pick_water(float ux, float uy, V3* hit);
 void log_count(const char* what, int i);
 float match_limit(void);
 float time_left(void);
+int  reel_ann(const char** text, GXColor* col, float* t);   // the line being announced; false when there is none
+int  reel_filled(void);                      // requests filled on this ladder
+int  reel_leader(void);
+int  reel_tries(void);
+bool reel_first_intro(void);
+bool reel_front_view(void);                  // the camera faces the anglers
 
 // ladder requests
 enum { RQ_ANY, RQ_SPECIES, RQ_HABITAT, RQ_MINLEN, RQ_RACE, RQ_KINDS, RQ_WEIGHT, RQ_CLEAN, RQ_OLDONE };

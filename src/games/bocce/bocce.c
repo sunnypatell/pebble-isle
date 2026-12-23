@@ -352,8 +352,6 @@ static void end_of_end(void) {
     to_tally();
 }
 
-static void stage_result(bool ok);
-
 static void void_end(const char* why) {
     game_say(why);
     G.end_void = true;

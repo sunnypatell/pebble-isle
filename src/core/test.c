@@ -171,7 +171,6 @@ void test_shot(const char* name) {
     snprintf(s_pending[s_npending++], sizeof s_pending[0], "%03d_%s", s_shots++, name);
 }
 
-void test_finish_now(bool pass, const char* reason);
 void test_frame_begin(void) { s_t0 = gettime(); s_exempt = false; s_in_frame = true; }
 void test_exempt_frame(void) { s_exempt = true; }
 

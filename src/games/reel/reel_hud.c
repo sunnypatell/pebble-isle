@@ -11,13 +11,6 @@
 
 #include <stdio.h>
 
-int reel_ann(const char** text, GXColor* col, float* t);
-int reel_filled(void);
-int reel_leader(void);
-int reel_tries(void);
-bool reel_first_intro(void);
-bool reel_front_view(void);
-
 #define C_PANEL  rgba(252, 252, 250, 240)
 #define C_PANEL2 rgba(236, 239, 243, 240)
 #define C_SOFT   rgb(96, 104, 120)

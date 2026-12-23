@@ -481,7 +481,7 @@ static void build_props(void) {
     u32 s = 0xb0cceu;
     mb_begin(0);
     // side ropes on stakes, sagging between them
-    const int NST = 7;
+    enum { NST = 7 };
     for (int side = -1; side <= 1; side += 2) {
         float x = side * (COURT_HW + 0.02f);
         V3 pts[NST * 6];

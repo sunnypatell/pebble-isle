@@ -1107,8 +1107,6 @@ void wb_build_sailboat(void) {
     Hull h = {4.6f, 1.95f, 0.42f, 0.42f, 0.02f, rgb(42, 74, 112), rgb(244, 244, 240), rgb(42, 74, 112), rgb(120, 56, 52), rgb(184, 154, 116), false};
     wb_hull(&h);
     // cabin with rounded edges and dark ports
-    Mtx m;
-    (void)m;
     wb_box(v3(0, 0.62f, -0.35f), v3(0.95f, 0.42f, 1.35f), 0, rgb(244, 244, 240));
     for (int sd = -1; sd <= 1; sd += 2)
         for (int k = 0; k < 2; k++) wb_box(v3(sd * 0.48f, 0.66f, -0.65f + k * 0.55f), v3(0.02f, 0.1f, 0.28f), 0, rgb(56, 70, 84));

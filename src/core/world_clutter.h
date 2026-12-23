@@ -8,11 +8,7 @@
 // ground detail: pebbles, stone families, shells, driftwood, the wrack line, coconuts and fronds,
 // grass, wildflowers, ferns and reeds. placed once from terrain density fields, baked into static
 // per-cell display lists, relit when the time of day changes.
-void world_clutter_init(void);     // build everything; called once after the island exists
-// the same work in slices of about 7 ms; call every frame until it returns true. world_clutter_init
-// is a loop over it, and drawing before it finishes draws nothing
-bool world_clutter_init_step(void);
-void world_draw_clutter(void);     // called by the island draw, after terrain, with the scene camera set
+// building and drawing it are in world.h
 bool world_clutter_relight_step(void);   // the last slice of a time change; true once every cell shows it
 
 // what the last world_draw_clutter call submitted (budgets, lab logs)

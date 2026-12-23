@@ -11,13 +11,12 @@
 #include <stdlib.h>
 
 // every allocation in the binary (ours, libogc's, newlib's) funnels through newlib's reentrant
-// allocator. the linker wraps its entry points (see LDFLAGS) so the counters below are exact. mallinfo can't be used for this: once the heap spills from mem1 into mem2 it reports the
-// address gap between the two arenas as allocated
+// allocator. the linker wraps its entry points (see LDFLAGS) so the counters below are exact.
+// mallinfo can't be used for this: once the heap spills from mem1 into mem2 it reports the address
+// gap between the two arenas as allocated
 void* __real__malloc_r(struct _reent* r, size_t n);
 void* __real__memalign_r(struct _reent* r, size_t align, size_t n);
 void  __real__free_r(struct _reent* r, void* p);
-extern void __malloc_lock(struct _reent* r);
-extern void __malloc_unlock(struct _reent* r);
 
 static size_t s_live, s_peak;
 static int s_depth;   // >0 while inside the allocator, whose own internal calls must not count

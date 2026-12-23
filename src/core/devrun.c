@@ -88,7 +88,7 @@ static void update(void) {
             test_finish(true, NULL);
         }
         if (test_active()) return;
-        if (!test_active() && s_done_t > 1.0f && input_any_down(BTN_A) >= 0) app_goto_instant(app_scene());
+        if (s_done_t > 1.0f && input_any_down(BTN_A) >= 0) app_goto_instant(app_scene());
         return;
     }
     if (input_any_down(BTN_PLUS) >= 0) s_paused = !s_paused;
