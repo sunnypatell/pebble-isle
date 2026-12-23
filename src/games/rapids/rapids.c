@@ -234,11 +234,23 @@ static float land_height(float x, float z, int* hint) {
     return crs_water_y(s) + maxf(crs_wall_height(s, d), 0.0f);
 }
 
-// no wall or ledge between the eye and any crew
+#define LIP_NEAR  1.0f               // the closest under a ledge a crew has to be in sight
+#define LIP_AHEAD 0.4f               // seconds before a crew goes over that the camera starts to swing up
+// no wall between the eye and any crew, and no ledge above one now or where it is about to land
 static bool cam_sees(const Camera* c) {
+    int eh = (int)(s_cam_s / CDS);
+    float es, ed;
+    crs_project(c->eye.x, c->eye.z, &eh, &es, &ed);
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
         if (!cam_counts(r)) continue;
+        for (int k = 0; k < g_crs.ndrop; k++) {
+            float lip = g_crs.drop[k].s, ahead = r->s + r->speed * LIP_AHEAD;
+            if (es > lip || ahead < lip || r->s > lip + 16.0f) continue;
+            float foot = maxf(r->s < lip || r->air ? ahead : r->s, lip + LIP_NEAR);
+            float y = lerpf(crs_water_y(foot) + 0.7f, c->eye.y, (foot - lip) / (foot - es));
+            if (y < crs_water_y(lip - 0.6f) + 0.1f) return false;
+        }
         int hint = (int)(r->s / CDS);
         V3 a = v3_add(r->p, v3(0, 0.7f, 0));
         for (int k = 1; k < 9; k++) {
@@ -296,17 +308,26 @@ static void update_camera(bool snap) {
         crs_sample(from - 4.0f + k * 1.5f, &cc);
         cave = maxf(cave, cc.cave);
     }
-    // the tightest framing that keeps every crew in the readable band, steeper where land would hide one
-    float want = 1.0f, steep = 0;
+    // the tightest framing that keeps every crew in the readable band, steeper or wider where land would hide one
+    float want = 1.0f, steep = 0, best = 1e9f;
+    int tries = cave > 0.05f ? 1 : 5;
     Camera t;
-    for (int j = 0; j < (cave > 0.05f ? 1 : 4); j++) {
-        steep = j / 3.0f;
-        for (int k = 0; k <= 20; k++) {
-            want = k / 20.0f;
-            cam_place(&t, s_tail, lead, d, want, steep, cave);
+    for (int j = 0; j < tries && best > j * 0.125f; j++) {
+        float st = j / 4.0f;
+        int fit = 0;
+        for (; fit < 20; fit++) {
+            cam_place(&t, s_tail, lead, d, fit / 20.0f, st, cave);
             if (cam_fits(&t)) break;
         }
-        if (cam_sees(&t)) break;
+        if (best > 1e8f) { want = fit / 20.0f; steep = st; }
+        for (int k = fit; k <= 20 && tries > 1 && k / 20.0f + st * 0.5f < best; k++) {
+            cam_place(&t, s_tail, lead, d, k / 20.0f, st, cave);
+            if (!cam_sees(&t)) continue;
+            want = k / 20.0f;
+            steep = st;
+            best = want + st * 0.5f;
+            if (!j && k == fit) tries = 1;
+        }
     }
     if (s_solo) want = minf(want, 0.12f);
     s_zoom = snap ? want : approach(s_zoom, want, want > s_zoom + 0.05f ? 4.0f : 1.2f);
