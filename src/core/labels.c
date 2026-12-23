@@ -26,10 +26,15 @@ typedef struct {
 static Label s_l[MAX_LABELS];
 static int s_n;
 static float s_off[MAX_IDS];       // smoothed vertical displacement per id
+static float s_side[MAX_IDS];      // and sideways, for labels held under a roof
 static u32 s_seen[MAX_IDS];
 static u32 s_frame;
+static float s_roof_l, s_roof_r, s_roof_y;
+static u32 s_roof_frame;
 
 void labels_begin(void) { s_n = 0; s_frame++; }
+
+void labels_roof(float x0, float x1, float y) { s_roof_l = x0; s_roof_r = x1; s_roof_y = y; s_roof_frame = s_frame; }
 
 void labels_add(int id, float ax, float ay, const char* text, GXColor bg, GXColor fg, int priority, float alpha) {
     if (s_n >= MAX_LABELS || alpha <= 0.01f || !text) return;
@@ -57,6 +62,8 @@ void labels_draw(void) {
             if (a->prio > b->prio || (a->prio == b->prio && a->ay >= b->ay)) break;
             int t = order[j]; order[j] = order[j - 1]; order[j - 1] = t;
         }
+    // panels are drawn over the labels, so this frame goes by where they were on the last one
+    float roof = s_roof_frame + 1 >= s_frame ? s_roof_y : 0;
     for (int k = 0; k < s_n; k++) {
         Label* l = &s_l[order[k]];
         // tags live inside the title-safe area: a tv may crop anything outside it
@@ -72,7 +79,20 @@ void labels_draw(void) {
             }
             if (!moved) break;
         }
-        if (y < top) {
+        float x1 = x;
+        if (y < roof && y0 >= roof && x < s_roof_r && x + l->w > s_roof_l) {
+            // the stack would climb behind the panel above: step aside, away from its middle
+            bool left = l->ax < (s_roof_l + s_roof_r) * 0.5f;
+            y = y0;
+            for (int iter = 0; iter < 8; iter++) {
+                bool moved = false;
+                for (int p = 0; p < k; p++) {
+                    Label* o = &s_l[order[p]];
+                    if (overlaps(x1, y, l->w, o)) { x1 = left ? o->x - l->w - GAP : o->x + o->w + GAP; moved = true; }
+                }
+                if (!moved) break;
+            }
+        } else if (y < top) {
             // no room above: stack downward from the safe top instead
             y = top;
             for (int iter = 0; iter < 8; iter++) {
@@ -85,10 +105,11 @@ void labels_draw(void) {
             }
         }
         float target = y - y0;
-        if (s_seen[l->id] + 1 != s_frame) s_off[l->id] = target;   // first frame: no slide-in
+        if (s_seen[l->id] + 1 != s_frame) { s_off[l->id] = target; s_side[l->id] = x1 - x; }   // first frame: no slide-in
+        s_side[l->id] = approach(s_side[l->id], x1 - x, 16.0f);
         s_off[l->id] = approach(s_off[l->id], target, 16.0f);
         s_seen[l->id] = s_frame;
-        l->x = x;
+        l->x = clampf(x + s_side[l->id], UI_SAFE_X, UI_W - UI_SAFE_X - l->w);
         l->y = clampf(y0 + s_off[l->id], top, bot);
     }
     for (int k = s_n - 1; k >= 0; k--) {

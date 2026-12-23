@@ -11,6 +11,8 @@
 // smoothed per id so tags don't jitter or swap places when characters cross.
 
 void labels_begin(void);
+// a hud panel reports itself as it draws: labels between x0 and x1 then step aside instead of stacking above y
+void labels_roof(float x0, float x1, float y);
 // id: stable per label (player slot, or 100+ for other things). (ax, ay) is the anchor in ui
 // coords, usually gfx_project() of a point just above the head. higher priority keeps its spot
 void labels_add(int id, float ax, float ay, const char* text, GXColor bg, GXColor fg, int priority, float alpha);

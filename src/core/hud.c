@@ -4,6 +4,7 @@
 #include "audio.h"
 #include "app.h"
 #include "draw2d.h"
+#include "labels.h"
 
 #include <stdio.h>
 
@@ -111,6 +112,7 @@ bool hud_countdown(float t) {
 // a big number pops under it for the last five with a tick that climbs in pitch, and it shakes
 // for the final three
 void hud_timer(float sec) {
+    labels_roof(UI_W * 0.5f - 82, UI_W * 0.5f + 82, 70);
     if (sec < 0) sec = 0;
     int whole = (int)ceilf(sec);
     bool hurry = sec <= 10.0f && sec > 0;
