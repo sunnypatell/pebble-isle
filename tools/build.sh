@@ -11,4 +11,7 @@ IMAGE="devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab
 GIT_HASH="$(git -C "$ROOT" rev-parse --short=7 HEAD 2>/dev/null || echo dev)"
 # the about screen shows the commit's own date, so a commit builds the same bytes on any day
 EPOCH="$(git -C "$ROOT" log -1 --format=%ct 2>/dev/null || date +%s)"
-MSYS_NO_PATHCONV=1 docker run --rm -e SOURCE_DATE_EPOCH="$EPOCH" -v "$ROOT:/project" -w /project "$IMAGE" make -j"$JOBS" PI_GIT="$GIT_HASH" "$@"
+# make runs as the owner of the project folder: on linux everything in build/ would belong to root otherwise
+MSYS_NO_PATHCONV=1 docker run --rm -e SOURCE_DATE_EPOCH="$EPOCH" -v "$ROOT:/project" -w /project "$IMAGE" \
+    bash -c 'exec setpriv --reuid "$(stat -c %u .)" --regid "$(stat -c %g .)" --clear-groups "$@"' build \
+    make -j"$JOBS" PI_GIT="$GIT_HASH" "$@"

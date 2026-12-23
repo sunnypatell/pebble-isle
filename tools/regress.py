@@ -12,6 +12,7 @@ exits non-zero if any scenario fails, times out, faults or blows the frame budge
 """
 import argparse
 import concurrent.futures as cf
+import os
 import re
 import subprocess
 import sys
@@ -88,6 +89,19 @@ def run(name, script, timeout, flags):
     return name, status, time.time() - t0, budget.group(1) if budget else "", issues
 
 
+def git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+
+
+def build_cmd():
+    if os.name != "nt":
+        return ["bash", "tools/build.sh"]
+    # on windows bash can be the one of wsl, so the same container is started without it
+    image = re.search(r'IMAGE="([^"]+)"', (ROOT / "tools/build.sh").read_text()).group(1)
+    return ["docker", "run", "--rm", "-e", f"SOURCE_DATE_EPOCH={git('log', '-1', '--format=%ct') or int(time.time())}",
+            "-v", f"{ROOT}:/project", "-w", "/project", image, "make", "-j8", f"PI_GIT={git('rev-parse', '--short=7', 'HEAD') or 'dev'}"]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-build", action="store_true")
@@ -96,12 +110,7 @@ def main():
     a = ap.parse_args()
 
     if not a.no_build:
-        # same pinned image as tools/build.sh, invoked directly so it works from any shell
-        image = re.search(r'IMAGE="([^"]+)"', (ROOT / "tools/build.sh").read_text()).group(1)
-        git = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or "dev"
-        date = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or str(int(time.time()))
-        b = subprocess.run(["docker", "run", "--rm", "-e", f"SOURCE_DATE_EPOCH={date}", "-v", f"{ROOT}:/project", "-w", "/project",
-                            image, "make", "-j8", f"PI_GIT={git}"], cwd=ROOT, capture_output=True, text=True)
+        b = subprocess.run(build_cmd(), cwd=ROOT, capture_output=True, text=True)
         if b.returncode != 0:
             print(b.stdout[-3000:] + b.stderr[-3000:])
             sys.exit("build failed")
