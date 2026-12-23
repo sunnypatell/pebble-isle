@@ -103,7 +103,7 @@ static void draw_shot_panel(void) {
     else if (G.deciding && G.end == G.ends - 1) snprintf(sub, sizeof sub, "Deciding ball");
     else snprintf(sub, sizeof sub, "Ball %d of %d", (G.ladder ? STAGES[G.stage].balls : G.balls_each) - P->left + 1,
                   G.ladder ? STAGES[G.stage].balls : G.balls_each);
-    text_draw(sub, x + w - 10, y + 11, 13, ALIGN_RIGHT, with_alpha(C_SUB, a), NO_OUTLINE);
+    text_draw(sub, x + w - 10, y + 11, 15, ALIGN_RIGHT, with_alpha(C_SUB, a), NO_OUTLINE);
     text_font(FONT_DISPLAY);
     for (int k = 0; k < SHOT_COUNT; k++) {
         float bx = x + 10 + k * 64, by = y + 32, bw = 58, bh = 22;
@@ -117,7 +117,7 @@ static void draw_shot_panel(void) {
     if (a > 0.7f) d2_button_glyph(BTN_GLYPH_DPAD, x + w - 22, y + 43, 20);
     // curl: five ticks, the active one filled, an arrow for the bend
     float cy = y + 70, cx = x + 72;
-    text_draw("CURL", x + 12, cy, 13, ALIGN_LEFT, with_alpha(C_SUB, a), NO_OUTLINE);
+    text_draw("CURL", x + 12, cy, 15, ALIGN_LEFT, with_alpha(C_SUB, a), NO_OUTLINE);
     float tw = P->swinging ? P->twist * 2 : 0;
     for (int k = -2; k <= 2; k++) {
         float tx = cx + (k + 2) * 18;
@@ -130,20 +130,20 @@ static void draw_shot_panel(void) {
         float s = P->curl > 0 ? 1.0f : -1.0f;
         d2_tri(tx, cy - 4, tx, cy + 4, tx + s * 6, cy, with_alpha(PLAYER_COLORS_DARK[G.turn], a));
     }
-    text_draw(P->curl == 0 ? "Straight" : P->curl < 0 ? "Bends left" : "Bends right", x + w - 12, cy, 12, ALIGN_RIGHT, with_alpha(C_SUB, a), NO_OUTLINE);
+    text_draw(P->curl == 0 ? "None" : P->curl < 0 ? "Left" : "Right", x + w - 12, cy, 15, ALIGN_RIGHT, with_alpha(C_SUB, a), NO_OUTLINE);
     if (cpu) {
         // the cpu's thinking, out loud
         d2_rect(x + 10, y + 86, w - 20, 1, with_alpha(rgb(226, 230, 236), a));
         char line[64];
         snprintf(line, sizeof line, "%s", STYLE_NAME[P->style]);
-        text_draw(line, x + 12, y + 100, 12, ALIGN_LEFT, with_alpha(PLAYER_COLORS_DARK[G.turn], a), NO_OUTLINE);
+        text_draw(line, x + 12, y + 100, 14, ALIGN_LEFT, with_alpha(PLAYER_COLORS_DARK[G.turn], a), NO_OUTLINE);
         const char* it = ai_intent(G.turn);
-        float lx = x + 14 + text_width(line, 12) + 8;
+        float lx = x + 14 + text_width(line, 14) + 8;
         if (ai_thinking(G.turn)) {
             dots(lx + 2, y + 100, G.time, C_SUB);
-            if (it[0]) text_draw(it, lx + 28, y + 100, 12, ALIGN_LEFT, with_alpha(C_SUB, a * 0.8f), NO_OUTLINE);
+            if (it[0]) text_draw(it, lx + 28, y + 100, 14, ALIGN_LEFT, with_alpha(C_SUB, a * 0.8f), NO_OUTLINE);
         } else if (it[0] && G.phase == PH_AIM) {
-            text_draw(it, lx, y + 100, 12, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+            text_draw(it, lx, y + 100, 14, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
         }
     }
 }
@@ -160,7 +160,7 @@ static void draw_status(void) {
         h = 58;
         text_font(FONT_UI);
         // the brief sets the card's width, never past the meter on the right
-        float bs = 13, maxw = UI_W - 2 * UI_SAFE_X - 120;
+        float bs = 16, maxw = UI_W - 2 * UI_SAFE_X - 120;
         while (bs > 10 && text_width(S->brief, bs) + 24 > maxw) bs -= 0.5f;
         text_font(FONT_DISPLAY);
         w = maxf(text_width(S->name, 15) + 132, 0);
@@ -300,9 +300,9 @@ static void draw_slate(float a) {
     d2_line(x + 22, y + 52, x + w - 22, y + 52, 1.5f, rgba(238, 234, 222, (u8)(120 * a)));
     for (int e = 0; e <= last && e < 8; e++) {
         snprintf(b, sizeof b, "%d", e + 1);
-        text_draw(b, x + 196 + e * 46, y + 66, 13, ALIGN_CENTER, with_alpha(rgb(190, 196, 190), a), NO_OUTLINE);
+        text_draw(b, x + 196 + e * 46, y + 65, 15, ALIGN_CENTER, with_alpha(rgb(190, 196, 190), a), NO_OUTLINE);
     }
-    text_draw("TOTAL", x + w - 40, y + 66, 13, ALIGN_CENTER, with_alpha(rgb(190, 196, 190), a), NO_OUTLINE);
+    text_draw("TOTAL", x + w - 40, y + 65, 15, ALIGN_CENTER, with_alpha(rgb(190, 196, 190), a), NO_OUTLINE);
     for (int i = 0; i < n; i++) {
         float ry = y + 78 + (i + 0.5f) * row;
         d2_circle(x + 34, ry, 7, with_alpha(PLAYER_COLORS[i], a));
@@ -336,9 +336,9 @@ static void draw_brief(void) {
     text_draw(b, x + 70, y + 14, 19, ALIGN_CENTER, with_alpha(C_CHALK, a), NO_OUTLINE);
     text_draw(S->name, x + w * 0.5f, y + 54, 32, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(S->brief, x + w * 0.5f, y + 86, 15, ALIGN_CENTER, with_alpha(C_SUB, a), NO_OUTLINE);
+    text_draw(S->brief, x + w * 0.5f, y + 84, 17, ALIGN_CENTER, with_alpha(C_SUB, a), NO_OUTLINE);
     snprintf(b, sizeof b, "%d %s", S->balls, S->balls == 1 ? "ball" : "balls");
-    text_draw(b, x + w * 0.5f, y + 106, 13, ALIGN_CENTER, with_alpha(rgb(140, 146, 160), a), NO_OUTLINE);
+    text_draw(b, x + w * 0.5f, y + 105, 15, ALIGN_CENTER, with_alpha(rgb(106, 112, 126), a), NO_OUTLINE);
 }
 
 static void draw_stage_result(void) {
