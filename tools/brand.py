@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 # Copyright (c) 2026 Sunny Patel. All rights reserved.
-"""launcher icon and social card, both cut from real title frames of the game.
+"""launcher icon, social card and readme banner, all cut from real frames of the game.
 
   python tools/dtest.py build/pebble-isle.dol title_clean=1 max_frames=1500 --video 3 --name titlecam
-  python tools/brand.py <wide frame.png> <close frame.png>   ->  assets/icon.png, docs/assets/social-preview.png
+  python tools/dtest.py build/pebble-isle.dol mode=life life_only=scout0 life_cam0=81,3.6,43,40,8.4,10,2,50 --hires 4 --name piercam
+  python tools/brand.py <wide title.png> <close title.png> <pier.png>
+      ->  assets/icon.png, docs/assets/social-preview.png, docs/assets/hero.jpg
 """
 import sys
 from pathlib import Path
@@ -32,6 +34,12 @@ def lettering(im, xy, text, f, fill, blur, dy, dark, anchor="ls"):
     im = shade(im, np.asarray(s).astype(np.float32) / 255 * dark, (4, 22, 48))
     ImageDraw.Draw(im).text(xy, text, font=f, fill=fill, anchor=anchor)
     return im
+
+
+def exif(title):
+    e = Image.Exif()
+    e[0x010E], e[0x013B], e[0x8298] = title, "Sunny Patel", "(c) 2026 Sunny Patel"
+    return e
 
 
 def meta(title):
@@ -72,8 +80,21 @@ def social(close):
     im.save(ROOT / "docs/assets/social-preview.png", optimize=True, pnginfo=meta("Pebble Isle: eleven party games for Wii homebrew"))
 
 
+def hero(pier):
+    W, H = 1720, 860
+    pier = pier.resize((W, W * 9 // 16), Image.LANCZOS)
+    im = ImageEnhance.Color(pier.crop((0, 58, W, 58 + H))).enhance(1.08)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    glow = np.exp(-(((xx - W * 0.22) / (W * 0.30)) ** 2 + ((yy - 150) / 200) ** 2))
+    im = shade(im, np.clip(glow * 0.6, 0, 1), (6, 34, 72))
+    im = lettering(im, (W * 0.045, 192), "Pebble Isle", font("BarlowCondensed-BoldItalic.ttf", 176), (255, 255, 255), 13, 7, 0.7)
+    im = lettering(im, (W * 0.05, 252), "Eleven party games for Wii homebrew", font("Barlow-SemiBold.ttf", 34), (255, 255, 255), 8, 3, 0.8)
+    im.save(ROOT / "docs/assets/hero.jpg", quality=90, optimize=True, subsampling=0, exif=exif("Pebble Isle"))
+
+
 if __name__ == "__main__":
-    wide, close = (Image.open(p).convert("RGB") for p in sys.argv[1:3])
+    wide, close, pier = (Image.open(p).convert("RGB") for p in sys.argv[1:4])
     icon(wide)
     social(close)
-    print("wrote assets/icon.png and docs/assets/social-preview.png")
+    hero(pier)
+    print("wrote assets/icon.png, docs/assets/social-preview.png and docs/assets/hero.jpg")

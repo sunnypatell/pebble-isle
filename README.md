@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/assets/hero.svg" alt="Pebble Isle: party games for Wii homebrew. A resort island with a lighthouse sits in a calm sea while a glider passes through a hoop." width="860" />
+<img src="./docs/assets/hero.jpg" alt="Pebble Isle: eleven party games for Wii homebrew. A pier at golden hour looks over the bay to a waterfall, a mountain and a lighthouse." width="860" />
 
 <br/>
 
