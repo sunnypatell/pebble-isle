@@ -1731,7 +1731,7 @@ static void draw_ladder_end(void) {
 
 static void draw_ladder_hud(void) {
     const Stage* st = &LADDER[G.stage];
-    float x = 18, y = 18, w = 210, h = 50;
+    float x = UI_SAFE_X, y = UI_SAFE_Y, w = 210, h = 50;
     d2_shadow(x, y + 3, w, h, 4, 8, rgba(0, 10, 30, 60));
     d2_rrect(x, y, w, h, 4, rgba(250, 251, 253, 240));
     skew_bar(x - 6, y, 70, 22, NAVY, 1);
