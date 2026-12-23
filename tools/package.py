@@ -6,12 +6,23 @@
   python tools/package.py   ->  build/dist/apps/pebble-isle/{boot.dol, meta.xml, icon.png}
                                build/dist/pebble-isle.zip (copy the apps folder to the sd root)
 """
-import datetime, re, shutil, zipfile
+import datetime, os, re, shutil, subprocess, time, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # the game and the package carry one version: src/core/version.h
 VERSION = re.search(r'#define PI_VERSION\s+"([^"]+)"', (ROOT / "src/core/version.h").read_text()).group(1)
+
+
+def built_at():
+    """the commit's own date, so packing the same build twice gives the same zip."""
+    stamp = os.environ.get("SOURCE_DATE_EPOCH", "")
+    if not stamp:
+        try:
+            stamp = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+        except OSError:
+            pass
+    return datetime.datetime.fromtimestamp(int(stamp or time.time()), datetime.timezone.utc)
 
 
 META = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -34,7 +45,7 @@ Copyright (c) 2026 Sunny Patel. All rights reserved. See LICENSE.txt and THIRD_P
 
 
 def main():
-    dol = ROOT / "build/pebble-isle.dol"
+    dol, built = ROOT / "build/pebble-isle.dol", built_at()
     if not dol.exists():
         raise SystemExit("build first: bash tools/build.sh")
     app = ROOT / "build/dist/apps/pebble-isle"
@@ -42,7 +53,7 @@ def main():
         shutil.rmtree(app.parent.parent)
     app.mkdir(parents=True)
     shutil.copy(dol, app / "boot.dol")
-    (app / "meta.xml").write_text(META.format(version=VERSION, date=datetime.date.today().strftime("%Y%m%d%H%M%S")), newline="\n")
+    (app / "meta.xml").write_text(META.format(version=VERSION, date=built.strftime("%Y%m%d%H%M%S")), newline="\n")
     shutil.copy(ROOT / "assets/icon.png", app / "icon.png")
     # licence terms and third-party notices travel with every binary
     shutil.copy(ROOT / "LICENSE", app / "LICENSE.txt")
@@ -52,8 +63,10 @@ def main():
     shutil.copy(ROOT / "assets/licenses/newlib.txt", app / "COPYING-newlib.txt")
     z = ROOT / "build/dist/pebble-isle.zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as f:
-        for p in app.rglob("*"):
-            f.write(p, p.relative_to(app.parent.parent))
+        for p in sorted(app.iterdir(), key=lambda p: p.name):
+            info = zipfile.ZipInfo(p.relative_to(app.parent.parent).as_posix(), built.timetuple()[:6])
+            info.create_system, info.external_attr = 3, 0o100644 << 16  # unix and rw-r--r--, wherever it is packed
+            f.writestr(info, p.read_bytes(), zipfile.ZIP_DEFLATED)
     print(f"packaged {app} and {z}")
 
 

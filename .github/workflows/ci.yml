@@ -31,6 +31,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: date the build by its commit, so anyone can build the same file
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          date="$(git log -1 --format=%ct)"
+          echo "SOURCE_DATE_EPOCH=$date" >> "$GITHUB_ENV"
       - name: headers compile on their own
         run: make headers
       - name: build pebble-isle.dol (warnings are errors)

@@ -98,9 +98,10 @@ def main():
     if not a.no_build:
         # same pinned image as tools/build.sh, invoked directly so it works from any shell
         image = re.search(r'IMAGE="([^"]+)"', (ROOT / "tools/build.sh").read_text()).group(1)
-        git = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or "dev"
-        b = subprocess.run(["docker", "run", "--rm", "-v", f"{ROOT}:/project", "-w", "/project", image, "make", "-j8", f"PI_GIT={git}"],
-                           cwd=ROOT, capture_output=True, text=True)
+        git = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or "dev"
+        date = subprocess.run(["git", "log", "-1", "--format=%ct"], cwd=ROOT, capture_output=True, text=True).stdout.strip() or str(int(time.time()))
+        b = subprocess.run(["docker", "run", "--rm", "-e", f"SOURCE_DATE_EPOCH={date}", "-v", f"{ROOT}:/project", "-w", "/project",
+                            image, "make", "-j8", f"PI_GIT={git}"], cwd=ROOT, capture_output=True, text=True)
         if b.returncode != 0:
             print(b.stdout[-3000:] + b.stderr[-3000:])
             sys.exit("build failed")
