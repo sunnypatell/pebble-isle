@@ -69,6 +69,7 @@ static void erase_save(void) {
     // the defaults cover the rumble switch and the lineup too: both live outside the save
     input_rumble_enable(g_save.rumble);
     g_flow.fresh = true;
+    g_flow.made = 0;
     g_flow.has_result = false;
     s_dirty = false;
     s_toast_t = app_time();

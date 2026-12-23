@@ -24,6 +24,8 @@ static int s_was[MAX_PLAYERS];         // what each seat last showed (open, a cp
 static float s_was_t[MAX_PLAYERS];
 static int s_count = 4, s_skill = 1, s_len = 1;
 static int s_last_p1;                  // p1's last pick, see pick_key
+static int s_kept_key[MAX_PLAYERS];    // every seat's pick as it was when this screen was left
+static Peb s_kept[MAX_PLAYERS];
 static float s_cx, s_cw, s_cy, s_ch;   // slot card geometry
 static float s_panel_x, s_panel_y, s_panel_w, s_panel_h;
 static float s_group_x[3];             // caption x per settings group
@@ -51,6 +53,13 @@ static bool entry_taken(int e, int except) {
     for (int i = 0; i < s_nh; i++)
         if (i != except && s_pick[i] == e) return true;
     return false;
+}
+
+// an entry's place after the roster changed: the same peb if it is still there, else the same slot
+static int find_again(const Peb* p, int e) {
+    for (int i = 0; i < g_save.roster_count; i++)
+        if (!memcmp(&g_save.roster[i], p, sizeof *p)) return i;
+    return clampi(e, 0, entry_random());
 }
 
 static int next_free(int from, int dir, int slot) {
@@ -200,26 +209,61 @@ static void layout(void) {
     ui_btn(&s_btn[C_START], "players.start", s_panel_x, UI_BOTTOM - UI_BTN_H, 250, UI_BTN_H, 0.3f);
 }
 
+static int seat_of(int pad) {
+    for (int i = 0; i < s_nh; i++) if (s_pad[i] == pad) return i;
+    return -1;
+}
+
+static void keep(void) {
+    for (int i = 0; i < s_nh; i++) {
+        s_kept_key[i] = pick_key(s_pick[i]);
+        if (s_pick[i] != entry_random()) s_kept[i] = *entry_peb(s_pick[i]);
+    }
+}
+
+// everyone still holding a remote keeps their seat and their peb, whatever the studio did to the roster
+static void take_seats(void) {
+    for (int i = 0; i < s_nh; i++) s_pick[i] = -1;
+    for (int i = 0; i < s_nh; i++) {
+        int e = s_kept_key[i] < ROSTER_MAX ? find_again(&s_kept[i], s_kept_key[i]) : pick_of(s_kept_key[i]);
+        s_pick[i] = entry_taken(e, i) ? next_free(e, 1, i) : e;
+    }
+    for (int i = s_nh - 1; i >= 0; i--)
+        if (!g_pad[s_pad[i]].connected && s_nh > 1) leave(i);
+    for (int i = 0; i < s_nh; i++) {
+        s_join_t[i] = -10;
+        arrow_nav(i);
+    }
+    if (g_pad[g_flow.lead_pad].connected && seat_of(g_flow.lead_pad) < 0) join(g_flow.lead_pad);
+}
+
+// a peb fresh from the studio goes to whoever made it
+static void seat_made(void) {
+    if (!g_flow.made) return;
+    int e = find_again(&g_flow.made_peb, g_flow.made - 1), seat = seat_of(g_flow.made_by);
+    g_flow.made = 0;
+    if (e >= g_save.roster_count) return;
+    if (seat < 0) seat = 0;
+    s_pick[seat] = e;
+    if (seat == 0) s_last_p1 = pick_key(e);
+    for (int i = 0; i < s_nh; i++)
+        if (i != seat && s_pick[i] == e) s_pick[i] = next_free(e, 1, i);
+}
+
 static void update_enabled(void);
 
 static void enter(void) {
     ui_whoosh();
     ui_ambience(AMB_MENU);
     layout();
-    // coming back from game select keeps every seat and pick; a new session starts over
     if (g_flow.fresh || s_nh == 0) {
         s_nh = 0;
         for (int i = 0; i < MAX_PLAYERS; i++) s_cpu[i] = -1;
         join(g_flow.lead_pad);
-    } else {
-        for (int i = s_nh - 1; i >= 0; i--)
-            if (!g_pad[s_pad[i]].connected && s_nh > 1) leave(i);
-        for (int i = 0; i < s_nh; i++) {
-            s_join_t[i] = -10;
-            arrow_nav(i);
-        }
-    }
+    } else take_seats();
     g_flow.fresh = false;
+    seat_made();
+    fix_cpus();
     for (int i = 0; i < MAX_PLAYERS; i++) { s_was[i] = -1; s_was_t[i] = -10; }
     // anyone may point at the shared settings; the d-pad belongs to p1, whoever sits there
     ui_nav_init(&s_nav, s_btn, C_COUNT, C_START, -1);
@@ -503,4 +547,4 @@ static void draw(void) {
     }
 }
 
-const Scene scene_players = {"players", enter, update, draw, NULL};
+const Scene scene_players = {"players", enter, update, draw, keep};

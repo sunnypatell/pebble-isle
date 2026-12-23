@@ -29,7 +29,9 @@ typedef struct {
     Medal medal;
     bool has_result;
     // session bits
-    bool fresh;                       // players screen starts over (new session from the menu)
+    bool fresh;                       // players screen starts over (the save was erased)
+    int  made, made_by;               // roster slot + 1 of a peb just made in the studio, and whose remote did it
+    Peb  made_peb;
     bool solo;                        // a solo challenge run: setup is P1 alone, lineup saved below
     bool rematch;                     // play again: cpus are ready at once on the intro
     MatchSetup lineup;                // the chosen lineup while a solo run borrows setup
@@ -43,6 +45,7 @@ extern const Scene scene_title, scene_menu, scene_players, scene_freeplay, scene
 
 const GameDef* flow_game(void);
 void flow_begin_session(bool party, int lead_pad);
+void flow_made_peb(int slot);       // the player who made it finds it picked on the players screen
 // checks player count limits for a game (with the current lineup)
 bool flow_game_fits(const GameDef* g, int count);
 void flow_party_range(int* lo, int* hi);

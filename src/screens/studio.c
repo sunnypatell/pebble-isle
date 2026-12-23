@@ -185,7 +185,8 @@ static void open_editor_from(const Peb* src) {
 }
 
 static void save_edit(void) {
-    if (s_index < 0) {
+    bool made = s_index < 0;
+    if (made) {
         if (roster_full()) { refuse("The roster is full"); return; }
         s_index = g_save.roster_count++;
         g_save.trophies[s_index] = 0;
@@ -193,6 +194,7 @@ static void save_edit(void) {
     for (int n = (int)strlen(s_edit.name); n > 0 && s_edit.name[n - 1] == ' ';) s_edit.name[--n] = 0;
     if (!s_edit.name[0]) snprintf(s_edit.name, sizeof s_edit.name, "%s", fresh_name(s_index * 13 + 5, &s_edit));
     g_save.roster[s_index] = s_edit;
+    if (made) flow_made_peb(s_index);
     sfx_play(SFX_UI_CONFIRM, 0.8f, 1, 0);
     test_log("studio: saved slot %d (%s)", s_index, s_edit.name);
     saved_toast("Saved");
@@ -988,6 +990,7 @@ static void draw_import(void) {
         } else {
             g_save.trophies[g_save.roster_count] = 0;
             g_save.roster[g_save.roster_count++] = *p;
+            flow_made_peb(g_save.roster_count - 1);
             char b[24];
             snprintf(b, sizeof b, "Added %.10s", p->name);
             sfx_play(SFX_UI_SELECT, 0.7f, 1.1f, 0);

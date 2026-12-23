@@ -16,8 +16,13 @@ void flow_begin_session(bool party, int lead_pad) {
     g_flow.lead_pad = clampi(lead_pad, 0, MAX_PLAYERS - 1);
     g_flow.has_result = false;
     g_flow.length = g_flow.round = 0;
-    g_flow.fresh = true;
     g_flow.solo = g_flow.rematch = false;
+}
+
+void flow_made_peb(int slot) {
+    g_flow.made = slot + 1;
+    g_flow.made_by = g_flow.lead_pad;
+    g_flow.made_peb = g_save.roster[slot];
 }
 
 bool flow_game_fits(const GameDef* g, int count) { return count >= g->min_players && count <= g->max_players; }
