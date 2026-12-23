@@ -2,10 +2,9 @@
 
 an original wii party game. eleven minigames at an island resort, played by templated
 characters called **pebs**. the bar is a pack-in title: something that could ship in the box
-with the console and be judged next to wii sports resort, wii play and wii fit, and come out
-ahead. clean, sporty and grown-up, a game adults are happy to put on at a party. every detail
-counts, from the island skyline down to the pebbles in the sand and the click of a button.
-everything is original: no nintendo characters, art, music, names or data.
+with the console. clean, sporty and grown-up, a game adults are happy to put on at a party.
+every detail counts, from the island skyline down to the pebbles in the sand and the click of
+a button. everything is original: no nintendo characters, art, music, names or data.
 
 it is a wii game first: 60 fps on the real console is the hard constraint. it must also be
 beautiful on a pc in dolphin at high internal resolution, so nothing may rely on 480p to hide
@@ -56,14 +55,14 @@ particles on impacts, score popups (`hud_popup`), a countdown (`hud_countdown`),
 finish moment (`hud_banner("FINISH")` or `"TIME UP"`), the music lifting in the last 10 s
 (`music_rush(true)`), and matches that stay close and swingy to the end.
 
-## depth (the tanks / balance bubble / resort standard)
+## depth
 
 tiny rule sets, high skill ceilings. every game needs: a verb that feels great on its own; a
 mastery layer that experts exploit (ricochets, charge timing, racing lines, combo risk);
 distinct opponent behaviours instead of one ai with a skill dial; and a solo **challenge
-ladder** of 10 to 20 handcrafted stages that escalate like wii play's tanks missions, feeding
-the medal system. a first-time player should get it in 5 seconds; an expert should still be
-improving after 50 plays.
+ladder** of 10 to 20 handcrafted stages, each harder than the last, feeding the medal
+system. a first-time player should get it in 5 seconds; an expert should still be improving after
+50 plays.
 
 ## real hardware
 
