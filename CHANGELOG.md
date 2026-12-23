@@ -30,7 +30,9 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - characters: remodeled hair, heads, hats and bodies, with clothes that bend with the body instead of tearing at it
 - the island: terrain, sea, sky, trees, rocks and buildings redone, so nothing repeats, shimmers or shows its grid
 - the title beach is a group of friends spending the day instead of a row of people standing about
-- menus: one grid, one text size per row, titles that are sharp at any size, and [A] only ever acts on what is lit
+- menus: one grid, one text size per row, titles that are sharp at any size, and [A] only ever acts on what is lit. every
+  game's card stands at its own place on the island and in its own light, and screens hand over behind an angled panel
+- results: the podium fills its side of the picture, with islanders around it who cheer for a player and clap for a cpu
 - medals are struck metal on ribbons, and every solo ladder words its result the same way
 - party: the last game counts double, the standings show game wins and say who took the lead, and the champion stays a
   secret until the ceremony, which has a new podium with a cup and can be hurried along
@@ -74,9 +76,10 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
   rods bend with the line
 - river run: a new stretch every time a group plays, gates that tell each crew whether they took them, and a ghost you
   can see. one river from near to far, wet stone, real ferns, and a camera that rises at a drop to keep crews in sight
-- bonfire beat: the drums learn how late each player's tv and hands are, and the ladder gives three tries. grades stand
-  beside their drum and say what went wrong, a pause holds the song and counts back in, a song restarted halfway begins
-  at its first note, and guest drummers no longer decide the together bonus
+- bonfire beat: the drums learn how late each player's tv and hands are, and the ladder gives three tries. drummers raise
+  a hand before the note and bring it down on it, grades stand beside their drum and say what went wrong, a pause holds
+  the song and counts back in, a song restarted halfway begins at its first note, and guest drummers no longer decide the
+  together bonus
 
 ### fixed
 
