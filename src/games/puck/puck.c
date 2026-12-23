@@ -1448,14 +1448,14 @@ static void draw_stage_hud(void) {
         text_draw(line, x + w * 0.5f, y + 69, 15 * minf(1, (w - 32) / text_width(line, 15)), ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
         return;
     }
-    // a small plate in the free corner beside the score: where you are on the ladder
-    float w = 112, h = 46, x = UI_SAFE_X, y = 14;
+    // where you are on the ladder: in the free corner beside the score, under it on a 4:3 picture
+    float w = 112, h = 46, x = UI_SAFE_X, y = UI_W > 800 ? 14 : 66;
     d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 12, 30, 60));
     d2_skew_rect_grad(x, y, w, h, 10, rgb(252, 252, 250), rgb(236, 239, 243));
     text_font(FONT_DISPLAY);
     char buf[24];
     snprintf(buf, sizeof buf, "STAGE %d/%d", s_stage + 1, (int)N_STAGES);
-    text_draw(buf, x + 16, y + 15, 18, ALIGN_LEFT, C_INK, NO_OUTLINE);
+    text_draw(buf, x + 16, y + 16, 18, ALIGN_LEFT, C_INK, NO_OUTLINE);
     text_font(FONT_UI);
     float ns = 12 * minf(1, (w - 28) / text_width(st->name, 12));
     text_draw(st->name, x + 13, y + 34, ns, ALIGN_LEFT, rgb(80, 88, 108), NO_OUTLINE);
