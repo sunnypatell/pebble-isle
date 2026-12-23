@@ -1175,12 +1175,12 @@ static void draw(void) {
     pf_mark(PF_ARENA);
     boats_draw(g_time);
     pf_mark(PF_BOATS_DRAW);
+    water_draw(g_time);   // ahead of the open sea, which it covers
+    pf_mark(PF_WATER_DRAW);
     world_draw_sea(-SEA_DROP);
     gfx_bloom(0.5f);
     pf_mark(PF_SEA);
     key_light_apply();
-    water_draw(g_time);
-    pf_mark(PF_WATER_DRAW);
     boats_draw_after_water(g_time);
     arena_draw_glows(g_time);
     if (s_phase == PH_PLAY || (s_phase == PH_INTRO && s_pt > 2.4f))
