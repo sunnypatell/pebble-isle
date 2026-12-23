@@ -222,7 +222,7 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
 
     // slanted seat tab and score panel. one size for all names and one for all scores
     const float sk = 9, tw = cw < 160 ? 36 : 43, room = cw - tw - 19;
-    float ns = 13, base = 28;
+    float ns = 15, base = 28;
     for (int i = 0; i < n; i++) {
         float nw = text_width(s->peb[i].name, ns), lw = labels[i] ? display_width(labels[i], base) : 0;
         if (nw > room) ns *= room / nw;
