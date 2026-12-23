@@ -27,7 +27,7 @@ GAMEDEF  := $(if $(GAME),-DONLY_GAME=game_$(GAME),)
 PI_GIT   ?= dev
 
 CFLAGS   := -O2 -g -std=gnu11 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers \
-            -ffast-math -fno-strict-aliasing $(MACHDEP) -I$(LIBOGC_INC) -Isrc $(GAMEDEF) -DPI_GIT='"$(PI_GIT)"' $(EXTRA_CFLAGS)
+            -ffast-math -fno-strict-aliasing -fno-asynchronous-unwind-tables $(MACHDEP) -I$(LIBOGC_INC) -Isrc $(GAMEDEF) -DPI_GIT='"$(PI_GIT)"' $(EXTRA_CFLAGS)
 # ci builds with WERROR=1 so a warning can never land on main
 ifeq ($(WERROR),1)
 CFLAGS   += -Werror

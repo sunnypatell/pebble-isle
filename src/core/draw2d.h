@@ -43,6 +43,7 @@ void d2_image_rot(const Texture* t, float cx, float cy, float w, float h, float 
 // face for following calls; set it back to FONT_UI when you're done
 enum { ALIGN_LEFT = 0, ALIGN_CENTER = 1, ALIGN_RIGHT = 2 };
 typedef enum { FONT_UI, FONT_DISPLAY, FONT_COUNT } FontId;
+void  text_init(void);           // unpacks the glyph atlases: once, before the first text
 void  text_font(FontId f);
 #define NO_OUTLINE rgba(0, 0, 0, 0)
 // y is the vertical middle of capital letters, so centering in a box is just y = box_mid.

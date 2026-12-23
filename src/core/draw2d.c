@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "draw2d.h"
+#include "mem.h"
 #include "test.h"
 #include "gen/font_data.h"
 
@@ -375,29 +376,49 @@ void d2_image_rot(const Texture* t, float cx, float cy, float w, float h, float 
 typedef struct {
     const FontInfo* info;
     const FontGlyph* glyphs;
-    const unsigned char* tex;
-    u32 tex_size;
+    const unsigned char* lz;
     u8 fmt;
     GXTexObj obj;
-    bool ready;
 } Font;
 
 static Font s_fonts[FONT_COUNT] = {
-    {&g_font_ui_info, g_font_ui_glyphs, g_font_ui_tex, sizeof(g_font_ui_tex), GX_TF_IA8},
-    {&g_font_display_info, g_font_display_glyphs, g_font_display_tex, sizeof(g_font_display_tex), GX_TF_IA8},
+    {&g_font_ui_info, g_font_ui_glyphs, g_font_ui_lz, GX_TF_IA8},
+    {&g_font_display_info, g_font_display_glyphs, g_font_display_lz, GX_TF_IA8},
 };
-static Font s_big = {&g_font_big_info, g_font_big_glyphs, g_font_big_tex, sizeof(g_font_big_tex), GX_TF_I4};
+static Font s_big = {&g_font_big_info, g_font_big_glyphs, g_font_big_lz, GX_TF_I4};
 static Font* s_cur = &s_fonts[FONT_UI];
 
 void text_font(FontId f) { s_cur = &s_fonts[f < FONT_COUNT ? f : FONT_UI]; }
 
-static void font_bind(Font* f) {
-    if (!f->ready) {
-        DCFlushRange((void*)f->tex, f->tex_size);
-        GX_InitTexObj(&f->obj, (void*)f->tex, f->info->tex_w, f->info->tex_h, f->fmt, GX_CLAMP, GX_CLAMP, GX_TRUE);
-        GX_InitTexObjLOD(&f->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, f->info->levels - 1, 0, GX_FALSE, GX_TRUE, GX_ANISO_1);
-        f->ready = true;
+// lz4 block format, see tools/gen_font.py
+static void unpack(const u8* s, u8* d, const u8* end) {
+    for (;;) {
+        u32 lits = *s >> 4, run = *s & 15, b;
+        s++;
+        if (lits == 15) do { b = *s++; lits += b; } while (b == 255);
+        memcpy(d, s, lits);
+        d += lits; s += lits;
+        if (d >= end) return;
+        const u8* from = d - (s[0] | s[1] << 8);
+        s += 2;
+        if (run == 15) do { b = *s++; run += b; } while (b == 255);
+        for (run += 4; run; run--) *d++ = *from++;
     }
+}
+
+void text_init(void) {
+    Font* all[] = {&s_fonts[FONT_UI], &s_fonts[FONT_DISPLAY], &s_big};
+    for (int i = 0; i < ARRAY_LEN(all); i++) {
+        Font* f = all[i];
+        u8* tex = pi_alloc(f->info->bytes, 32, "font");
+        unpack(f->lz, tex, tex + f->info->bytes);
+        DCFlushRange(tex, f->info->bytes);
+        GX_InitTexObj(&f->obj, tex, f->info->tex_w, f->info->tex_h, f->fmt, GX_CLAMP, GX_CLAMP, GX_TRUE);
+        GX_InitTexObjLOD(&f->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, f->info->levels - 1, 0, GX_FALSE, GX_TRUE, GX_ANISO_1);
+    }
+}
+
+static void font_bind(Font* f) {
     GX_LoadTexObj(&f->obj, GX_TEXMAP0);
     s_bound = NULL;
 }

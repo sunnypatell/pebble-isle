@@ -4,6 +4,7 @@
 #include "core/audio.h"
 #include "core/boot.h"
 #include "core/devrun.h"
+#include "core/draw2d.h"
 #include "core/fx.h"
 #include "core/gfx.h"
 #include "core/input.h"
@@ -31,6 +32,7 @@ int main(void) {
     __exception_setreload(15);
     gfx_init();
     test_init();
+    text_init();
     // power-on to the nearest tick: no two evenings deal the same party
     if (!test_active()) g_rng.s = (u32)gettime() * 0x9e3779b1u | 1;
     input_init();
