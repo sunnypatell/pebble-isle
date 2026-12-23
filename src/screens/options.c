@@ -213,7 +213,7 @@ static void draw(void) {
     draw_row(O_CREDITS, "About Pebble Isle", UI_INK, true);
     draw_row(O_ERASE, "Erase save data", UI_RED, true);
     ui_button(&s_btn[O_BACK], "Back", UI_SECONDARY, BTN_GLYPH_B, s_nav.focus == O_BACK);
-    ui_footer("[DPAD] Adjust   [A] Select   [B] Back");
+    ui_footer("[DPAD] Adjust   [A] Select");
     float ta = app_time() - s_toast_t;
     if (ta < 2.2f) {
         float k = saturate(ta / 0.15f) * (1 - saturate((ta - 1.8f) / 0.4f));
