@@ -1218,10 +1218,13 @@ static void fmt_time(float t, char* out, int n) {
     snprintf(out, n, "%d:%02d.%02d", cs / 6000, (cs / 100) % 60, cs % 100);
 }
 
+// the course card has the top of the screen until the count is nearly over, then the clock and the river come down
+static float top_drop(void) { return s_phase == PH_COUNT ? 100.0f * (1.0f - ease_out_cubic(saturate((s_pt - 2.0f) * 3))) : 0; }
+
 static void draw_clock(void) {
     char buf[16];
     fmt_time(s_end_t >= 0 ? s_end_t : g_time, buf, sizeof buf);
-    float w = 150, h = 44, x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 2;
+    float w = 150, h = 44, x = UI_W * 0.5f - w * 0.5f, y = UI_SAFE_Y + 2 - top_drop();
     d2_skew_shadow(x, y + 4, w + 5, h, 12, 0, 12, rgba(0, 16, 40, 60));
     d2_skew_rect_grad(x, y, w, h, 12, rgba(36, 46, 64, 240), rgba(20, 27, 40, 240));
     d2_skew_rect(x + w - 2, y, 7, h, 12, C_ACCENT);
@@ -1230,7 +1233,7 @@ static void draw_clock(void) {
 
 // the river as a ribbon across the top: gates, drops, the finish and every crew on it
 static void draw_progress(void) {
-    float x0 = UI_SAFE_X + 12, x1 = UI_W - UI_SAFE_X - 12, y = UI_SAFE_Y + 62;
+    float x0 = UI_SAFE_X + 12, x1 = UI_W - UI_SAFE_X - 12, y = UI_SAFE_Y + 62 - top_drop();
     float s0 = g_crs.start_s, s1 = g_crs.finish_s;
     d2_rrect(x0 - 4, y - 5, x1 - x0 + 8, 10, 5, rgba(10, 20, 34, 120));
     d2_rrect(x0, y - 2, x1 - x0, 4, 2, rgba(140, 200, 230, 200));
@@ -1270,7 +1273,7 @@ static void draw_progress(void) {
 
 static void draw_course_card(float a) {
     if (a <= 0) return;
-    float w = 384, h = 82, x = UI_SAFE_X + 8, y = UI_SAFE_Y + 84;
+    float w = maxf(384, text_width(g_crs.note, 16) + 40), h = 82, x = UI_SAFE_X + 8, y = UI_SAFE_Y + 4;
     d2_shadow(x, y + 4, w, h, 4, 14, rgba(0, 16, 40, (u8)(60 * a)));
     d2_rect_grad(x, y, w, h, rgba(255, 255, 255, (u8)(242 * a)), rgba(238, 241, 245, (u8)(242 * a)));
     d2_skew_rect(x - 6, y, 10, h, 8, with_alpha(C_ACCENT, a));
@@ -1369,7 +1372,10 @@ static void draw_pointers(void) {
 }
 
 static void draw_solo_panel(void) {
-    float x = UI_W - UI_SAFE_X - 196, y = UI_SAFE_Y + 84, w = 196, h = 104;
+    // a 4:3 picture has no room for it beside the countdown
+    float in = UI_W < 700 ? ease_out_cubic(saturate((g_time - 0.7f) * 3)) : 1.0f;
+    if (in <= 0) return;
+    float x = UI_W - UI_SAFE_X - 196 + 240 * (1 - in), y = UI_SAFE_Y + 84, w = 196, h = 104;
     d2_shadow(x, y + 4, w, h, 4, 12, rgba(0, 16, 40, 50));
     d2_rect_grad(x, y, w, h, rgba(255, 255, 255, 236), rgba(238, 241, 245, 236));
     static const char* nm[3] = {"Gold", "Silver", "Bronze"};
@@ -1455,9 +1461,10 @@ static void draw_hud(void) {
     if (s_phase == PH_INTRO || s_phase == PH_COUNT) draw_course_card(s_phase == PH_INTRO ? saturate(s_pt * 4) : 1.0f - saturate(s_pt * 4 - 7));
     if (s_phase >= PH_COUNT && s_phase <= PH_FINISH) {
         draw_tags();
-        draw_clock();
-        draw_progress();
+        bool was = d2_safe_exempt(top_drop() > 0 || g_time < 1.2f);
+        if (top_drop() < 100.0f) { draw_clock(); draw_progress(); }
         if (s_solo && s_phase != PH_FINISH) draw_solo_panel();
+        d2_safe_exempt(was);
     }
     if (s_phase == PH_COUNT || (s_phase == PH_RACE && g_time < 1.0f)) hud_countdown(s_phase == PH_COUNT ? s_pt : COUNT_T + g_time);
     if (hint_alpha() > 0) {
