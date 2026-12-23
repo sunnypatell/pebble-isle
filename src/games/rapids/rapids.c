@@ -1262,7 +1262,7 @@ static void draw_tally(float a) {
     if (a <= 0) return;
     int order[MAX_RAFTS];
     standings(order);
-    float w = 440, rh = 40, h = 56 + g_nraft * rh, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f - 10;
+    float w = 440, rh = 40, h = 65 + g_nraft * rh, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f - 10;
     if (s_solo) h = 150;
     d2_shadow(x, y + 6, w, h, 6, 18, rgba(0, 16, 40, (u8)(70 * a)));
     d2_rect_grad(x, y, w, h, rgba(255, 255, 255, (u8)(244 * a)), rgba(236, 240, 245, (u8)(244 * a)));
@@ -1285,7 +1285,8 @@ static void draw_tally(float a) {
         return;
     }
     text_draw("Standings", x + 22, y + 26, 18, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
-    text_draw("Time      Gates      Pts", x + w - 22, y + 26, 12, ALIGN_RIGHT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
+    static const struct { const char* name; float right; } COL[] = {{"Time", 168}, {"Gates", 100}, {"Pts", 30}};
+    for (int k = 0; k < 3; k++) text_draw(COL[k].name, x + w - COL[k].right, y + 27, 12, ALIGN_RIGHT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
     for (int k = 0; k < g_nraft; k++) {
         int i = order[k];
         const Raft* r = &g_raft[i];
