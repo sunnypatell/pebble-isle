@@ -22,6 +22,8 @@ static float s_done_t;
 static int s_cycle;
 static int s_pause_at, s_pause_for, s_match_frames;
 static size_t s_heap_after_first;
+static int s_matches_left;       // matches=N: that many in a row, each from the next seed
+static int s_fast = 1;           // fast=N: that many steps for every frame drawn, to play many matches
 
 void devrun_default_setup(MatchSetup* s, int count, int humans) {
     memset(s, 0, sizeof *s);
@@ -48,6 +50,8 @@ static void enter(void) {
     s_live = true;
     s_cycle = 0;
     s_match_frames = 0;
+    s_matches_left = test_get_int("matches", 1) - 1;
+    s_fast = clampi(test_get_int("fast", 1), 1, 16);
     s_pause_at = test_get_int("pause_at", 0);
     s_pause_for = test_get_int("pause_for", 90);
     music_play(s_game->music);
@@ -60,11 +64,22 @@ static void shutdown_game(void) {
     fx_clear();
 }
 
-static void update(void) {
+static void step(void) {
     if (s_done) {
         s_done_t += DT;
         if (test_active() && s_done_t > 0.6f) {
             if (s_cycle == 0) test_shot("results");
+            if (s_matches_left > 0) {
+                s_matches_left--;
+                shutdown_game();
+                test_exempt_frame();
+                s_setup.seed++;
+                s_game->init(&s_setup);
+                world_life_settle();
+                s_live = true;
+                s_done = false;
+                return;
+            }
             if (test_get_int("leakcheck", 0) && s_cycle == 0) {
                 shutdown_game();
                 s_heap_after_first = pi_heap_used();
@@ -113,6 +128,13 @@ static void update(void) {
             test_log("result slot %d (%s, %s): place %d score %d label '%s'", i, s_setup.peb[i].name,
                      s_setup.human[i] ? "human" : "cpu", s_place[i], s_res.score[i], s_res.label[i]);
         music_play(MUS_RESULTS);
+    }
+}
+
+static void update(void) {
+    for (int i = 0; i < s_fast; i++) {
+        if (i) input_update();
+        step();
     }
 }
 

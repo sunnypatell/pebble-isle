@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "input.h"
 #include "gfx.h"
+#include "hand.h"
 
 Pad g_pad[MAX_PLAYERS];
 
@@ -19,6 +20,7 @@ void input_init(void) {
     WPAD_Init();
     WPAD_SetDataFormat(WPAD_CHAN_ALL, WPAD_FMT_BTNS_ACC_IR);
     WPAD_SetVRes(WPAD_CHAN_ALL, g_rmode->fbWidth, g_rmode->xfbHeight);
+    hand_init();
     for (int i = 0; i < MAX_PLAYERS; i++) {
         g_pad[i].px = UI_W * 0.5f;
         g_pad[i].py = UI_H * 0.5f;
@@ -34,7 +36,7 @@ void input_mute(int c, u32 buttons) {
 }
 
 void input_synthetic(bool on) { s_synth = on; }
-bool input_is_synthetic(void) { return s_synth; }
+bool input_is_synthetic(void) { return s_synth && !hand_on(); }
 void sim_connect(int c, bool on) { s_next[c].connected = on; }
 void sim_point(int c, float x, float y) { s_next[c].px = x; s_next[c].py = y; s_next[c].ptr_valid = true; }
 void sim_hold(int c, u32 b) { s_next[c].held = b; }
@@ -58,9 +60,19 @@ static void finish_pad(int c, Pad* p, u32 prev_held, float prev_x, float prev_y,
     if (changed) s_idle = 0;
 }
 
+static void scan_hands(void) {
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        int r = s_remote[c];
+        HandWant w = {s_next[r].px, s_next[r].py, s_next[r].held, s_next_shake[r], g_pad[c].px, g_pad[c].py};
+        s_next_shake[r] = false;
+        hand_frame(r, &w);
+        while (hand_report(r)) {}
+    }
+}
+
 void input_update(void) {
     s_idle++;
-    if (s_synth) {
+    if (s_synth && !hand_on()) {
         for (int c = 0; c < MAX_PLAYERS; c++) {
             Pad* p = &g_pad[c];
             u32 ph = p->held;
@@ -79,7 +91,8 @@ void input_update(void) {
         return;
     }
 
-    WPAD_ScanPads();
+    if (s_synth) scan_hands();
+    else WPAD_ScanPads();
     for (int c = 0; c < MAX_PLAYERS; c++) {
         Pad* p = &g_pad[c];
         int r = s_remote[c];
@@ -87,7 +100,7 @@ void input_update(void) {
         u32 ph = p->held;
         float ox = p->px, oy = p->py;
         bool ov = p->ptr_valid, was = p->connected;
-        p->connected = WPAD_Probe(r, &type) == WPAD_ERR_NONE;
+        p->connected = s_synth ? s_next[r].connected : WPAD_Probe(r, &type) == WPAD_ERR_NONE;
         if (!p->connected) {
             p->held = 0; p->ptr_valid = false; p->shake = false;
             p->nunchuk = false; p->stick_x = p->stick_y = 0;
@@ -97,7 +110,7 @@ void input_update(void) {
             continue;
         }
         if (!was) s_idle = 0;
-        WPADData* d = WPAD_Data(r);
+        WPADData* d = s_synth ? hand_data(r) : WPAD_Data(r);
         p->held = d->btns_h;
         p->nunchuk = d->exp.type == WPAD_EXP_NUNCHUK;
         p->ptr_valid = d->ir.valid;
