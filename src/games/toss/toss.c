@@ -3464,8 +3464,8 @@ static void draw_cursors(void) {
 }
 
 static void draw_announce(void) {
-    if (s_ann_t > 3.0f || !s_ann[0]) return;
-    float a = saturate(s_ann_t / 0.2f) * (1 - smoothstep(2.6f, 3.0f, s_ann_t));
+    if (s_ann_t > 3.8f || !s_ann[0]) return;
+    float a = saturate(s_ann_t / 0.2f) * (1 - smoothstep(3.4f, 3.8f, s_ann_t));
     float slide = (1 - ease_out_cubic(saturate(s_ann_t / 0.3f))) * 30;
     if (s_ann_big) text_font(FONT_DISPLAY);
     float size = s_ann_big ? 30 : 19, w = hud_glyph_text_width(s_ann, size) + 56, h = s_ann_big ? 44 : 34;
@@ -3558,7 +3558,7 @@ static void draw_ladder_hud(void) {
     snprintf(buf, sizeof buf, "STAGE %d / %d", s_stage + 1, (int)N_STAGES);
     text_draw(buf, x + 51, y + 12, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw("Tries", x + w - 51, y + 13, 11, ALIGN_RIGHT, rgb(100, 106, 124), NO_OUTLINE);
+    text_draw("Tries", x + w - 51, y + 13, 13, ALIGN_RIGHT, rgb(100, 106, 124), NO_OUTLINE);
     for (int k = 0; k < 3; k++) d2_circle(x + w - 42 + k * 14, y + 13, 4.5f, k < s_tries ? C_ORANGE : rgba(40, 46, 64, 50));
     draw_fit(st->goal, x + 12, y + 39, 16, w - 24, ALIGN_LEFT, rgb(40, 46, 62));
     int need, have = stage_progress(&need);
@@ -3574,8 +3574,8 @@ static void draw_ladder_hud(void) {
         snprintf(buf, sizeof buf, "%s / %s", a, b);
         k = saturate((float)have / need);
     }
-    float nw = text_width(buf, 13), bw = w - 24 - nw - 10;
-    text_draw(buf, x + w - 12, y + 60, 13, ALIGN_RIGHT, rgb(60, 66, 84), NO_OUTLINE);
+    float nw = text_width(buf, 15), bw = w - 24 - nw - 10;
+    text_draw(buf, x + w - 12, y + 60, 15, ALIGN_RIGHT, rgb(60, 66, 84), NO_OUTLINE);
     d2_rect(x + 12, y + 58, bw, 5, rgb(214, 219, 227));
     d2_rect(x + 12, y + 58, bw * k, 5, C_ACCENT);
 }
