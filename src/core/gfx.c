@@ -385,9 +385,8 @@ void gfx_init(void) {
     VIDEO_Init();
     VIDEO_SetPostRetraceCallback(on_refresh);
     g_rmode = VIDEO_GetPreferredMode(NULL);
-    // game logic is a fixed 60 hz step; pal consoles that allow it run at 60 hz too
-    if (g_rmode->viTVMode >> 2 == VI_PAL && CONF_GetEuRGB60() > 0)
-        g_rmode = ((g_rmode->viTVMode & 3) == VI_PROGRESSIVE) ? &TVEurgb60Hz480Prog : &TVEurgb60Hz480IntDf;
+    // the console's progressive setting means 480p, also where its 60 hz switch is off
+    if (g_rmode == &TVPal576ProgScale) g_rmode = &TVEurgb60Hz480Prog;
     s_wide = CONF_GetAspectRatio() == CONF_ASPECT_16_9;
     UI_W = s_wide ? 854.0f : 640.0f;
     // a tv line is about 711 pixels long, so 640 of them leave a round thing a tenth too narrow

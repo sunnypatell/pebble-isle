@@ -66,6 +66,8 @@ SCENARIOS = [
            ["Dolphin.Core.FallbackRegion=2", "SYSCONF.IPL.E60=True"]),
           ("480i", ["expect_scan=i"], ["SYSCONF.IPL.PGS=False"]),
           ("480p", ["expect_scan=p"], ["SYSCONF.IPL.PGS=True"]),
+          ("pal480p", ["expect_region=eu", "expect_tv=eurgb60", "expect_scan=p", "expect_hz=60"],
+           ["Dolphin.Core.FallbackRegion=2", "SYSCONF.IPL.E60=False", "SYSCONF.IPL.PGS=True"]),
       ]],
     ("gallery_480i", ["mode=gallery"], 90, ["--config", "SYSCONF.IPL.PGS=False"]),
     ("flow", ["mode=flow", "max_frames=43200"], 1500, []),
