@@ -122,6 +122,10 @@ static int s_n, s_phase, s_round, s_need, s_round_winner;
 static bool s_solo, s_time_up;
 static int s_layout = -1;
 static int s_mission, s_lives, s_cleared, s_nboats_total;
+
+// once the last one is cleared s_mission stands one past the end, with that mission still on screen
+static int mission_at(void) { return clampi(s_mission, 0, (int)N_MISSIONS - 1); }
+static const Mission* mission(void) { return &MISSIONS[mission_at()]; }
 static float s_pt, s_clock, s_total;
 static int s_play_frames;
 static TimeOfDay s_prev_time;
@@ -298,8 +302,8 @@ static void start_place(int i, float* x, float* z, float* h) {
 }
 
 static void round_begin(void) {
-    if (s_solo) load_layout(MISSIONS[s_mission].layout);
-    g_arena.current = s_solo ? MISSIONS[s_mission].current : 0;
+    if (s_solo) load_layout(mission()->layout);
+    g_arena.current = s_solo ? mission()->current : 0;
     boats_reset();
     water_reset();
     fx_clear();
@@ -307,9 +311,9 @@ static void round_begin(void) {
         g_arena.obs[i].alive = true;
         g_arena.obs[i].hp = 1;
     }
-    g_arena.boom_at = s_solo ? (MISSIONS[s_mission].booms ? 25.0f : 0) : 18.0f;
+    g_arena.boom_at = s_solo ? (mission()->booms ? 25.0f : 0) : 18.0f;
     if (s_solo) {
-        const Mission* M = &MISSIONS[s_mission];
+        const Mission* M = mission();
         for (int k = 0; k < M->n; k++) {
             const Craft* c = &M->c[k];
             boat_spawn(1 + k, MAX_PLAYERS + k, c->kind, c->x, c->z, c->h);
@@ -548,7 +552,7 @@ static void init(const MatchSetup* setup) {
     sk_tex_build();
     boats_build();
     s_layout = -1;
-    load_layout(s_solo ? MISSIONS[s_mission].layout : LAYOUT_LANTERN_QUAY);
+    load_layout(s_solo ? mission()->layout : LAYOUT_LANTERN_QUAY);
 
     for (int i = 0; i < s_n; i++) {
         Player* P = &s_pl[i];
@@ -781,7 +785,7 @@ static bool update(void) {
             b->in_fire = b->in_mine = false;
         }
     }
-    bool fog = s_solo && MISSIONS[s_mission].fog;
+    bool fog = s_solo && mission()->fog;
     for (int i = s_n; i < g_nboats; i++) {
         AiOut o;
         Boat* b = &g_boat[i];
@@ -924,10 +928,10 @@ static void draw_solo_hud(void) {
     d2_skew_rect(x - 3, y, 92, 18, 6, rgb(30, 46, 78));
     text_font(FONT_DISPLAY);
     char buf[48];
-    snprintf(buf, sizeof buf, "MISSION %d", s_mission + 1);
+    snprintf(buf, sizeof buf, "MISSION %d", mission_at() + 1);
     text_draw(buf, x + 44, y + 9, 13, ALIGN_CENTER, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(MISSIONS[s_mission].name, x + 101, y + 10, 13, ALIGN_LEFT, rgb(40, 46, 62), NO_OUTLINE);
+    text_draw(mission()->name, x + 101, y + 10, 13, ALIGN_LEFT, rgb(40, 46, 62), NO_OUTLINE);
     snprintf(buf, sizeof buf, "%d of %d afloat", craft_afloat(), g_nboats - 1);
     text_draw(buf, x + 10, y + 28, 12, ALIGN_LEFT, rgb(90, 96, 114), NO_OUTLINE);
     // lives as small hulls along the right of the panel; past five, one hull and a number
@@ -956,11 +960,11 @@ static void draw_mission_card(void) {
     d2_skew_rect(x, y, 160, 30, 8, rgba(30, 46, 78, (u8)(255 * a)));
     text_font(FONT_DISPLAY);
     char buf[32];
-    snprintf(buf, sizeof buf, "MISSION %d", s_mission + 1);
+    snprintf(buf, sizeof buf, "MISSION %d", mission_at() + 1);
     text_draw(buf, x + 80, y + 15, 21, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
-    text_draw(MISSIONS[s_mission].name, x + w * 0.5f, y + 54, 30, ALIGN_CENTER, with_alpha(rgb(28, 32, 44), a), NO_OUTLINE);
+    text_draw(mission()->name, x + w * 0.5f, y + 54, 30, ALIGN_CENTER, with_alpha(rgb(28, 32, 44), a), NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(MISSIONS[s_mission].brief, x + w * 0.5f, y + 84, 17, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
+    text_draw(mission()->brief, x + w * 0.5f, y + 84, 17, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
 }
 
 static void upper(char* out, int n, const char* in) {
@@ -1188,7 +1192,7 @@ static void draw(void) {
             if (s_pl[i].human && !s_pl[i].autop) boat_draw_aim(i, s_phase == PH_PLAY ? 1.0f : smoothstep(2.4f, 2.9f, s_pt));
     pf_mark(PF_AFTER);
     fx_draw();
-    if (s_solo && MISSIONS[s_mission].fog) draw_fog();
+    if (s_solo && mission()->fog) draw_fog();
     pf_mark(PF_FX);
     draw_hud();
     pf_mark(PF_HUD);
