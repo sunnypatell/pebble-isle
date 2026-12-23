@@ -12,6 +12,7 @@
 #include "core/test.h"
 #include "core/world.h"
 
+#include <ogc/lwp_watchdog.h>
 #include <stdlib.h>
 
 // travels inside every binary so the authorship and terms can't be separated from it
@@ -40,6 +41,8 @@ int main(void) {
     __exception_setreload(15);
     gfx_init();
     test_init();
+    // power-on to the nearest tick: no two evenings deal the same party
+    if (!test_active()) g_rng.s = (u32)gettime() * 0x9e3779b1u | 1;
     input_init();
     test_log("%s", k_copyright);
     if (test_active()) input_synthetic(true);
