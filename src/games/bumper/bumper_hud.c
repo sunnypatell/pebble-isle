@@ -27,7 +27,7 @@ static bool over_head(int i, float half, bool hint, float* x, float* y) {
     float h = p->state == PS_DECK ? BB_RIDER_TOP + bb_deck_rise(p->pos) : 1.0f;
     if (!bb_project(v3(p->pos.x, maxf(p->pos.y, 0) + h, p->pos.z), x, y)) return false;
     *x = clampf(*x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
-    *y = clampf(*y, hint ? 147 : UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
+    *y = clampf(*y, hint ? (UI_W < 700 ? 155 : 147) : UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
     return true;
 }
 
@@ -38,7 +38,7 @@ void bb_draw_callouts(bool hint) {
         float x, y;
         if (!c->live || !over_head(i, text_width(c->text, 15) * 0.5f + 14, hint, &x, &y)) continue;
         float a = saturate(c->age / 0.08f) * (1 - smoothstep(0.85f, 1.2f, c->age));
-        labels_add(i, x, maxf(y - 10 * ease_out_cubic(saturate(c->age / 0.4f)), hint ? 147 : 0), c->text, PLAYER_COLORS_DARK[i], WHITE, 3, a);
+        labels_add(i, x, maxf(y - 10 * ease_out_cubic(saturate(c->age / 0.4f)), hint ? (UI_W < 700 ? 155 : 147) : 102), c->text, PLAYER_COLORS_DARK[i], WHITE, 3, a);
     }
 }
 
@@ -222,8 +222,8 @@ void bb_hud_stage_card(float t) {
     float a = in * (1 - out);
     d2_shadow(x, y + 6, w, h, 6, 18, rgba(0, 10, 30, (u8)(90 * a)));
     d2_rect(x, y, w, h, with_alpha(PAPER, a));
-    d2_skew_rect(x, y, w * in, 64, 0, NAVY);
-    d2_rect(x, y + 64, w * in, 4, ACCENT);
+    d2_skew_rect(x, y, w * in, 64, 0, with_alpha(NAVY, 1 - out));
+    d2_rect(x, y + 64, w * in, 4, with_alpha(ACCENT, 1 - out));
     char buf[48];
     text_font(FONT_DISPLAY);
     snprintf(buf, sizeof buf, "STAGE %d", bb.stage_idx + 1);

@@ -807,9 +807,10 @@ void bb_camera_update(float dt, int focus_slot, int mode) {
         pitch = 0.36f;
         yaw_off = -0.55f + bb.time * 0.04f;
     } else if (mode == CAM_CARD) {
-        dist = 17.0f;
+        focus = v3_add(focus, v3_scale(bb.fwd, 2.4f));
+        dist = 19.0f;
         pitch = 0.6f;
-        yaw_off = 0.35f + bb.time * 0.05f;
+        yaw_off = 0.35f + 0.1f * sinf(bb.time * 0.5f);
     }
     float rate = mode == CAM_PLAY ? 2.4f : 2.0f;
     if (c->dist <= 0) { c->focus = focus; c->dist = dist; c->pitch = pitch; c->yaw = yaw_off; }
