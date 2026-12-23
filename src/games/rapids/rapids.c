@@ -1475,7 +1475,7 @@ static void icon(float cx, float cy, float size, float t) {
 }
 
 static const GameVariant VARIANTS[] = {
-    {"Next Stretch", "Solo: the next course on the ladder. Together: a new stretch every time.", 1, 4},
+    {"Next Stretch", "The next course on the ladder; together, a new stretch each time.", 1, 4},
     {"Falls Pool", "A gentle first run from the plunge pool.", 1, 4},
     {"Fern Gully", "Mossy banks, eddies and the first logs.", 1, 4},
     {"Red Canyon", "Sandstone walls and a first ledge drop.", 1, 4},
@@ -1494,7 +1494,7 @@ static const GameVariant VARIANTS[] = {
 const GameDef game_rapids = {
     "rapids",
     "River Run",
-    "Race inflatable rafts down the gorge river from the waterfall pool to the lagoon. Read the water, stroke in rhythm, take the gates.",
+    "Race rafts down the gorge. Read the water, stroke in rhythm, take the gates.",
     {"[PTR] Point where the raft should head", "[A] Stroke in a steady rhythm to build speed", "[B] Back-paddle for tight turns", "[TILT] Or hold the remote flat and tilt to steer"},
     {40, 140, 170, 255},
     MUS_RAPIDS,
