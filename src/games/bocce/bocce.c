@@ -1437,7 +1437,7 @@ static void draw(void) {
 static void results(MatchResult* r) {
     r->record_score = -1;
     if (G.ladder) {
-        snprintf(r->stat_name, sizeof r->stat_name, "Ladder");
+        snprintf(r->stat_name, sizeof r->stat_name, "Stages");
         r->score[0] = G.cleared;
         snprintf(r->label[0], sizeof r->label[0], "%d of %d", G.cleared, N_STAGES);
         if (G.set.human[0] && G.pl[0].auto_time < 3.0f) r->record_score = G.cleared;

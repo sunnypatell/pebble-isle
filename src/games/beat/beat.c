@@ -1478,14 +1478,14 @@ static void draw(void) {
 }
 
 static void results(MatchResult* r) {
-    snprintf(r->stat_name, sizeof r->stat_name, B.ladder ? "Ladder" : "Points");
+    snprintf(r->stat_name, sizeof r->stat_name, B.ladder ? "Stages" : "Points");
     for (int i = 0; i < B.n; i++) {
         r->score[i] = B.pl[i].score;
         int s = B.pl[i].score;
         char p[16];
         if (s >= 1000) snprintf(p, sizeof p, "%d,%03d", s / 1000, s % 1000);
         else snprintf(p, sizeof p, "%d", s);
-        if (B.ladder) snprintf(r->label[i], sizeof r->label[i], "%d of %d stages", B.cleared, (int)N_STAGES);
+        if (B.ladder) snprintf(r->label[i], sizeof r->label[i], "%d of %d", B.cleared, (int)N_STAGES);
         else snprintf(r->label[i], sizeof r->label[i], "%s pts", p);
     }
     r->record_score = -1;

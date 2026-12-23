@@ -1197,7 +1197,7 @@ static void results(MatchResult* r) {
     if (s_solo) {
         snprintf(r->stat_name, sizeof r->stat_name, "Missions");
         r->score[0] = s_cleared;
-        snprintf(r->label[0], sizeof r->label[0], "%d cleared", s_cleared);
+        snprintf(r->label[0], sizeof r->label[0], "%d of %d", s_cleared, (int)N_MISSIONS);
         r->record_score = s_set.human[0] && s_pl[0].auto_time < 3.0f ? s_cleared : -1;
         return;
     }

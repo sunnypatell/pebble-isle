@@ -1053,7 +1053,7 @@ static void results(MatchResult* r) {
     if (g_ladder) {
         snprintf(r->stat_name, sizeof r->stat_name, "Requests");
         r->score[0] = s_filled;
-        snprintf(r->label[0], sizeof r->label[0], "%d of %d filled", s_filled, N_REQUESTS);
+        snprintf(r->label[0], sizeof r->label[0], "%d of %d", s_filled, N_REQUESTS);
         if (g_set.human[0] && g_ang[0].auto_time < 3.0f) r->record_score = s_filled;
         return;
     }

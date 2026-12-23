@@ -931,9 +931,9 @@ static void results(MatchResult* r) {
     memset(r, 0, sizeof *r);
     r->record_score = -1;
     if (bb.mode == MODE_LADDER) {
-        snprintf(r->stat_name, sizeof r->stat_name, "Ladder");
+        snprintf(r->stat_name, sizeof r->stat_name, "Stages");
         r->score[0] = bb.cleared * 1000 + clampi((int)bb.pl[0].survive, 0, 999);
-        snprintf(r->label[0], sizeof r->label[0], "%d/%d stages", bb.cleared, BB_STAGE_COUNT);
+        snprintf(r->label[0], sizeof r->label[0], "%d of %d", bb.cleared, BB_STAGE_COUNT);
         // 200 per stage cleared: the full ladder is the 3000 platinum line
         if (bb.setup.human[0]) r->record_score = bb.cleared * 200;
     } else {

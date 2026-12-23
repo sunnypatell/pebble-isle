@@ -1539,11 +1539,11 @@ static void draw(void) {
 // ---------------------------------------------------------------- results / icon
 
 static void results(MatchResult* r) {
-    snprintf(r->stat_name, sizeof r->stat_name, s_ladder ? "Ladder" : "Goals");
+    snprintf(r->stat_name, sizeof r->stat_name, s_ladder ? "Stages" : "Goals");
     r->record_score = -1;
     if (s_ladder) {
         r->score[0] = s_beaten;
-        snprintf(r->label[0], sizeof r->label[0], "%d of %d beaten", s_beaten, (int)N_STAGES);
+        snprintf(r->label[0], sizeof r->label[0], "%d of %d", s_beaten, (int)N_STAGES);
         if (s_set.human[0] && s_pl[0].auto_time < 3.0f) r->record_score = s_beaten;
         return;
     }

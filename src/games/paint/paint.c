@@ -1896,9 +1896,9 @@ static void results(MatchResult* r) {
     r->record_score = -1;
     if (G.ladder) {
         // the ladder reports how far up it you got
-        snprintf(r->stat_name, sizeof r->stat_name, "Ladder");
+        snprintf(r->stat_name, sizeof r->stat_name, "Stages");
         r->score[0] = G.best_stage;
-        snprintf(r->label[0], sizeof r->label[0], "%d/%d stages", G.best_stage, LADDER_LEN);
+        snprintf(r->label[0], sizeof r->label[0], "%d of %d", G.best_stage, LADDER_LEN);
         if (G.setup.human[0]) r->record_score = G.best_stage;
         return;
     }
