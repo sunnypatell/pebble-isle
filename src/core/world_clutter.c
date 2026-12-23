@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 // ground detail: instances are scattered once by density fields read off the terrain, then baked
 // into one compact vertex pool per 10 m cell with tiered display lists (opaque, cutout, contact
-// decals, far). colors are relit on the cpu the first time a cell is drawn after a time change.
+// decals, far). colors are relit on the cpu when the time of day changes.
 #include "world_clutter.h"
 #include "world_internal.h"
 #include "app.h"
@@ -59,7 +59,6 @@ static u64 s_deadline;
 static int s_pi;
 static bool slice_over(void) { return gettime() > s_deadline; }
 static int s_step;
-static u32 s_relit_frame;
 static int cell_of(float x, float z);
 #define MAX_STEPS 40
 static u16 s_acnt[MAX_STEPS][17 * 17], s_abest[MAX_STEPS];
@@ -1959,7 +1958,6 @@ static void relight(Cell* c) {
     }
     DCFlushRange(c->clr, c->nv * 4);
     c->lit = (s8)world_time();
-    s_relit_frame++;
 }
 
 // ---------------------------------------------------------------- init
@@ -1993,18 +1991,22 @@ static bool step_place_end(void) {
 
 static size_t s_heap0;
 
-static void relight(Cell* c);
-
-// every cell lit once for the boot time of day, so the first frames don't relight in bulk
-static bool step_light(void) {
-    if (!world_time_settled()) { s_pi = 0; return true; }
-    for (; s_pi < CN * CN; s_pi++) {
-        if (slice_over()) return false;
-        if (s_cell[s_pi].nv) relight(&s_cell[s_pi]);
+// lights the cells that still show another time of day; true once none is left
+static bool relight_cells(float ms) {
+    u64 t0 = gettime();
+    for (int i = 0; i < CN * CN; i++) {
+        Cell* c = &s_cell[i];
+        if (!c->nv || c->lit == (s8)world_time()) continue;
+        if (wr_ms_since(t0) > ms) return false;
+        relight(c);
     }
-    s_pi = 0;
     return true;
 }
+
+bool world_clutter_relight_step(void) { return relight_cells(g_slice_ms); }
+
+// a time change in progress lights them itself, once its shadow map is finished
+static bool step_light(void) { return !world_time_settled() || relight_cells(2.5f); }
 
 static bool step_finish(void) {
     pi_free(s_in);
@@ -2182,7 +2184,6 @@ static void bind_cell(const Cell* c) {
 
 void world_draw_clutter(void) {
     u64 t_draw = gettime();
-    s_relit_frame = 0;
     s_last_tris = s_last_draws = 0;
     if (!s_ready || gfx_in_shadow_pass()) return;
     wr_begin_view();
@@ -2237,16 +2238,12 @@ void world_draw_clutter(void) {
     gfx_blend(BLEND_OFF);
     gfx_depth(true, true);
     u32 dt = 0, dd = 0;
-    // a time change rebakes the island's shadows over a few frames; relight against the finished map
-    bool settled = world_time_settled();
-    u64 relight_end = gettime() + microsecs_to_ticks(1000);
     // far stand-ins: solid only
     gfx_cull(GX_CULL_BACK);
     begin_pass(false);
     for (int k = 0; k < nvis; k++) {
         if (vis[k].lvl != 0) continue;
         Cell* c = &s_cell[vis[k].cell];
-        if (settled && c->lit != (s8)world_time() && gettime() < relight_end) relight(c);
         bind_cell(c);
         call(c, S_FAR, S_FAR, &dt, &dd);
     }
@@ -2258,7 +2255,6 @@ void world_draw_clutter(void) {
         int l = vis[k].lvl;
         if (l == 255 || l == 0) continue;
         Cell* c = &s_cell[vis[k].cell];
-        if (settled && c->lit != (s8)world_time() && gettime() < relight_end) relight(c);
         bind_cell(c);
         call(c, S_T0, S_T0 + l - 1, &dt, &dd);
     }
@@ -2279,17 +2275,10 @@ void world_draw_clutter(void) {
     gfx_depth(true, true);
     gfx_cull(GX_CULL_BACK);
     wr_fog_restore();
-    // cells out of view catch up while there is budget left, so a later pan finds them ready
-    static int s_bg;
-    for (int n = 0; settled && n < CN * CN && gettime() < relight_end; n++) {
-        Cell* c = &s_cell[s_bg];
-        s_bg = (s_bg + 1) % (CN * CN);
-        if (c->nv && c->lit != (s8)world_time()) relight(c);
-    }
     s_last_tris = dt;
     s_last_draws = dd;
     float ms = ticks_to_microsecs(gettime() - t_draw) / 1000.0f;
-    if (ms > 2.5f) test_log("clutter: slow draw %.2fms, relit %u cells, %u tris, frame %u", ms, (unsigned)s_relit_frame, (unsigned)dt, (unsigned)gfx_frame_count());
+    if (ms > 2.5f) test_log("clutter: slow draw %.2fms, %u tris, frame %u", ms, (unsigned)dt, (unsigned)gfx_frame_count());
 }
 
 // ---------------------------------------------------------------- lab scene (mode=clutter)

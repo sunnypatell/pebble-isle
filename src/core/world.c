@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 // pebble isle: the shared world. terrain, sea, sky and props live in world_*.c;
 // this file owns the time-of-day palettes and the public api.
+#include "world_clutter.h"
 #include "world_internal.h"
 #include "audio.h"
 #include "test.h"
@@ -142,7 +143,7 @@ void world_init(void) {
 static double s_upd_ms;
 static u32 s_upd_n;
 
-// rebake state for a time change in progress: 0 idle, then map, terrain, sea and sky, props
+// rebake state for a time change in progress: 0 idle, then map, terrain, sea, sky, props, ground detail
 static int s_rebake;
 static void rebake_step(float budget_ms);
 
@@ -192,7 +193,8 @@ static void rebake_step(float budget_ms) {
         // sea and sky are single sub-millisecond passes: start one only with room left for it
         else if (s_rebake == 3) { if (g_slice_ms < 0.8f) break; ws_bake(); s_rebake = 4; }
         else if (s_rebake == 4) { if (g_slice_ms < 0.8f) break; wk_bake(); s_rebake = 5; }
-        else if (wp_bake_step()) s_rebake = 0;
+        else if (s_rebake == 5) { if (wp_bake_step()) s_rebake = 6; }
+        else if (world_clutter_relight_step()) s_rebake = 0;
     }
     g_slice_ms = saved;
     float ms = wr_ms_since(t0);
