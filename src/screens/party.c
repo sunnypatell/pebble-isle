@@ -336,8 +336,11 @@ static void c_draw(void) {
             strncat(line, part, sizeof line - strlen(line) - 1);
             k2++;
         }
-        char pts[16];
-        snprintf(pts, sizeof pts, " \xb7 %d pts", g_flow.points[s_champ] % 1000);
+        char pts[32];
+        int o = snprintf(pts, sizeof pts, " \xb7 %d pts", g_flow.points[s_champ] % 1000), won = g_flow.wins[s_champ] % 100;
+        // someone level on points lost the title on wins: say so
+        for (int i = 0; i < s->count; i++)
+            if (!(s_champ_mask & (1 << i)) && g_flow.points[i] == g_flow.points[s_champ]) snprintf(pts + o, sizeof pts - o, ", %d win%s", won, won == 1 ? "" : "s");
         strncat(line, pts, sizeof line - strlen(line) - 1);
         // four champions with full-width names still have to fit between the margins
         float lsize = ui_display_fit(line, 26, UI_W - 2 * UI_MX - 90), lw = ui_display_width(line, lsize) + 62, lh = 38;
