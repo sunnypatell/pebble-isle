@@ -76,20 +76,20 @@ static const Mission MISSIONS[] = {
     {"The Pack", "Two hunters working together.", LQ, false, false, 0, 2, 2, {{H, 11, -6.5f, -2.2f, 0, 0}, {H, 11.5f, 1.5f, -1.57f, 0, 0}}},
     {"Bombardment", "Two barges and a scout in the boatyard.", BY, false, false, 0, 1.8f, 3,
      {{M, 10, -6.5f, 3.14f, 0, 0}, {M, 10, 5, 3.14f, 0, 0}, {S, 11.5f, -1, -1.57f, 0, 0}}},
-    {"Undertow", "The eddy runs round the basin.", LQ, false, false, 1.6f, 0.4f, 3,
+    {"Undertow", "A current runs around the basin.", LQ, false, false, 1.6f, 0.4f, 3,
      {{H, 11, -6.5f, -2.2f, 0, 0}, {G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
     {"Sandbar", "The shallows drag at your hull.", BY, false, false, 0, 0.4f, 3,
      {{I, 11.5f, -1, -1.57f, 0, 0}, {S, 10, -6.5f, -1.57f, 0, 0}, {S, 10, 5, -1.57f, 0, 0}}},
     {"Shadows", "Two hunters inside the fog.", BY, false, true, 0, 0.6f, 2, {{H, 10, -6.5f, -2.2f, 0, 0}, {H, 10, 5, -1.57f, 0, 0}}},
     {"Siege", "Two barges behind two ironclads.", BY, false, false, 0, 0.2f, 4,
      {{M, 10, -6.5f, 3.14f, 0, 0}, {M, 10, 5, 3.14f, 0, 0}, {I, 8, 1.5f, -1.57f, 0, 0}, {I, 11.5f, -1, -1.57f, 0, 0}}},
-    {"Minefield", "Three scouts and a gun buoy on the eddy.", LQ, false, false, 1.2f, 2, 4,
+    {"Minefield", "Three scouts and a gun buoy, in the current.", LQ, false, false, 1.2f, 2, 4,
      {{S, 11, -6.5f, -1.57f, 0, 0}, {S, 11.5f, 1.5f, -1.57f, 0, 0}, {S, 8, 5.5f, -1.57f, 0, 0}, {G, 1, 0, 0, 0, 0}}},
     {"Iron Line", "Two ironclads and a hunter.", BY, false, false, 0, 0.9f, 3,
      {{I, 11.5f, -1, -1.57f, 0, 0}, {I, 8, 1.5f, -1.57f, 0, 0}, {H, 10, -6.5f, -2.2f, 0, 0}}},
     {"Night Watch", "Fog, booms, and a barge behind it all.", LQ, true, true, 0, 2, 3,
      {{H, 11, -6.5f, -2.2f, 0, 0}, {H, 11.5f, 1.5f, -1.57f, 0, 0}, {M, 8, 5.5f, 3.14f, 0, 0}}},
-    {"Armada", "One of everything, on the eddy.", BY, false, false, 1.2f, 0.6f, 6,
+    {"Armada", "One of everything, in the current.", BY, false, false, 1.2f, 0.6f, 6,
      {{H, 10, -6.5f, -2.2f, 0, 0}, {I, 11.5f, -1, -1.57f, 0, 0}, {S, 10, 5, -1.57f, 0, 0}, {M, 12, 6.5f, 3.14f, 0, 0}, {D, 4, -5.5f, 1.57f, 9, -5.5f}, {G, 8, 1.5f, 0, 0, 0}}},
     {"Flagship", "Two ironclads, two hunters, closing booms.", LQ, true, false, 0, 1, 4,
      {{I, 11.5f, 1.5f, -1.57f, 0, 0}, {I, 8, 5.5f, -1.57f, 0, 0}, {H, 11, -6.5f, -2.2f, 0, 0}, {H, 6, -5.5f, -2.2f, 0, 0}}},
@@ -354,8 +354,8 @@ void game_on_sink(int victim, int killer, int cause) {
     if (killer != victim) game_rumble(killer, 8);
     char msg[64];
     if (s_solo && victim > 0) snprintf(msg, sizeof msg, "%s sunk", name_of(victim));
-    else if (cause == CAUSE_OWN) snprintf(msg, sizeof msg, "%s sank on their own shot", name_of(victim));
-    else if (cause == CAUSE_MINE) snprintf(msg, sizeof msg, "%s mined %s", name_of(killer), name_of(victim));
+    else if (cause == CAUSE_OWN) snprintf(msg, sizeof msg, "%s sank their own skiff", name_of(victim));
+    else if (cause == CAUSE_MINE) snprintf(msg, sizeof msg, "%s's mine sank %s", name_of(killer), name_of(victim));
     else snprintf(msg, sizeof msg, "%s sank %s", name_of(killer), name_of(victim));
     announce(msg);
     test_log("skiff sink: %s by %s (%s) at %.1fs", name_of(victim), name_of(killer), cause == CAUSE_OWN ? "own" : cause == CAUSE_MINE ? "mine" : "shot", s_clock);

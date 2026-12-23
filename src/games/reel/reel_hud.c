@@ -628,7 +628,7 @@ static void draw_ladder_tally(void) {
 
 // the controls at a glance while the count runs, low on the deck so the anglers stay in view
 static void draw_hint(void) {
-    const char* line = "[PTR] Aim   [A] Hold to load, release to cast   [A] Strike   [B] Bring the bait in";
+    const char* line = "[PTR] Aim   [A] Hold, release to cast   [A] Strike   [B] Bring the bait back in";
     float a = saturate((g_pt - 0.4f) / 0.25f) * (1 - smoothstep(4.3f, 4.6f, g_pt));
     if (g_phase != PH_INTRO || a <= 0) return;
     hud_hint_at(line, a, UI_H - UI_SAFE_Y - 40);

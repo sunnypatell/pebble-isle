@@ -2032,7 +2032,7 @@ static void versus_waves(void) {
                 break;
             }
     } else if (wave == 2) {
-        announce("Pufferfish cost points. Leave them be.", false);
+        announce("Pufferfish cost points. Don't hit them.", false);
         spawn_rail(TK_PUFFER, false, 1.6f);
     } else if (wave == 3) {
         announce("Picking up speed", false);

@@ -1414,7 +1414,7 @@ static void draw_hud(void) {
     if (s_phase == PH_COUNT || (s_phase == PH_RACE && g_time < 1.0f)) hud_countdown(s_phase == PH_COUNT ? s_pt : COUNT_T + g_time);
     if (hint_alpha() > 0) {
         static const char* H[] = {"[PTR] Point down the river to steer   [A] Stroke when the ring turns gold", "Take the gates for a push and 4 points",
-                                  "[B] Back-paddle to turn tight round the rocks", "[A] Stroke right at the lip to jump the drop"};
+                                  "[B] Back-paddle to turn tight around the rocks", "[A] Stroke right at the lip to jump the drop"};
         hud_hint(s_solo && s_hint_id == HINT_GATE ? "Take the gates for a push down the river" : H[s_hint_id], hint_alpha());
     }
     if (!s_solo && s_phase >= PH_COUNT) {
@@ -1560,15 +1560,15 @@ static void icon(float cx, float cy, float size, float t) {
 static const GameVariant VARIANTS[] = {
     {"Next Stretch", "Solo climbs the ladder. Together, a new stretch each time.", 1, 4},
     {"Falls Pool", "A gentle first run from the plunge pool.", 1, 4},
-    {"Fern Gully", "Mossy banks, eddies and the first logs.", 1, 4},
+    {"Fern Gully", "Mossy banks, calm pools and the first logs.", 1, 4},
     {"Red Canyon", "Sandstone walls and a first ledge drop.", 1, 4},
     {"Mossy Bends", "Tight bends, low branches, a choice of channels.", 1, 4},
     {"The Staircase", "Three ledges in a row.", 1, 4},
     {"Echo Cave", "Into the mountain, under shafts of light.", 1, 4},
     {"Split Rock", "Fast and rocky, or slow with gates.", 1, 4},
-    {"Boulder Garden", "Eddies to rest in, pillows to ride.", 1, 4},
+    {"Boulder Garden", "Rest in the calm water behind the rocks.", 1, 4},
     {"The Narrows", "Fast water between sheer walls.", 1, 4},
-    {"Thunder Steps", "Big drops, a dark cave, a wave train.", 1, 4},
+    {"Thunder Steps", "Big drops, a dark cave, a run of waves.", 1, 4},
     {"Lagoon Run", "Through the forest to the open lagoon.", 1, 4},
     {"Source to Sea", "The whole river, falls to lagoon.", 1, 4},
     {NULL, NULL, 0, 0},

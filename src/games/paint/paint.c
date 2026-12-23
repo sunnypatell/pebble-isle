@@ -51,7 +51,7 @@ static bool finite_f(float f) { union { float f; u32 u; } v = {f}; return (v.u &
 enum { L_OPEN, L_PLAZA, L_MARKET, L_GARDEN };
 const Stage LADDER[LADDER_LEN] = {
     {"First Coat", "Run to paint. Your trail claims the floor.", 30, 22, false, L_OPEN, 0, {0}, {0}, 0, 1.0f},
-    {"Long Throw", "Lob paint bombs with A to cover ground fast.", 30, 28, false, L_PLAZA, 0, {0}, {0}, 0, 1.0f},
+    {"Long Throw", "Lob paint bombs to cover ground fast.", 30, 28, false, L_PLAZA, 0, {0}, {0}, 0, 1.0f},
     {"Lasso", "Run a loop: everything inside it turns your color.", 35, 33, false, L_OPEN, 0, {0}, {0}, 0, 1.0f},
     {"Rush Hour", "Pickups everywhere. Make them count.", 25, 34, false, L_MARKET, 0, {0}, {0}, 0, 0.35f},
     {"Rookie", "Your first rival. Out-paint them.", 45, 40, true, L_PLAZA, 1, {ARCH_PAINTER}, {0}, 0, 1.0f},
@@ -682,7 +682,7 @@ static void process_loops(void) {
         p->pockets++;
         p->pocket_cells += got;
         if (got >= 40) {
-            call_event(i, -1, cx, cz, "Encircled", 100.0f * got / grid_paintable());
+            call_event(i, -1, cx, cz, "Loop", 100.0f * got / grid_paintable());
             world_life_react(LIFE_CHEER);
             fxs(FX_RING, W(cx, 0.05f, cz), v3(0, 0, 0), paint_color(i), sqrtf(got) * CELL * 0.9f + 0.8f, 0.5f);
             fxb(FX_DROP, W(cx, 0.1f, cz), 10, 3.0f, paint_color(i), 0.2f);

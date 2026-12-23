@@ -50,7 +50,7 @@ static const Stage STAGES[] = {
     {"Tide Line", "Land 85% of the beats.", MUS_BEAT_2, 1, 2, GOAL_ACC, 85, 1.0f, 0, false},
     {"Slap Happy", "Miss no more than 8.", MUS_BEAT_2, 1, 2, GOAL_MAXMISS, 8, 1.0f, 0, false},
     {"Riptide", "Faster. Land 88%.", MUS_BEAT_2, 2, 2, GOAL_ACC, 88, 1.06f, 0, false},
-    {"Moonlit Solo", "Solos count only PERFECT. Hit 50% of them.", MUS_BEAT_2, 2, 2, GOAL_PSOLO, 50, 1.0f, 0, true},
+    {"Moonlit Solo", "Only PERFECT hits count in solos. Land 50%.", MUS_BEAT_2, 2, 2, GOAL_PSOLO, 50, 1.0f, 0, true},
     {"Wildfire", "Land 88% of the beats.", MUS_BEAT_3, 1, 2, GOAL_ACC, 88, 1.0f, 0, false},
     {"No Smoke", "Miss no more than 8.", MUS_BEAT_3, 2, 2, GOAL_MAXMISS, 8, 1.0f, 0, false},
     {"Blind Fire", "Guides fade early. Land 90%.", MUS_BEAT_3, 2, 2, GOAL_ACC, 90, 1.0f, 1, false},
@@ -718,8 +718,8 @@ static void start_song(MusicId song, int density, int solo_density, float tempo)
 static const GameVariant VARIANTS[] = {
     {"Challenge Ladder", "Twelve stages across all three songs.", 1, 1},
     {"Embers", "96 BPM. A warm groove to find the beat.", 1, 4},
-    {"Tide Line", "120 BPM. Syncopated, with slaps off the beat.", 1, 4},
-    {"Wildfire", "140 BPM. Dense, with rolls and a big finish.", 1, 4},
+    {"Tide Line", "120 BPM. Many strokes land between the beats.", 1, 4},
+    {"Wildfire", "140 BPM. Fast and full, with rolls and a big finish.", 1, 4},
     {NULL, NULL, 0, 0},
 };
 
@@ -775,7 +775,7 @@ void beat_stage_progress(char* out, int size) {
         case GOAL_ACC: snprintf(out, size, "Landed %d%%  (need %d%%)", stage_acc(), st->need); break;
         case GOAL_COMBO: snprintf(out, size, "Best streak %d of %d", P->best_combo, st->need); break;
         case GOAL_MAXMISS: snprintf(out, size, "Misses %d of %d", stage_misses(), st->need); break;
-        case GOAL_PSOLO: snprintf(out, size, "Solo perfects %d of %d", P->solo_perfect, P->solo_notes); break;
+        case GOAL_PSOLO: snprintf(out, size, "Perfect solo hits %d of %d", P->solo_perfect, P->solo_notes); break;
     }
 }
 const char* beat_stage_name(void) { return stage() ? stage()->name : ""; }
@@ -1526,7 +1526,7 @@ static void icon(float cx, float cy, float size, float t) {
 const GameDef game_beat = {
     "beat",
     "Bonfire Beat",
-    "Drum round the fire and keep it burning.",
+    "Drum around the fire and keep it burning.",
     {"[A] Center stroke   [B] Rim stroke", "Strike as each beat reaches your drum", "Hold [A] through a roll", "[1] Timing setup before the song"},
     {232, 120, 48, 255},
     MUS_BEAT_1,

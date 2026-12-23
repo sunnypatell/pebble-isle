@@ -1343,7 +1343,7 @@ static void format_score(int score, char* out, int out_size) { snprintf(out, out
 
 const GameDef game_spot = {
     "spot", "Spot On!", "A new clue every round. Be first to find them in the crowd.",
-    {"[PTR] Search the crowd", "[A] Pick", "Wrong picks cost you", NULL},
+    {"[PTR] Search the crowd", "[A] Pick", "Wrong picks cost you time", NULL},
     {176, 108, 255, 255}, MUS_SPOT, 1, 4,
     init, update, draw, results, shutdown, icon, format_score,
     .goal = "Point out the right Peb before anyone else. First to five points wins.",

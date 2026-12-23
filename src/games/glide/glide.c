@@ -40,7 +40,7 @@ static const GlStage STAGES[GL_STAGES] = {
     {"Hoop Rhythm", "Off-center hoops cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {12.0f, 15.5f, 18.5f}},
     {"Island Lap", "Two laps against the clock.", ST_TIME, 2, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.5f}},
     {"Thermal Rider", "Boost is off. Ride the thermals.", ST_TIME, 1, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {16.0f, 19.5f, 22.5f}},
-    {"Duel: The Ace", "Beat a line-perfect rival.", ST_DUEL, 2, 1, 1, STYLE_ACE, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.0f}},
+    {"Duel: The Ace", "Beat a rival who flies a perfect line.", ST_DUEL, 2, 1, 1, STYLE_ACE, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.0f}},
     {"Star Hunt", "Each missed star costs 5 s.", ST_STARS, 1, 0, 0, 0, 0, 1.0f, 0, 0, 0, 5.0f, {10.0f, 13.5f, 16.5f}},
     {"Narrow Hoops", "Small hoops. A miss costs 4 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.65f, 0, 4.0f, 0, 0, {11.5f, 16.5f, 21.0f}},
     {"Slalom", "Weave through offset hoops.", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {17.0f, 22.0f, 25.5f}},
