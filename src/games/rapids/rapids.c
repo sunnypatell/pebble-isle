@@ -1550,7 +1550,7 @@ static void icon(float cx, float cy, float size, float t) {
 }
 
 static const GameVariant VARIANTS[] = {
-    {"Next Stretch", "The next course on the ladder; together, a new stretch each time.", 1, 4},
+    {"Next Stretch", "Solo climbs the ladder. Together, a new stretch each time.", 1, 4},
     {"Falls Pool", "A gentle first run from the plunge pool.", 1, 4},
     {"Fern Gully", "Mossy banks, eddies and the first logs.", 1, 4},
     {"Red Canyon", "Sandstone walls and a first ledge drop.", 1, 4},
