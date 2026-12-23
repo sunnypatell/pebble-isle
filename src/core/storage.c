@@ -276,6 +276,17 @@ void storage_remove(const char* name) {
     discard(tmp);
 }
 
+bool storage_keep(const char* name, const char* as) {
+    if (!s_mounted || !storage_flush()) return false;
+    char path[96], to[96];
+    struct stat st;
+    storage_path(path, sizeof path, name);
+    storage_path(to, sizeof to, as);
+    if (stat(path, &st) != 0) return false;
+    discard(to);
+    return rename(path, to) == 0;
+}
+
 void storage_close(void) {
     if (!s_mounted || !storage_flush()) return;
     s_mounted = false;

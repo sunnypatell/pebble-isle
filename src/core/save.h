@@ -50,6 +50,7 @@ bool save_available(void);           // false without a card, or when it takes n
 bool save_card(void);                // there is a card, whatever became of the last save
 bool save_busy(void);                // a save is still on its way: save_available tells how it went after that
 bool save_restored_from_backup(void);   // the last load had to use the backup (worth telling the player once)
+bool save_kept_unread(void);         // nothing on the card could be read: a fresh save, the old file is now save.old
 int  save_record(const char* game_id);              // best score or -1
 bool save_submit_record(const char* game_id, int score);  // true = new record; the caller commits
 

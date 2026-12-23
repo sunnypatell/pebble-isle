@@ -12,9 +12,10 @@
 #define SAVE_VERSION 3
 #define SAVE_FILE "save.dat"
 #define SAVE_BACKUP "save.bak"
+#define SAVE_UNREAD "save.old"
 
 SaveData g_save;
-static bool s_from_backup;
+static bool s_from_backup, s_kept;
 
 static u32 crc32(const void* data, size_t n) {
     const u8* p = data;
@@ -80,13 +81,13 @@ static bool try_load(const char* name, SaveData* out) {
 
 void save_load(void) {
     static SaveData tmp;
-    s_from_backup = false;
+    s_from_backup = s_kept = false;
     if (try_load(SAVE_FILE, &tmp)) { g_save = tmp; return; }
-    // the main file is missing, cut short or corrupt: fall back to the previous good one
-    if (try_load(SAVE_BACKUP, &tmp)) {
+    // missing, cut short, corrupt or from a later version: nothing the card holds is written over
+    s_from_backup = try_load(SAVE_BACKUP, &tmp);
+    s_kept = storage_keep(SAVE_FILE, SAVE_UNREAD) || (!s_from_backup && storage_keep(SAVE_BACKUP, SAVE_UNREAD));
+    if (s_from_backup) {
         g_save = tmp;
-        s_from_backup = true;
-        storage_remove(SAVE_FILE);   // the next write must not make it the backup
         test_log("save: main file unusable, restored from backup");
         return;
     }
@@ -112,6 +113,7 @@ bool save_available(void) { return storage_available(); }
 bool save_card(void) { return storage_mounted(); }
 bool save_busy(void) { return storage_busy(); }
 bool save_restored_from_backup(void) { return s_from_backup; }
+bool save_kept_unread(void) { return s_kept && !s_from_backup; }
 
 int save_record(const char* id) {
     for (int i = 0; i < RECORD_MAX; i++)
@@ -218,6 +220,16 @@ void save_selftest(void) {
     save_load();
     test_expect(g_save.version == SAVE_VERSION && g_save.roster_count == 4, "older version: fresh defaults");
 
+    // someone went back to this version: what the later one wrote must outlive any number of saves
+    raw.version = SAVE_VERSION + 1;
+    raw.crc = checksum(&raw);
+    storage_write(SAVE_FILE, &raw, sizeof raw);
+    save_load();
+    bool told = save_kept_unread();
+    for (int i = 0; i < 3; i++) { g_save.plays++; save_commit(); storage_flush(); }
+    test_expect(told && storage_read(SAVE_UNREAD, junk, sizeof junk) == (int)sizeof raw && !memcmp(junk, &raw, sizeof raw),
+                "later version: kept as " SAVE_UNREAD);
+
     // power lost between the two renames of a save
     storage_remove(SAVE_FILE);
     storage_write(SAVE_FILE ".tmp", &good, sizeof good);
@@ -226,6 +238,7 @@ void save_selftest(void) {
 
     storage_remove(SAVE_FILE);
     storage_remove(SAVE_BACKUP);
+    storage_remove(SAVE_UNREAD);
     save_load();
     test_log("save: selftest finished, %u byte file", (unsigned)sizeof(SaveData));
     test_finish(true, NULL);

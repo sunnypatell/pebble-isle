@@ -17,6 +17,7 @@ int  storage_read(const char* name, void* buf, int max);   // bytes read; waits 
 int  storage_read_given(const char* name, void* buf, int max);   // a file the player put there, never one of ours
 bool storage_write(const char* name, const void* buf, int len);   // false: nothing to write to
 void storage_remove(const char* name);
+bool storage_keep(const char* name, const char* as);   // renames it out of the way of later writes; false: no such file
 // replaces `name` only once the new data is fully on the card; the previous file becomes `backup`
 bool storage_write_safe(const char* name, const char* backup, const void* buf, int len);
 bool storage_flush(void);             // waits for pending writes; false if the card stopped answering
