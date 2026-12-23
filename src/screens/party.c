@@ -292,11 +292,13 @@ static void c_enter(void) {
     fx_clear();
     ui_set_time(TIME_GOLDEN);
     ui_ambience(AMB_BEACH);
+    stage_audience(true);
 }
 
 static void c_leave(void) {
     ui_set_time(TIME_DAY);
     fx_clear();
+    stage_audience(false);
 }
 
 #define BLOCK_H 1.2f
@@ -340,6 +342,7 @@ static void c_update(void) {
     }
     if (t > 0.8f && was <= 0.8f) sfx_play(SFX_FANFARE, 0.9f, 1, 0);
     if (t > 1.0f && was <= 1.0f) sfx_play(SFX_CHEER, 0.6f, 1, 0);
+    for (float at = 0.9f; at < 9; at += 2.7f) if (t > at && was <= at) world_life_react(LIFE_CHEER);
     if (app_transitioning() || t < C_END + 0.2f) return;
     if (ui_back_pressed(-1)) sfx_play(SFX_UI_ERROR, 0.35f, 1, 0);
     if (ui_nav(&s_cnav) == 0) app_goto(&scene_menu);
@@ -366,9 +369,9 @@ static void c_draw(void) {
     stage_draw_trophy(cup, 0, CUP_H, 0.9f, 0, NULL);
     for (int i = 0; i < s->count; i++) if (t > s_land[i] - FALL_T) stage_draw_figure(feet[i]);
     stage_shadow_end();
-    V3 tw = stage_point(0, 1.62f, 0), tc = v3_add(cp, v3_add(v3(0, 1.0f, 0), v3_scale(stage_side(), cup * 0.3f)));
+    V3 tw = stage_point(0, 1.62f, 0), tc = v3_add(cp, v3_add(v3(0, 0.66f, 0), v3_scale(stage_side(), cup * 0.3f)));
     Camera c;
-    stage_camera(&c, v3_lerp(tw, tc, push), lerpf(9.4f, 4.1f + back, push), lerpf(1.3f, -0.1f, push),
+    stage_camera(&c, v3_lerp(tw, tc, push), lerpf(8.4f, 4.6f + back, push), lerpf(1.0f, -0.1f, push),
                  lerpf(-0.3f, 0.1f, push) + 0.03f * sinf(t * 0.3f), lerpf(40, 34, push));
     gfx_camera(&c);
     stage_draw_world();
