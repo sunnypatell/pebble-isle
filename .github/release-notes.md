@@ -29,5 +29,5 @@ One build runs in every region, at 50 or 60 Hz, in 480i, 576i or 480p, on 16:9 a
 - **It has not been run on a real Wii yet**, only in Dolphin. By [my estimates](https://github.com/sunnypatell/pebble-isle#on-a-real-wii) it holds 60 frames a second on the console. If you play it on one, [tell me](https://github.com/sunnypatell/pebble-isle/issues/new?template=console_report.yml) which model it was and how it ran.
 - **The console may refuse to share its Miis with the game.** If Peb Studio says so, put an exported `RFL_DB.dat` in the `pebble` folder.
 - **Sky Hoops matches are always four laps now.** Some were three in 1.0.0, so an old best time can be hard to beat.
-- **There is no disc image.** Pebble Isle is a Homebrew Channel app and contains no Nintendo code, keys or data.
+- **There is no disc image.** Pebble Isle is a Homebrew Channel app, built without Nintendo's development kit, keys or files.
 - The notices in this zip credit the storage library that is really linked, devkitPro's libdvm with FatFs. The 1.0.0 zip named libfat.
