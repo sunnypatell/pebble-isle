@@ -1063,6 +1063,7 @@ static void checks(void) {
 // a ladder stage won moves on; anything else ends the match
 static void after_match(void) {
     s_pt = 0;
+    sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
     if (s_ladder && s_score[0] > s_score[1]) {
         s_beaten++;
         s_phase = PH_CLEAR;
@@ -1078,7 +1079,6 @@ static void after_match(void) {
 static void end_match(void) {
     s_time_up = true;
     sfx_play(SFX_TIMEUP, 1.0f, 1.0f, 0);
-    sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
     after_match();
 }
 
@@ -1146,7 +1146,7 @@ static bool update(void) {
                 if (leader_side() < 0 && (s_n > 1 || s_ladder)) {
                     s_overtime = true;
                     s_frenzy = false;
-                    announce("Next goal wins");
+                    announce(s_nside > 2 ? "Overtime. First into the lead wins" : "Overtime. Next goal wins");
                     sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
                     serve(s_serve_side);
                 } else {
@@ -1341,6 +1341,17 @@ static void draw_scorebug(void) {
     }
 }
 
+// takes the clock's place once it has run out
+static void draw_overtime(float t) {
+    float in = ease_out_cubic(saturate(t / 0.3f)), pulse = 0.5f + 0.5f * sinf(t * 5);
+    float w = 146, h = 48 * in, x = UI_W * 0.5f - w * 0.5f, y = 18 + (48 - h) * 0.5f;
+    d2_skew_shadow(x, y + 4, w, h, 12, 0, 12, rgba(40, 0, 10, 70));
+    d2_skew_rect(x, y, w, h, 12, color_lerp(rgb(206, 44, 52), rgb(236, 72, 66), pulse));
+    text_font(FONT_DISPLAY);
+    if (in > 0.7f) text_draw("OVERTIME", UI_W * 0.5f + 5, y + h * 0.5f + 1, 28, ALIGN_CENTER, WHITE, NO_OUTLINE);
+    text_font(FONT_UI);
+}
+
 static void draw_announce(void) {
     if (s_ann_t > 2.6f || !s_ann[0]) return;
     float a = saturate(s_ann_t / 0.2f) * (1 - smoothstep(2.2f, 2.6f, s_ann_t));
@@ -1484,7 +1495,8 @@ static void draw_hud(void) {
     // the introductions have the top of the picture to themselves
     if (s_phase != PH_INTRO || s_pt > 2.6f || (s_ladder && s_stage != s_stage0)) {
         draw_scorebug();
-        if (s_phase != PH_TALLY) hud_timer(s_overtime ? 0 : limit - s_clock);
+        if (s_overtime && s_phase != PH_TALLY) draw_overtime(s_clock - limit);
+        else if (s_phase != PH_TALLY) hud_timer(limit - s_clock);
     }
     draw_announce();
     if (s_phase == PH_INTRO && (!s_ladder || s_stage == s_stage0)) hud_countdown(s_pt);
