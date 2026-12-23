@@ -512,6 +512,9 @@ static V3 view_ray(const View* v, float ux, float uy) {
     float nx = ux / UI_W * 2 - 1, ny = 1 - uy / UI_H * 2;
     return v3_norm(v3_add(v->fwd, v3_add(v3_scale(v->right, nx * v->aspect / v->f), v3_scale(v->up, ny / v->f))));
 }
+// four people throw at once: what the cpus do stays behind what a player does
+static float loud(const Player* P) { return P->human ? 1.0f : 0.5f; }
+
 static float pan_of(V3 p) {
     float x, y;
     if (!view_project(&s_vplay, p, &x, &y)) return 0;
@@ -1573,7 +1576,7 @@ static void streak_break(int pl, V3 at) {
     if (P->streak >= 3) {
         P->break_t = 0;
         P->last_mult = P->mult;
-        if (P->streak >= 6) sfx_play(SFX_AWW, P->streak >= 10 ? 0.6f : 0.35f, 1.0f, pan_of(at));
+        if (P->streak >= 6) sfx_play(SFX_AWW, (P->streak >= 10 ? 0.6f : 0.35f) * loud(P), 1.0f, pan_of(at));
     }
     P->streak = 0;
     P->mult = 1;
@@ -1599,12 +1602,12 @@ static void award(int pl, int base, V3 at, bool big) {
     char buf[12];
     snprintf(buf, sizeof buf, "+%d", pts % 100000);
     popup_at(v3_add(at, V(0, 0.42f, 0)), buf, big ? C_GOLD : color_lerp(PLAYER_COLORS[pl], WHITE, 0.15f), big ? rgb(84, 48, 8) : C_INK, big);
-    // the coin pitch climbs with the streak so a hot run sounds hot
-    sfx_play(SFX_COIN, 0.5f, 1.0f + 0.035f * minf(P->streak, 15), pan_of(at));
+    // the coin pitch climbs with the streak so a hot run sounds hot.
+    sfx_play(SFX_COIN, 0.5f * loud(P), 1.0f + 0.035f * minf(P->streak, 15), pan_of(at));
     if (nm > P->mult) {
         P->mult = nm;
         P->mult_pop = 1;
-        sfx_play(SFX_COMBO, 0.65f, 0.9f + 0.08f * nm, pan_of(at));
+        sfx_play(SFX_COMBO, 0.65f * loud(P), 0.9f + 0.08f * nm, pan_of(at));
         if (nm == MAX_MULT) sfx_play(SFX_VOICE_YAY, 0.5f, 1.0f, pan_of(at));
         P->mood = FACE_GRIN;
         P->mood_t = 1.2f;
@@ -1706,7 +1709,7 @@ static void do_throw(int pl, bool power) {
     P->follow = 1;
     P->throw_t = 0;
     float pan = pan_of(c->h);
-    sfx_play(SFX_THROW, power ? 0.95f : 0.6f, power ? 0.8f : rf(1.0f, 1.1f), pan);
+    sfx_play(SFX_THROW, (power ? 0.95f : 0.6f) * loud(P), power ? 0.8f : rf(1.0f, 1.1f), pan);
     if (power) {
         sfx_play(SFX_DASH, 0.45f, 1.2f, pan);
         fxb(FX_SPARK, c->h, 6, 2.6f, PLAYER_COLORS[pl], 0.12f);
@@ -1799,8 +1802,8 @@ static void coco_hit_target(Coco* c, Target* t, V3 at) {
             d->floor = -3;
         }
     }
-    sfx_play(SFX_HIT, 0.8f, rf(0.95f, 1.05f), pan);
-    sfx_play(SFX_BREAK, big ? 1.0f : 0.65f, t->kind == TK_STONE ? 0.75f : rf(0.95f, 1.15f), pan);
+    sfx_play(SFX_HIT, 0.8f * loud(P), rf(0.95f, 1.05f), pan);
+    sfx_play(SFX_BREAK, (big ? 1.0f : 0.65f) * loud(P), t->kind == TK_STONE ? 0.75f : rf(0.95f, 1.15f), pan);
     if (t->gold) {
         sfx_play(SFX_SPARKLE, 1.0f, 1.0f, pan);
         sfx_play(SFX_CHEER, 0.85f, 1.0f, pan);
@@ -2507,7 +2510,7 @@ static void player_update(int i) {
     if (down && live && P->ptr_ok) {
         // the press answers at once: wind-up pose, a grip tick and a cursor pulse
         P->press_t = 0;
-        sfx_play(SFX_UI_SLIDE, 0.32f, 1.25f, P->x / UI_W * 2 - 1);
+        if (P->human) sfx_play(SFX_UI_SLIDE, 0.32f, 1.25f, P->x / UI_W * 2 - 1);
     }
     P->cd -= DT;
     P->mult_pop = approach(P->mult_pop, 0, 6.0f);
