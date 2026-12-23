@@ -816,21 +816,23 @@ static void close_board(void) {
     }
 }
 
+static u16 to_cs(float t) { return (u16)clampf(t * 100.0f + 0.5f, 1, 65000); }
+
 static void solo_finish(void) {
     Raft* r = &g_raft[0];
-    s_solo_time = r->finish_t;
+    s_solo_time = to_cs(r->finish_t) / 100.0f;   // judged on the time that is shown
     s_medal = s_solo_time <= g_crs.gold ? 3 : s_solo_time <= g_crs.silver ? 2 : s_solo_time <= g_crs.bronze ? 1 : 0;
     // only a run the player actually steered counts toward records
     if (s_pl[0].human && s_pl[0].auto_time < 3.0f) {
         Blob* b = blob();
-        u16 cs = (u16)clampf(s_solo_time * 100.0f, 1, 65000);
+        u16 cs = to_cs(s_solo_time);
         if (!b->best_cs[s_course] || cs < b->best_cs[s_course]) {
             b->best_cs[s_course] = cs;
             s_new_best = true;
         }
         if (s_medal > b->medal[s_course]) b->medal[s_course] = (u8)s_medal;
         save_commit();
-        if (s_new_best || !s_ghost_n[s_course]) {
+        if (!s_ghost_n[s_course] || s_solo_time < s_ghost_time[s_course]) {
             memcpy(s_ghost[s_course], s_rec, sizeof(GhostPt) * s_rec_n);
             s_ghost_n[s_course] = s_rec_n;
             s_ghost_time[s_course] = s_solo_time;
@@ -1206,6 +1208,12 @@ static float tag_alpha(int i) {
     return maxf(a, 1.0f - saturate((g_time - 3.0f) * 2));
 }
 
+// the ghost is only kept while the console is on, so the saved best can be a faster run than this one
+static const char* ghost_name(void) {
+    if (s_ghost_n[s_course] < 2) return "Pace crew";
+    return to_cs(s_ghost_time[s_course]) <= blob()->best_cs[s_course] ? "Your best" : "Best today";
+}
+
 static void draw_tags(void) {
     draw_edge_markers();
     labels_begin();
@@ -1224,7 +1232,7 @@ static void draw_tags(void) {
     }
     float x, y, a;
     if (s_solo && s_phase == PH_RACE && art_ghost_tag(&x, &y, &a))
-        labels_add(MAX_RAFTS, x, maxf(y, UI_SAFE_Y + 104), s_ghost_n[s_course] > 1 ? "Your best" : "Pace crew", rgb(92, 112, 138), WHITE, 0, 0.9f * a);
+        labels_add(MAX_RAFTS, x, maxf(y, UI_SAFE_Y + 104), ghost_name(), rgb(92, 112, 138), WHITE, 0, 0.9f * a);
     labels_draw();
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
