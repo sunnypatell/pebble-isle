@@ -1327,7 +1327,7 @@ static void icon(float cx, float cy, float size, float t) { spot_ui_emblem(cx, c
 static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, score <= LADDER_N ? "%d of %d" : "%d stages", score, LADDER_N); }
 
 const GameDef game_spot = {
-    "spot", "Spot On!", "Find them in the crowd.",
+    "spot", "Spot On!", "A new clue every round. Be first to find them in the crowd.",
     {"[PTR] Search the crowd", "[A] Pick", "Wrong picks cost you", NULL},
     {176, 108, 255, 255}, MUS_SPOT, 1, 4,
     init, update, draw, results, shutdown, icon, format_score};

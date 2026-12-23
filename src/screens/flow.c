@@ -169,8 +169,8 @@ void flow_medal_goal(const GameDef* g, char* out, int n) {
         snprintf(out, n, "%s: win against %s CPUs", name, lv[clampi(next - 1, 0, 2)]);
         return;
     }
-    // "<medal>: <solo best to reach>" reads right whatever units the game prints
+    // reads right whatever units the game prints
     char v[32];
     ui_fmt_record(v, sizeof v, g, target);
-    snprintf(out, n, "%s: solo best of %s", name, v);
+    snprintf(out, n, "%s: solo best %s", name, v);
 }
