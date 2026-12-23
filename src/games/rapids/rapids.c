@@ -52,7 +52,7 @@ static int s_n, s_phase;
 static float s_pt;
 float g_anim;
 static bool s_solo;
-static int s_course;
+static int s_course, s_last_course = -1;
 static TimeOfDay s_prev_time;
 static Rng s_rng;
 static int s_leader, s_lead_changes;
@@ -387,7 +387,11 @@ static void init(const MatchSetup* setup) {
     if (forced > 0) s_course = clampi(forced - 1, 0, N_COURSES - 1);
     else if (setup->variant >= 1 && setup->variant <= N_COURSES) s_course = setup->variant - 1;
     else if (s_solo && setup->human[0]) s_course = next_ladder_course();
-    else s_course = (int)(setup->seed % N_COURSES);
+    else {
+        s_course = (int)(setup->seed % N_COURSES);
+        if (s_course == s_last_course) s_course = (s_course + 1) % N_COURSES;
+    }
+    s_last_course = s_course;
     s_prev_time = world_time();
     world_set_time_now((TimeOfDay)crs_tod(s_course));
     // lay the river so the sun comes over the chase camera's shoulder at the start
