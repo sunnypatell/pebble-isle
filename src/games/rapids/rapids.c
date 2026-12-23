@@ -953,7 +953,7 @@ static void audio_update_race(void) {
     float lead = -1e9f;
     for (int i = 0; i < g_nraft; i++) lead = maxf(lead, g_raft[i].s);
     bool near = s_phase == PH_RACE && (g_crs.finish_s - lead) < 50.0f;
-    if (near && !s_tempo_up) { music_set_tempo(1.12f); s_tempo_up = 1; }
+    if (near && !s_tempo_up) { music_rush(true); s_tempo_up = 1; }
 }
 
 enum { HINT_STEER, HINT_GATE, HINT_ROCK, HINT_DROP };

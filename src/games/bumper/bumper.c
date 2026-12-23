@@ -715,7 +715,7 @@ static bool update(void) {
                 bb.sudden_t = 0;
                 bb.shrink_t = 1.2f;
                 sfx_play(SFX_WHISTLE, 0.9f, 1.2f, 0);
-                music_set_tempo(1.18f);
+                music_rush(true);
                 test_log("sudden death at t=%.1f with %d on deck", bb.round_t, bb_on_deck_count());
             }
             int deck = bb_on_deck_count();

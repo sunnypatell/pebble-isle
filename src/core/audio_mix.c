@@ -16,7 +16,7 @@ void dsp_tables_init(void);
 // ---------------------------------------------------------------- command ring (spsc)
 
 enum { C_SFX_PLAY, C_SFX_STOP, C_SFX_LOOP, C_SFX_SET, C_MUS_PLAY, C_MUS_STOP, C_MUS_TEMPO, C_VOLUME, C_AMB, C_AMB_VOL,
-       C_MUS_LAYER, C_MUS_PAUSE, C_MUS_COUNT, C_MUS_FINISH };
+       C_MUS_LAYER, C_MUS_PAUSE, C_MUS_COUNT, C_MUS_FINISH, C_MUS_RUSH };
 // a held song stops where it is (beat clock included) and its voices fade out; release picks up there
 static int s_mus_held;
 static float s_mus_hold_g = 1.0f;
@@ -73,6 +73,9 @@ typedef struct {
     uint32_t ev, ev_end;
     int land;                  // where the count-in leads
     double left_at;            // where in the song the ending came
+    int rush, lift;            // the last stretch is on, and the semitone it adds
+    double turn_at;            // the bar line it starts on
+    int fill;                  // how much of the fill into that bar has played
     float gain, gain_target, gain_step;
     float tps;                 // ticks per sample at tempo 1
     double next_off;           // earliest pending note-off tick
@@ -85,7 +88,7 @@ static Player s_pl[2];
 static int s_inited;
 static uint32_t s_serial;
 static float s_tempo = 1.0f, s_tempo_target = 1.0f;
-static float s_layer, s_layer_t;          // intensity stem crossfade, 0..1
+static float s_layer, s_layer_t, s_layer_ask;   // intensity stem crossfade, 0..1
 static float s_mvol = 1.0f, s_svol = 1.0f, s_mvol_t = 1.0f, s_svol_t = 1.0f;
 // ambience gain stage: its own volume, ducked harder than music under big moments
 #define AMB_GAIN 0.302f
@@ -417,8 +420,9 @@ static void music_note(int owner, const AudSong* sg, const AudEvent* e, int offs
         v->half = dr->half;
         return;
     }
-    float hz = midi_hz(e->note);
-    const AudSample* s = pick_zone(pt, e->note);
+    int note = e->note + (owner < 2 ? s_pl[owner].lift : 0);
+    float hz = midi_hz(note);
+    const AudSample* s = pick_zone(pt, note);
     float ratio = hz / s->root * s->rate / (float)AUD_RATE;
     // mono legato: glide the sounding voice instead of retriggering
     if (part->mono) {
@@ -430,7 +434,7 @@ static void music_note(int owner, const AudSong* sg, const AudEvent* e, int offs
                 v->ratio_target = rr;
                 v->glide_k = part->glide > 0 ? expf(-(float)BLK / (part->glide * AUD_RATE)) : 0;
                 if (part->glide <= 0) v->ratio = rr;
-                v->note = e->note;
+                v->note = (uint8_t)note;
                 v->off_tick = abs_t + e->dur;
                 if (owner < 2 && v->off_tick < s_pl[owner].next_off) s_pl[owner].next_off = v->off_tick;
                 v->amp = velg * pt->gain;
@@ -441,7 +445,7 @@ static void music_note(int owner, const AudSong* sg, const AudEvent* e, int offs
     // retriggered percussive notes cut the previous strike of the same pitch
     for (int i = 0; i < AUD_MAX_MVOICES; i++) {
         Voice* v = &s_mv[i];
-        if (v->stage != ST_FREE && v->stage != ST_KILL && v->owner == owner && v->part == e->part && v->note == e->note && pt->hold) voice_kill(v);
+        if (v->stage != ST_FREE && v->stage != ST_KILL && v->owner == owner && v->part == e->part && v->note == note && pt->hold) voice_kill(v);
     }
     if (count >= pt->maxpoly && oldest) voice_kill(oldest);
     float ring_k = 1.0f;
@@ -455,7 +459,7 @@ static void music_note(int owner, const AudSong* sg, const AudEvent* e, int offs
     // unison patches spread their chord tones across the field (per pitch class, stable)
     float pan = part->pan + (uni ? (float)((e->note * 7) % 12) * (0.7f / 11.0f) - 0.35f : 0);
     float det = uni ? powf(2.0f, pt->detune / 2400.0f) : 1.0f;
-    voice_start(v, s, ratio / det, velg * pt->gain * (uni ? 0.62f : 1.0f), pan, part->rev, part->dly, pt, owner, e->part, e->note, offset);
+    voice_start(v, s, ratio / det, velg * pt->gain * (uni ? 0.62f : 1.0f), pan, part->rev, part->dly, pt, owner, e->part, note, offset);
     if (uni) {
         // second head detuned up and started mid-loop so the pair never nulls
         v->dual = 1;
@@ -470,6 +474,33 @@ static void music_note(int owner, const AudSong* sg, const AudEvent* e, int offs
 }
 
 static void mus_land(int off);
+static void player_break(int pi, float secs);
+
+#define RUSH_TEMPO 1.12f
+// four toms and a crash, in sixteenths up to and on the bar line
+static const struct { int8_t at; uint8_t drum, vel; } k_fill[] = {
+    {-4, DR_TOM_HI, 88}, {-3, DR_TOM_HI, 96}, {-2, DR_TOM_LO, 106}, {-1, DR_TOM_LO, 118}, {0, DR_KICK, 120}, {0, DR_CRASH, 112},
+};
+#define NFILL (int)(sizeof k_fill / sizeof k_fill[0])
+
+// the fill leads into the bar line, and there the song turns: faster, a semitone up, everything playing
+static void rush_block(int pi, double t0, double t1, double tps) {
+    Player* p = &s_pl[pi];
+    int part = 0;
+    while (part < p->song->nparts - 1 && p->song->part[part].patch != P_DRUMS) part++;
+    if (!p->lift && p->turn_at < t1) {
+        player_break(pi, 0.05f);
+        p->lift = 1;
+        s_tempo_target = RUSH_TEMPO;
+        s_layer = s_layer_t = 1.0f;
+    }
+    for (; p->fill < NFILL; p->fill++) {
+        double at = p->turn_at + k_fill[p->fill].at * (AUD_PPQ / 4);
+        if (at >= t1) break;
+        AudEvent e = {.part = (uint8_t)part, .note = k_fill[p->fill].drum, .vel = k_fill[p->fill].vel, .dur = 24};
+        if (at >= t0) music_note(pi, p->song, &e, (int)((at - t0) / tps), at);
+    }
+}
 
 static void player_block(int pi) {
     Player* p = &s_pl[pi];
@@ -477,6 +508,7 @@ static void player_block(int pi) {
     const AudSong* sg = p->song;
     double tps = (double)p->tps * s_tempo;
     double t0 = p->tick, t1 = t0 + tps * BLK;
+    if (p->rush && p->mode == PL_SONG && p->fill < NFILL) rush_block(pi, t0, t1, tps);
     // note-offs (the scan only runs when the earliest pending note-off falls in this block)
     if (p->next_off < t1) {
         double nxt = 1e300;
@@ -568,7 +600,7 @@ static void mus_play(int id, int32_t run) {
     s_pl[slot].run = run;
     // a new track starts at its written tempo (a match-end speed-up must not leak into results)
     s_tempo = s_tempo_target = 1.0f;
-    s_layer_t = 0;
+    s_layer_ask = 0;
 }
 
 static int cur_player(void) {
@@ -614,7 +646,19 @@ static void mus_count_in(float lead, int at) {
     player_jump(pi, (double)sg->count_t1 - ((double)lead * AUD_RATE + at) * p->tps);
     while (p->ev < p->ev_end && sg->ev[p->ev].t < p->tick) p->ev++;
     s_tempo = s_tempo_target = 1.0f;
-    s_layer_t = 0;
+    s_layer_ask = 0;
+    p->rush = p->lift = 0;
+}
+
+static void mus_rush(int on) {
+    int pi = cur_player();
+    if (pi < 0) return;
+    Player* p = &s_pl[pi];
+    if (p->mode != PL_SONG || p->rush == on) return;
+    p->rush = on;
+    p->fill = 0;
+    p->turn_at = p->base + (floor((p->tick - p->base) / (4 * AUD_PPQ)) + 1) * (4 * AUD_PPQ);
+    if (!on) { p->lift = 0; s_tempo_target = 1.0f; }
 }
 
 static void mus_finish(int at) {
@@ -657,7 +701,8 @@ static uint16_t chord_now(const Player* p, int delay) {
     if (p->mode == PL_SONG && len > 0 && t >= sg->loop_t1) t -= len;
     int i = 0;
     while (i + 1 < sg->nchord && sg->chord[i + 1].t <= t) i++;
-    return sg->chord[i].tones;
+    uint32_t tones = (uint32_t)sg->chord[i].tones << p->lift;
+    return (uint16_t)((tones | tones >> 12) & 0xfff);
 }
 
 // how a note sits on a chord: in it, a colour, a leading note, or grinding a semitone above one of its own
@@ -678,7 +723,7 @@ static float tuned(const AudSfx* fx, float pitch, int delay, int* var) {
     if (pi < 0) return pitch;
     const Player* p = &s_pl[pi];
     const AudSong* sg = p->song;
-    int key = (fx->tune == TUNE_MAJOR || fx->tune == TUNE_SCALE ? sg->major : sg->key);
+    int key = (fx->tune == TUNE_MAJOR || fx->tune == TUNE_SCALE ? sg->major : sg->key) + p->lift;
     uint16_t tones = chord_now(p, delay);
     float want = 12.0f * log2f(pitch), best = 1e9f;
     int mid = (int)floorf(want + 0.5f), shift = mid, reach = fx->tune == TUNE_CHORD ? 3 : 6;
@@ -856,13 +901,14 @@ static void process_commands(void) {
                 for (int i = 0; i < 2; i++) player_fade(i, c.a);
                 break;
             case C_MUS_TEMPO: s_tempo_target = clampf_(c.a, 0.25f, 4.0f); break;
-            case C_MUS_LAYER: s_layer_t = clampf_(c.a, 0, 1); break;
+            case C_MUS_LAYER: s_layer_ask = clampf_(c.a, 0, 1); break;
             case C_MUS_PAUSE: s_mus_held = c.a > 0.5f; break;
             case C_MUS_COUNT:
                 if (c.a > 0) mus_count_in(c.a, cmd_at(c.t));
                 else s_land_at = cmd_at(c.t);
                 break;
             case C_MUS_FINISH: mus_finish(cmd_at(c.t)); break;
+            case C_MUS_RUSH: mus_rush(c.id); break;
             case C_VOLUME: s_mvol_t = clampf_(c.a, 0, 1); s_svol_t = clampf_(c.b, 0, 1); break;
             case C_AMB: aud_amb_set(c.id == 0xff ? AMB_NONE : (int)c.id, c.h); break;
             case C_AMB_VOL: s_avol_t = clampf_(c.a, 0, 1); break;
@@ -1007,6 +1053,8 @@ static void render_block(int16_t* out) {
     memset(h_rv, 0, sizeof h_rv); memset(h_dl, 0, sizeof h_dl);
     s_tempo += (s_tempo_target - s_tempo) * (1.0f - expf(-bs / 0.25f));
     // stems move linearly over ~0.7 s and crossfade at equal power
+    int cp = cur_player();
+    s_layer_t = cp >= 0 && s_pl[cp].lift ? 1.0f : s_layer_ask;
     if (s_layer != s_layer_t) {
         float st = bs / 0.7f;
         s_layer = s_layer < s_layer_t ? fminf(s_layer + st, s_layer_t) : fmaxf(s_layer - st, s_layer_t);
@@ -1251,6 +1299,11 @@ void aud_music_stop(float fade_seconds) {
     if (push(&c)) s_cur_music = MUS_NONE;
 }
 
+void aud_music_rush(int on) {
+    if (!s_inited) return;
+    Cmd c = {C_MUS_RUSH, on != 0, 0, 0, 0, 0, 0};
+    push(&c);
+}
 void aud_music_set_layer(float intensity) {
     if (!s_inited) return;
     Cmd c = {C_MUS_LAYER, 0, 0, 0, clampf_(finite_or(intensity, 0), 0, 1), 0, 0};
@@ -1394,7 +1447,7 @@ void aud_debug_reset(void) {
     dc_xl = dc_yl = dc_xr = dc_yr = 0;
     lim_peak_prev = 0; lim_g = 1.0f;
     s_tempo = s_tempo_target = 1.0f;
-    s_layer = s_layer_t = 0;
+    s_layer = s_layer_t = s_layer_ask = 0;
     s_duck = 1.0f;
     s_cur_music = MUS_NONE;
     s_finished = 0;

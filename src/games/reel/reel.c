@@ -800,7 +800,7 @@ static bool update(void) {
             }
             if (!s_last10 && left <= 10) {
                 s_last10 = true;
-                music_set_tempo(1.12f);
+                music_rush(true);
             }
             if (g_ladder) {
                 if (g_req_progress >= REQUESTS[g_stage].count) {

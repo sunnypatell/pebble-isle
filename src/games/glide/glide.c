@@ -664,7 +664,7 @@ static bool update_inner(void) {
                 for (int i = 0; i < g.n; i++)
                     if (g.r[i].lap == gC.laps - 1 && !g.final_lap_music) {
                         g.final_lap_music = true;
-                        music_set_tempo(1.12f);
+                        music_rush(true);
                     }
             }
             bool all = g.finished_count >= g.n;

@@ -126,7 +126,9 @@ void sfx_loops_hold(bool held);          // silences every running loop, for a p
 void music_play(MusicId id);             // the current track fades, the new one follows; no-op if id is already playing
                                          // (menu-type tracks re-enter at their loop point after the first play)
 void music_stop(float fade_seconds);
-void music_set_tempo(float scale);       // 1 = normal; games speed up near the end
+void music_set_tempo(float scale);       // 1 = normal
+void music_rush(bool on);                // the last stretch: a fill, then from the next bar line the song runs faster,
+                                         // a semitone up and at full intensity. a count-in or a new song ends it
 MusicId music_current(void);
 // 0..1: crossfades the current track's intensity stem in (and its calm-only parts out) when it
 // has one; resets to 0 whenever a new track starts

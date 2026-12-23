@@ -131,10 +131,10 @@ static void timer(float sec, bool aside) {
     int whole = (int)ceilf(sec);
     bool hurry = sec <= 10.0f && sec > 0;
     if (whole != s_tick_last) {
-        if (hurry && whole == 10) { sfx_play(SFX_WHISTLE, 0.45f, 1.25f, 0); music_set_tempo(1.12f); }
+        if (hurry && whole == 10) { sfx_play(SFX_WHISTLE, 0.45f, 1.25f, 0); music_rush(true); }
         else if (hurry && whole <= 5) sfx_play(SFX_TICK, 0.55f + 0.08f * (5 - whole), 1.0f + 0.06f * (5 - whole), 0);
         else if (hurry) sfx_play(SFX_TICK, 0.3f, 0.9f, 0);
-        if (whole > 10 && s_tick_last >= 0 && s_tick_last <= 10) music_set_tempo(1.0f);   // a new round reset the clock
+        if (whole > 10 && s_tick_last >= 0 && s_tick_last <= 10) music_rush(false);   // a new round reset the clock
         s_tick_last = whole;
     }
     // a clock that was stopped (a pause, a match decided early) settles instead of shaking on

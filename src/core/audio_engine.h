@@ -176,6 +176,7 @@ void aud_music_set_tempo(float scale);
 void aud_music_pause(int held);
 void aud_music_count_in(float lead);
 void aud_music_finish(void);
+void aud_music_rush(int on);
 void aud_music_set_layer(float intensity);
 const BeatMap* aud_music_beatmap(int id);
 int  aud_music_current(void);
