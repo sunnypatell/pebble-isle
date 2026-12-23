@@ -128,6 +128,13 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - names, callouts, stage cards and score panels keep out of each other's way, off the countdown and the match clock and
   inside the title-safe area
 - soft shadows, score chips and the clock keep their shape and stay readable over any scene
+- lamps, masts, posts and poles keep clear of faces, cards and text wherever the camera holds still, buoys float upright
+  and nobody stands over the water
+- banners and cards leave the guest you found, the ball you threw and the player who won in full view, and the welcome
+  card no longer cuts through the title
+- bumper bay's camera no longer circles the raft in the countdown of a solo stage, and river run's stroke ring lies on the
+  waves instead of sinking into them
+- each remote is read by its own pointer: with two in hand, one player's d-pad no longer changes what the other's click does
 - the sea and clouds keep their pace on a console left on for hours
 
 ### performance

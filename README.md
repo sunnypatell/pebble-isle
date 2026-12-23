@@ -202,12 +202,12 @@ The heaviest single picture in each game, worst first, in milliseconds:
 | Game, four players | Whole picture on a Wii | Chip speed needed | Graphics chip on a Wii | Processor on a Wii | Processor in Dolphin, avg / max |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | Paint Panic | **13.3** | 59% | 12.1 | 7.2 | 2.8 / 5.8 |
-| Bonfire Beat | **13.1** | 59% | 12.1 | 7.2 | 3.2 / 5.7 |
+| Bonfire Beat | **13.1** | 59% | 12.1 | 7.3 | 3.2 / 5.7 |
 | Spot On! | **12.9** | 58% | 12.0 | 7.4 | 3.0 / 6.3 |
 | Pier Puck | **12.3** | 55% | 11.3 | 5.8 | 1.9 / 4.9 |
 | Bumper Bay | **12.2** | 54% | 11.2 | 6.5 | 2.3 / 5.3 |
 | Beach Bocce | **12.1** | 54% | 11.1 | 7.1 | 2.4 / 5.5 |
-| River Run | **11.8** | 52% | 10.7 | 6.7 | 3.2 / 6.2 |
+| River Run | **11.6** | 51% | 10.5 | 7.0 | 3.4 / 6.4 |
 | Harbor Havoc | **11.3** | 50% | 10.0 | 6.9 | 2.5 / 5.6 |
 | Tiki Toss | **11.3** | 50% | 10.3 | 7.3 | 2.6 / 6.2 |
 | Reel Deal | **10.4** | 46% | 9.3 | 7.9 | 2.8 / 6.1 |
@@ -220,13 +220,13 @@ The heaviest single picture in each game, worst first, in milliseconds:
 
 | Scene | Whole picture on a Wii | Chip speed needed | Graphics chip on a Wii | Processor on a Wii | Processor in Dolphin, avg / max |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Title | **14.1** | 63% | 13.1 | 6.3 | 3.0 / 4.9 |
+| Title | **14.1** | 63% | 13.1 | 6.4 | 3.0 / 4.9 |
 | Main menu | **13.4** | 60% | 12.5 | 7.1 | 3.6 / 5.5 |
 | Peb Studio | **10.9** | 49% | 10.3 | 5.9 | 2.2 / 4.5 |
 | Ceremony | **9.9** | 44% | 8.9 | 6.3 | 2.4 / 4.7 |
 | Sky Hoops, split screen for 2 | **9.9** | 43% | 8.8 | 10.0 | 3.5 / 7.7 |
 | Sky Hoops, split screen for 4 | **9.8** | 43% | 8.7 | 11.1 | 4.3 / 8.8 |
-| Results | **9.6** | 42% | 8.7 | 6.9 | 3.0 / 5.2 |
+| Results | **9.6** | 42% | 8.7 | 6.9 | 2.9 / 5.1 |
 | Standings | **8.8** | 39% | 8.0 | 6.5 | 3.2 / 4.9 |
 | Credits | **8.4** | 37% | 7.5 | 6.2 | 2.9 / 4.7 |
 
