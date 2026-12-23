@@ -101,7 +101,7 @@ GXColor peb_brow_color(const Peb* p) {
 }
 GXColor peb_favorite_color(const Peb* p) { return PEB_OUTFIT[p->outfit % PEB_OUTFITS]; }
 
-static GXColor pants_color(const Peb* p) {
+GXColor peb_pants_color(const Peb* p) {
     int o = p->outfit % PEB_OUTFITS, body = p->body % PEB_BODIES;
     if (body == 2) return color_scale(o == 8 ? rgb(70, 74, 86) : PEB_OUTFIT[o], o == 9 ? 1.0f : 0.5f);   // track pants
     static const u8 shorts[PEB_OUTFITS] = {0, 0, 1, 2, 1, 2, 0, 2, 0, 1, 1, 0};
@@ -110,7 +110,7 @@ static GXColor pants_color(const Peb* p) {
     return opts[body == 0 ? shorts[o] : chinos[o]];
 }
 
-static GXColor shoe_color(const Peb* p) {
+GXColor peb_shoe_color(const Peb* p) {
     static const GXColor opts[4] = {{238, 238, 234, 255}, {60, 62, 70, 255}, {128, 88, 60, 255}, {196, 62, 60, 255}};
     int body = p->body % PEB_BODIES, o = p->outfit % PEB_OUTFITS;
     // dark outfits get white trainers
@@ -634,7 +634,7 @@ static void draw_peb(const Peb* p, const PebPose* pose, Mtx world, int lod, int 
     // cloth, skin, trim (stripes, buttons, the tee under a jacket), metal
     GXColor trim = body == 3 ? rgb(150, 153, 160) : body == 1 ? rgb(248, 247, 242) : rgb(240, 240, 238);
     skin_part(&c, g_pm.shirt[body][mode][lod], up, BU_COUNT, (GXColor[4]){shirt, skin, trim, rgb(132, 135, 144)}, mode);
-    if (!bust) skin_part(&c, g_pm.legs[body][lod], low, BL_COUNT, (GXColor[4]){pants_color(p), skin, shoe_color(p), rgb(244, 242, 238)}, 0);
+    if (!bust) skin_part(&c, g_pm.legs[body][lod], low, BL_COUNT, (GXColor[4]){peb_pants_color(p), skin, peb_shoe_color(p), rgb(244, 242, 238)}, 0);
 
     if (!s_rec) lean_plain(false);
     pair_part(&c, g_pm.hands[hands_for(pose)][lod], wh, skin, 0.3f);

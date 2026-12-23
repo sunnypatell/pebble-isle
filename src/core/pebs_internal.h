@@ -238,5 +238,7 @@ void mtx_basis(Mtx out, V3 x, V3 y, V3 z, V3 pos);
 GXColor peb_skin(const Peb* p);
 GXColor peb_hair_color(const Peb* p);
 GXColor peb_brow_color(const Peb* p);
+GXColor peb_pants_color(const Peb* p);
+GXColor peb_shoe_color(const Peb* p);
 
 #endif

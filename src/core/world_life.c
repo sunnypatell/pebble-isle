@@ -714,23 +714,6 @@ static void grid_build_agents(void) {
 
 // ================================================================ people
 
-static GXColor pants_color(const Peb* p) {
-    int o = p->outfit % PEB_OUTFITS, body = p->body % PEB_BODIES;
-    if (body == 2) return color_scale(o == 8 ? rgb(70, 74, 86) : PEB_OUTFIT[o], o == 9 ? 1.0f : 0.5f);
-    static const u8 shorts[PEB_OUTFITS] = {0, 0, 1, 2, 1, 2, 0, 2, 0, 1, 1, 0};
-    static const u8 chinos[PEB_OUTFITS] = {1, 0, 0, 1, 0, 1, 2, 1, 1, 1, 0, 2};
-    static const GXColor opts[3] = {{60, 72, 104, 255}, {184, 166, 132, 255}, {88, 90, 98, 255}};
-    return opts[body == 0 ? shorts[o] : chinos[o]];
-}
-
-static GXColor shoe_color(const Peb* p) {
-    static const GXColor opts[4] = {{238, 238, 234, 255}, {60, 62, 70, 255}, {128, 88, 60, 255}, {196, 62, 60, 255}};
-    int body = p->body % PEB_BODIES, o = p->outfit % PEB_OUTFITS;
-    if (o == 9 || o == 12) return opts[0];
-    if (body == 1) return opts[(p->outfit + p->skin) % 2 ? 2 : 1];
-    return opts[(p->outfit * 3 + p->eyes) % 5 == 0 ? 3 : (p->outfit % 3 == 0 ? 1 : 0)];
-}
-
 // average colour of a character part (they are packed to 565 once built)
 static GXColor part_mean(const Mesh* m, GXColor none) {
     if (!m || !m->nverts) return none;
@@ -755,7 +738,7 @@ static void dress(Agent* a, int cast, u32 seed, bool second) {
     int body = p->body % PEB_BODIES;
     GXColor skin = peb_skin(p);
     a->col[R_SHIRT] = PEB_OUTFIT[p->outfit % PEB_OUTFITS];
-    a->col[R_PANTS] = pants_color(p);
+    a->col[R_PANTS] = peb_pants_color(p);
     a->col[R_SKIN] = skin;
     a->col[R_HAIR] = p->hair ? color_scale(peb_hair_color(p), 1.1f) : color_scale(skin, 0.94f);
     a->hair = p->hair ? (hair_covers_ears(p->hair % PEB_HAIRS) ? 2 : 1) : 0;
@@ -765,7 +748,7 @@ static void dress(Agent* a, int cast, u32 seed, bool second) {
         a->col[R_HAIR] = part_mean(hm->fixed, a->col[R_SHIRT]);
         a->hair = 1;
     }
-    a->col[R_SHOES] = shoe_color(p);
+    a->col[R_SHOES] = peb_shoe_color(p);
     a->col[R_EYE] = rgb(40, 34, 32);
     a->col[R_ARM] = body >= 2 ? a->col[R_SHIRT] : skin;
     a->col[R_SHIN] = body == 0 ? skin : a->col[R_PANTS];
