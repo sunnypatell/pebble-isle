@@ -21,7 +21,7 @@ you need docker, python 3.11+ with pillow and numpy, and (for the headless tests
 bash tools/build.sh                                              # build/pebble-isle.dol
 python tools/dtest.py build/pebble-isle.dol mode=gallery         # quick engine smoke test
 python tools/dtest.py build/pebble-isle.dol mode=game game=paint # one minigame end to end
-python tools/check_headers.py                                    # licence headers
+python tools/check_headers.py                                    # license headers
 ```
 
 ## the bar for a change
@@ -31,7 +31,7 @@ python tools/check_headers.py                                    # licence heade
 - **real hardware.** runs must stay inside the frame budget the harness enforces (60k triangles,
   1,200 draws, 6 ms average cpu). no per-frame allocation.
 - **the design bible.** visual and game-feel changes follow [DESIGN.md](DESIGN.md).
-- **licence headers.** every new source file starts with:
+- **license headers.** every new source file starts with:
   ```c
   // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
   // Copyright (c) 2026 Sunny Patel. All rights reserved.

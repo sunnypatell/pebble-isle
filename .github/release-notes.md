@@ -14,7 +14,7 @@ Watch every game on the [gameplay page](https://github.com/sunnypatell/pebble-is
 
 ### Install
 
-- **Homebrew Channel:** unzip `pebble-isle.zip` and copy its `apps` folder to the root of your SD card (or USB drive), then launch **Pebble Isle** from the Homebrew Channel. Saves go to `sd:/pebble/`.
+- **Homebrew Channel:** unzip `pebble-isle.zip` and copy its `apps` folder to the root of your SD card (or USB drive), then launch **Pebble Isle** from the Homebrew Channel. Saves go to `sd:/pebble/`, or `usb:/pebble/` when there is no SD card.
 - **USB loaders:** WiiFlow and USB Loader GX list homebrew from the same `apps` folder.
 - **Dolphin:** open `apps/pebble-isle/boot.dol` (*File > Open*). Vulkan with a high internal resolution looks best.
 

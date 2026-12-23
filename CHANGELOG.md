@@ -6,7 +6,7 @@ all notable changes to this project are documented here. the format follows
 
 ## [unreleased]
 
-## [1.1.0] - 2026-12-22
+## [1.1.0] - 2026-12-23
 
 a finishing pass over the whole game: every character, menu, game and mile of the island was looked at again up
 close, on both widescreen and 4:3 sets, and everything that did not hold up was rebuilt. saves from 1.0.0 carry over.
@@ -94,8 +94,8 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - medals and studio unlocks progression
 - headless dolphin test harness: hidden desktop, emulated sd scripts, efb screenshots, cpu-fault mapping
   via addr2line, and a real-wii frame budget
-- homebrew channel packaging with licence and third-party notices
-- source-available licence, notice and third-party notices
+- homebrew channel packaging with license and third-party notices
+- source-available license, notice and third-party notices
 - the island: mountain, waterfall gorge, town, marina, pier and lighthouse at five times of day
 - menus, player select, free play, party mode with standings and a trophy ceremony, records, options, about
 - synthesized soundtrack and sound effects, ambience beds by day and night, surface footsteps, a beat clock

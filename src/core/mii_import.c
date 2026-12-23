@@ -339,7 +339,7 @@ done:
 }
 
 // a player-exported database dropped on the sd card or usb drive: the supported path on every
-// console, and the only one on a wii mini (no sd slot, usb only). storage_read handles sd:/usb:
+// console (a wii mini has no sd slot and reads it from usb). storage_read handles sd:/usb:
 int mii_read_card(MiiRecord* out, int max, MiiDbStatus* status) {
     MiiDbStatus st = MII_DB_MISSING;
     int n = 0;

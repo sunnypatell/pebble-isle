@@ -24,7 +24,7 @@ Point at the plaza to run and paint. **A** lobs a paint bomb, **B** dashes throu
 
 Sumo on the water, on a pontoon that comes apart as you fight.
 
-<img src="./assets/clips/bumper.webp" alt="Sunny and Rosa ram each other in bumper tubes while their pontoon falls apart. Rosa goes in the water and Sunny takes the round." width="720">
+<img src="./assets/clips/bumper.webp" alt="Sudden death on a shrinking pontoon. Rosa and Aiko go over the edge together, and Sunny is the last one dry and wins." width="720">
 
 Point to steer. Hold **A** to charge and release to dash, press **B** to brace, shake for a spin bump.
 
@@ -34,7 +34,7 @@ Point to steer. Hold **A** to charge and release to dash, press **B** to brace, 
 
 A hang glider race round the island. Fly through every hoop.
 
-<img src="./assets/clips/glide.webp" alt="A red and white hang glider flies hoop to hoop over the sea, past a cliff and across the village, in first place." width="720">
+<img src="./assets/clips/glide.webp" alt="Sunny's red glider chases Rosa past the mountain and over the village, takes first place above the beach, and Rosa catches up again past the pier." width="720">
 
 Point to steer. **A** is the boost, **B** the air brake.
 
@@ -54,7 +54,7 @@ Point where the raft should head and stroke with **A** in a steady rhythm. **B**
 
 Drum round the fire and keep it burning.
 
-<img src="./assets/clips/beat.webp" alt="Four drummers sit round a bonfire at night. Sunny plays a solo in the spotlight, then the whole circle joins in." width="720">
+<img src="./assets/clips/beat.webp" alt="Four drummers stand round a bonfire at night. Sunny plays a solo in the spotlight, then the solo passes round the circle." width="720">
 
 Strike as each beat reaches your drum: **A** for the center, **B** for the rim. Hold **A** through a roll.
 
@@ -94,7 +94,7 @@ Steer the skiff with the D-pad and aim the cannon with the pointer. **A** fires,
 
 Roll it close to the jack and knock your rivals away.
 
-<img src="./assets/clips/bocce.webp" alt="Sunny throws the jack down a sand court at sunset, then rolls a red ball to rest right beside it." width="720">
+<img src="./assets/clips/bocce.webp" alt="The deciding ball. Sunny rolls to rest 18 cm from the jack, Rosa answers at 27, and Sunny takes the match." width="720">
 
 Point to place the ring where the ball should stop, hold **A** and release on the mark. The D-pad picks a roll, a lob or a drive and adds curl. Or hold **B** and swing the remote underarm.
 
@@ -114,7 +114,7 @@ Aim, hold **A** and release to cast. Strike with **A** as the float sinks, then 
 
 Find them in the crowd before anyone else does.
 
-<img src="./assets/clips/spot.webp" alt="Four pointers search a plaza full of Pebs for the one that fits the rule." width="720">
+<img src="./assets/clips/spot.webp" alt="Four pointers sweep a plaza full of Pebs to count the hats. The answer is six, and Sunny scores." width="720">
 
 Search the crowd with the pointer and pick with **A**. Wrong picks cost you.
 
