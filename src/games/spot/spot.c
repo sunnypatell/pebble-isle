@@ -493,6 +493,7 @@ static void read_players(void) {
         } else {
             bool was = pl->ai.hold;
             if (pl->takeover && pl->skill > 1.0f) pl->skill = 1.0f;
+            if (pl->takeover && G.phase == PH_HUNT) pl->auto_time += DT;
             spot_ai_step(p);
             if (pl->frozen <= 0) {
                 pl->x = pl->ai.x;
@@ -1317,7 +1318,7 @@ static void results(MatchResult* out) {
         if (G.solo) snprintf(out->label[p], sizeof out->label[p], G.cleared <= LADDER_N ? "%d of %d stages" : "%d stages", G.cleared, LADDER_N);
         else snprintf(out->label[p], sizeof out->label[p], "%d %s", G.pl[p].points, G.pl[p].points == 1 ? "pt" : "pts");
     }
-    out->record_score = G.solo && G.setup.human[0] ? G.cleared : -1;
+    out->record_score = G.solo && G.setup.human[0] && G.pl[0].auto_time < 3.0f ? G.cleared : -1;
 }
 
 static void shutdown(void) {

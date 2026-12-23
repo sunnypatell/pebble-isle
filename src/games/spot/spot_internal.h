@@ -156,6 +156,7 @@ typedef struct {
     float x_t, x_x, x_y;
     float skill;
     bool takeover;          // a human whose remote dropped: a cpu plays the slot until it returns
+    float auto_time;        // seconds of the hunt the cpu has played for them
     bool fuzz;              // autotest fuzzer drives this slot with random input
     float frozen_for;       // how long the current freeze has lasted (fuzz invariant)
     Agent ai;
