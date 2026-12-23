@@ -445,7 +445,7 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
     }
 
     // carousel at the plaza for big lively crowds
-    if (r->venue == V_PLAZA && n >= 18 && my > 0.3f && r->rule != R_COUNT && r->rule != R_SNAP && rng_f(rng) < 0.75f) {
+    if (r->venue == V_PLAZA && n >= 18 && my > 0.3f && r->rule != R_COUNT && r->rule != R_SNAP && r->rule != R_SHADOW && rng_f(rng) < 0.75f) {
         r->carousel = true;
         r->carousel_w = 0.32f + 0.25f * my;
         take(c, 3.4f);
