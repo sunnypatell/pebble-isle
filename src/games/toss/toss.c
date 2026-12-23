@@ -3552,11 +3552,11 @@ static void draw_ladder_hud(void) {
     const Stage* st = &STAGES[s_stage];
     float x = UI_SAFE_X, w = minf(256, UI_W * 0.5f - chip_w(1) * 0.5f - 14 - x), h = 74, y = HUD_CHIPS_TOP + HUD_CHIPS_H - h;
     panel(x, y, w, h, 1);
-    d2_skew_rect(x, y, 98, 24, 6, C_NAVY);
+    d2_skew_rect(x, y, 88, 24, 6, C_NAVY);
     text_font(FONT_DISPLAY);
     char buf[48];
     snprintf(buf, sizeof buf, "STAGE %d / %d", s_stage + 1, (int)N_STAGES);
-    text_draw(buf, x + 51, y + 12, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
+    text_draw(buf, x + 46, y + 12, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
     text_draw("Tries", x + w - 51, y + 13, 13, ALIGN_RIGHT, rgb(100, 106, 124), NO_OUTLINE);
     for (int k = 0; k < 3; k++) d2_circle(x + w - 42 + k * 14, y + 13, 4.5f, k < s_tries ? C_ORANGE : rgba(40, 46, 64, 50));
