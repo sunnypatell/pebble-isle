@@ -208,7 +208,7 @@ static void v_skin(Peb* p, PebFace* f, int i, char* name) {
 
 static void page_cast_all(float t) {
     backdrop();
-    Camera c = {{0, 2.2f, 8.4f}, {0, 0.62f, -1.4f}, {0, 1, 0}, 33, 0.2f, 60};
+    Camera c = {{0, 2.3f, 9.0f}, {0, 0.62f, -1.4f}, {0, 1, 0}, 31, 0.2f, 60};
     gfx_camera(&c);
     stage_light();
     floor_at(0);
