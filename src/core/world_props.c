@@ -184,9 +184,9 @@ static Mesh* bake_end(void) {
     if (m->nverts && s_nbaked < MAX_BAKED) {
         Baked* b = &s_baked[s_nbaked++];
         b->m = m;
-        b->base = malloc(m->nverts * 4);
-        b->ref = malloc(m->nverts * 2);
-        b->site = malloc(m->nverts * 2);
+        b->base = pi_alloc(m->nverts * 4, 8, "island props");
+        b->ref = pi_alloc(m->nverts * 2, 8, "island props");
+        b->site = pi_alloc(m->nverts * 2, 8, "island props");
         for (int v = 0; v < m->nverts; v++) {
             const u8* c = &m->clr[v * 4];
             b->base[v] = ((u32)c[0] << 24) | ((u32)c[1] << 16) | ((u32)c[2] << 8) | c[3];
@@ -224,7 +224,7 @@ static void bake_range(Baked* b, int v0, int v1) {
     Mesh* m = b->m;
     // first bake: cache the contact darkening; the grid refs are not needed after that
     if (!b->ao) {
-        b->ao = malloc(m->nverts);
+        b->ao = pi_alloc(m->nverts, 8, "island props");
         for (int v = 0; v < m->nverts; v++) {
             int ref = b->ref[v];
             float ground = wt_grid(ref % (WT_N + 1), ref / (WT_N + 1));
@@ -409,7 +409,7 @@ static void build_leaf_texture(void) {
 // the distant woods in one sheet: a broadleaf crown and a low bush on the left, a conifer on the right
 static void build_far_texture(void) {
     enum { F = 128 };
-    u8* px = malloc(F * F * 4);
+    u8* px = pi_alloc(F * F * 4, 8, "island props");
     memset(px, 0, F * F * 4);
     // rounded masses of leaves, the far ones first: each lit on top, dark where it tucks under the next
     static const float MASS[2][11][3] = {
@@ -1733,9 +1733,9 @@ static void build_region(int r) {
             rg->canopy = bake_end();
             if (rg->canopy->nverts) {
                 int n = rg->canopy->nverts;
-                rg->cbase = malloc(n * 12);
-                rg->cw = malloc(n * 4);
-                rg->cph = malloc(n * 4);
+                rg->cbase = pi_alloc(n * 12, 8, "island props");
+                rg->cw = pi_alloc(n * 4, 8, "island props");
+                rg->cph = pi_alloc(n * 4, 8, "island props");
                 memcpy(rg->cbase, rg->canopy->pos, n * 12);
                 memcpy(rg->cw, sw, n * 4);
                 memcpy(rg->cph, sp, n * 4);
@@ -1966,7 +1966,7 @@ static void build_landmarks(void) {
 // roof tile texture: rounded barrel courses with a dark lap line under each row
 static void build_tile_tex(void) {
     enum { S = 64 };
-    u8* px = malloc(S * S);
+    u8* px = pi_alloc(S * S, 8, "island props");
     for (int y = 0; y < S; y++)
         for (int x = 0; x < S; x++) {
             int row = y / 16;
@@ -2115,11 +2115,11 @@ static void build_flags(void) {
 }
 
 static void build_begin(void) {
-    s_vref = malloc(65536 * 2);
-    s_vsite = malloc(65536 * 2);
+    s_vref = pi_alloc(65536 * 2, 8, "island props");
+    s_vsite = pi_alloc(65536 * 2, 8, "island props");
     memset(s_vref, 0xff, 65536 * 2);
     memset(s_vsite, 0xff, 65536 * 2);
-    s_props = malloc(sizeof(Prop) * MAX_PROPS);
+    s_props = pi_alloc(sizeof(Prop) * MAX_PROPS, 8, "island props");
 }
 
 static void build_end(void) {

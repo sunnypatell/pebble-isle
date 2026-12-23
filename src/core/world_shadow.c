@@ -71,7 +71,7 @@ void wsm_casters(const WCaster* c, int n) {
         if (pass == 1)
             for (int k = 0; k < OCC_N * OCC_N; k++) {
                 free(s_cell[k]);
-                s_cell[k] = s_cnt[k] ? malloc(sizeof(u16) * s_cnt[k]) : NULL;
+                s_cell[k] = s_cnt[k] ? pi_alloc(sizeof(u16) * s_cnt[k], 8, "island shade") : NULL;
                 s_cnt[k] = 0;
             }
         for (int i = 0; i < n; i++) {
@@ -175,7 +175,7 @@ static float terrain_vis(V3 p, V3 L) {
 
 void wsm_init(void) {
     u32 sz = SM_N * SM_N;
-    s_sm.data = memalign(32, sz);
+    s_sm.data = pi_alloc(sz, 32, "island shade");
     memset(s_sm.data, 255, sz);
     s_sm.size = sz;
     s_sm.w = s_sm.h = SM_N;
@@ -183,7 +183,7 @@ void wsm_init(void) {
     DCFlushRange(s_sm.data, sz);
     GX_InitTexObj(&s_sm.obj, s_sm.data, SM_N, SM_N, GX_TF_I8, GX_CLAMP, GX_CLAMP, GX_FALSE);
     GX_InitTexObjLOD(&s_sm.obj, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
-    for (int t = 0; t < TIME_COUNT; t++) s_tvis[t] = malloc(GV * GV);
+    for (int t = 0; t < TIME_COUNT; t++) s_tvis[t] = pi_alloc(GV * GV, 8, "island shade");
     s_tv_t = s_tv_row = 0;
 }
 
@@ -428,7 +428,7 @@ bool wsm_bake_step(void) {
     switch (s_bk.stage) {
         case 0:
             s_bk.t_start = gettime();
-            if (!s_bk.buf) s_bk.buf = malloc(SM_N * SM_N);
+            if (!s_bk.buf) s_bk.buf = pi_alloc(SM_N * SM_N, 8, "island shade");
             if (!s_ui[SM_N - 1]) upsample_tables();
             memset(s_bk.ms, 0, sizeof s_bk.ms);
             s_bk.idx = 0;

@@ -5,6 +5,7 @@
 
 // shared between the world_*.c modules; not part of the public world api
 #include "world.h"
+#include "mem.h"
 
 // ---- layout ----
 #define WT_CELL   1.75f                 // terrain grid spacing

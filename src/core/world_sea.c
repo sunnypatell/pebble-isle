@@ -134,9 +134,9 @@ static void build_near_chunk(int k) {
         {
             SeaChunk* c = &s_ch[cj * SCH + ci];
             c->i0 = ci * SCC; c->j0 = cj * SCC;
-            c->pt = memalign(32, sizeof(WavePt) * SCV * SCV);
-            c->amp = malloc(sizeof(float) * SCV * SCV);
-            c->depth = malloc(sizeof(float) * SCV * SCV);
+            c->pt = pi_alloc(sizeof(WavePt) * SCV * SCV, 32, "sea");
+            c->amp = pi_alloc(sizeof(float) * SCV * SCV, 8, "sea");
+            c->depth = pi_alloc(sizeof(float) * SCV * SCV, 8, "sea");
             mb_begin(0);
             for (int j = 0; j < SCV; j++)
                 for (int i = 0; i < SCV; i++) {
@@ -284,9 +284,9 @@ static int s_foam_stage;
 // distance along every shoreline, so the lace runs with the coast; a closed loop gets a whole number of tiles
 static void foam_arcs(Seg* segs, int nseg) {
     int n0 = s_nfp;
-    int (*adj)[2] = malloc(sizeof(int) * 2 * n0);
-    u8* seen = calloc(n0, 1);
-    int* order = malloc(sizeof(int) * n0);
+    int (*adj)[2] = pi_alloc(sizeof(int) * 2 * n0, 8, "sea");
+    u8* seen = pi_alloc(n0, 8, "sea");
+    int* order = pi_alloc(sizeof(int) * n0, 8, "sea");
     for (int p = 0; p < n0; p++) adj[p][0] = adj[p][1] = -1;
     for (int s = 0; s < nseg; s++) {
         int e[2] = {segs[s].a, segs[s].b};
@@ -355,7 +355,7 @@ static void foam_cell(const Seg* segs, int nseg, int c) {
     }
     fc->n = n;
     if (!n) return;
-    fc->pt = malloc(sizeof(SurfPt) * n);
+    fc->pt = pi_alloc(sizeof(SurfPt) * n, 8, "sea");
     Mesh* m[2];
     for (int q = 1; q >= 0; q--) {
         mb_begin(0);
@@ -408,7 +408,7 @@ enum { FMW = 256, FMH = 64 };
 static u8* s_foam_px;
 static int s_foam_y;
 static void foam_row(int y) {
-    if (!s_foam_px) s_foam_px = malloc(FMW * FMH * 4);
+    if (!s_foam_px) s_foam_px = pi_alloc(FMW * FMH * 4, 8, "sea");
     for (int x = 0; x < FMW; x++) {
         float u = (x + 0.5f) / FMW, v = (y + 0.5f) / FMH;
         float wu = u + 0.012f * tnoise(u * 16, v * 4, 16), wv = v + 0.07f * tnoise(u * 16 + 5, v * 4 + 9, 16);
@@ -433,10 +433,10 @@ static void build_foam(void) {
     if (s_foam_stage == 4) return;
     if (s_foam_stage == 0) {
         int ne = GVN * GVN * 3;
-        s_edge_pt = malloc(sizeof(int) * ne);
+        s_edge_pt = pi_alloc(sizeof(int) * ne, 8, "sea");
         for (int i = 0; i < ne; i++) s_edge_pt[i] = -1;
-        s_fp = malloc(sizeof(FoamPt) * 8192);
-        s_foam_segs = malloc(sizeof(Seg) * 4096);
+        s_fp = pi_alloc(sizeof(FoamPt) * 8192, 8, "sea");
+        s_foam_segs = pi_alloc(sizeof(Seg) * 4096, 8, "sea");
         s_foam_nseg = 0;
         s_nfp = 0;
         s_foam_row = 0;
@@ -473,11 +473,11 @@ static void build_foam(void) {
         s_foam_nseg = nseg;
         free(s_edge_pt);
         s_edge_pt = NULL;
-        s_foam_cseg = malloc(sizeof(Seg) * (s_nfp + 1));
+        s_foam_cseg = pi_alloc(sizeof(Seg) * (s_nfp + 1), 8, "sea");
         s_foam_ncseg = 0;
         foam_arcs(segs, nseg);
-        s_foam_at = malloc(sizeof(s16) * s_nfp);
-        s_foam_pick = malloc(sizeof(s16) * s_nfp);
+        s_foam_at = pi_alloc(sizeof(s16) * s_nfp, 8, "sea");
+        s_foam_pick = pi_alloc(sizeof(s16) * s_nfp, 8, "sea");
         s_foam_again = true;
         return;
     }
@@ -510,8 +510,8 @@ static int s_rip_row;
 static bool s_rip_done;
 
 static void ripple_setup(void) {
-    s_rip = malloc(sizeof(float) * RIP * RIP);
-    s_rip_sx = malloc(sizeof(float) * RIP_W * RIP * 2);
+    s_rip = pi_alloc(sizeof(float) * RIP * RIP, 8, "sea");
+    s_rip_sx = pi_alloc(sizeof(float) * RIP_W * RIP * 2, 8, "sea");
     s_rip_cx = s_rip_sx + RIP_W * RIP;
     Rng r = {0x5ea5eed};
     for (int w = 0; w < RIP_W; w++) {
@@ -547,7 +547,7 @@ static void build_ripple(void) {
     // crests sharper than troughs, and a mean of exactly mid grey so it only modulates
     for (int i = 0; i < n; i++) { float v = s_rip[i] * k; s_rip[i] = v + 0.2f * v * v; mean += s_rip[i]; }
     mean /= n;
-    u8* img = malloc(n);
+    u8* img = pi_alloc(n, 8, "sea");
     for (int i = 0; i < n; i++) img[i] = (u8)clampf(127.5f + (s_rip[i] - mean) * 36, 0, 255);
     wr_tex_mip_i8_fade(&s_ripple, RIP, RIP, img, 8, 0.85f);
     free(img);
@@ -612,7 +612,7 @@ static int s_rmap_y;
 static bool s_rmap_done;
 static void river_map_row(int y) {
     const int W = RM_W, H = RM_H;
-    if (!s_rmap_px) s_rmap_px = malloc(W * H * 4);
+    if (!s_rmap_px) s_rmap_px = pi_alloc(W * H * 4, 8, "sea");
     float t = (y + 0.5f) / H * RV_MAX, d[2];
     V3 sd, mid = river_row(t, &sd, d);
     for (int x = 0; x < W; x++) {
@@ -732,7 +732,7 @@ static void build_river(void) {
 // falling water: bright vertical streaks of varying width
 static void build_streak(void) {
     enum { S = 64 };
-    u8* img = malloc(S * S);
+    u8* img = pi_alloc(S * S, 8, "sea");
     for (int y = 0; y < S; y++)
         for (int x = 0; x < S; x++) {
             float u = (float)x / S, v = (float)y / S;
@@ -751,7 +751,7 @@ static void build_streak(void) {
 // looked up by view depth: i = how much sky the surface reflects (s), a = how much ripple is left (t)
 static void build_depth_tex(void) {
     enum { W = 64, H = 32 };
-    u8* px = malloc(W * H * 4);
+    u8* px = pi_alloc(W * H * 4, 8, "sea");
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++) {
             float s = (x + 0.5f) / W, t = (y + 0.5f) / H;

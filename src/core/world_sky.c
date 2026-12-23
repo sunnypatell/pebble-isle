@@ -147,8 +147,8 @@ static bool wedge_seen(int w, V3 f, float half) {
 
 static void build_stars(void) {
     Rng r = {0x51a25};
-    s_star_base = malloc(NSTARS * 4);
-    s_star_ph = malloc(NSTARS * sizeof(float));
+    s_star_base = pi_alloc(NSTARS * 4, 8, "sky");
+    s_star_ph = pi_alloc(NSTARS * sizeof(float), 8, "sky");
     mb_begin(0);
     for (int i = 0; i < NSTARS; i++) {
         float y = rng_range(&r, 0.08f, 1.0f);

@@ -223,12 +223,12 @@ void wr_tex_mip_ia8(Texture* t, int w, int h, const u8* rgba, int levels) {
         total += ((lw + 3) & ~3) * ((lh + 3) & ~3) * 2;
     }
     t->w = w; t->h = h; t->fmt = GX_TF_IA8; t->size = total;
-    t->data = memalign(32, (total + 31) & ~31u);
+    t->data = pi_alloc((total + 31) & ~31u, 32, "island textures");
     memset(t->data, 0, total);
-    u8* I = malloc(w * h);
-    u8* A = malloc(w * h);
-    u8* nI = malloc(w * h);
-    u8* nA = malloc(w * h);
+    u8* I = pi_alloc(w * h, 8, "island textures");
+    u8* A = pi_alloc(w * h, 8, "island textures");
+    u8* nI = pi_alloc(w * h, 8, "island textures");
+    u8* nA = pi_alloc(w * h, 8, "island textures");
     u32 sum = 0, n = 1;
     for (int i = 0; i < w * h; i++) { I[i] = rgba[i * 4]; A[i] = rgba[i * 4 + 3]; if (A[i]) { sum += I[i]; n++; } }
     // clear texels take the mean tone: filtering at a cut edge must not pull in black
@@ -277,10 +277,10 @@ void wr_tex_mip_i8_fade(Texture* t, int w, int h, const u8* inten, int levels, f
         total += ((lw + 7) & ~7) * ((lh + 3) & ~3);
     }
     t->w = w; t->h = h; t->fmt = GX_TF_I8; t->size = total;
-    t->data = memalign(32, (total + 31) & ~31u);
+    t->data = pi_alloc((total + 31) & ~31u, 32, "island textures");
     memset(t->data, 0, total);
-    u8* lvl = malloc(w * h);
-    u8* nxt = malloc(w * h);
+    u8* lvl = pi_alloc(w * h, 8, "island textures");
+    u8* nxt = pi_alloc(w * h, 8, "island textures");
     memcpy(lvl, inten, w * h);
     u8* dst = t->data;
     int lw = w, lh = h;

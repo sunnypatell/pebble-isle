@@ -376,7 +376,7 @@ static void shade_along(Mtx m, const V3* p, const float* r, int n, float k) {
 // one print: heel and ball pressed in, a low lip pushed up round them
 static void build_foot_tex(void) {
     enum { W = 32, H = 64 };
-    u8* px = malloc(W * H * 4);
+    u8* px = pi_alloc(W * H * 4, 8, "beach");
     for (int y = 0; y < H; y++)
         for (int x = 0; x < W; x++) {
             float u = (x + 0.5f) / W * 2 - 1, v = (y + 0.5f) / H * 2 - 1;

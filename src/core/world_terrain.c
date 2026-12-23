@@ -418,8 +418,8 @@ static bool ease_crags_step(u64 t0) {
     static float *src, *k;
     static int row;
     if (!src) {
-        src = malloc(sizeof s_h);
-        k = malloc(sizeof s_h);
+        src = pi_alloc(sizeof s_h, 8, "terrain");
+        k = pi_alloc(sizeof s_h, 8, "terrain");
         for (int i = 0; i < GV * GV; i++) k[i] = -1;
     }
     // four passes over the grid, each reading what the last one left
@@ -443,7 +443,7 @@ static bool ease_crags_step(u64 t0) {
 }
 
 static void* alloc32z(u32 n) {
-    void* p = memalign(32, (n + 31) & ~31u);
+    void* p = pi_alloc((n + 31) & ~31u, 32, "terrain");
     memset(p, 0, n);
     return p;
 }
@@ -484,8 +484,8 @@ static void build_chunk(int ci, int cj) {
     c->pos = alloc32z(NVA * 12);
     c->clr = alloc32z(NVA * 4);
     c->mat = alloc32z(NVA * 4);
-    c->nrm = malloc(NV * 12);
-    c->base = malloc(NV * 4);
+    c->nrm = pi_alloc(NV * 12, 8, "terrain");
+    c->base = pi_alloc(NV * 4, 8, "terrain");
     V3 lo = v3(1e9f, 1e9f, 1e9f), hi = v3(-1e9f, -1e9f, -1e9f);
     for (int j = 0; j < CV; j++)
         for (int i = 0; i < CV; i++) {
@@ -536,9 +536,9 @@ static u16* s_idx;
 static int s_nidx;
 
 static void rt_begin(void) {
-    s_rt = malloc(sizeof(RTri) * RT_ALL);
-    s_err = calloc(GV * GV, sizeof(float));
-    s_idx = malloc((CHUNK_CELLS * CHUNK_CELLS * 2 + NSK * 2) * 3 * sizeof(u16));
+    s_rt = pi_alloc(sizeof(RTri) * RT_ALL, 8, "terrain");
+    s_err = pi_alloc((GV * GV) * sizeof(float), 8, "terrain");
+    s_idx = pi_alloc((CHUNK_CELLS * CHUNK_CELLS * 2 + NSK * 2) * 3 * sizeof(u16), 8, "terrain");
     for (int i = 0; i < RT_ALL; i++) {
         int id = i + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0;
         if (id & 1) bx = by = cx = CHUNK_CELLS;
@@ -762,7 +762,7 @@ static void build_paving(WBake* out, V3 c, float r_out, float curb_w, u32 seed, 
     }
 #undef PV
     out->m = mb_end(0);
-    out->base = malloc(sizeof(u32) * (nb ? nb : 1));
+    out->base = pi_alloc(sizeof(u32) * (nb ? nb : 1), 8, "terrain");
     memcpy(out->base, base, sizeof(u32) * nb);
 }
 
@@ -801,7 +801,7 @@ static const struct { int cx, cy, seed; float crack; } ROCKS[5] = {{5, 3, 5, 0.9
 static Stone* s_stone;
 
 static void lay_stones(void) {
-    s_stone = malloc(sizeof(Stone) * 5 * ROCK_CELLS);
+    s_stone = pi_alloc(sizeof(Stone) * 5 * ROCK_CELLS, 8, "terrain");
     for (int l = 0; l < 5; l++)
         for (int k = 0; k < ROCKS[l].cx * ROCKS[l].cy; k++) {
             u32 h = wt_hash(k % ROCKS[l].cx + ROCKS[l].seed * 97, k / ROCKS[l].cx + ROCKS[l].seed);
@@ -916,7 +916,7 @@ static bool tex_marks(void) {
 static void tex_end(Texture* t) {
     const int S = TEX_S;
     const float* f = s_tx;
-    u8* img = malloc(S * S);
+    u8* img = pi_alloc(S * S, 8, "terrain");
     for (int y = 0; y < S; y++)
         for (int x = 0; x < S; x++) {
             float v = f[y * S + x];
@@ -937,8 +937,8 @@ static void tex_end(Texture* t) {
 static bool build_textures_step(void) {
     static Texture* const OUT[TX_COUNT] = {&s_detail, &s_tex_grass, &s_tex_sand, &s_tex_trod, &s_tex_rock, &s_tex_boulder};
     if (!s_tx) {
-        s_tx = malloc(TEX_S * TEX_S * sizeof(float));
-        s_lat = malloc(128 * 128);
+        s_tx = pi_alloc(TEX_S * TEX_S * sizeof(float), 8, "terrain");
+        s_lat = pi_alloc(128 * 128, 8, "terrain");
         for (int i = 0; i < 128 * 128; i++) s_lat[i] = (u8)(wt_hash(i, 2027) >> 8);
         lay_stones();
     }
