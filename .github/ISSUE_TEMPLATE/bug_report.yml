@@ -35,7 +35,7 @@ body:
     attributes:
       label: Build
       description: Release tag or commit, plus the console model or Dolphin version.
-      placeholder: v1.0.0 on Dolphin 2609b, Vulkan
+      placeholder: v1.1.0 on Dolphin 2609b, Vulkan
     validations:
       required: true
   - type: textarea

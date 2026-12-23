@@ -6,6 +6,81 @@ all notable changes to this project are documented here. the format follows
 
 ## [unreleased]
 
+## [1.1.0] - 2026-12-22
+
+a finishing pass over the whole game: every character, menu, game and mile of the island was looked at again up
+close, on both widescreen and 4:3 sets, and everything that did not hold up was rebuilt. saves from 1.0.0 carry over.
+
+### added
+
+- a credits page in the main menu: the end of the pier at night, with sunny on the boards and five secrets to find
+- docs/GAMEPLAY.md: every game in motion, with a short clip and a longer cut to watch
+- the readme says what every game should cost on a real console, and which of those numbers are measured
+
+### changed
+
+- characters: remodeled hair, heads, hats and bodies, with clothes that bend with the body instead of tearing at it
+- the island: terrain, sea, sky, trees, rocks and buildings redone, so nothing repeats, shimmers or shows its grid
+- the title beach is a group of friends spending the day instead of a row of people standing about
+- menus: one grid, one text size per row, and [A] only ever acts on what is lit
+- medals are struck metal on ribbons, and every solo ladder words its result the same way
+- party standings show game wins as well as points, and the ceremony can be hurried along
+- rivals: in every game each cpu personality now wins its share, no seat has an edge, and normal is a fair fight
+- paint panic: the winner is whoever holds the most floor, paint runs right up to the stone, and rollers and bombs are
+  held in the hands
+- bumper bay: a raft of trimmed planks, spray and foam that behave like water, and riders who hold on
+- tiki toss: a finished booth, coconuts that leave from the hand, and stages that run into each other without a cut
+- sky hoops: pilots fly in a harness with both hands on the bar, races are four laps, rivals can be beaten, and houses,
+  the lighthouse and the rock arch are solid
+- spot on: people sit, ride and dance on things that are really there, and every question has one answer you can see
+- pier puck: players hold the cue that moves their mallet, matches go to seven, and the winning goal is seen again
+- harbor havoc: twenty missions that climb steadily, a fitted stone quay, and captains who use everything they have
+- bonfire beat: grades stand beside their drum and say what went wrong, and a pause holds the song
+- beach bocce: a match takes a little over two minutes, with no dead time between throws
+- river run: one river from near to far, wet stone, real ferns, a new stretch every time a group plays, and a camera
+  that rises at a drop to keep every crew in sight
+- reel deal: fish that read as fish, rods that bend with the line, and twelve requests that never hang on luck
+- a new launcher icon
+
+### fixed
+
+- peb studio on a 4:3 set: the name keyboard's letters were tiny and upside down, and the eye and brow controls
+  could not be read
+- a mii database copied from a real console was turned away as the wrong size; it imports now
+- every power-on deals its own matches, guests and party order, where each evening used to repeat the last
+- a remote that drops, sleeps or was never calibrated no longer disturbs a match, and a spare one can take over its seat
+- saving never freezes a frame, and the game says so when a card did not take the save
+- quitting, reset, the power button, running out of memory and even a crash all lead back to the loader
+- a scene that needs a little longer than one refresh keeps its speed instead of dropping to half
+- photo finishes, equal scores and goals in the same instant go to the right player in every game
+- presses during a hit-pause or a countdown are no longer lost
+- the last card of a match stays up while the screen fades, where the view used to jump under it
+- leaving a solo run from the pause menu keeps the stages already cleared
+- the camera never loses a glider behind a building
+- results, standings, medals and records are all judged on the numbers they show
+- the sea and clouds keep their pace on a console left on for hours
+- a new peb never shares a name with one in the roster, and a random name suits the face it lands on
+- beach bocce: the ring stays in sight when it is laid short on the wet side of the court
+- nobody plays against, or is watched by, their own double
+- names, callouts and score panels keep out of each other's way, off the match clock and inside the title-safe area
+- soft shadows, score chips and the clock keep their shape and stay readable over any scene
+
+### performance
+
+- models reach the gpu as triangle strips: under half the vertices, and 3.4 MB less memory for the island
+- what lies in front is drawn first, so the console never textures ground that nobody will see
+- each piece of ground, sea and painted floor is blended with only what lies on it, and the sky is filled in last, where
+  nothing covers it
+- the sea, the title and the pier cost a third of what they did
+- paint, harbor water and resting bocce balls cost a fraction of the cpu time they did
+- in dolphin the splash is gone in about seven seconds instead of thirteen; it holds the name until the island is
+  ready, and its line shows how far along it is
+
+### packaging
+
+- the third-party notices now credit exactly what is linked: devkitPro's libdvm with fatfs, where 1.0.0 named libfat
+- the launcher entry no longer asks for full hardware access
+
 ## [1.0.0] - 2026-12-04
 
 ### added
@@ -60,5 +135,6 @@ all notable changes to this project are documented here. the format follows
 - frames no longer get heavier as a session goes on: sine and cosine of session time fell onto newlib's slow
   reduction after a few minutes; a fast reduction cut average frame cpu by a third
 
-[unreleased]: https://github.com/sunnypatell/pebble-isle/compare/v1.0.0...HEAD
+[unreleased]: https://github.com/sunnypatell/pebble-isle/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/sunnypatell/pebble-isle/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/sunnypatell/pebble-isle/releases/tag/v1.0.0
