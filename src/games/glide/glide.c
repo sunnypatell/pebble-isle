@@ -575,7 +575,7 @@ static void stage_result(void) {
         float eff = r->finish_time + g.penalty;
         if (!stage_must_win() || r->finish_place == 1)
             for (int m = 0; m < 3; m++)
-                if (eff <= g.target[m]) g.medal = m + 1;
+                if (gl_centis(eff) <= gl_centis(g.target[m])) g.medal = m + 1;
         if (s_save.best[g.stage] <= 0 || eff < s_save.best[g.stage]) s_save.best[g.stage] = eff;
         if (g.medal > s_save.medal[g.stage]) s_save.medal[g.stage] = (u8)g.medal;
         storage_write(LADDER_FILE, &s_save, sizeof s_save);
@@ -773,7 +773,7 @@ static void results(MatchResult* out) {
             out->score[i] = (1000000 - ms) * MAX_PLAYERS + MAX_PLAYERS - r->finish_place;
             gl_format_time(out->label[i], sizeof out->label[i], t);
             // the record is a full race time; ladder stages keep their own bests
-            if (g.stage <= 0 && gl_flown_by_hand(r) && (best < 0 || ms < best)) best = ms;
+            if (g.stage <= 0 && gl_flown_by_hand(r) && (best < 0 || gl_centis(t) * 10 < best)) best = gl_centis(t) * 10;
         } else {
             out->score[i] = (int)(r->progress * 100.0f) * MAX_PLAYERS + MAX_PLAYERS - r->place;
             snprintf(out->label[i], sizeof out->label[i], "DNF");
@@ -797,8 +797,7 @@ static void shutdown(void) {
 static void format_score(int score, char* out, int n) {
     int ms = 600000 - score;
     if (score <= 0 || ms < 0) { snprintf(out, n, "No time yet"); return; }
-    int ds = (ms + 50) / 100;
-    snprintf(out, n, "%d:%02d.%d", ds / 600, (ds / 10) % 60, ds % 10);
+    gl_format_time(out, n, ms * 0.001f);
 }
 
 const GameDef game_glide = {

@@ -22,9 +22,10 @@ const char* gl_ordinal(int p) {
     return s[p >= 1 && p <= 3 ? p : 4];
 }
 
+int gl_centis(float t) { return t > 0 ? (int)(t * 100.0f + 0.5f) : 0; }
+
 void gl_format_time(char* buf, int n, float t) {
-    if (t < 0) t = 0;
-    int cs = (int)(t * 100.0f + 0.5f);
+    int cs = gl_centis(t);
     snprintf(buf, n, "%d:%02d.%02d", cs / 6000, (cs / 100) % 60, cs % 100);
 }
 

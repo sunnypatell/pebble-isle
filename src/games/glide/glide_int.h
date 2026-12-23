@@ -281,6 +281,7 @@ void gl_hud_view(int vi);
 void gl_hud_global(void);
 void gl_draw_icon(float cx, float cy, float size, float t);
 const char* gl_ordinal(int place);
+int  gl_centis(float t);                             // a time as shown, which is how medals judge it
 void gl_format_time(char* buf, int n, float t);
 
 #endif
