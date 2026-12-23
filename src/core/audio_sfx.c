@@ -540,9 +540,9 @@ static int s_boing(float* o, float sr) {
     float t = -1.0f / sr;
     for (int i = 0; i < n; i++) {
         t += 1.0f / sr;
-        float wob = dsp_sin((14.0f + 8.0f * t) * t) * dsp_exp(-t / 0.15f);
+        float wob = dsp_sin((14.0f * VARF(0.22f) + 8.0f * t) * t) * dsp_exp(-t / 0.15f);
         if ((i & 15) == 0) svf_set(&sv, 1200.0f + 500.0f * wob, 4.5f, sr);
-        float f = 190.0f * (1.0f + 0.035f * wob);
+        float f = 190.0f * VARF(-0.11f) * (1.0f + 0.035f * wob);
         float dt = f / sr;
         ph += dt;
         if (ph >= 1) ph -= 1;
@@ -842,7 +842,16 @@ static int s_v_yay(float* o, float sr) {
         {0.300f, 272, 390, 2180, 2800, 0.70f, 0.04f},
         {0.400f, 258, 370, 2220, 2850, 0.00f, 0.02f},
     };
-    vox(o, n, sr, k, 6, 12, 5.5f, 0.55f, 0x7a7, 0, 950.0f);
+    // the other take is a "woo"
+    const VKey w[] = {
+        {0.000f, 255, 330, 760, 2300, 0.00f, 0.25f},
+        {0.050f, 262, 330, 760, 2300, 0.80f, 0.06f},
+        {0.150f, 318, 350, 820, 2350, 1.00f, 0.03f},
+        {0.280f, 342, 350, 860, 2350, 0.80f, 0.04f},
+        {0.390f, 296, 330, 800, 2300, 0.00f, 0.02f},
+    };
+    if (s_var) vox(o, n, sr, w, 5, 14, 5.5f, 0.2f, 0x3b7, 0, 950.0f);
+    else vox(o, n, sr, k, 6, 12, 5.5f, 0.55f, 0x7a7, 0, 950.0f);
     return n;
 }
 
@@ -856,6 +865,15 @@ static int s_v_oof(float* o, float sr) {
         {0.17f, 160, 410, 950, 2350, 0.40f, 0.10f},
         {0.21f, 150, 400, 940, 2350, 0.00f, 0.00f},
     };
+    // and an "ow"
+    const VKey w[] = {
+        {0.00f, 236, 700, 1250, 2500, 0.00f, 0.30f},
+        {0.02f, 240, 720, 1240, 2500, 0.95f, 0.08f},
+        {0.11f, 214, 620, 1060, 2450, 0.85f, 0.06f},
+        {0.20f, 176, 460, 880, 2400, 0.45f, 0.08f},
+        {0.26f, 160, 420, 850, 2400, 0.00f, 0.00f},
+    };
+    if (s_var) { vox(o, n, sr, w, 5, 0, 0, 0.67f, 0x21d, 0, 800.0f); return n; }
     vox(o, n, sr, k, 5, 0, 0, 0.55f, 0x00f, 0, 800.0f);
     add_noise(o, n, sr, 0.18f, 0.08f, 0.015f, 0.025f, 3000.0f, 0.7f, 1, 0xf00);
     return n;
@@ -2098,13 +2116,13 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_FANFARE]    = {s_fanfare,    20000, 0.349f, 0.18f, 0.55f, 1, 0, 2, 0.00f},
     [SFX_SPARKLE]    = {s_sparkle,    32000, 0.097f, 0.28f, 0,     3, 0, 1, 0.00f},
     [SFX_CHEER]      = {s_cheer,      16000, 0.315f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
-    [SFX_AWW]        = {s_aww,        16000, 0.276f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
+    [SFX_AWW]        = {s_aww,        16000, 0.276f, 0.10f, 0.30f, 2, 0, 2, 0.00f},
     [SFX_POP]        = {s_pop,        32000, 0.388f, 0.08f, 0,     4, 0, 3, 0.05f},
-    [SFX_SPLAT]      = {s_splat,      24000, 0.719f, 0.08f, 0,     4, 0, 2, 0.05f},
-    [SFX_THROW]      = {s_throw,      24000, 0.243f, 0.05f, 0,     4, 0, 2, 0.05f},
-    [SFX_HIT]        = {s_hit,        32000, 0.585f, 0.06f, 0,     4, 0, 2, 0.04f},
-    [SFX_BOING]      = {s_boing,      32000, 0.425f, 0.08f, 0,     3, 0, 1, 0.03f},
-    [SFX_SPLASH]     = {s_splash,     24000, 0.467f, 0.12f, 0,     3, 0, 1, 0.05f},
+    [SFX_SPLAT]      = {s_splat,      24000, 0.719f, 0.08f, 0,     4, 0, 3, 0.05f},
+    [SFX_THROW]      = {s_throw,      24000, 0.243f, 0.05f, 0,     4, 0, 3, 0.05f},
+    [SFX_HIT]        = {s_hit,        32000, 0.585f, 0.06f, 0,     4, 0, 3, 0.04f},
+    [SFX_BOING]      = {s_boing,      32000, 0.441f, 0.08f, 0,     3, 0, 2, 0.03f},
+    [SFX_SPLASH]     = {s_splash,     24000, 0.480f, 0.12f, 0,     3, 0, 3, 0.05f},
     [SFX_DASH]       = {s_dash,       32000, 0.484f, 0.05f, 0,     4, 0, 2, 0.04f},
     [SFX_BUMP]       = {s_bump,       24000, 0.534f, 0.06f, 0,     4, 0, 3, 0.05f},
     [SFX_COIN]       = {s_coin,       32000, 0.190f, 0.12f, 0,     3, 0, 1, 0.00f},
@@ -2115,10 +2133,10 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_STEP]       = {s_step,       24000, 0.436f, 0.02f, 0,     4, 0, 3, 0.06f},
     [SFX_JUMP]       = {s_jump,       32000, 0.287f, 0.05f, 0,     4, 0, 2, 0.03f},
     [SFX_LAND]       = {s_land,       24000, 0.513f, 0.04f, 0,     4, 0, 3, 0.05f},
-    [SFX_BREAK]      = {s_break,      32000, 1.012f, 0.10f, 0,     3, 0, 1, 0.05f},
+    [SFX_BREAK]      = {s_break,      32000, 1.040f, 0.10f, 0,     3, 0, 3, 0.05f},
     [SFX_WIND]       = {s_wind,       24000, 0.108f, 0.00f, 0,     4, 1, 1, 0.00f},
-    [SFX_VOICE_YAY]  = {s_v_yay,      24000, 0.267f, 0.08f, 0,     4, 0, 1, 0.02f},
-    [SFX_VOICE_OOF]  = {s_v_oof,      24000, 0.366f, 0.06f, 0,     4, 0, 1, 0.02f},
+    [SFX_VOICE_YAY]  = {s_v_yay,      24000, 0.277f, 0.08f, 0,     4, 0, 2, 0.02f},
+    [SFX_VOICE_OOF]  = {s_v_oof,      24000, 0.380f, 0.06f, 0,     4, 0, 2, 0.02f},
     [SFX_VOICE_HUH]  = {s_v_huh,      24000, 0.226f, 0.08f, 0,     4, 0, 1, 0.02f},
     [SFX_VOICE_HMM]  = {s_v_hmm,      24000, 0.164f, 0.08f, 0,     4, 0, 1, 0.02f},
     // pass 2: ui texture, footsteps, world, private ambience samples
