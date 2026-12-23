@@ -343,7 +343,7 @@ static void choose(int slot, Brain* B) {
     B->ring = clamp_ring(v3(c->ring.x + cosf(ang) * rad, 0, c->ring.z + sinf(ang) * rad));
     // how steady each hand is at easy, normal and hard. measured over matches so that the four of them
     // stay level: what sets them apart is the shot they reach for
-    static const float HAND[STYLE_COUNT][3] = {{0.95f, 0.95f, 0.95f}, {1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.1f, 1.1f, 1.1f}};
+    static const float HAND[STYLE_COUNT][3] = {{1.08f, 0.99f, 0.93f}, {1.03f, 1.11f, 1.06f}, {0.85f, 0.97f, 0.86f}, {1.04f, 0.93f, 1.13f}};
     float hand = HAND[P->style][clampi(P->skill, 0, 2)];
     if (P->style == STYLE_BOMBER && c->shot == SHOT_DRIVE) hand *= 0.6f;
     B->rel_err = gauss(&B->rng) * REL[clampi(P->skill, 0, 2)] * hand;
