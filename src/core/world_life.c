@@ -3540,6 +3540,13 @@ static void find_room(void) {
         // nothing is known yet about a new scene's own cost: start small
         if (!on) { memset(s_world_view, 0, sizeof s_world_view); s_room = 4000; }
         s_room_age = on ? s_room_age + 1 : 0;
+        // a cut: what the new view costs shows only after its first picture
+        static V3 from, way;
+        const Camera* cam = gfx_current_camera();
+        V3 fw = v3_norm(v3_sub(cam->target, cam->eye));
+        if (on && (v3_dist(from, cam->eye) > 1.8f || v3_dot(way, fw) < 0.96f)) { s_room = minf(s_room, 4000); s_room_age = 0; }
+        from = cam->eye;
+        way = fw;
         s_life_acc = 0;
         s_view = 0;
         s_room_frame = fr;
