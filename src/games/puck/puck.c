@@ -1438,13 +1438,14 @@ static void draw_stage_hud(void) {
         panel(x, y, w, h, a);
         d2_skew_rect(x, y, 150, 30, 8, with_alpha(rgb(30, 46, 78), a));
         text_font(FONT_DISPLAY);
-        char buf[48];
+        char buf[24];
         snprintf(buf, sizeof buf, "STAGE %d", s_stage + 1);
         text_draw(buf, x + 76, y + 15, 20, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
         text_draw(st->name, x + w * 0.5f, y + 44, 25, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
         text_font(FONT_UI);
-        snprintf(buf, sizeof buf, "vs %s, %s.  %s", peb_of(1)->name, STYLE_NAME[st->style], st->twist);
-        text_draw(buf, x + w * 0.5f, y + 69, 15, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
+        char line[96];
+        snprintf(line, sizeof line, "vs %s, %s.  %s", peb_of(1)->name, STYLE_NAME[st->style], st->twist);
+        text_draw(line, x + w * 0.5f, y + 69, 15 * minf(1, (w - 32) / text_width(line, 15)), ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
         return;
     }
     // a small plate in the free corner beside the score: where you are on the ladder
