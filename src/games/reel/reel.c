@@ -908,6 +908,14 @@ static void camera_for_frame(Camera* c) {
         // high enough to see everyone's fish over the rail
         eye = v3_lerp(v3(PIER_CX + ax - 0.8f, 4.1f, 45.3f + 7.6f * k), v3(PIER_CX + ax, 4.3f, 45.3f + 6.8f * k), u);
         tgt = v3(PIER_CX + ax, 1.95f, 44.4f);
+        // then in on whoever brought the most ashore: under the hat's brim, just over the rail
+        int w = -1;
+        for (int i = 0; i < g_nang; i++) if (reel_place(i) == 1) w = w < 0 ? i : g_nang;
+        if (!g_ladder && g_nang > 1 && w < g_nang) {
+            float in = ease_in_out(saturate((g_pt - 1.5f) / 1.2f)), x = g_ang[w].at.x, lean = x < PIER_CX ? 0.7f : -0.7f;
+            eye = v3_lerp(eye, v3(x + lean, 3.0f, 47.7f), in);
+            tgt = v3_lerp(tgt, v3(x, 2.25f, 44.0f), in);
+        }
         // the log panel takes the right half
         if (g_ladder) {
             eye.x += 1.9f;
