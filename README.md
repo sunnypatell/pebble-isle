@@ -108,6 +108,8 @@ Captured from the game running in Dolphin, with the owner's own Peb as player on
   surface-correct footsteps and a cue on every interaction.
 - **Real hardware first.** Every automated test fails if a frame would exceed a conservative Wii budget
   for triangles, draw calls, CPU time or memory, and the game keeps full speed on 50 Hz PAL displays.
+- **A credits page worth visiting.** The end of the pier at night, reached from the main menu, with five secrets to
+  find by pointing at things.
 - **Saves that survive.** Checksummed, written beside the old file and swapped in only when complete, with
   an automatic backup; a corrupt card can never crash the game.
 

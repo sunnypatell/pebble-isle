@@ -63,8 +63,8 @@ card that already holds somebody else's progress is left alone.
 A Wii Remote is all the game needs: pointer, A and B. A Wii Remote Plus works the same way. A
 Nunchuk is used where a game offers stick steering. Motion gestures are always a second way to
 do something the pointer and buttons can also do. A remote that drops mid-match pauses the game
-with a reconnect prompt, and one that was never calibrated reads as being at rest instead of
-sending the game impossible values.
+with a reconnect prompt, and a spare one can take over its seat. One that was never calibrated
+reads as being at rest instead of sending the game impossible values.
 
 ## Leaving the game
 
