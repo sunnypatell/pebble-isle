@@ -123,6 +123,7 @@ typedef struct {
     float aim_yaw;                   // where the crew steers
     bool aim_valid;
     bool stroke;                     // A pressed this step
+    bool hold;                       // A kept down: the crew paddles on by itself, short of a real rhythm
     bool back;                       // B held
     // paddling
     float stroke_t;                  // since the last stroke

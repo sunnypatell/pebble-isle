@@ -23,6 +23,7 @@ int g_nev;
 #define BACK_ACC    1.7f
 #define GRAVITY     18.0f
 #define MASH_T      0.28f
+#define HOLD_T      0.92f           // past the rhythm window, so someone who taps never gets a stroke from holding
 
 void phys_event(int kind, int raft, int other, float power, V3 at) {
     if (g_nev >= MAX_EVENTS) return;
@@ -228,9 +229,11 @@ static void hit_rafts(void) {
 static void paddle(int i, Raft* r, const Flow* f, float dt) {
     r->stroke_t += dt;
     r->boof_t += dt;
-    if (r->stroke && !r->air && r->scoop_t <= 0) {
+    bool easy = !r->stroke && r->hold && r->stroke_t >= HOLD_T;
+    if ((r->stroke || easy) && !r->air && r->scoop_t <= 0) {
         float t = r->stroke_t, pow;
-        if (t < MASH_T) { pow = 0.15f; r->cadence = maxf(0, r->cadence - 0.3f); r->mashed++; }
+        if (easy) { pow = 0.9f; r->cadence += (0.5f - r->cadence) * 0.5f; }
+        else if (t < MASH_T) { pow = 0.15f; r->cadence = maxf(0, r->cadence - 0.3f); r->mashed++; }
         else if (t < STROKE_LO) { pow = 0.65f; r->cadence = maxf(0, r->cadence - 0.1f); }
         else if (t < STROKE_HI) { pow = 1.0f; r->cadence = minf(1, r->cadence + 0.2f); r->good_strokes++; }
         else if (t < 1.5f) { pow = 0.9f; r->cadence = maxf(0, r->cadence - 0.05f); }

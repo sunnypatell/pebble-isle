@@ -627,7 +627,7 @@ static void control(int i) {
     if (cpu || P->bot) o = ai_update(i);
     if (P->bot && !P->autop) bot_drive(i, o);
     if (r->scoop_t > 0) r->stroke = false;
-    r->back = false;
+    r->hold = r->back = false;
     if (cpu) {
         r->aim_yaw = atan2f(o.aim_x - r->p.x, o.aim_z - r->p.z);
         r->aim_valid = true;
@@ -655,11 +655,12 @@ static void control(int i) {
             art_set_aim(i, live, r->p.x + sinf(r->aim_yaw) * 4, r->p.z + cosf(r->aim_yaw) * 4);
         }
         r->stroke |= (pad->down & BTN_A) != 0;   // paddling takes it, so a press during a hit pause waits
+        r->hold = (pad->held & BTN_A) != 0;
         r->back = (pad->held & BTN_B) != 0;
     }
     art_set_rhythm(i, live && !cpu);
     if (!live) {
-        r->stroke = r->back = false;
+        r->stroke = r->hold = r->back = false;
         if (s_phase < PH_RACE) {
             CSample c;
             crs_sample(r->s, &c);
