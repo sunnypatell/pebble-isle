@@ -1199,7 +1199,12 @@ static void draw_progress(void) {
         d2_tri(gx - 5, y - 9, gx + 5, y - 9, gx, y - 3, rgba(255, 255, 255, 220));
     }
     d2_rect(x1 - 2, y - 9, 4, 18, WHITE);
-    for (int i = 0; i < g_nraft; i++) {
+    // side by side, the crew ahead covers the one behind and players cover the cpu
+    int order[MAX_RAFTS];
+    standings(order);
+    for (int n = 2 * g_nraft - 1; n >= 0; n--) {
+        int i = order[n % g_nraft];
+        if (s_pl[i].human != (n < g_nraft)) continue;
         const Raft* r = &g_raft[i];
         float px = lerpf(x0, x1, saturate((r->s - s0) / (s1 - s0)));
         d2_circle(px, y, 7.5f, rgba(10, 20, 34, 160));
