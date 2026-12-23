@@ -125,6 +125,8 @@ static void update(void) {
                 s_lost = -1;
                 s_pause_t = app_time();
                 sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
+            } else if (flow_step_in(s_lost, BTN_A)) {
+                resume();
             } else if (input_any_down(BTN_A) >= 0) {
                 s_covered |= 1u << s_lost;
                 test_log("match: playing on without P%d", s_lost + 1);
@@ -183,6 +185,7 @@ static void update(void) {
     for (int i = 0; i < g_flow.setup.count; i++) {
         if (!g_flow.setup.human[i]) continue;
         int pad = g_flow.setup.pad[i];
+        if (!g_pad[pad].connected) flow_step_in(i, BTN_PLUS | BTN_HOME);
         if (g_pad[pad].connected && (g_pad[pad].down & (BTN_PLUS | BTN_HOME))) { s_lost = -1; pause(); return; }
     }
     // the autotest fast-forward runs several steps in one frame: keep it out of the cpu budget
@@ -217,20 +220,22 @@ static void draw_howto(void) {
     hud_glyph_text("[B] Back", x + w - 18, y + h - 19, 15, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
 }
 
-// a dropped remote: the others can wait for it, play on, or go to the menu and quit
+// a dropped remote: the others can wait for it, play on, or go to the menu and quit; a spare one can take over
 static void draw_lost(float a, float e) {
-    bool others = false;
+    bool others = false, seated = false, spare = flow_spare(0) >= 0;
     for (int c = 0; c < MAX_PLAYERS; c++) others |= g_pad[c].connected;
+    for (int i = 0; i < g_flow.setup.count; i++) seated |= g_flow.setup.human[i] && g_pad[g_flow.setup.pad[i]].connected;
     float w = 500, h = others ? 164 : 124, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f + (1 - e) * 12;
     ui_panel(x, y, w, h, UI_R, a);
     d2_rect(x, y, 6, h, ui_fade(PLAYER_COLORS[s_lost], a));
     char buf[64];
     snprintf(buf, sizeof buf, "Reconnect P%d's Wii Remote", s_lost + 1);
     ui_display(buf, x + w * 0.5f + 3, y + 46, 30, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
-    text_draw("The game is paused until it's back.", x + w * 0.5f + 3, y + 84, 16, ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+    hud_glyph_text(spare && seated ? "Or press [A] on the spare remote to take over." : "The game is paused until it's back.", x + w * 0.5f + 3, y + 84, 16,
+                   ALIGN_CENTER, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
     if (!others) return;
     d2_rect(x + 24, y + 110, w - 42, 1, ui_fade(UI_LINE, a));
-    snprintf(buf, sizeof buf, "[A] Let a CPU play for P%d     [+] Menu", s_lost + 1);
+    snprintf(buf, sizeof buf, seated ? "[A] Let a CPU play for P%d     [+] Menu" : "[A] Play as P%d     [+] Menu", s_lost + 1);
     hud_glyph_text(buf, x + w * 0.5f + 3, y + 137, 16, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
 }
 

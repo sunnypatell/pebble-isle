@@ -43,6 +43,7 @@ void input_update(void);
 void input_rumble(int chan, int frames);
 void input_rumble_enable(bool on);   // the options toggle; off also stops any rumble in progress
 void input_rumble_stop(void);        // engine: before anything that stalls the frame loop
+void input_swap(int a, int b);       // the remotes behind two pads trade places, for one that steps in for another
 void input_clear_edges(void);        // engine: between two simulation steps of one frame
 int  input_idle_frames(void);        // frames since anyone did anything; keeps counting while remotes sleep
 // first channel that pressed any of mask this frame, or -1

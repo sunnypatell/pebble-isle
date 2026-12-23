@@ -107,6 +107,12 @@ static void update(void) {
         if (app_time() - s_go_t > 0.45f) app_goto(&scene_match);
         return;
     }
+    for (int i = 0; i < s->count; i++) {
+        if (!absent(i) || !flow_step_in(i, BTN_A | BTN_B | BTN_HOME)) continue;
+        sfx_play(SFX_UI_TOGGLE, 0.6f, 1.0f + 0.06f * i, 0);
+        g_pad[s->pad[i]].down &= ~BTN_A;   // the press that took the seat does not say ready too
+        break;
+    }
     bool open = t > 0.45f / speed();
     for (int i = 0; i < s->count; i++) {
         if (!s->human[i]) {
@@ -358,7 +364,7 @@ static void draw(void) {
         else if (s->human[i] && !s_ready[i]) waiting = false;
     }
     char lost[48];
-    snprintf(lost, sizeof lost, "Reconnect P%d's Wii Remote", gone + 1);
+    snprintf(lost, sizeof lost, flow_spare(0) >= 0 ? "Press [A] to play as P%d" : "Reconnect P%d's Wii Remote", gone + 1);
     const char* msg = waiting ? (gone >= 0 && !go ? lost : "Waiting for players") : "Press [A] when ready";
     float h = UI_BTN_H, w = maxf(250, hud_glyph_text_width(msg, 19) + 60), y = UI_BOTTOM - h, x = UI_W * 0.5f - w * 0.5f - 5 + (1 - qe) * 50;
     ui_skew_shadow(x, y, w, h, 11, qa);

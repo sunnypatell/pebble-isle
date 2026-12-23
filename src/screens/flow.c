@@ -80,6 +80,24 @@ void flow_end_solo(void) {
     g_flow.solo = false;
 }
 
+int flow_spare(u32 down) {
+    const MatchSetup* s = &g_flow.setup;
+    for (int c = 0; c < MAX_PLAYERS; c++) {
+        bool seated = !g_pad[c].connected || (down && !(g_pad[c].down & down));
+        for (int i = 0; i < s->count; i++) seated |= s->human[i] && s->pad[i] == c;
+        if (!seated) return c;
+    }
+    return -1;
+}
+
+bool flow_step_in(int seat, u32 down) {
+    int c = flow_spare(down);
+    if (c < 0) return false;
+    input_swap(g_flow.setup.pad[seat], c);
+    test_log("flow: a spare remote takes over for P%d", seat + 1);
+    return true;
+}
+
 void flow_play(int gi) {
     g_flow.game = clampi(gi, 0, g_game_count - 1);
     g_flow.setup.seed = rng_u32(&g_rng);

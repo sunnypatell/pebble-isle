@@ -11,6 +11,7 @@ static int s_rumble[MAX_PLAYERS];
 static int s_shake_cd[MAX_PLAYERS];
 static bool s_next_shake[MAX_PLAYERS];
 static bool s_rumble_on = true;
+static u8 s_remote[MAX_PLAYERS] = {0, 1, 2, 3};   // the remote behind each pad
 static int s_idle;                 // frames since anyone touched or connected a remote
 
 void input_init(void) {
@@ -55,13 +56,14 @@ void input_update(void) {
             u32 ph = p->held;
             float ox = p->px, oy = p->py;
             bool ov = p->ptr_valid;
-            p->connected = s_next[c].connected;
-            p->held = s_next[c].held;
-            p->px = s_next[c].px; p->py = s_next[c].py; p->ptr_valid = s_next[c].ptr_valid;
-            p->shake = s_next_shake[c];
+            int r = s_remote[c];
+            p->connected = s_next[r].connected;
+            p->held = s_next[r].held;
+            p->px = s_next[r].px; p->py = s_next[r].py; p->ptr_valid = s_next[r].ptr_valid;
+            p->shake = s_next_shake[r];
             p->shake_power = approach(p->shake_power, p->shake ? 3.0f : 0.0f, 10.0f);
             p->gx = 0; p->gy = 0; p->gz = 1;
-            s_next_shake[c] = false;
+            s_next_shake[r] = false;
             finish_pad(c, p, ph, ox, oy, ov);
         }
         return;
@@ -70,21 +72,22 @@ void input_update(void) {
     WPAD_ScanPads();
     for (int c = 0; c < MAX_PLAYERS; c++) {
         Pad* p = &g_pad[c];
+        int r = s_remote[c];
         u32 type;
         u32 ph = p->held;
         float ox = p->px, oy = p->py;
         bool ov = p->ptr_valid, was = p->connected;
-        p->connected = WPAD_Probe(c, &type) == WPAD_ERR_NONE;
+        p->connected = WPAD_Probe(r, &type) == WPAD_ERR_NONE;
         if (!p->connected) {
             p->held = 0; p->ptr_valid = false; p->shake = false;
             p->nunchuk = false; p->stick_x = p->stick_y = 0;
             s_rumble[c] = 0;
-            if (was) WPAD_Rumble(c, 0);   // the library would resend the motor bit on reconnect
+            if (was) WPAD_Rumble(r, 0);   // the library would resend the motor bit on reconnect
             finish_pad(c, p, ph, ox, oy, ov);
             continue;
         }
         if (!was) s_idle = 0;
-        WPADData* d = WPAD_Data(c);
+        WPADData* d = WPAD_Data(r);
         p->held = d->btns_h;
         p->nunchuk = d->exp.type == WPAD_EXP_NUNCHUK;
         p->ptr_valid = d->ir.valid;
@@ -111,7 +114,7 @@ void input_update(void) {
         finish_pad(c, p, ph, ox, oy, ov);
 
         if (s_rumble[c] > 0) {
-            WPAD_Rumble(c, --s_rumble[c] > 0);
+            WPAD_Rumble(r, --s_rumble[c] > 0);
         }
     }
 }
@@ -119,7 +122,17 @@ void input_update(void) {
 void input_rumble_stop(void) {
     if (s_synth) return;
     for (int c = 0; c < MAX_PLAYERS; c++)
-        if (s_rumble[c] > 0) { s_rumble[c] = 0; WPAD_Rumble(c, 0); }
+        if (s_rumble[c] > 0) { s_rumble[c] = 0; WPAD_Rumble(s_remote[c], 0); }
+}
+
+void input_swap(int a, int b) {
+    input_rumble_stop();
+    Pad p = g_pad[a];
+    g_pad[a] = g_pad[b];
+    g_pad[b] = p;
+    u8 r = s_remote[a];
+    s_remote[a] = s_remote[b];
+    s_remote[b] = r;
 }
 
 void input_rumble_enable(bool on) {
@@ -140,7 +153,7 @@ int input_idle_frames(void) { return s_idle; }
 void input_rumble(int c, int frames) {
     if (c < 0 || c >= MAX_PLAYERS || s_synth || !s_rumble_on) return;
     if (frames > s_rumble[c]) {
-        if (s_rumble[c] == 0) WPAD_Rumble(c, 1);
+        if (s_rumble[c] == 0) WPAD_Rumble(s_remote[c], 1);
         s_rumble[c] = frames;
     }
 }
