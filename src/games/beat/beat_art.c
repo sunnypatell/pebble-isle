@@ -1015,8 +1015,8 @@ void art_draw_fire_fx(void) {
                 continue;
             }
             float u = s->t / 2.4f, a = 1 - smoothstep(0.35f, 1.0f, u);
-            float glow = 1 - smoothstep(0.0f, 0.3f, u);
-            gfx_quad(circ_w(s->s[0].p), 11.0f * (0.5f + u), 11.0f * (0.5f + u), 0, with_alpha(s->c, 0.28f * glow));
+            float flash = 1 - smoothstep(0.0f, 0.3f, u);
+            gfx_quad(circ_w(s->s[0].p), 11.0f * (0.5f + u), 11.0f * (0.5f + u), 0, with_alpha(s->c, 0.28f * flash));
             for (int k = 0; k < N_SPARK; k++) {
                 // each spark drags a tail along its flight as long as it is quick, then hangs and twinkles
                 V3 v = mtx_apply_dir(view, mtx_apply_dir(g_circle, s->s[k].v));
