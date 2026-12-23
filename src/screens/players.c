@@ -7,7 +7,7 @@
 #include <stdio.h>
 
 // shared controls
-enum { C_CARD, C_MINUS, C_PLUS, C_LVL0, C_LVL1, C_LVL2, C_LEN0, C_LEN1, C_START, C_COUNT };
+enum { C_CARD, C_MINUS, C_PLUS, C_LVL0, C_LVL1, C_LVL2, C_LESS, C_MORE, C_START, C_COUNT };
 static UiBtn s_btn[C_COUNT];
 static UiNav s_nav;
 // per-human carousel arrows
@@ -75,9 +75,10 @@ static int next_free(int from, int dir, int slot) {
 static int range_lo(void) { int lo, hi; g_flow.party ? flow_party_range(&lo, &hi) : flow_freeplay_range(&lo, &hi); return lo; }
 static int range_hi(void) { int lo, hi; g_flow.party ? flow_party_range(&lo, &hi) : flow_freeplay_range(&lo, &hi); return hi; }
 
+// a quick one, an evening's worth, every game
 static int len_option(int i) {
-    if (g_game_count <= 3) return g_game_count;
-    return i == 0 ? 3 : g_game_count;
+    static const int len[] = {3, 6};
+    return i < 2 && len[i] < g_game_count ? len[i] : g_game_count;
 }
 
 static bool cpu_ok(int sample, int seat) {
@@ -156,14 +157,8 @@ static const char* cpu_caption(void) { return UI_W > 700 ? "CPU level" : "CPU"; 
 
 static float seat_gap(void) { return UI_W > 700 ? 14 : 11; }
 
-static const char* seg_label(int i) {
-    static char len[2][16];
-    static const char* lv[3] = {"Easy", "Normal", "Hard"};
-    if (i < 3) return lv[i];
-    if (!g_flow.party || g_game_count <= 3) return NULL;
-    snprintf(len[i - 3], sizeof len[0], i == 3 ? "%d" : "All %d", len_option(i - 3) % 100);
-    return len[i - 3];
-}
+static const char* const LEVEL[3] = {"Easy", "Normal", "Hard"};
+static bool lengths(void) { return g_flow.party && g_game_count > 3; }
 
 static float s_seg_size;
 
@@ -182,14 +177,14 @@ static void layout(void) {
     }
     // settings bar: a segment is as wide as its word. one size for all, smaller when 4:3 runs short
     s_panel_x = s_cx; s_panel_w = 4 * s_cw + 3 * gap; s_panel_y = s_cy + s_ch + 12; s_panel_h = 56;
-    bool ws = UI_W > 700, games = g_flow.party && g_game_count > 3;
+    bool ws = UI_W > 700, games = lengths();
     float cy = s_panel_y + s_panel_h * 0.5f, bh = 36, lg = ws ? 14 : 9, step = ws ? 34 : 28, numw = ws ? 36 : 28, pad = ws ? 40 : 25;
     float c0 = ui_caps_width("Players", 13), c1 = ui_caps_width(cpu_caption(), 13), c2 = games ? ui_caps_width("Games", 13) : 0;
-    float words = 0, fixed = 40 + c0 + lg + step * 2 + numw + c1 + lg + (games ? c2 + lg : 0) + pad * (games ? 5 : 3);
-    for (int i = 0; i < 5; i++) if (seg_label(i)) words += ui_display_width(seg_label(i), 20);
-    float minG = ws ? 26 : 12, room = s_panel_w - fixed - minG * (games ? 2 : 1), k = minf(1, room / words), sw[5] = {0};
+    float words = 0, fixed = 40 + c0 + lg + step * 2 + numw + c1 + lg + pad * 3 + (games ? c2 + lg + step * 2 + numw : 0);
+    for (int i = 0; i < 3; i++) words += ui_display_width(LEVEL[i], 20);
+    float minG = ws ? 26 : 12, room = s_panel_w - fixed - minG * (games ? 2 : 1), k = minf(1, room / words), sw[3];
     s_seg_size = 20 * k;
-    for (int i = 0; i < 5; i++) if (seg_label(i)) sw[i] = ui_display_width(seg_label(i), s_seg_size) + pad;
+    for (int i = 0; i < 3; i++) sw[i] = ui_display_width(LEVEL[i], s_seg_size) + pad;
     float G = games ? (s_panel_w - fixed - words * k) * 0.5f : 40;
     float x = s_panel_x + 20;
     s_group_x[0] = x;
@@ -200,12 +195,16 @@ static void layout(void) {
     x += step + G;
     s_group_x[1] = x;
     x += c1 + lg;
-    static const char* ids[5] = {"players.lvl0", "players.lvl1", "players.lvl2", "players.len0", "players.len1"};
-    for (int i = 0; i < 5; i++) {
-        if (i == 3) { x += G; s_group_x[2] = x; x += c2 + lg; }
-        ui_btn(&s_btn[C_LVL0 + i], ids[i], seg_label(i) ? x : -1000, cy - bh * 0.5f, sw[i], bh, 0.24f + i * 0.02f);
+    static const char* ids[3] = {"players.lvl0", "players.lvl1", "players.lvl2"};
+    for (int i = 0; i < 3; i++) {
+        ui_btn(&s_btn[C_LVL0 + i], ids[i], x, cy - bh * 0.5f, sw[i], bh, 0.24f + i * 0.02f);
         x += sw[i];
     }
+    x = games ? x + G : -1000;
+    s_group_x[2] = x;
+    x += c2 + lg;
+    ui_btn(&s_btn[C_LESS], "players.fewer", x, cy - bh * 0.5f, step, bh, 0.3f);
+    ui_btn(&s_btn[C_MORE], "players.more", x + step + numw, cy - bh * 0.5f, step, bh, 0.32f);
     ui_btn(&s_btn[C_START], "players.start", s_panel_x, UI_BOTTOM - UI_BTN_H, 250, UI_BTN_H, 0.3f);
 }
 
@@ -291,8 +290,8 @@ static void update_enabled(void) {
     s_btn[C_PLUS].enabled = s_count < hi;
     bool cpus = s_count > s_nh;
     for (int i = 0; i < 3; i++) s_btn[C_LVL0 + i].enabled = cpus;
-    bool lens = g_flow.party && g_game_count > 3;
-    for (int i = 0; i < 2; i++) s_btn[C_LEN0 + i].enabled = lens;
+    s_btn[C_LESS].enabled = lengths() && s_len > 0;
+    s_btn[C_MORE].enabled = lengths() && s_len < 2;
 }
 
 static void start(void) {
@@ -396,7 +395,8 @@ static void update(void) {
         case C_MINUS: s_count--; fix_cpus(); break;
         case C_PLUS: s_count++; fix_cpus(); break;
         case C_LVL0: case C_LVL1: case C_LVL2: s_skill = k - C_LVL0; break;
-        case C_LEN0: case C_LEN1: s_len = k - C_LEN0; break;
+        case C_LESS: s_len--; break;
+        case C_MORE: s_len++; break;
         case C_START: start(); break;
     }
     update_enabled();
@@ -459,8 +459,7 @@ static void draw_slot(int i, float name_size) {
     d2_skew_rect_grad(bar_x, y - 6, bar_w, 34, sk, ui_fade(ui_lighten(bar, 0.08f), a), ui_fade(ui_darken(bar, 0.08f), a));
     if (!human) d2_skew_rect(bar_x, y - 6, 12, 34, sk, ui_fade(col, a));
     ui_display(human ? tag : "CPU", x + (human ? 14 : 20), y + 11, 26, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
-    static const char* lv[] = {"Easy", "Normal", "Hard"};
-    if (cpu) ui_caps(lv[s_skill], x + w - 12, y + 11, 12, ALIGN_RIGHT, ui_fade(rgba(255, 255, 255, 220), a));
+    if (cpu) ui_caps(LEVEL[s_skill], x + w - 12, y + 11, 12, ALIGN_RIGHT, ui_fade(rgba(255, 255, 255, 220), a));
     if (jt < 0.5f) ui_outline(x - 2, y - 2, w + 4, h + 4, UI_R + 2, 3, with_alpha(col, (1 - jt / 0.5f) * a));
     // portrait stage in the seat color
     float px = x + 6, py = y + 40, pw = w - 12, ph = PORTRAIT_H;
@@ -522,10 +521,23 @@ static void draw_step(int idx, bool plus) {
     ui_plate(b->x + xf.slide, b->y, b->w, b->h, plus ? UI_PLUS : UI_MINUS, false, b->enabled, b->hover, saturate(xf.a * (b->enabled ? 1 : 1.8f)));
 }
 
+// a number between its two buttons
+static void draw_count(int minus, int n, float cy, float a) {
+    const UiBtn *l = &s_btn[minus], *r = &s_btn[minus + 1];
+    char num[4];
+    snprintf(num, sizeof num, "%d", n % 100);
+    ui_display(num, (l->x + l->w + r->x) * 0.5f - 1, cy, 30, ALIGN_CENTER, ui_fade(UI_INK, a), NO_OUTLINE);
+    draw_step(minus, false);
+    draw_step(minus + 1, true);
+}
+
 static void draw(void) {
     ui_frame_begin();
     ui_backdrop(0.9f);
-    ui_header("Players", g_flow.party ? "Party Mode" : "Free Play");
+    char sub[40] = "Free Play";
+    // a game takes about two and a half minutes with everything around it
+    if (g_flow.party) snprintf(sub, sizeof sub, "Party Mode \xb7 about %d minutes", (int)roundf(len_option(s_len) * 0.52f) * 5);
+    ui_header("Players", sub);
     const char* names[MAX_PLAYERS];
     for (int i = 0; i < MAX_PLAYERS; i++) names[i] = seat_name(i);
     float name_size = ui_row_display_fit(names, MAX_PLAYERS, 27, s_cw - 20);
@@ -535,17 +547,14 @@ static void draw(void) {
     ui_panel(s_panel_x, s_panel_y, s_panel_w, s_panel_h, UI_R, pa);
     float cy = s_panel_y + s_panel_h * 0.5f;
     ui_caps("Players", s_group_x[0], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
-    float mx = s_btn[C_MINUS].x + s_btn[C_MINUS].w, px = s_btn[C_PLUS].x;
-    char num[4];
-    snprintf(num, sizeof num, "%d", s_count % 10);
-    ui_display(num, (mx + px) * 0.5f - 1, cy, 30, ALIGN_CENTER, ui_fade(UI_INK, pa), NO_OUTLINE);
-    draw_step(C_MINUS, false);
-    draw_step(C_PLUS, true);
+    draw_count(C_MINUS, s_count, cy, pa);
     bool cpus = s_count > s_nh;
     ui_caps(cpu_caption(), s_group_x[1], cy, 13, ALIGN_LEFT, ui_fade(cpus ? UI_INK_SOFT : UI_INK_FAINT, pa));
-    if (seg_label(3)) ui_caps("Games", s_group_x[2], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
-    for (int i = 0; i < 5; i++)
-        if (seg_label(i)) draw_segment(C_LVL0 + i, seg_label(i), i < 3 ? cpus && s_skill == i : s_len == i - 3);
+    for (int i = 0; i < 3; i++) draw_segment(C_LVL0 + i, LEVEL[i], cpus && s_skill == i);
+    if (lengths()) {
+        ui_caps("Games", s_group_x[2], cy, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, pa));
+        draw_count(C_LESS, len_option(s_len), cy, pa);
+    }
     ui_button(&s_btn[C_START], g_flow.party ? "Start Party" : "Choose a Game", UI_PRIMARY, -1, s_nav.focus == C_START);
     ui_footer("[A] Join   [B] Back");
     ui_remote_overlays();

@@ -310,7 +310,7 @@ static void build(void) {
         click("players.lvl2"); click("players.lvl1");
         wait_s(0.3f); shot("players_ready");
     } else {
-        click("players.len1"); wait_s(0.3f); shot("party_players_ready");
+        click("players.more"); wait_s(0.3f); shot("party_players_ready");
     }
     click("players.start");
     if (!party) {
