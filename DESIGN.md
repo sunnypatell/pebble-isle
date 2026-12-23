@@ -138,10 +138,10 @@ powers off. results land in `build/test/<name>/` (`shots/*.png`, `contact.png`, 
 look at the screenshots (they are the ground truth), not just the PASS line. docker always
 runs with `--rm`; never leave containers behind.
 
-autotest keys: `mode=game|flow|gallery|pebs|world|life|studio`, `game=<id>`, `players`, `humans`,
-`skill`, `seed`, `max_frames`, `shot_every`, `leakcheck=1`. in autotest every human slot must
-be driven by the game's **test bot** (synthetic pointer/buttons via `sim_*` on that slot's
-pad), so the real input path is exercised end to end.
+autotest keys: `mode=game|flow|splash|gallery|pebs|world|life|studio|render|savetest|miitest`, `game=<id>`,
+`players`, `humans`, `skill`, `variant`, `seed`, `max_frames`, `shot_every`, `leakcheck=1`. in
+autotest every human slot must be driven by the game's **test bot** (synthetic pointer/buttons via
+`sim_*` on that slot's pad), so the real input path is exercised end to end.
 
 ### merge gates (every game, on its final binary with main merged in)
 
