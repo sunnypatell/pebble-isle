@@ -22,8 +22,6 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
 bool hud_banner(const char* text, float t, GXColor color);
 // floating text that rises and fades over ~1 s (score popups); age = seconds since spawn
 void hud_popup(float x, float y, const char* text, GXColor color, float age);
-// little "P1"/"CPU" tag, e.g. above a character (project its head with gfx_project)
-void hud_player_tag(float x, float y, int slot, bool human, float alpha);
 // controls hint line with glyph tokens like "[A] Throw" at the bottom center
 void hud_hint(const char* line, float alpha);
 void hud_hint_at(const char* line, float alpha, float y);   // the same with its top edge at y

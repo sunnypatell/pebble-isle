@@ -258,7 +258,6 @@ void art_draw_gulls(void);
 void art_draw_boat(void);
 void art_update(void);
 void art_scrap(int i);                       // a gull comes for scraps
-float art_boat_x(void);
 extern Mesh* g_fish_mesh[SH_COUNT];
 
 // ---- reel_hud.c

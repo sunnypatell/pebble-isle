@@ -64,12 +64,6 @@ const char* flow_quit_note(void) {
     return save_landed() ? "Your Pebs, medals and records are saved." : "The SD card did not take the last save, so new progress will be lost.";
 }
 
-int flow_humans(void) {
-    int n = 0;
-    for (int i = 0; i < g_flow.setup.count; i++) n += g_flow.setup.human[i];
-    return n;
-}
-
 void flow_play_solo(int gi) {
     if (!g_flow.solo) g_flow.lineup = g_flow.setup;
     g_flow.solo = true;

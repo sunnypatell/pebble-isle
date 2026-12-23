@@ -76,7 +76,6 @@ typedef enum {
     MII_DB_STATUS_COUNT
 } MiiDbStatus;
 
-const char* mii_field_name(int id);
 const char* mii_status_name(MiiDbStatus s);
 u16  mii_crc16(const u8* data, int len);           // crc-16/xmodem, the database checksum
 

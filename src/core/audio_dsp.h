@@ -90,8 +90,6 @@ void bq_hp(DspBiquad* f, float fc, float q, float sr);
 void bq_bp(DspBiquad* f, float fc, float q, float sr);     // 0 db peak gain
 void bq_peak(DspBiquad* f, float fc, float q, float db, float sr);
 void bq_reset(DspBiquad* f);
-// magnitude response of a biquad at f (used to bake eq into wavetables)
-float bq_mag(const DspBiquad* f, float hz, float sr);
 
 // state variable filter (zdf/tpt), cutoff can move per sample (call svf_set sparingly)
 typedef struct { float g, k, a1, ic1, ic2; } DspSvf;
@@ -129,7 +127,6 @@ static inline float env_ar(float t, float a, float d) {
     return dsp_exp(-(t - a) / d);
 }
 
-void dsp_normalize(float* x, int n, float peak);
 float dsp_peak(const float* x, int n);
 void dsp_fade(float* x, int n, int fade_in, int fade_out);
 // small mono room baked into one-shots that need their own space

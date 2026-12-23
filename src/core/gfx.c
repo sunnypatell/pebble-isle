@@ -860,23 +860,6 @@ void mb_plane(Mtx xf, int nx, int nz, GXColor c) {
         }
 }
 
-void mb_heightfield(float x0, float z0, float x1, float z1, int nx, int nz, HeightFn h, ColorFn col, void* ud) {
-    u16 base = mb_count();
-    float dx = (x1 - x0) / nx, dz = (z1 - z0) / nz, e = 0.25f * minf(dx, dz);
-    for (int j = 0; j <= nz; j++)
-        for (int i = 0; i <= nx; i++) {
-            float x = x0 + i * dx, z = z0 + j * dz, y = h(x, z, ud);
-            V3 n = v3_norm(v3(h(x - e, z, ud) - h(x + e, z, ud), 2 * e, h(x, z - e, ud) - h(x, z + e, ud)));
-            GXColor c = col ? col(x, y, z, n, ud) : WHITE;
-            mb_vert_uv(v3(x, y, z), n, c, (float)i / nx, (float)j / nz);
-        }
-    for (int j = 0; j < nz; j++)
-        for (int i = 0; i < nx; i++) {
-            u16 a = base + j * (nx + 1) + i, b = a + nx + 1;
-            mb_quad(a, b, b + 1, a + 1);
-        }
-}
-
 // a face normal needs its own verts; two halves of a flat quad keep sharing theirs
 static void expand_flat(void) {
     int nt = s_nt < MB_MAX_V / 3 ? s_nt : MB_MAX_V / 3, nv = 0;

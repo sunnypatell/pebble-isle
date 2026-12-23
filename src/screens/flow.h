@@ -55,7 +55,6 @@ int  flow_champion(void);           // first champion (lowest seat among the tie
 int  flow_champions(void);          // bitmask: points, then first places; still tied = shared title
 void flow_play_solo(int game_index); // the game's solo challenge with P1 alone
 void flow_end_solo(void);           // restore the lineup after a solo run
-int  flow_humans(void);
 // the sd card, for the screens. a save reaches it in the background: flow_saving while it is on its way,
 // then flow_save_failed is true once if it did not go through
 bool flow_card(void);

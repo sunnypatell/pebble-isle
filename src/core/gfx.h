@@ -100,11 +100,6 @@ void mb_capsule(Mtx xf, float r, float h, int seg, GXColor c);      // y 0..h+2r
 void mb_torus(Mtx xf, float R, float r, int seg_u, int seg_v, GXColor c);
 void mb_disc(Mtx xf, int seg, GXColor c);                           // y-up, radius 1
 void mb_plane(Mtx xf, int nx, int nz, GXColor c);                   // y-up, -0.5..0.5, with uv 0..1
-typedef float   (*HeightFn)(float x, float z, void* ud);
-typedef GXColor (*ColorFn)(float x, float y, float z, V3 n, void* ud);
-// grid over [x0,x1]x[z0,z1]; color callback may be NULL
-void mb_heightfield(float x0, float z0, float x1, float z1, int nx, int nz,
-                    HeightFn h, ColorFn col, void* ud);
 
 // ---- drawing ----
 void gfx_draw(const Mesh* m, Mtx model, GXColor tint);                     // toon shaded

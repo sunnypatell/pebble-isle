@@ -29,8 +29,6 @@ static const FieldDef FIELDS[MF_COUNT] = {
 _Static_assert(0 MII_FIELDS(MII_SUM) == MII_RECORD_SIZE * 8, "mii fields must cover the record");
 #undef MII_SUM
 
-const char* mii_field_name(int id) { return id >= 0 && id < MF_COUNT ? FIELDS[id].name : "?"; }
-
 const char* mii_status_name(MiiDbStatus s) {
     static const char* N[MII_DB_STATUS_COUNT] = {"ok", "missing", "denied", "unreadable", "bad_size", "bad_magic", "bad_crc"};
     return (unsigned)s < MII_DB_STATUS_COUNT ? N[s] : "?";

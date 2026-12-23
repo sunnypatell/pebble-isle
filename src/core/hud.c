@@ -247,18 +247,6 @@ void hud_popup(float x, float y, const char* text, GXColor color, float age) {
     display(text, x, yy, s, ALIGN_CENTER, fade(color, a), fade(darker(color, 0.65f), a));
 }
 
-void hud_player_tag(float x, float y, int slot, bool human, float alpha) {
-    if (alpha <= 0.01f) return;
-    slot &= 3;
-    char buf[16];
-    snprintf(buf, sizeof buf, human ? "P%d" : "CPU", slot + 1);
-    float s = 18, w = display_width(buf, s) + 18, h = 22;
-    GXColor c = PLAYER_COLORS[slot];
-    d2_skew_rect(x - w * 0.5f - 4, y - h - 2, w + 4, h, 5, fade(c, alpha));
-    d2_tri(x - 5, y - 2.5f, x + 5, y - 2.5f, x, y + 4, fade(c, alpha));
-    display(buf, x, y - h * 0.5f - 1, s, ALIGN_CENTER, fade(WHITE, alpha), NO_OUTLINE);
-}
-
 // ---------------------------------------------------------------- glyph text
 
 static int glyph_for(const char* tok, int* len) {

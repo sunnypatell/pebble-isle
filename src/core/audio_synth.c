@@ -64,13 +64,6 @@ void bq_peak(DspBiquad* f, float fc, float q, float db, float sr) {
     float w = DSP_TAU * fc / sr, c = cosf(w), al = sinf(w) / (2 * q);
     bq_norm(f, 1 + al * A, -2 * c, 1 - al * A, 1 + al / A, -2 * c, 1 - al / A);
 }
-float bq_mag(const DspBiquad* f, float hz, float sr) {
-    float w = DSP_TAU * hz / sr;
-    float c1 = cosf(w), s1 = sinf(w), c2 = cosf(2 * w), s2 = sinf(2 * w);
-    float nr = f->b0 + f->b1 * c1 + f->b2 * c2, ni = -(f->b1 * s1 + f->b2 * s2);
-    float dr = 1.0f + f->a1 * c1 + f->a2 * c2, di = -(f->a1 * s1 + f->a2 * s2);
-    return sqrtf((nr * nr + ni * ni) / (dr * dr + di * di));
-}
 
 // ---------------------------------------------------------------- helpers
 
@@ -78,13 +71,6 @@ float dsp_peak(const float* x, int n) {
     float p = 0;
     for (int i = 0; i < n; i++) { float a = fabsf(x[i]); if (a > p) p = a; }
     return p;
-}
-
-void dsp_normalize(float* x, int n, float peak) {
-    float p = dsp_peak(x, n);
-    if (p < 1e-9f) return;
-    float g = peak / p;
-    for (int i = 0; i < n; i++) x[i] *= g;
 }
 
 void dsp_fade(float* x, int n, int fade_in, int fade_out) {

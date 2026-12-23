@@ -1191,8 +1191,6 @@ void art_scrap(int i) {
     sfx_play(SFX_GULL, 0.5f, 1.0f + rng_f(&s_arng) * 0.2f, pan_of(G->p.x));
 }
 
-float art_boat_x(void) { return s_boat_x; }
-
 void art_update(void) {
     for (int g = 0; g < MAX_GULLS; g++) {
         Gull* G = &s_gull[g];
