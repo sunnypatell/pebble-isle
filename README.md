@@ -195,42 +195,42 @@ the numbers below, all of it does.
 
 The heaviest single picture in each game, worst first, in milliseconds:
 
-| Game, four players | Processor in Dolphin, avg / max | Processor on a Wii | Graphics chip on a Wii | Whole picture on a Wii | Chip speed needed |
+| Game, four players | Whole picture on a Wii | Chip speed needed | Graphics chip on a Wii | Processor on a Wii | Processor in Dolphin, avg / max |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Bumper Bay | 2.3 / 5.0 | 6.2 | 13.5 | **14.4** | 65% |
-| Paint Panic | 2.8 / 5.8 | 7.1 | 12.0 | **13.3** | 59% |
-| Bonfire Beat | 3.2 / 5.8 | 7.3 | 12.3 | **13.2** | 59% |
-| Pier Puck | 1.9 / 4.7 | 5.5 | 12.0 | **13.0** | 58% |
-| Spot On! | 3.1 / 6.5 | 7.7 | 12.0 | **13.0** | 58% |
-| Beach Bocce | 2.7 / 5.4 | 6.9 | 11.1 | **12.1** | 54% |
-| Tiki Toss | 2.6 / 5.8 | 6.9 | 10.3 | **11.3** | 50% |
-| River Run | 3.2 / 6.8 | 7.3 | 10.1 | **11.2** | 50% |
-| Reel Deal | 2.8 / 6.1 | 8.1 | 10.1 | **11.1** | 49% |
-| Harbor Havoc | 2.4 / 5.4 | 6.7 | 9.9 | **11.1** | 49% |
-| Sky Hoops | 2.2 / 5.7 | 7.2 | 8.7 | **9.8** | 43% |
+| Bumper Bay | **14.4** | 65% | 13.5 | 6.2 | 2.3 / 5.0 |
+| Paint Panic | **13.3** | 59% | 12.0 | 7.1 | 2.8 / 5.8 |
+| Bonfire Beat | **13.2** | 59% | 12.3 | 7.3 | 3.2 / 5.8 |
+| Pier Puck | **13.0** | 58% | 12.0 | 5.5 | 1.9 / 4.7 |
+| Spot On! | **13.0** | 58% | 12.0 | 7.7 | 3.1 / 6.5 |
+| Beach Bocce | **12.1** | 54% | 11.1 | 6.9 | 2.7 / 5.4 |
+| Tiki Toss | **11.3** | 50% | 10.3 | 6.9 | 2.6 / 5.8 |
+| River Run | **11.2** | 50% | 10.1 | 7.3 | 3.2 / 6.8 |
+| Reel Deal | **11.1** | 49% | 10.1 | 8.1 | 2.8 / 6.1 |
+| Harbor Havoc | **11.1** | 49% | 9.9 | 6.7 | 2.4 / 5.4 |
+| Sky Hoops | **9.8** | 43% | 8.7 | 7.2 | 2.2 / 5.7 |
 
 <details>
 <summary>Menus, Peb Studio and split screen</summary>
 
 <br/>
 
-| Scene | Processor in Dolphin, avg / max | Processor on a Wii | Graphics chip on a Wii | Whole picture on a Wii | Chip speed needed |
+| Scene | Whole picture on a Wii | Chip speed needed | Graphics chip on a Wii | Processor on a Wii | Processor in Dolphin, avg / max |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Main menu | 3.6 / 5.7 | 7.2 | 12.5 | **13.5** | 60% |
-| Title | 3.0 / 4.9 | 6.3 | 12.3 | **13.2** | 59% |
-| Peb Studio | 2.2 / 4.7 | 6.0 | 10.3 | **10.9** | 49% |
-| Sky Hoops, split screen for 2 | 3.5 / 6.9 | 9.1 | 8.8 | **10.0** | 43% |
-| Sky Hoops, split screen for 4 | 4.3 / 7.7 | 9.9 | 8.7 | **9.9** | 43% |
-| Results | 2.6 / 4.8 | 6.3 | 8.4 | **9.3** | 41% |
-| Ceremony | 2.0 / 4.2 | 5.6 | 8.3 | **9.2** | 40% |
-| Standings | 3.1 / 4.8 | 6.4 | 8.0 | **8.8** | 39% |
-| Credits | 2.9 / 4.7 | 6.1 | 7.5 | **8.4** | 37% |
+| Main menu | **13.5** | 60% | 12.5 | 7.2 | 3.6 / 5.7 |
+| Title | **13.2** | 59% | 12.3 | 6.3 | 3.0 / 4.9 |
+| Peb Studio | **10.9** | 49% | 10.3 | 6.0 | 2.2 / 4.7 |
+| Sky Hoops, split screen for 2 | **10.0** | 43% | 8.8 | 9.1 | 3.5 / 6.9 |
+| Sky Hoops, split screen for 4 | **9.9** | 43% | 8.7 | 9.9 | 4.3 / 7.7 |
+| Results | **9.3** | 41% | 8.4 | 6.3 | 2.6 / 4.8 |
+| Ceremony | **9.2** | 40% | 8.3 | 5.6 | 2.0 / 4.2 |
+| Standings | **8.8** | 39% | 8.0 | 6.4 | 3.1 / 4.8 |
+| Credits | **8.4** | 37% | 7.5 | 6.1 | 2.9 / 4.7 |
 
 </details>
 
 The two Dolphin figures are measured. The Wii figures are estimates, worked out from the exact pixels, vertices
-and memory accesses of that one picture, with the graphics chip assumed to reach 75% of its rated speed. The last
-column is the share of its rated speed the chip would need to stay at 60 pictures a second.
+and memory accesses of that one picture, with the graphics chip assumed to reach 75% of its rated speed. The chip
+speed is the share of its rated speed the graphics chip would need to stay at 60 pictures a second.
 
 What keeps it there:
 
