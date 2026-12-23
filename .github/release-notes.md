@@ -1,25 +1,33 @@
-Eleven pointer party games at an island resort, for one to four players, written from scratch for the Wii.
+Eleven pointer party games on one sunny island, for one to four players, written from scratch for the Wii.
 
 ### New in 1.1.0
 
-The same eleven games, finished. Saves from 1.0.0 carry over.
+The same eleven games, finished.
 
-- **A new look from end to end.** Characters, sea, sky, terrain, trees and buildings were all rebuilt, by day, at sunset and at night.
-- **Every game plays fairer.** CPU rivals each have a style that can win, no seat has an edge, and close finishes go to the right player.
-- **It asks less of the console.** Under half the vertices, less memory, and start-up in a little over half the time.
-- **Solo runs stick.** Leaving a challenge ladder from the pause menu keeps every stage you cleared.
+- **A new look from end to end.** Characters, sea, sky, trees and buildings were rebuilt, by day, at sunset and at night.
+- **Fairer matches.** Every CPU rival has a style that can win, no seat has an edge, and close finishes go to the right player.
+- **Better solo runs.** The ladders climb steadily, the card shows what the next medal takes, and leaving early keeps every stage you cleared.
+- **All your Miis.** A Mii database copied from a console imports now (1.0.0 turned it away), and Peb Studio lists everyone in it.
+- **A dead battery no longer stops the party.** A CPU can hold the seat until that remote, or a spare one, is back.
 - **A credits page.** The end of the pier at night, with five secrets to find.
 
-Watch every game on the [gameplay page](https://github.com/sunnypatell/pebble-isle/blob/main/docs/GAMEPLAY.md), or read the full [changelog](https://github.com/sunnypatell/pebble-isle/blob/main/CHANGELOG.md).
+See every game in motion on the [gameplay page](https://github.com/sunnypatell/pebble-isle/blob/main/docs/GAMEPLAY.md), or read the full [changelog](https://github.com/sunnypatell/pebble-isle/blob/main/CHANGELOG.md).
 
 ### Install
 
-- **Homebrew Channel:** unzip `pebble-isle.zip` and copy its `apps` folder to the root of your SD card (or USB drive), then launch **Pebble Isle** from the Homebrew Channel. Saves go to `sd:/pebble/`, or `usb:/pebble/` when there is no SD card.
-- **USB loaders:** WiiFlow and USB Loader GX list homebrew from the same `apps` folder.
-- **Dolphin:** open `apps/pebble-isle/boot.dol` (*File > Open*). Vulkan with a high internal resolution looks best.
+1. Unzip `pebble-isle.zip` and copy its `apps` folder to the root of your SD card or USB drive.
+2. Start **Pebble Isle** from the Homebrew Channel. WiiFlow and USB Loader GX list it too.
 
-One build runs on every region: NTSC-U, NTSC-J, NTSC-K and PAL at 50 or 60 Hz, in 480i or 480p, 16:9 or 4:3.
+**Updating from 1.0.0:** do the same and let it replace the old files. Pebs, medals and records are kept in the `pebble` folder next to `apps` and carry over.
 
-There is no disc image: Pebble Isle ships as a Homebrew Channel app and uses no Nintendo code, keys or data.
+**In Dolphin:** open `apps/pebble-isle/boot.dol` with *File > Open*. The mouse is the pointer, left click is A and right click is B.
 
-The third-party notices in this version credit exactly what is linked (devkitPro's libdvm with FatFs). The 1.0.0 zip named libfat instead.
+One build runs in every region, at 50 or 60 Hz, in 480i, 576i or 480p, on 16:9 and 4:3. All it needs is a Wii Remote for each player.
+
+### Good to know
+
+- **It has not been run on a real Wii yet**, only in Dolphin. By [my estimates](https://github.com/sunnypatell/pebble-isle#on-a-real-wii) it holds 60 frames a second on the console. If you play it on one, [tell me](https://github.com/sunnypatell/pebble-isle/issues) which model it was and how it ran.
+- **The console may refuse to share its Miis with the game.** If Peb Studio says so, put an exported `RFL_DB.dat` in the `pebble` folder.
+- **Sky Hoops matches are always four laps now.** Some were three in 1.0.0, so an old best time can be hard to beat.
+- **There is no disc image.** Pebble Isle is a Homebrew Channel app and contains no Nintendo code, keys or data.
+- The notices in this zip credit the storage library that is really linked, devkitPro's libdvm with FatFs. The 1.0.0 zip named libfat.
