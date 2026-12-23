@@ -277,6 +277,8 @@ void goals_draw(const GameDef* g, float x, float y, float w, float rh, float t, 
     if (md == next) snprintf(goal, sizeof goal, "All medals");
     else ui_fmt_record(goal, sizeof goal, g, target);
     snprintf(cap, sizeof cap, md == next ? "Complete" : "Next: %s", progress_medal_name(next));
+    // the medal beside it says the rest when the card is narrow
+    if (md != next && ui_caps_width(cap, 11) > w - 72 - 14) snprintf(cap, sizeof cap, "%s", progress_medal_name(next));
     const char* text[] = {best, goal};
     float size = ui_row_fit(text, 2, 17, w - 72 - 14);
     for (int k = from; k < 2; k++, y += rh) {
