@@ -74,8 +74,9 @@ static int script_step(uint32_t n) {
         if (n == ts_buf(TS_SONG_SEC * i)) { aud_music_play(i); ts_phase = 1 + i; }
     if (n == ts_buf(15.0f)) aud_music_set_tempo(1.15f);
     if (n == ts_buf(18.0f)) aud_music_set_tempo(1.0f);
-    // the intensity stem comes in halfway through the spot window
-    if (n == ts_buf(TS_SONG_SEC * MUS_SPOT + 3.0f)) aud_music_set_layer(1.0f);
+    // each song's intensity stem comes in halfway through its window
+    for (int i = 0; i < MUS_COUNT; i++)
+        if (n == ts_buf(TS_SONG_SEC * i + 3.0f)) aud_music_set_layer(1.0f);
     if (n == ts_buf(TS_SONG_SEC * MUS_COUNT)) aud_music_stop(0.5f);
     for (int i = 0; i < SFX_COUNT; i++) {
         if (i == SFX_WIND || n != ts_sfx_at[i]) continue;
@@ -100,7 +101,7 @@ static int script_step(uint32_t n) {
         if (k % 16 == 8) aud_sfx_footstep((int)((k / 16) % 5), 0.3f + 0.7f * ts_r01(), ts_r01() * 0.6f - 0.3f);
     }
     if (n == ts_amb_end) aud_ambience(AMB_BEACH, 0);
-    if (n == ts_busy_at) { ts_phase = PH_BUSY; aud_music_play(MUS_PAINT); }
+    if (n == ts_busy_at) { ts_phase = PH_BUSY; aud_music_play(MUS_PAINT); aud_music_set_layer(1.0f); aud_music_rush(1); }
     if (n > ts_busy_at && n < ts_busy_end && (n % 3) == 0) {
         // a busy 4-player moment: two random one-shots every 64 ms
         for (int k = 0; k < 2; k++) {
@@ -124,6 +125,10 @@ static int script_step(uint32_t n) {
 #define ST_MUSIC_PLAY(id) aud_music_play(id)
 #define ST_MUSIC_STOP(f) aud_music_stop(f)
 #define ST_TEMPO(s) aud_music_set_tempo(s)
+#define ST_LAYER(v) aud_music_set_layer(v)
+#define ST_RUSH(on) aud_music_rush(on)
+#define ST_COUNT_IN(s) aud_music_count_in(s)
+#define ST_FINISH() aud_music_finish()
 #define ST_VOLUME(m, s) aud_set_volume((m), (s))
 #define ST_AMB(id, night) aud_ambience((id), (night))
 #define ST_AMB_VOL(v) aud_ambience_volume(v)
@@ -167,6 +172,10 @@ static void stress_step(uint32_t f, StressStats* s) {
     if (f % 3 == 0) { ST_MUSIC_PLAY((MusicId)((int)(st_u() % (MUS_COUNT + 4)) - 2)); s->music_calls++; }
     if (f % 7 == 0) { ST_MUSIC_STOP(st_val(0.0f, 3.0f)); s->music_calls++; }
     if (f % 5 == 0) ST_TEMPO(st_val(0.5f, 2.0f));
+    if (f % 6 == 0) ST_LAYER(st_val(0.0f, 1.0f));
+    if (f % 10 == 0) ST_RUSH(st_u() & 1);
+    if (f % 17 == 0) ST_COUNT_IN(st_val(0.0f, 3.0f));
+    if (f % 23 == 0) ST_FINISH();
     if (f % 11 == 0) ST_VOLUME(st_val(0.0f, 1.0f), st_val(0.0f, 1.0f));
     if (s->nlive < 12) {
         int id = (int)(st_u() % (SFX_COUNT + 2)) - 1;

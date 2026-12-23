@@ -27,6 +27,10 @@
 #define ST_MUSIC_PLAY(id) music_play(id)
 #define ST_MUSIC_STOP(f) music_stop(f)
 #define ST_TEMPO(s) music_set_tempo(s)
+#define ST_LAYER(v) music_set_layer(v)
+#define ST_RUSH(on) music_rush(on)
+#define ST_COUNT_IN(s) music_count_in(s)
+#define ST_FINISH() music_finish()
 #define ST_VOLUME(m, s) audio_set_volume((m), (s))
 #define ST_AMB(id, night) audio_ambience((id), (night))
 #define ST_AMB_VOL(v) audio_ambience_volume(v)
@@ -193,7 +197,7 @@ int main(void) {
     // phase 1: deterministic script on the audio thread
     u32 frames = 0;
     heap_mark();
-    while (!s_script_done && frames < 60 * 240) { VIDEO_WaitVSync(); frames++; }
+    while (!s_script_done && frames < 60 * 360) { VIDEO_WaitVSync(); frames++; }
     heap_check();
     audio_backend_stats(&bs);
     logf_("script %s after %u vsyncs, %u buffers, %u callbacks, %u underruns\n", s_script_done ? "done" : "TIMEOUT",
