@@ -3343,6 +3343,7 @@ static void draw_boats(int det, float lk, u32* tris, int* draws) {
     }
 }
 
+#define GULL_CLEAR 5.0f            // a flying gull's least distance from the camera
 static void write_gulls(const Camera* cam, float lk) {
     PartT q[GP_COUNT];
     for (int i = 0; i < N_GULL; i++) {
@@ -3357,7 +3358,12 @@ static void write_gulls(const Camera* cam, float lk) {
         V3 right = v3_add(v3_scale(right0, cb), v3_scale(up0, sb)), up = v3_sub(v3_scale(up0, cb), v3_scale(right0, sb));
         float s = 0.42f;
         bool perched = g->st == GS_PERCH;
-        V3 body = perched ? v3_add(g->p, v3(0, 0.13f, 0)) : g->p;
+        // on the wing they swing round the lens instead of through it
+        V3 off = v3_sub(g->p, cam->eye);
+        float d = maxf(v3_len(off), 0.05f), wide = GULL_CLEAR * (1 - saturate(g->fold));
+        V3 at = v3_add(cam->eye, v3_scale(off, sqrtf(d * d + wide * wide) / d));
+        at.y = maxf(at.y, g->p.y);
+        V3 body = v3_add(at, v3(0, perched ? 0.13f : 0, 0));
         part_frame(&q[GP_BODY], body, right, up, fwd, 0.17f * s, 0.15f * s, 0.42f * s);
         V3 hf = v3_add(v3_scale(fwd, cosf(g->head)), v3_scale(right, sinf(g->head)));
         V3 hr = v3_cross(up, hf);
