@@ -273,7 +273,8 @@ static void tally(float cx, float y, int n, u32 seed, float a) {
 static void draw_slate(float a) {
     if (a <= 0.01f) return;
     int n = G.n;
-    float rows = n, w = 470, h = 92 + rows * 40, x = UI_W * 0.5f - w * 0.5f, y = 62;
+    // it always ends at 234, just above the balls the camera is looking at
+    float row = n > 3 ? 28 : n > 2 ? 34 : 40, w = 470, h = 92 + n * row, x = UI_W * 0.5f - w * 0.5f, y = 234 - h;
     d2_shadow(x, y + 6, w, h, 8, 18, rgba(0, 10, 20, (u8)(110 * a)));
     // a pale driftwood frame around dark slate
     d2_rrect_grad(x, y, w, h, 7, with_alpha(rgb(214, 194, 158), a), with_alpha(rgb(176, 150, 112), a));
@@ -303,7 +304,7 @@ static void draw_slate(float a) {
     }
     text_draw("TOTAL", x + w - 40, y + 66, 13, ALIGN_CENTER, with_alpha(rgb(190, 196, 190), a), NO_OUTLINE);
     for (int i = 0; i < n; i++) {
-        float ry = y + 98 + i * 40;
+        float ry = y + 78 + (i + 0.5f) * row;
         d2_circle(x + 34, ry, 7, with_alpha(PLAYER_COLORS[i], a));
         text_font(FONT_UI);
         text_draw(G.peb[i].name, x + 50, ry, 17, ALIGN_LEFT, with_alpha(C_CHALK, a), NO_OUTLINE);
@@ -315,7 +316,7 @@ static void draw_slate(float a) {
         text_font(FONT_DISPLAY);
         snprintf(b, sizeof b, "%d", G.pl[i].score);
         text_draw(b, x + w - 40, ry, 26, ALIGN_CENTER, with_alpha(C_CHALK, a), NO_OUTLINE);
-        if (i < n - 1) d2_line(x + 24, ry + 20, x + w - 24, ry + 20, 1, rgba(238, 234, 222, (u8)(40 * a)));
+        if (i < n - 1) d2_line(x + 24, ry + row * 0.5f, x + w - 24, ry + row * 0.5f, 1, rgba(238, 234, 222, (u8)(40 * a)));
     }
     text_font(FONT_UI);
 }

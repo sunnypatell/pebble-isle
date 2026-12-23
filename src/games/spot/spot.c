@@ -244,6 +244,8 @@ static void check_step(void) {
 static void popup(int p, float x, float y, const char* s, GXColor c) {
     Player* pl = &G.pl[p];
     snprintf(pl->pop, sizeof pl->pop, "%s", s);
+    // it climbs 44 px: from the back row that would end on the clue card, so it starts lower, beside the guest
+    if (y < 128) { x += 75; y = 128; }
     pl->pop_t = 0;
     pl->pop_x = x;
     pl->pop_y = y;
@@ -539,7 +541,10 @@ static void update_camera(void) {
         dir.y = 0;
         dir = v3_norm(dir);
         float orbit = 0.12f * G.pt;
-        float yaw = atan2f(dir.x, dir.z) + orbit;
+        float yaw = atan2f(dir.x, dir.z);
+        // the canopy hides a rider on the far side: come round toward the outside of the ring
+        if (G.m[f].beh == B_RIDE) yaw += clampf(wrap_pi(atan2f(fc.x - r->c.x, fc.z - r->c.z) - yaw), -1.9f, 1.9f);
+        yaw += orbit;
         Camera z = G.cam_from;
         // high enough that pebs in front of the answer don't block the close-up
         // steeper by the water so the close-up background is sand, not a sea of horizon
@@ -1101,10 +1106,16 @@ static void draw_winner(float t) {
     float W = 460, H = 96, x = UI_W * 0.5f - W * 0.5f + (1 - e) * -60, y = UI_H * 0.62f;
     d2_shadow(x, y + 4, W, H, 6, 14, rgba(0, 14, 40, (u8)(70 * a)));
     d2_rrect_grad(x, y, W, H, 5, rgba(255, 255, 255, (u8)(250 * a)), rgba(238, 241, 246, (u8)(250 * a)));
-    d2_skew_rect(x - 14, y, 26, H, 10, with_alpha(PLAYER_COLORS[w], a));
-    if (a > 0.6f) peb_portrait(&G.setup.peb[w], FACE_GRIN, x + 22, y + 8, 80, 80, G.t);
+    d2_skew_rect(x - 14, y, 26, H, 10, with_alpha(ties ? SPOT_PURPLE : PLAYER_COLORS[w], a));
+    // a shared win shows everyone who shares it
+    for (int p = 0, k = 0; p < G.setup.count && a > 0.6f; p++) {
+        if (ties ? G.pl[p].points != best : p != w) continue;
+        float s = ties ? 42 : 80;
+        peb_portrait(&G.setup.peb[p], FACE_GRIN, x + (ties ? 20 : 22) + (k & 1) * s, y + (ties == 1 ? 27 : ties ? 6 + (k >> 1) * s : 8), s, s, G.t);
+        k++;
+    }
     text_font(FONT_DISPLAY);
-    text_draw(ties ? "IT'S A TIE" : "WINNER", x + 118, y + 30, 22, ALIGN_LEFT, with_alpha(PLAYER_COLORS_DARK[w], a), NO_OUTLINE);
+    text_draw(ties ? "IT'S A TIE" : "WINNER", x + 118, y + 30, 22, ALIGN_LEFT, with_alpha(ties ? SPOT_PURPLE : PLAYER_COLORS_DARK[w], a), NO_OUTLINE);
     char line[48];
     snprintf(line, sizeof line, "%s", ties ? "Shared first place" : G.setup.peb[w].name);
     text_draw(line, x + 118, y + 64, 36, ALIGN_LEFT, with_alpha(rgb(36, 42, 56), a), NO_OUTLINE);

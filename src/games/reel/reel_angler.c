@@ -375,11 +375,15 @@ static void twitch(int i) {
     rumble(i, 1);
 }
 
+// two fish can be at one bait: the one that has taken it counts
 static int biter(int i) {
-    for (int f = 0; f < MAX_FISH; f++)
-        if (g_fish[f].live && g_fish[f].lure == i && (g_fish[f].state == F_NIBBLE || g_fish[f].state == F_TAKE || g_fish[f].state == F_INSPECT))
-            return f;
-    return -1;
+    int b = -1;
+    for (int f = 0; f < MAX_FISH; f++) {
+        if (!g_fish[f].live || g_fish[f].lure != i) continue;
+        if (g_fish[f].state == F_TAKE) return f;
+        if (b < 0 && (g_fish[f].state == F_NIBBLE || g_fish[f].state == F_INSPECT)) b = f;
+    }
+    return b;
 }
 
 static void lose_bait_fish(int i, int why) {
@@ -566,7 +570,8 @@ static void fight_step(int i, bool reel_in, float steer) {
     float v_in = reel_in ? REEL_SPEED * (1.5f - 0.9f * minf(F, 1.2f)) * (s->fight == FT_DEADWEIGHT ? 0.75f : 1.0f) : 0.0f;
     V3 vel = v3_sub(want, v3_scale(away, v_in));
     V3 np = v3_add(f->p, v3_scale(vel, DT));
-    if (in_water(np.x, np.z) || dist < 4.0f) {
+    // the strip right under the rail is out of bounds for swimming, not for a catch on its way up
+    if (water_depth(np.x, np.z) > 0.35f || dist < 4.0f) {
         f->p.x = np.x;
         f->p.z = np.z;
     }

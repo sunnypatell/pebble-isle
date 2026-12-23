@@ -514,6 +514,7 @@ void fish_hook(int fi, int angler) {
 void fish_release(int fi, bool spooked) {
     Fish* f = &g_fish[fi];
     if (!f->live) return;
+    f->p.z = maxf(f->p.z, WATER_Z0 + 0.05f);   // lost under the rail: back to where it can swim
     f->lure = -1;
     f->state = spooked ? F_FLEE : F_CRUISE;
     f->timer = rng_range(&s_frng, 1.5f, 3.0f);

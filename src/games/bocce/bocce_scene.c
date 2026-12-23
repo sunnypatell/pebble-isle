@@ -479,6 +479,8 @@ void scene_camera(void) {
             // the group picture by their homes, from the land side with the court and the sea behind
             V3 p = finish_centre();
             float spread = G.n > 2 ? 3.2f : 2.6f;
+            // the wider stand is beyond the umbrellas: cut to it, a swing there goes through the canvas
+            if (G.n > 2 && G.pt <= DT * 1.5f) s_cam_init = false;
             eye = cw(v3(p.x + spread, 1.3f, p.z - 0.9f));
             tgt = cw(v3(p.x - 0.1f, 0.6f, p.z + 0.1f));
             fov = 42;

@@ -1107,7 +1107,9 @@ void art_draw_trophies(float t) {
         f.sway_amp = 0.2f;
         V3 p;
         float yaw, len = held_len(A->best_len10 * 0.1f);
-        if (in_hands(i, A->best_sp, len, &p, &yaw)) draw_fish_hi(&f, i, p, yaw, 0, 0.05f * sinf(t * 3 + i), len);
+        // a ray on its edge hides the face from this low camera: spread it across the chest, nose up
+        float up = SPECIES[A->best_sp].shape == SH_RAY ? PI_F * 0.5f : 0;
+        if (in_hands(i, A->best_sp, len, &p, &yaw)) draw_fish_hi(&f, i, p, yaw + up, -up, 0.05f * sinf(t * 3 + i) - up, len);
     }
 }
 

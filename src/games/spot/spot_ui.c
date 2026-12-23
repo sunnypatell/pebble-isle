@@ -225,7 +225,7 @@ static void card(float t) {
     float tw = right - tx;
     fit_text(r->ask, tx, by + H * 0.4f, 34, 20, tw, ALIGN_LEFT, with_alpha(INK, ta));
     fit_text(r->sub, tx, by + H * 0.4f + 38, 18, 13, tw, ALIGN_LEFT, with_alpha(TEXT_DIM, ta));
-    if (r->rule == R_LOST) fit_text("It waits on the lost & found table", tx, by + H - 22, 15, 12, tw, ALIGN_LEFT, with_alpha(TEXT_DIM, ta * 0.8f));
+    if (r->rule == R_LOST) fit_text("It waits on the lost & found table.", tx, by + H - 22, 15, 12, tw, ALIGN_LEFT, with_alpha(TEXT_DIM, ta * 0.8f));
     if (spot_g.new_rule) {
         float nw = display_width("NEW RULE", 16) + 26;
         d2_skew_rect(tx - 4, by + 12, nw, 22, 8, with_alpha(ACCENT, ta));
@@ -294,7 +294,7 @@ void spot_ui_bank(void) {
     float fill = saturate(b / 45.0f);
     d2_rect(x, y + h + 5, w, 4, rgba(255, 255, 255, 150));
     d2_rect(x, y + h + 5, maxf(4, w * fill), 4, low ? rgb(214, 52, 52) : ACCENT);
-    if (spot_g.streak >= 2) {
+    if (spot_g.streak >= 2 && spot_g.phase != PH_CARD) {
         char s[24];
         snprintf(s, sizeof s, "STREAK %d", spot_g.streak);
         float sw2 = display_width(s, 18) + 24;
