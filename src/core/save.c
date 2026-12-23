@@ -69,6 +69,7 @@ static void sanitize(SaveData* s) {
     if (s->music_vol > 10) s->music_vol = 10;
     if (s->sfx_vol > 10) s->sfx_vol = 10;
     s->rumble = s->rumble ? 1 : 0;
+    s->steady = s->steady ? 1 : 0;
 }
 
 static bool try_load(const char* name, SaveData* out) {

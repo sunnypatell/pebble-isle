@@ -538,6 +538,10 @@ void gfx_viewport_get(float* x, float* y, float* w, float* h) {
     if (h) *h = s_vp[3];
 }
 
+static bool s_steady;
+void gfx_steady(bool on) { s_steady = on; }
+float gfx_sway(void) { return s_steady ? 0.0f : 1.0f; }
+
 void gfx_camera(const Camera* cam) {
     s_cam = *cam;
     if (s_cam.fovy <= 0) s_cam.fovy = 50;

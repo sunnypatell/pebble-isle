@@ -35,7 +35,8 @@ typedef struct {
     u16  howto_seen;
     u32  play_seconds;
     u8   notices;                    // one-time notices already shown (bit flags)
-    u8   reserved[63];               // zero; lets small additions land without a version bump
+    u8   steady;                     // 1: no camera shake, roll or zoom rush
+    u8   reserved[62];               // zero; lets small additions land without a version bump
     u32  crc;                        // over everything above; must stay the last field
 } SaveData;
 

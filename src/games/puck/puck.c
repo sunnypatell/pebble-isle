@@ -1242,8 +1242,8 @@ static void camera_for_frame(void) {
         tgt = v3_lerp(tgt, v3(0, 0.0f, 0.0f), u);
         fov = lerpf(fov, 40, u);
     }
-    float sh = s_shake * 0.02f;
-    eye = v3_add(eye, v3_add(v3_scale(s_bump, 0.05f), v3(sinf(s_time_total * 71) * sh, cosf(s_time_total * 63) * sh, 0)));
+    float sway = gfx_sway(), sh = s_shake * 0.02f * sway;
+    eye = v3_add(eye, v3_add(v3_scale(s_bump, 0.05f * sway), v3(sinf(s_time_total * 71) * sh, cosf(s_time_total * 63) * sh, 0)));
     view_make(&s_vdraw, eye, tgt, fov);
     Camera c = {tbl_w(eye), tbl_w(tgt), {0, 1, 0}, fov, 0.15f, 480.0f};
     gfx_camera(&c);

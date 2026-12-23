@@ -376,6 +376,8 @@ static void build(void) {
         wait_s(0.3f); shot("options_changed");
         click("options.rumble"); wait_s(0.3f); shot("options_rumble");
         click("options.rumble");
+        click("options.steady"); wait_s(0.3f); shot("options_steady");
+        click("options.steady");
         click("options.about"); wait_s(1.4f); shot("about_options");
         press(BTN_B); wait_s(0.4f);
         click("options.erase"); wait_s(0.4f); shot("options_erase_confirm");

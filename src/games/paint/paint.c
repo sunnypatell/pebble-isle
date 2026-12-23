@@ -208,7 +208,7 @@ static void current_camera(Camera* out) {
         c.fovy = lerpf(c.fovy, 40, u);
     }
     if (G.shake > 0.001f) {
-        float a = G.shake, t = G.phase_t;
+        float a = G.shake * gfx_sway(), t = G.phase_t;
         V3 o = v3_scale(v3(sinf(t * 41) * a, sinf(t * 37 + 1) * a * 0.6f, cosf(t * 43) * a), ARENA_S);
         c.eye = v3_add(c.eye, o);
         c.target = v3_add(c.target, v3_scale(o, 0.6f));

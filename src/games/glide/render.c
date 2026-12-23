@@ -324,7 +324,7 @@ void gl_cam_update(GlView* v, float intro_k, bool snap) {
     float base = 2.0f * atanf(tanf(29.5f * PI_F / 180.0f) * (16.0f / 9.0f) / aspect) * 180.0f / PI_F;
     base = clampf(base, 36.0f, 60.0f);
     if (g.nviews > 2) base -= 6.0f;   // quadrants: a tighter frustum lets the world cull more
-    float want = base + spd * 6.0f + r->boost_vis * 9.0f + (r->boost_ring_t > 0 ? 4.0f : 0.0f);
+    float sway = gfx_sway(), want = base + (spd * 6.0f + r->boost_vis * 9.0f + (r->boost_ring_t > 0 ? 4.0f : 0.0f)) * (0.25f + 0.75f * sway);
     c->fov = snap ? base : approach(c->fov, want, 5.0f);
     c->shake = approach(c->shake, 0, 5.0f);
     c->kick = approach(c->kick, 0, 7.5f);
@@ -352,17 +352,17 @@ void gl_cam_update(GlView* v, float intro_k, bool snap) {
         look = v3_lerp(look, v3_add(mid, v3(0, 0.5f, 0)), k);
     }
     float t = g.t;
-    V3 sh = v3_scale(v3(sinf(t * 41.0f), sinf(t * 37.0f + 1.0f), sinf(t * 29.0f + 2.0f)), c->shake * 0.5f);
+    V3 sh = v3_scale(v3(sinf(t * 41.0f), sinf(t * 37.0f + 1.0f), sinf(t * 29.0f + 2.0f)), c->shake * 0.5f * sway);
     eye = v3_add(eye, sh);
     V3 f = v3_norm(v3_sub(look, eye));
     V3 right = v3_norm(v3_cross(f, v3(0, 1, 0)));
     V3 up0 = v3_cross(right, f);
-    float roll = r->finished ? 0 : r->bank * 0.3f * (1.0f - intro_k);
+    float roll = r->finished ? 0 : r->bank * 0.3f * (1.0f - intro_k) * sway;
     c->up = v3_add(v3_scale(up0, cosf(roll)), v3_scale(right, sinf(roll)));
     v->camera.eye = eye;
     v->camera.target = look;
     v->camera.up = c->up;
-    v->camera.fovy = c->fov + c->kick;
+    v->camera.fovy = c->fov + c->kick * sway;
     v->camera.znear = 0.3f;
     // split views see less: a nearer far plane lets the world cull far terrain and pull fog in
     v->camera.zfar = g.nviews == 1 ? 520.0f : g.nviews == 2 ? 220.0f : 90.0f;

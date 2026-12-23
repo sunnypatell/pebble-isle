@@ -1467,7 +1467,7 @@ static void camera_for_frame(void) {
     float k = maxf(1.0f, (16.0f / 9.0f) / (UI_W / 480.0f));
     eye = v3_add(tgt, v3_scale(v3_sub(eye, tgt), k));
     if (B.shake > 0.01f) {
-        float s = B.shake * 0.025f;
+        float s = B.shake * 0.025f * gfx_sway();
         eye = v3_add(eye, v3(s * sinf(B.time * 61), s * sinf(B.time * 47), 0));
     }
     Camera c = {circ_w(eye), circ_w(tgt), {0, 1, 0}, fov, 0.2f, 600.0f};

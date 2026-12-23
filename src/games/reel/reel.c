@@ -924,7 +924,7 @@ static void camera_for_frame(Camera* c) {
         eye = v3_lerp(eye, v3(f.x + 0.4f, f.y + 0.9f, f.z - 3.6f), u * 0.7f);
         tgt = v3_lerp(tgt, f, u * 0.75f);
     }
-    float sh = s_shake * 0.05f;
+    float sh = s_shake * 0.05f * gfx_sway();
     eye = v3_add(eye, v3(sinf(g_time * 71) * sh, cosf(g_time * 63) * sh, 0));
     c->eye = eye;
     c->target = tgt;

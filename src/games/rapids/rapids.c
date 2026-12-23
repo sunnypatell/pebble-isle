@@ -1465,7 +1465,7 @@ static void draw(void) {
     }
     Camera c = g_cam;
     intro_camera(&c);
-    float sh = g_shake * 0.22f;
+    float sh = g_shake * 0.22f * gfx_sway();
     c.eye = v3_add(c.eye, v3(sinf(g_anim * 71) * sh, cosf(g_anim * 63) * sh, 0));
     Camera keep = g_cam;
     g_cam = c;

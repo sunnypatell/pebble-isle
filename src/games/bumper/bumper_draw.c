@@ -821,12 +821,12 @@ void bb_camera_update(float dt, int focus_slot, int mode) {
     c->punch = maxf(0, c->punch - dt * 2.5f);
 
     // the hit punch eases in and out instead of snapping
-    float pk = c->punch > 0.7f ? (1 - c->punch) / 0.3f : c->punch / 0.7f;
+    float pk = (c->punch > 0.7f ? (1 - c->punch) / 0.3f : c->punch / 0.7f) * gfx_sway();
     float d = c->dist * (1 - 0.08f * ease_in_out(pk));
     V3 fo = v3_lerp(c->focus, c->punch_at, 0.15f * ease_in_out(pk));
     V3 back = v3_add(v3_scale(bb.fwd, -cosf(c->yaw)), v3_scale(bb.right, sinf(c->yaw)));
     V3 eye = v3_add(fo, v3_add(v3_scale(back, cosf(c->pitch) * d), v3(0, sinf(c->pitch) * d, 0)));
-    float s = c->shake * c->shake * 0.9f;
+    float s = c->shake * c->shake * 0.9f * gfx_sway();
     V3 jit = v3(sinf(bb.time * 61) * s, sinf(bb.time * 53 + 1) * s * 0.7f, cosf(bb.time * 57) * s);
     c->cam.eye = bb_world(v3_add(eye, jit));
     c->cam.target = bb_world(v3_add(fo, v3_scale(jit, 0.5f)));

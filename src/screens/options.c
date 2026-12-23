@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
-// options: music and sound volume (live), the about card and erasing save data
+// options: music and sound volume (live), rumble, a steady camera, the about card and erasing save data
 #include "flow.h"
 
 #include <stdio.h>
 
-enum { O_MUSIC, O_SFX, O_RUMBLE, O_CREDITS, O_ERASE, O_BACK, O_COUNT };
+enum { O_MUSIC, O_SFX, O_RUMBLE, O_STEADY, O_CREDITS, O_ERASE, O_BACK, O_COUNT };
 static UiBtn s_btn[O_COUNT];
 static UiNav s_nav;
 static UiConfirm s_conf;
@@ -22,12 +22,13 @@ static float track_x0(void) { return track_x1() - (UI_W > 700 ? 320 : 250); }
 // one panel on the shared grid: two headed groups, every row the same height
 static void layout(void) {
     s_pw = UI_W - UI_MX * 2;
-    float x = UI_MX + 10, w = s_pw - 20, row = (PANEL_H - HEAD_H * 2 - 20) / 5, y = UI_TOP + 6 + HEAD_H, sy = y + row * 2 + 6 + HEAD_H;
+    float x = UI_MX + 10, w = s_pw - 20, row = (PANEL_H - HEAD_H * 2 - 20) / 6, y = UI_TOP + 6 + HEAD_H, sy = y + row * 2 + 6 + HEAD_H;
     ui_btn(&s_btn[O_MUSIC], "options.music", x, y, w, row, 0.06f);
     ui_btn(&s_btn[O_SFX], "options.sfx", x, y + row, w, row, 0.09f);
     ui_btn(&s_btn[O_RUMBLE], "options.rumble", x, sy, w, row, 0.11f);
-    ui_btn(&s_btn[O_CREDITS], "options.about", x, sy + row, w, row, 0.13f);
-    ui_btn(&s_btn[O_ERASE], "options.erase", x, sy + row * 2, w, row, 0.15f);
+    ui_btn(&s_btn[O_STEADY], "options.steady", x, sy + row, w, row, 0.12f);
+    ui_btn(&s_btn[O_CREDITS], "options.about", x, sy + row * 2, w, row, 0.13f);
+    ui_btn(&s_btn[O_ERASE], "options.erase", x, sy + row * 3, w, row, 0.15f);
     ui_btn(&s_btn[O_BACK], "options.back", UI_MX, UI_BOTTOM - UI_BTN_H, 130, UI_BTN_H, 0.2f);
 }
 
@@ -66,8 +67,9 @@ static void erase_save(void) {
     save_reset();
     flow_save();
     apply();
-    // the defaults cover the rumble switch and the lineup too: both live outside the save
+    // the defaults cover the switches and the lineup too: they live outside the save
     input_rumble_enable(g_save.rumble);
+    gfx_steady(g_save.steady);
     g_flow.fresh = true;
     g_flow.made = 0;
     g_flow.has_result = false;
@@ -139,6 +141,13 @@ static void update(void) {
         if (g_save.rumble) input_rumble(s_nav.clicked_pad >= 0 ? s_nav.clicked_pad : 0, 8);
         test_log("options: rumble %s", g_save.rumble ? "on" : "off");
     }
+    if (k == O_STEADY) {
+        g_save.steady = !g_save.steady;
+        gfx_steady(g_save.steady);
+        s_dirty = true;
+        sfx_play(SFX_UI_TOGGLE, 0.7f, g_save.steady ? 1.1f : 0.9f, 0);
+        test_log("options: steady camera %s", g_save.steady ? "on" : "off");
+    }
     if (k == O_ERASE) ui_confirm_open(&s_conf, "Erase all save data?", "Your Pebs, medals, records and trophies will be deleted. This can't be undone.", "Erase", "Cancel", true);
     if (k == O_BACK) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); app_goto(&scene_menu); }
 }
@@ -186,6 +195,19 @@ static void draw_row(int which, const char* label, GXColor ink, bool leads) {
     if (leads) ui_chevron(b->x + b->w - 21, cy, 18, 1, 2.5f, ui_fade(UI_INK_SOFT, xf.a));
 }
 
+// a row with an on/off switch at its right edge
+static void draw_switch(int which, const char* label, bool on, float* k) {
+    draw_row(which, label, UI_INK, false);
+    UiBtn* b = &s_btn[which];
+    UiXf xf = ui_btn_xf(b);
+    *k = *k < 0 ? on : approach(*k, on ? 1 : 0, 18);
+    float w = 96, h = 28, x = UI_MX + s_pw - 26 - w - 6, y = b->y + b->h * 0.5f - h * 0.5f;
+    d2_skew_rect(x, y, w, h, 6, ui_fade(UI_FILL, xf.a));
+    d2_skew_rect(x + w * 0.5f * *k, y, w * 0.5f, h, 6, ui_fade(color_lerp(rgb(132, 142, 158), UI_ACCENT, *k), xf.a));
+    ui_display("Off", x + w * 0.25f + 3, y + h * 0.5f, 17, ALIGN_CENTER, ui_fade(on ? UI_INK_SOFT : WHITE, xf.a), NO_OUTLINE);
+    ui_display("On", x + w * 0.75f + 3, y + h * 0.5f, 17, ALIGN_CENTER, ui_fade(on ? WHITE : UI_INK_SOFT, xf.a), NO_OUTLINE);
+}
+
 static void draw(void) {
     ui_frame_begin();
     ui_backdrop(0.95f);
@@ -197,20 +219,9 @@ static void draw(void) {
     draw_slider(O_MUSIC, "Music", g_save.music_vol);
     draw_slider(O_SFX, "Sound effects", g_save.sfx_vol);
     ui_tag("System", px, s_btn[O_RUMBLE].y - HEAD_H + 6, a);
-    draw_row(O_RUMBLE, "Rumble", UI_INK, false);
-    {
-        // on/off switch at the row's right edge
-        UiBtn* b = &s_btn[O_RUMBLE];
-        UiXf xf = ui_btn_xf(b);
-        bool on = g_save.rumble;
-        static float k = -1;
-        k = k < 0 ? on : approach(k, on ? 1 : 0, 18);
-        float sw = 96, sh = 28, sx = UI_MX + s_pw - 26 - sw - 6, sy2 = b->y + b->h * 0.5f - sh * 0.5f;
-        d2_skew_rect(sx, sy2, sw, sh, 6, ui_fade(UI_FILL, xf.a));
-        d2_skew_rect(sx + sw * 0.5f * k, sy2, sw * 0.5f, sh, 6, ui_fade(color_lerp(rgb(132, 142, 158), UI_ACCENT, k), xf.a));
-        ui_display("Off", sx + sw * 0.25f + 3, sy2 + sh * 0.5f, 17, ALIGN_CENTER, ui_fade(on ? UI_INK_SOFT : WHITE, xf.a), NO_OUTLINE);
-        ui_display("On", sx + sw * 0.75f + 3, sy2 + sh * 0.5f, 17, ALIGN_CENTER, ui_fade(on ? WHITE : UI_INK_SOFT, xf.a), NO_OUTLINE);
-    }
+    static float rumble_k = -1, steady_k = -1;
+    draw_switch(O_RUMBLE, "Rumble", g_save.rumble, &rumble_k);
+    draw_switch(O_STEADY, "Steady camera", g_save.steady, &steady_k);
     draw_row(O_CREDITS, "About Pebble Isle", UI_INK, true);
     draw_row(O_ERASE, "Erase save data", UI_RED, true);
     ui_button(&s_btn[O_BACK], "Back", UI_SECONDARY, BTN_GLYPH_B, s_nav.focus == O_BACK);

@@ -38,6 +38,8 @@ void gfx_backdrop(bool on);      // while on, everything lands behind whatever i
 void gfx_viewport_full(void);
 void gfx_viewport_get(float* x, float* y, float* w, float* h);   // current viewport, ui units
 void gfx_camera(const Camera* cam);  // aspect comes from the current viewport
+void gfx_steady(bool on);            // the options toggle
+float gfx_sway(void);                // 1, or 0 for a steady camera: scales every shake, roll and rush of zoom
 const Camera* gfx_current_camera(void);
 void gfx_view_mtx(Mtx out);
 // world -> ui coords inside the current viewport; false when behind the camera

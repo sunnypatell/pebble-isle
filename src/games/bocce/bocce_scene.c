@@ -504,7 +504,7 @@ void scene_camera(void) {
         s_cam_tgt = g_vaim.target;
         s_cam_fov = g_vaim.fovy;
     }
-    float sh = G.shake * 0.03f;
+    float sh = G.shake * 0.03f * gfx_sway();
     V3 e = v3_add(s_cam_eye, v3(sinf(G.time * 71) * sh, cosf(G.time * 63) * sh, 0));
     Camera c = {e, s_cam_tgt, {0, 1, 0}, s_cam_fov, 0.08f, 420.0f};
     gfx_camera(&c);
