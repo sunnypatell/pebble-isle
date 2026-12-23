@@ -288,7 +288,8 @@ static Mesh *s_m_stone, *s_m_coping, *s_m_iron, *s_m_deck, *s_m_floats, *s_m_pil
 static Mesh *s_m_crates, *s_m_barrels, *s_m_weed, *s_m_boom;
 
 #define C_STONE   rgb(150, 148, 142)
-#define C_COPING  rgb(186, 182, 172)
+#define C_COPING  rgb(124, 122, 134)     // dusk grey: the boats and the lanterns are the bright things here
+#define C_NOSING  rgb(196, 180, 160)
 #define C_IRON    rgb(46, 50, 56)
 #define C_TEAK    rgb(160, 138, 112)
 #define C_TEAK_D  rgb(110, 92, 74)
@@ -355,7 +356,7 @@ static GXColor lamplit(float x, float z, GXColor c) {
     float w = 0;
     for (int i = 0; i < g_arena.nlamps; i++) {
         float dx = x - g_arena.lamps[i].x, dz = z - g_arena.lamps[i].z;
-        w += expf(-(dx * dx + dz * dz) * 0.5f);
+        w += expf(-(dx * dx + dz * dz) * 0.3f);
     }
     return color_lerp(c, rgb(255, 230, 184), minf(w, 1) * 0.95f);
 }
@@ -385,7 +386,7 @@ static void slab_edge(V3 a, V3 b, V3 n, bool plain) {
     for (int i = 0; i < k; i++) {
         V3 p = v3_lerp(a, b, (float)i / k), q = v3_lerp(a, b, (float)(i + 1) / k);
         V3 lo = v3_add(v3_scale(n, BEVEL), v3(0, -BEVEL, 0)), foot = v3_add(v3_scale(n, BEVEL), v3(0, -0.17f, 0));
-        GXColor cp = lamplit(p.x, p.z, rgb(222, 212, 192)), cq = lamplit(q.x, q.z, rgb(222, 212, 192)), dk = rgb(150, 146, 138);
+        GXColor cp = lamplit(p.x, p.z, C_NOSING), cq = lamplit(q.x, q.z, C_NOSING), dk = rgb(150, 146, 138);
         V3 p1 = v3_add(p, lo), q1 = v3_add(q, lo), p2 = v3_add(p, foot), q2 = v3_add(q, foot);
         float u0 = (p.x + p.z) / 6.0f, u1 = (q.x + q.z) / 6.0f;
         sk_quad_out(mb_vert_uv(p, up, cp, u0, 0.3f), mb_vert_uv(q, up, cq, u1, 0.3f), mb_vert_uv(q1, up, cq, u1, 0.34f), mb_vert_uv(p1, up, cp, u0, 0.34f), p, q, q1, up);
@@ -410,7 +411,7 @@ static void quay_cap(void) {
             // the corner itself: one five-sided slab
             V3 c[5] = {v3(s * a, y, t * zi), v3(s * xi, y, t * b), v3(s * xo, y, t * b), v3(s * xo, y, t * zo), v3(s * a, y, t * zo)};
             u16 i[5];
-            for (int k = 0; k < 5; k++) i[k] = mb_vert_uv(c[k], v3(0, 1, 0), C_COPING, c[k].x / 6.0f, c[k].z / 1.44f);
+            for (int k = 0; k < 5; k++) i[k] = mb_vert_uv(c[k], v3(0, 1, 0), lamplit(c[k].x, c[k].z, C_COPING), c[k].x / 6.0f, c[k].z / 1.44f);
             for (int k = 1; k < 4; k++) {
                 if (s * t > 0) mb_tri(i[0], i[k + 1], i[k]);
                 else mb_tri(i[0], i[k], i[k + 1]);
