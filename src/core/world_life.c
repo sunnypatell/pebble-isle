@@ -1873,7 +1873,7 @@ static void build_figure_meshes(void) {
 
 // limbs as ribbons broadside to the sun, the head a disc, all thrown onto the ground plane
 #define SH_MAX 6
-#define SH_RIB 11
+#define SH_RIB 12
 static Tpl* s_tSh;
 static Dyn* s_shadow;
 
@@ -1899,8 +1899,12 @@ static V3 sh_proj(const ShPlane* pl, V3 p) {
     return v3(p.x + pl->d.x * t, p.y + pl->d.y * t, p.z + pl->d.z * t);
 }
 
-static void sh_ribbon(f32** P, const ShPlane* pl, V3 a, V3 b, float r) {
-    V3 side = v3_cross(v3_sub(b, a), pl->d);
+static void sh_ribbon(f32** P, ShPlane* pl, V3 a, V3 b, float r) {
+    V3 along = v3_sub(b, a), side = v3_cross(along, pl->d);
+    // past its joints, so a bent limb has no notch in it
+    along = v3_scale(along, r * 0.7f / maxf(v3_len(along), 0.01f));
+    a = v3_sub(a, along);
+    b = v3_add(b, along);
     float l = v3_len(side);
     side = l > 1e-5f ? v3_scale(side, r / l) : v3(r, 0, 0);
     V3 q[4] = {v3_sub(a, side), v3_add(a, side), v3_add(b, side), v3_sub(b, side)};
@@ -1909,6 +1913,7 @@ static void sh_ribbon(f32** P, const ShPlane* pl, V3 a, V3 b, float r) {
         (*P)[0] = g.x; (*P)[1] = g.y; (*P)[2] = g.z;
         *P += 3;
     }
+    pl->nf -= 0.0012f;   // the next piece lies a hair lower: where two overlap only the first one darkens
 }
 
 static void shadow_write(int slot, const Skel* s, V3 foot, V3 n, V3 d, float alpha) {
@@ -1927,6 +1932,7 @@ static void shadow_write(int slot, const Skel* s, V3 foot, V3 n, V3 d, float alp
         sh_ribbon(&P, &pl, heel, s->toe[i], 0.045f);
     }
     sh_ribbon(&P, &pl, s->pelvis, v3_add(s->chest, v3_scale(s->up, 0.03f)), 0.11f * s->wx);
+    sh_ribbon(&P, &pl, s->chest, s->head, 0.045f);
     // head: an octagon facing the sun
     V3 u = v3_norm(v3_cross(d, fabsf(d.y) < 0.95f ? v3(0, 1, 0) : v3(1, 0, 0))), w = v3_cross(d, u);
     float hr = HY * s->hs * 0.95f;
