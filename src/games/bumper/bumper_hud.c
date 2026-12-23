@@ -21,28 +21,28 @@ static void upper(char* dst, int n, const char* s) {
 
 // ---------------------------------------------------------------- world-anchored
 
-// ui position just over a player's head, kept where the score chips and the tv edge cannot hide it
-static bool over_head(int i, float half, float* x, float* y) {
+// ui position just over a player's head, kept where the hint, the score chips and the tv edge cannot hide it
+static bool over_head(int i, float half, bool hint, float* x, float* y) {
     const BbPlayer* p = &bb.pl[i];
     float h = p->state == PS_DECK ? BB_RIDER_TOP + bb_deck_rise(p->pos) : 1.0f;
     if (!bb_project(v3(p->pos.x, maxf(p->pos.y, 0) + h, p->pos.z), x, y)) return false;
     *x = clampf(*x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
-    *y = clampf(*y, UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
+    *y = clampf(*y, hint ? 140 : UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
     return true;
 }
 
 // what a player just did, over their own head and in their own colour. it stands in for the name tag
-void bb_draw_callouts(void) {
+void bb_draw_callouts(bool hint) {
     for (int i = 0; i < bb.n; i++) {
         BbCall* c = &bb.call[i];
         float x, y;
-        if (!c->live || !over_head(i, text_width(c->text, 15) * 0.5f + 14, &x, &y)) continue;
+        if (!c->live || !over_head(i, text_width(c->text, 15) * 0.5f + 14, hint, &x, &y)) continue;
         float a = saturate(c->age / 0.08f) * (1 - smoothstep(0.85f, 1.2f, c->age));
         labels_add(i, x, y - 10 * ease_out_cubic(saturate(c->age / 0.4f)), c->text, PLAYER_COLORS_DARK[i], WHITE, 3, a);
     }
 }
 
-void bb_draw_tags(float alpha_cpu, float alpha_human) {
+void bb_draw_tags(float alpha_cpu, float alpha_human, bool hint) {
     for (int i = 0; i < bb.n; i++) {
         BbPlayer* p = &bb.pl[i];
         if (p->state == PS_UNDER || p->state == PS_FALL || bb.call[i].live) continue;
@@ -55,7 +55,7 @@ void bb_draw_tags(float alpha_cpu, float alpha_human) {
         else if (human) snprintf(buf, sizeof buf, "P%d", i + 1);
         else snprintf(buf, sizeof buf, "%s", bb.setup.peb[i].name);
         float x, y;
-        if (over_head(i, text_width(buf, 15) * 0.5f + 14, &x, &y)) labels_add(i, x, y, buf, PLAYER_COLORS[i], WHITE, human ? 2 : 1, a);
+        if (over_head(i, text_width(buf, 15) * 0.5f + 14, hint, &x, &y)) labels_add(i, x, y, buf, PLAYER_COLORS[i], WHITE, human ? 2 : 1, a);
     }
 }
 

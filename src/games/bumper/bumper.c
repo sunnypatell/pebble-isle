@@ -825,9 +825,14 @@ static void draw(void) {
     float banner_t = s_phase == PH_COUNT && bb.mode == MODE_VERSUS ? s_pt * 2.2f / count_delay() : 9;
     cpu_tag *= smoothstep(2.0f, 2.3f, banner_t);
     human_tag *= smoothstep(2.0f, 2.3f, banner_t);
+    bool any_human = false;
+    for (int i = 0; i < bb.n; i++) any_human |= bb.setup.human[i];
+    bool first = bb.mode == MODE_LADDER ? (bb.stage_idx == s_start_stage && s_rounds_done == 0) : s_round == 1;
+    bool hints = first && any_human && (s_phase == PH_COUNT || (s_phase == PH_PLAY && s_go_t < 9.0f));
+
     labels_begin();
-    if (s_phase != PH_VICTORY && s_phase != PH_DONE && s_phase != PH_FINISH && s_phase != PH_CARD) bb_draw_tags(cpu_tag, human_tag);
-    bb_draw_callouts();
+    if (s_phase != PH_VICTORY && s_phase != PH_DONE && s_phase != PH_FINISH && s_phase != PH_CARD) bb_draw_tags(cpu_tag, human_tag, hints);
+    bb_draw_callouts(hints);
     labels_draw();
     if (s_phase == PH_PLAY) bb_draw_wave_warning();
 
@@ -838,11 +843,6 @@ static void draw(void) {
         if (s_phase == PH_PLAY && bb.sudden) bb_hud_sudden(bb.sudden_t);
         else if (s_phase == PH_PLAY || s_phase == PH_COUNT) hud_timer(bb.round_len - bb.round_t);
     }
-
-    bool any_human = false;
-    for (int i = 0; i < bb.n; i++) any_human |= bb.setup.human[i];
-    bool first = bb.mode == MODE_LADDER ? (bb.stage_idx == s_start_stage && s_rounds_done == 0) : s_round == 1;
-    bool hints = first && any_human && (s_phase == PH_COUNT || (s_phase == PH_PLAY && s_go_t < 9.0f));
 
     // score chips: wins in versus; who is still dry in the ladder
     const char* labels[MAX_PLAYERS];

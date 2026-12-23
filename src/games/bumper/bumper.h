@@ -262,8 +262,8 @@ V3 bb_world(V3 bay);
 float bb_deck_rise(V3 at);     // how far the deck stands above its rest height there
 
 // hud (bumper_hud.c)
-void bb_draw_callouts(void);
-void bb_draw_tags(float alpha_cpu, float alpha_human);
+void bb_draw_callouts(bool hint);
+void bb_draw_tags(float alpha_cpu, float alpha_human, bool hint);
 void bb_draw_wave_warning(void);
 void bb_draw_icon(float cx, float cy, float size, float t);
 void bb_hud_round_box(int round, int target, bool sudden);
