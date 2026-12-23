@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 // match runner: init, step until done, pause menu on + (or home), then results
 #include "flow.h"
+#include "../core/world_life.h"
 
 #include <stdio.h>
 
@@ -30,6 +31,7 @@ static void start_game(void) {
     fx_clear();
     music_set_tempo(1);
     music_pause(false);
+    world_life_players(g_flow.setup.peb, g_flow.setup.count);
     s_g->init(&g_flow.setup);
     s_running = true;
     if (!s_g->own_music) music_play(s_g->music);

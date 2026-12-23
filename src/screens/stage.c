@@ -4,6 +4,7 @@
 // sand facing the bay, white blocks with metal caps and numbered plates, and the champion's cup
 #include "stage.h"
 #include "../core/mem.h"
+#include "../core/world_life.h"
 
 #include <stdio.h>
 
@@ -325,7 +326,10 @@ V3 stage_point(float side, float up, float fwd) {
 }
 
 // islanders gather round the deck, the side toward the camera left open
-void stage_audience(bool on) { world_life_focus(stage_origin(), on ? 4.25f : 0); }
+void stage_audience(bool on) {
+    world_life_players(g_flow.setup.peb, g_flow.setup.count);
+    world_life_focus(stage_origin(), on ? 4.25f : 0);
+}
 
 float stage_yaw_to_camera(V3 pos) {
     const Camera* c = gfx_current_camera();

@@ -178,6 +178,8 @@ static V3 s_focus;
 static float s_focus_r, s_focus_ground;
 static bool s_focus_on, s_focus_placed, s_focus_crowd, s_focus_seen;
 static int s_look0, s_nlook;    // onlooker pool
+static Peb s_player[12];
+static int s_nplayer;
 static u32 s_tris, s_draws;
 static float s_ms_upd, s_ms_draw, s_ms_real, s_ms_fig, s_ms_sh, s_ms_crit, s_ms_agents;
 static float s_ms_frame_draw;   // every view drawn since the last update
@@ -2928,6 +2930,11 @@ static bool stand_ok(float x, float z, float gy) {
     return true;
 }
 
+static bool plays_now(const Peb* p) {
+    for (int i = 0; i < s_nplayer; i++) if (!strcmp(p->name, s_player[i].name)) return true;
+    return false;
+}
+
 static void focus_place(void) {
     s_nnear_solid = 0;
     for (int i = 0; i < s_nsolid && s_nnear_solid < 160; i++) {
@@ -2938,11 +2945,17 @@ static void focus_place(void) {
     float gy = s_focus_ground;
     V3 cam = s_have_eye ? s_eye : v3(s_focus.x, 0, s_focus.z + 10);
     float cam_a = fatan2(cam.x - s_focus.x, cam.z - s_focus.z);
-    int placed = 0;
-    for (int row = 0; row < 2 && placed < s_nlook && s_focus_crowd; row++) {
+    // nobody watches themselves play
+    s16 who[MAX_LOOK];
+    int placed = 0, nwho = 0;
+    for (int j = 0; j < s_nlook; j++) {
+        L->ag[s_look0 + j].look_on = 0;
+        if (!plays_now(&L->ag[s_look0 + j].peb)) who[nwho++] = (s16)(s_look0 + j);
+    }
+    for (int row = 0; row < 2 && placed < nwho && s_focus_crowd; row++) {
         float R = s_focus_r + (row ? 1.65f : 0.9f);
         int n = (int)(TAU_F * R / (row ? 0.95f : 0.82f));
-        for (int k = 0; k < n && placed < s_nlook; k++) {
+        for (int k = 0; k < n && placed < nwho; k++) {
             // fill from the far side outwards so the crowd faces the camera
             int kk = (k & 1) ? (k + 1) / 2 : -(k / 2);
             float a = cam_a + PI_F + kk * TAU_F / n + (row ? PI_F / n : 0);
@@ -2955,11 +2968,11 @@ static void focus_place(void) {
             if (!stand_ok(x, z, gy)) continue;
             bool clash = false;
             for (int j = 0; j < placed && !clash; j++) {
-                Agent* o = &L->ag[s_look0 + j];
+                Agent* o = &L->ag[who[j]];
                 if (v3_dist_xz(v3(o->x, 0, o->z), v3(x, 0, z)) < 0.66f) clash = true;
             }
             if (clash) continue;
-            Agent* o = &L->ag[s_look0 + placed];
+            Agent* o = &L->ag[who[placed]];
             o->x = x; o->z = z; o->y = world_island_height(x, z);
             o->yaw = fatan2(s_focus.x - x, s_focus.z - z);
             o->face_yaw = 0;
@@ -2971,7 +2984,6 @@ static void focus_place(void) {
             placed++;
         }
     }
-    for (int j = placed; j < s_nlook; j++) L->ag[s_look0 + j].look_on = 0;
     s_focus_placed = true;
     s_focus_seen = false;
     s_nnear_solid = -1;
@@ -2999,6 +3011,14 @@ static void focus_set(V3 center, float radius, bool crowd) {
 
 void world_life_focus(V3 center, float radius) { focus_set(center, radius, true); }
 void world_life_clear(V3 center, float radius) { focus_set(center, radius, false); }
+
+void world_life_players(const Peb* p, int n) {
+    s_nplayer = clampi(n, 0, (int)ARRAY_LEN(s_player));
+    memcpy(s_player, p, sizeof *p * (size_t)s_nplayer);
+    // a crowd already standing stays put: placing it again would leave open whatever side the camera is on now
+    for (int j = 0; j < s_nlook && s_focus_placed; j++)
+        if (plays_now(&L->ag[s_look0 + j].peb)) L->ag[s_look0 + j].look_on = 0;
+}
 
 void world_life_react(int kind) {
     if (!s_ready || !s_focus_on) return;
