@@ -293,7 +293,10 @@ void test_frame_end(void) {
     log_sync();
     u32 tris = gfx_tris_last_frame(), draws = gfx_draws_last_frame();
     s_tris_sum += tris;
-    if (tris > s_tris_max) s_tris_max = tris;
+    if (tris > s_tris_max) {
+        if (tris > BUDGET_TRIS * 9 / 10) test_log("heaviest picture so far: %u triangles, %u draws", (unsigned)tris, (unsigned)draws);
+        s_tris_max = tris;
+    }
     if (draws > s_draws_max) s_draws_max = draws;
     if (tris > BUDGET_TRIS) s_over_tris++;
     if (draws > BUDGET_DRAWS) s_over_draws++;
