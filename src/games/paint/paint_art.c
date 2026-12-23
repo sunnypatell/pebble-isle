@@ -103,7 +103,6 @@ static void build_textures(void) {
     pi_free(px);
 }
 
-const Texture* art_grain(void) { return &s_grain; }
 
 static u16 vuv(V3 p, V3 n, GXColor c) { return mb_vert_uv(p, n, c, p.x / PAVE_UNITS + 0.5f, p.z / PAVE_UNITS + 0.5f); }
 

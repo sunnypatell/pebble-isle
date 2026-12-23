@@ -10,7 +10,6 @@
 
 #include <stdio.h>
 #include <ogc/lwp_watchdog.h>
-#include <stdlib.h>
 
 typedef struct { const char* name; V3 eye, target; float fov; bool crowd; } View;
 

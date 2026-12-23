@@ -30,7 +30,6 @@ static float color_dist(GXColor a, GXColor b) {
     return sqrtf(0.30f * dr * dr + 0.59f * dg * dg + 0.11f * db * db) + 0.25f * (fabsf(dr) + fabsf(db)) * 0.5f;
 }
 
-extern const GXColor PEB_HAIR_RGB[PEB_HAIR_COLORS];   // the characters' own table (pebs.c)
 
 static float outfit_dist(u8 a, u8 b) {
     if (a == b) return 0;

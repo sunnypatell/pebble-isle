@@ -14,7 +14,6 @@ enum { PL_HERO, PL_FULL, PL_MED, PL_FAR, PL_COUNT };
 
 extern const GXColor PEB_SKIN[PEB_SKINS];
 extern const GXColor PEB_OUTFIT[PEB_OUTFITS];
-extern const GXColor PEB_HAIR_RGB[PEB_HAIR_COLORS];
 #define OUTFIT_GOLD 10
 #define OUTFIT_PRISM 11
 

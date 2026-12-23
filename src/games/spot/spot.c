@@ -1179,7 +1179,6 @@ static void draw_inner(void) {
     spot_scene_draw_marks();
     sec_mark(2);
     if (test_active() && s_sec[2] > 6.0f) {
-        extern int spot_lod_count[3];
         test_log("spot slow crowd frame %.2fms phase=%d t=%.2f lod0=%d lod1=%d lod2=%d", s_sec[2], G.phase, G.pt,
                  spot_lod_count[0], spot_lod_count[1], spot_lod_count[2]);
     }

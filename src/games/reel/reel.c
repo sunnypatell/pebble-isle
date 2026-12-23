@@ -61,10 +61,6 @@ int g_req_progress, g_req_fail;
 FishLog g_log;
 
 extern const GameDef game_reel;
-extern bool g_bot_offline[MAX_ANGLERS];
-extern int g_fuzz;
-extern Rng g_fuzz_rng;
-extern int g_pause_step;
 
 static Peb s_cpu_peb[MAX_ANGLERS];
 static TimeOfDay s_prev_time;

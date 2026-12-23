@@ -125,4 +125,7 @@ int peb_guest_count(void);
 const Peb* peb_guest(int i);
 // the console owner's own peb (the default first roster slot on a fresh save)
 const Peb* peb_owner(void);
+
+extern const GXColor PEB_HAIR_RGB[PEB_HAIR_COLORS];
+
 #endif

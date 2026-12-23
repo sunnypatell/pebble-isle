@@ -312,6 +312,11 @@ _Static_assert(sizeof(FishLog) == 64, "the fish log is exactly one game blob");
 extern FishLog g_log;
 int  log_species_count(void);
 
+// ---- autotest switches (reel_angler.c)
+extern bool g_bot_offline[MAX_ANGLERS];
+extern int g_fuzz, g_pause_step;
+extern Rng g_fuzz_rng;
+
 #define C_ACCENT rgb(41, 182, 236)
 #define C_INK    rgb(28, 32, 44)
 

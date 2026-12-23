@@ -268,5 +268,6 @@ float spot_ui_chip_w(void);
 void spot_ui_pips(void);
 void spot_ui_emblem(float cx, float cy, float size, float t);
 void spot_ui_shuffle_hint(void);
+extern int spot_lod_count[3];     // crowd members drawn at each detail level, for the log
 
 #endif

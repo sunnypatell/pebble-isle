@@ -126,7 +126,6 @@ void sk_tex_build(void);
 void sk_tex_free(void);
 // toon-ramp lighting x vertex color x a detail texture (NULL = plain toon), tinted
 void sk_draw(const Mesh* m, Mtx model, const Texture* detail, GXColor tint);
-void sk_draw_unlit_tex(const Mesh* m, Mtx model, const Texture* tex, GXColor tint);
 extern Texture g_tx_coping, g_tx_wood, g_tx_stone, g_tx_water, g_tx_glint, g_tx_foam, g_tx_ring;
 float sk_noise(float x, float y, int px, int py);
 float sk_hash(int x, int y);

@@ -252,11 +252,6 @@ void sk_draw(const Mesh* m, Mtx model, const Texture* detail, GXColor tint) {
     gfx_count(m->ntris, 1);
 }
 
-void sk_draw_unlit_tex(const Mesh* m, Mtx model, const Texture* tex, GXColor tint) {
-    if (!m || !m->dl_size) return;
-    gfx_draw_tex(m, model, tex, tint, false);
-}
-
 // ---------------------------------------------------------------- builders
 
 void sk_trs(Mtx out, V3 p, V3 r, V3 s) {
