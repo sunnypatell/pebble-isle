@@ -937,11 +937,11 @@ static void draw_solo_hud(void) {
     text_font(FONT_DISPLAY);
     char buf[48];
     snprintf(buf, sizeof buf, "MISSION %d", mission_at() + 1);
-    text_draw(buf, x + 44, y + 9, 13, ALIGN_CENTER, WHITE, NO_OUTLINE);
+    text_draw(buf, x + 44, y + 9, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(mission()->name, x + 101, y + 10, 13, ALIGN_LEFT, rgb(40, 46, 62), NO_OUTLINE);
+    text_draw(mission()->name, x + 101, y + 10, 15, ALIGN_LEFT, rgb(40, 46, 62), NO_OUTLINE);
     snprintf(buf, sizeof buf, "%d of %d afloat", craft_afloat(), g_nboats - 1);
-    text_draw(buf, x + 10, y + 28, 12, ALIGN_LEFT, rgb(90, 96, 114), NO_OUTLINE);
+    text_draw(buf, x + 10, y + 28, 14, ALIGN_LEFT, rgb(90, 96, 114), NO_OUTLINE);
     // lives as small hulls along the right of the panel; past five, one hull and a number
     bool many = s_lives > 5;
     float rx = x + w - 16;
@@ -1036,18 +1036,18 @@ static void draw_chips(void) {
         text_font(FONT_DISPLAY);
         char tag[8];
         snprintf(tag, sizeof tag, "P%d", i + 1);
-        text_draw(s_pl[i].human ? tag : "CPU", x + tab * 0.5f - 3, y + h * 0.5f + 1, s_pl[i].human ? 17 : 12, ALIGN_CENTER, ink_on(c), NO_OUTLINE);
+        text_draw(s_pl[i].human ? tag : "CPU", x + tab * 0.5f - 3, y + h * 0.5f + 1, s_pl[i].human ? 17 : slim ? 12 : 14, ALIGN_CENTER, ink_on(c), NO_OUTLINE);
         text_font(FONT_UI);
         float tx = x + tab + 8, room = w - tab - 12;
         const char* nm = s_set.peb[i].name;
-        float ns = text_width(nm, 13) > room ? 13 * room / text_width(nm, 13) : 13;
+        float ns = minf(15, 15 * room / text_width(nm, 15));
         text_draw(nm, tx, y + 12, ns, ALIGN_LEFT, out ? rgb(92, 98, 112) : rgb(40, 46, 62), NO_OUTLINE);
         for (int k = 0; k < s_need; k++) {
             float pr = slim ? 4.7f : 5.5f, px = tx + pr + 0.5f + k * (slim ? 11.5f : 15), py = y + 27;
             if (k < s_pl[i].wins) d2_circle(px, py, pr, PLAYER_COLORS_DARK[i]);
             else d2_ring(px, py, pr, 1.6f, 0, TAU_F, out ? rgb(134, 140, 152) : rgb(150, 156, 168));
         }
-        if (out) text_draw("SUNK", x + w - (slim ? 3 : 8), y + 27, slim ? 11 : 12, ALIGN_RIGHT, rgb(138, 44, 38), NO_OUTLINE);
+        if (out) text_draw("SUNK", x + w - (slim ? 3 : 8), y + 27, slim ? 12 : 14, ALIGN_RIGHT, rgb(138, 44, 38), NO_OUTLINE);
     }
 }
 
