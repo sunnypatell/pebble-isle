@@ -563,6 +563,17 @@ static void build_bed(Chunk* ch) {
 
 // ---------------------------------------------------------------- banks
 
+// open shade on a wall is the blue of the sky, and near the river it carries the water's light
+static GXColor gorge_light(GXColor c, V3 n, float vis, float hy, float wall) {
+    float lit = saturate(-v3_dot(n, g_sun_to) * 1.8f) * vis, sh = (1.0f - lit) * wall;
+    float wet = expf(-maxf(hy - 0.4f, 0) * 0.55f) * (1.0f - saturate(n.y)) * wall;
+    c = mixc(c, rgb((u8)(c.r * 0.72f), (u8)(c.g * 0.80f), (u8)minf(c.b + 13, 255)), sh * 0.8f);
+    c.r = (u8)minf(c.r + lit * wall * 16, 255);
+    c.g = (u8)minf(c.g + lit * wall * 9 + wet * 20, 255);
+    c.b = (u8)minf(c.b + wet * 26, 255);
+    return c;
+}
+
 static void build_bank(Chunk* ch, int side) {
     static V3 P[CHUNK + 3][BCOLS];
     static GXColor K[CHUNK + 1][BCOLS];
@@ -586,7 +597,7 @@ static void build_bank(Chunk* ch, int side) {
             V3 n = v3_norm(v3_cross(v3_sub(a, b), v3_sub(fw, bw)));
             if (v3_dot(n, v3_add(v3(0, 1.0f, 0), inward)) < 0) n = v3_scale(n, -1);
             float vis = terrain_sun_vis(v3_add(p, v3_scale(n, 0.3f)), &hint);
-            K[r][k] = rock_light(bank_color(i, side, k, p, n), n, vis);
+            K[r][k] = gorge_light(rock_light(bank_color(i, side, k, p, n), n, vis), n, vis, p.y - c->y, steepness(i));
             // alpha is how much of the rock's relief shows: sand lies smooth
             K[r][k].a = (u8)(255 * (1.0f - 0.86f * s_thw[i][TH_ESTUARY]));
             // the texture runs along the river and up the face, so walls keep their grain
