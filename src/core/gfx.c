@@ -517,8 +517,11 @@ void gfx_viewport(float x, float y, float w, float h) {
     s_vp[0] = x; s_vp[1] = y; s_vp[2] = w; s_vp[3] = h;
     float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
     GX_SetViewport(x * sx, y * sy, w * sx, h * sy, 0, 1);
-    int ix = (int)(x * sx), iy = (int)(y * sy);
-    GX_SetScissor(ix, iy, (int)(w * sx + 0.5f), (int)(h * sy + 0.5f));
+    // a card sliding in or out can hang over the edge; the scissor must not
+    int x0 = (int)(x * sx), y0 = (int)(y * sy), x1 = x0 + (int)(w * sx + 0.5f), y1 = y0 + (int)(h * sy + 0.5f), W = g_rmode->fbWidth, H = g_rmode->efbHeight;
+    x0 = clampi(x0, 0, W - 1);
+    y0 = clampi(y0, 0, H - 1);
+    GX_SetScissor(x0, y0, clampi(x1, x0 + 1, W) - x0, clampi(y1, y0 + 1, H) - y0);
 }
 
 void gfx_backdrop(bool on) {

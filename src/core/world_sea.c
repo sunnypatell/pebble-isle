@@ -902,6 +902,7 @@ float ws_wave(float x, float z) {
 static void move_chunk(SeaChunk* ch, int id, int lod) {
     int n = ch->n[lod], from = ch->tick == s_tick ? ch->done : 0;
     if (from >= n) return;
+    if (from) GX_InvVtxCache();   // another view has drawn part of it, with old neighbors in the same cache lines
     // colours drift slowly: each chunk renews them every other frame
     bool tint = ch->tinted < n || s_tick - ch->tint_tick > 2 || ((s_tick + id) & 1);
     f32* pos = ch->m->pos;
@@ -943,6 +944,7 @@ static void move_foam(FoamCell* fc, int id, bool far, float fade, V3 eye) {
     if (fc->tick == s_tick && fade <= fc->fade) from = fc->done;
     // far lace can do with every other frame
     if (from >= n || (far && s_tick - fc->tick == 1 && fc->done >= n && ((s_tick + id) & 1))) return;
+    if (fc->tick == s_tick) GX_InvVtxCache();
     float t = g_wt * (1.0f / SURF_T), ka = fade * g_wp.sea_foam.a;
     t -= floorf(t);
     for (int q = from; q < n; q++) {
