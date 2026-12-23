@@ -34,6 +34,7 @@ static const KindDef KIND[BK_COUNT] = {
 float boat_radius(const Boat* b) { return BOAT_R * b->scl; }
 
 // ---- handling
+#define SWIM_END 5.6f                 // when a sunk skipper has dived out of the round
 #define THRUST    7.4f
 #define DRAG_F    1.05f
 #define DRAG_Q    0.05f
@@ -1061,7 +1062,7 @@ void boats_step(bool live) {
                     float nx = b->swim_x + tx * 0.75f * DT, nz = b->swim_z + tz * 0.75f * DT;
                     if (!arena_point_solid(nx, nz, 0.5f)) b->swim_x = nx, b->swim_z = nz;
                 }
-                if (((int)(b->sink_t * 60) % 40) == 0) water_ring(b->swim_x, b->swim_z, 0.6f, 0.02f);
+                if (b->sink_t < SWIM_END && ((int)(b->sink_t * 60) % 40) == 0) water_ring(b->swim_x, b->swim_z, 0.6f, 0.02f);
             }
         }
         if (!b->alive && !b->sinking) continue;
@@ -1187,9 +1188,9 @@ static void draw_boat(int i, float t) {
     gfx_draw(s_m_flag, w, b->kind == BK_SKIFF ? PLAYER_COLORS[b->slot & 3] : rgb(40, 40, 46));
     gfx_cull(GX_CULL_BACK);
     if (!b->sinking || b->sink_t < 0.5f) draw_peb(b, m);
-    else if (b->sink_t < 5.6f) {
+    else if (b->sink_t < SWIM_END) {
         const Peb* p = skiff_peb_of(b->slot);
-        float lx = b->swim_x, lz = b->swim_z, k = smoothstep(5.0f, 5.6f, b->sink_t);
+        float lx = b->swim_x, lz = b->swim_z, k = smoothstep(SWIM_END - 0.6f, SWIM_END, b->sink_t);
         // the swim pose keeps its own shoulders at the waterline
         float y = water_level(lx, lz) + 0.05f - k * 0.7f;
         float dw = ARENA_HX - fabsf(lx), dh = ARENA_HZ - fabsf(lz);
@@ -1220,7 +1221,7 @@ void boats_shadow_pass(float t) {
 void boats_draw(float t) {
     for (int i = 0; i < g_nboats; i++) {
         const Boat* b = &g_boat[i];
-        if (!b->used || (b->sinking && b->sink_t > 3.2f) || !b->visible) continue;
+        if (!b->used || (b->sinking && b->sink_t > SWIM_END) || !b->visible) continue;
         draw_boat(i, t);
     }
     for (int k = 0; k < MAX_BALLS; k++) {

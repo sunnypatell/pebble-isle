@@ -626,7 +626,7 @@ static void control(int i) {
     AiOut o = {0, 0, false, false};
     if (cpu || P->bot) o = ai_update(i);
     if (P->bot && !P->autop) bot_drive(i, o);
-    r->stroke = false;
+    if (r->scoop_t > 0) r->stroke = false;
     r->back = false;
     if (cpu) {
         r->aim_yaw = atan2f(o.aim_x - r->p.x, o.aim_z - r->p.z);
@@ -654,7 +654,7 @@ static void control(int i) {
             r->aim_valid = true;
             art_set_aim(i, live, r->p.x + sinf(r->aim_yaw) * 4, r->p.z + cosf(r->aim_yaw) * 4);
         }
-        r->stroke = (pad->down & BTN_A) != 0;
+        r->stroke |= (pad->down & BTN_A) != 0;   // paddling takes it, so a press during a hit pause waits
         r->back = (pad->held & BTN_B) != 0;
     }
     art_set_rhythm(i, live && !cpu);
@@ -923,9 +923,8 @@ static void ghost_step(void) {
     const GhostPt *a = &gp[i], *b = &gp[i + 1];
     float x = lerpf(a->x, b->x, k) / 16.0f, z = lerpf(a->z, b->z, k) / 16.0f;
     float ya = a->yaw / 10000.0f, yb = b->yaw / 10000.0f;
-    int hint = (int)(r->s / CDS);
     Flow fl;
-    crs_flow(x, z, &hint, &fl);
+    crs_flow(x, z, &s_ghost_hint, &fl);
     art_ghost(true, x, z, fl.y, ya + wrap_pi(yb - ya) * k);
 }
 

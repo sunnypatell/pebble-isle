@@ -228,6 +228,9 @@ static void reset_players(void) {
         p->x = START[i][0] * 6.8f;
         p->z = START[i][1] * 6.8f;
         p->yaw = atan2f(-p->x, -p->z);
+        // until a pointer has been seen, bombs go a few steps ahead
+        p->aim_x = p->x + sinf(p->yaw) * 3;
+        p->aim_z = p->z + cosf(p->yaw) * 3;
         p->ink = 1;
         p->loop_sweep = 0.25f * i + 0.5f;
         pose_reset(&p->pose);
@@ -236,6 +239,7 @@ static void reset_players(void) {
     memset(G.pk, 0, sizeof G.pk);
     memset(G.calls, 0, sizeof G.calls);
     memset(G.lead_time, 0, sizeof G.lead_time);
+    memset(G.pct, 0, sizeof G.pct);
     G.lead_changes = 0;
     G.lead_now = -1;
     G.lead60 = -1;

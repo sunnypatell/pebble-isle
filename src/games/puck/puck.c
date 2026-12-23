@@ -1500,7 +1500,7 @@ static void draw_hud(void) {
     }
     draw_announce();
     if (s_phase == PH_INTRO && (!s_ladder || s_stage == s_stage0)) hud_countdown(s_pt);
-    else if (s_phase == PH_PLAY && s_pt < 1.2f && s_clock < 1.3f) hud_countdown(INTRO_TIME + s_pt);
+    else if (s_phase == PH_PLAY && s_pt < 1.2f && s_clock < s_pt + 0.1f) hud_countdown(INTRO_TIME + s_pt);
     // the drop is seen before the banner sweeps in, and the banner is gone before the serve
     float bt = s_pt - 0.35f;
     if (s_phase == PH_GOAL && !s_won)
