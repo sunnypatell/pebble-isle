@@ -128,6 +128,15 @@ static inline float pi_cosf(float x) {
 #define cosf pi_cosf
 #endif
 
+// -ffast-math lets the compiler assume every float is finite, so the library's isfinite() is always
+// true. this one looks at the exponent bits
+static inline bool pi_isfinite(float x) {
+    union { float f; u32 u; } v = {x};
+    return (v.u & 0x7f800000u) != 0x7f800000u;
+}
+#undef isfinite
+#define isfinite pi_isfinite
+
 #define PI_F   3.14159265f
 #define TAU_F  6.28318531f
 #define DT     (1.0f / 60.0f)

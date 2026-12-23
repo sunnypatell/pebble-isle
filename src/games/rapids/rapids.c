@@ -1071,7 +1071,7 @@ static bool update(void) {
 
 // ---------------------------------------------------------------- test hooks
 
-static bool bad_f(float v) { return !(v == v) || fabsf(v) > 1e6f; }
+static bool bad_f(float v) { return !isfinite(v) || fabsf(v) > 1e6f; }
 
 static void scripts(void) {
     if (!test_active() || s_phase != PH_RACE) return;
