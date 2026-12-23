@@ -3361,10 +3361,13 @@ static void draw_world(void) {
     }
 }
 
+static bool glints(const Target* t) { return t->used && t->gold && t->kind != TK_LAMP && (t->move != MV_POP || t->rise > 0.3f); }
+
 static void draw_glows(void) {
     float tt = s_time_total;
     gfx_blend(BLEND_ADD);
     gfx_depth(true, false);
+    gfx_quads_begin(NULL, s_nbulb + MAX_TGT + 6);
     for (int i = 0; i < s_nbulb; i++) {
         Bulb* b = &s_bulb[i];
         float tw = 0.8f + 0.2f * sinf(tt * 1.7f + i * 1.3f);
@@ -3375,7 +3378,7 @@ static void draw_glows(void) {
             tw = lerpf(tw, 0.4f + 0.8f * chase, s_rush_glow);
         }
         c.a = (u8)clampf(96 * tw, 0, 255);
-        gfx_billboard(L2W(b->p), 0.26f, 0.26f, 0, c, NULL);
+        gfx_quad(L2W(b->p), 0.26f, 0.26f, 0, c);
     }
     for (int i = 0; i < MAX_TGT; i++) {
         Target* t = &s_tgt[i];
@@ -3383,19 +3386,21 @@ static void draw_glows(void) {
         if (t->kind == TK_LAMP) {
             GXColor c = LAMP_COLS[t->slot & 3];
             c.a = 60;
-            gfx_billboard(L2W(t->pos), 1.0f, 1.0f, 0, c, NULL);
-        } else if (t->gold && (t->move != MV_POP || t->rise > 0.3f)) {
-            gfx_billboard(L2W(t->pos), 1.2f, 1.2f, 0, rgba(255, 206, 100, (u8)(70 + 30 * sinf(tt * 7))), NULL);
-            gfx_billboard(L2W(v3_add(t->pos, V(0.25f * sinf(tt * 4), 0.32f, -0.3f))), 0.18f, 0.18f, tt * 3, rgba(255, 250, 225, 190), &g_tex_star);
-        }
+            gfx_quad(L2W(t->pos), 1.0f, 1.0f, 0, c);
+        } else if (glints(t))
+            gfx_quad(L2W(t->pos), 1.2f, 1.2f, 0, rgba(255, 206, 100, (u8)(70 + 30 * sinf(tt * 7))));
     }
     for (int s = -1; s <= 1; s += 2) {
         V3 p = V(s * (BOOTH_HW - 0.45f), 3.34f, BOARD_Z - 0.35f);
         float fl = 0.85f + 0.15f * sinf(tt * 13 + s) + 0.08f * sinf(tt * 29);
-        gfx_billboard(L2W(p), 0.42f * fl, 0.62f * fl, 0, rgba(255, 140, 50, 190), NULL);
-        gfx_billboard(L2W(v3_add(p, V(0, 0.04f, 0))), 0.22f * fl, 0.36f * fl, 0, rgba(255, 232, 160, 210), NULL);
-        gfx_billboard(L2W(p), 1.4f, 1.4f, 0, rgba(255, 140, 50, 40), NULL);
+        gfx_quad(L2W(p), 0.42f * fl, 0.62f * fl, 0, rgba(255, 140, 50, 190));
+        gfx_quad(L2W(v3_add(p, V(0, 0.04f, 0))), 0.22f * fl, 0.36f * fl, 0, rgba(255, 232, 160, 210));
+        gfx_quad(L2W(p), 1.4f, 1.4f, 0, rgba(255, 140, 50, 40));
     }
+    gfx_quads_end();
+    for (int i = 0; i < MAX_TGT; i++)
+        if (glints(&s_tgt[i]))
+            gfx_billboard(L2W(v3_add(s_tgt[i].pos, V(0.25f * sinf(tt * 4), 0.32f, -0.3f))), 0.18f, 0.18f, tt * 3, rgba(255, 250, 225, 190), &g_tex_star);
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
 }
