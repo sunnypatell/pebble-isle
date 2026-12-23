@@ -374,6 +374,8 @@ static V2 s_shadow_dir;   // surface offset of a shadow per unit of height
 #define ZO (g_ph.t.zo)
 #define APRON 0.20f
 #define LIP 0.045f
+#define LEG_X (XO - 0.2f)
+#define LEG_Z (ZO - 0.16f)
 
 static const float LIP_O[] = {0.018f, 0.018f, 0.026f, 0.038f, LIP};
 static const float LIP_Y[] = {0.0f, RAIL_H - 0.016f, RAIL_H - 0.004f, RAIL_H, RAIL_H};
@@ -739,6 +741,9 @@ static void build_chute(void) {
         oquad(vx(v3(f0.x, d, f0.z), up, bot, 0, 0), vx(v3(q0.x, d, q0.z), up, bot, 0, 0), vx(v3(q1.x, d, q1.z), up, bot, 0, 0),
               vx(v3(f1.x, d, f1.z), up, bot, 0, 0));
     }
+    // the stretchers between the legs never see the sun, so they go with the unlit parts
+    for (int sx = -1; sx <= 1; sx += 2) box_uv(v3(sx * LEG_X - 0.022f, -TABLE_H + 0.1f, -LEG_Z), v3(sx * LEG_X + 0.022f, -TABLE_H + 0.14f, LEG_Z), C_CHUTE, 1, true);
+    box_uv(v3(-LEG_X, -TABLE_H + 0.1f, -0.022f), v3(LEG_X, -TABLE_H + 0.14f, 0.022f), C_CHUTE, 1, true);
     s_m_chute = mb_end(0);
 }
 
@@ -749,13 +754,11 @@ static void build_legs(void) {
     GXColor wc[11];
     for (int k = 0; k < 11; k++) wc[k] = rgb(92, 62, 44);
     wc[0] = wc[1] = C_BRASS;
-    float lx = XO - 0.2f, lz = ZO - 0.16f, h = TABLE_H - APRON;
+    float lx = LEG_X, lz = LEG_Z, h = TABLE_H - APRON;
     float yy[12];
     for (int k = 0; k < 12; k++) yy[k] = ly[k] * h / 0.33f;
     for (int sx = -1; sx <= 1; sx += 2)
         for (int sz = -1; sz <= 1; sz += 2) art_lathe(v3(sx * lx, -TABLE_H, sz * lz), lr, yy, wc, 10, 12);
-    for (int sx = -1; sx <= 1; sx += 2) box_uv(v3(sx * lx - 0.022f, -TABLE_H + 0.1f, -lz), v3(sx * lx + 0.022f, -TABLE_H + 0.14f, lz), rgb(92, 62, 44), 1, true);
-    box_uv(v3(-lx, -TABLE_H + 0.1f, -0.022f), v3(lx, -TABLE_H + 0.14f, 0.022f), rgb(92, 62, 44), 1, true);
     s_m_legs = mb_end(0);
 }
 
