@@ -321,7 +321,7 @@ static GXColor sand_col(float x, float z, float alpha) {
 
 static V3 sand_n(float x, float z) {
     float gx, gz;
-    court_grad(x, z, &gx, &gz);
+    court_feel(x, z, &gx, &gz);
     return v3_norm(v3(-gx, 1, -gz));
 }
 

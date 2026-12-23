@@ -71,7 +71,6 @@ typedef struct {
     float rock_t;               // seconds since it came to rest (visual settle)
     float rock_dx, rock_dz;     // direction of its last roll
     float groove_acc;           // metres rolled since the last groove segment
-    float air_t, roll_d;        // stats for the current throw
     int hits;                   // contacts since thrown
     u32 touched;                // bit per ball index touched since the last phys_mark()
     V3 start;                   // where it lay at the last phys_mark()
@@ -95,6 +94,8 @@ typedef struct {
     int mark_head;
     Log log[MAX_LOGS];
     bool fx;                    // record grooves, marks and events (off for predictions)
+    u32 touched;                // balls to look at although they lie still: something met them
+    float room;                 // metres everything together may move before any two can meet
     // closest approach of the watched pair (predictions aim drives with it)
     int watch_a, watch_b;
     float watch_d, watch_side;
@@ -106,10 +107,10 @@ extern Phys g_ph;
 void  court_build(void);                         // bakes the sand into lookup grids (init)
 void  court_free(void);
 float court_h(float x, float z);                 // height above the base level
-void  court_grad(float x, float z, float* gx, float* gz);
 float court_wet(float x, float z);               // 0..1 damp band toward the sea
 float court_path(float x, float z);              // 0..1 trodden path across the court
-float court_drag(float x, float z);              // rolling deceleration, m/s^2, before speed shaping
+// the slope at a point, and its rolling deceleration in m/s^2 before speed shaping
+float court_feel(float x, float z, float* gx, float* gz);
 int   court_surface(float x, float z);
 bool  court_inside(float x, float z, float r);   // between the ropes, past the short line, short of the log
 

@@ -11,11 +11,14 @@ static Phys s_pred;
 static bool s_flat;
 static int s_pred_frames;
 
-// the sand is analytic, baked once into grids: the physics reads it thousands of times a frame
+// the sand is analytic, baked once into a grid: the physics reads it thousands of times a frame. a
+// spot's height and drag are always wanted together, so they lie together
 #define GSTEP 0.05f
 #define GNX ((int)((FIELD_X1 - FIELD_X0) / GSTEP + 0.5f) + 1)
 #define GNZ ((int)((FIELD_Z1 - FIELD_Z0) / GSTEP + 0.5f) + 1)
-static float *s_gh, *s_gd, *s_gw;
+typedef struct { float h, drag; } Sand;
+static Sand* s_sand;
+static float* s_wet;
 
 // ---------------------------------------------------------------- the sand
 
@@ -66,23 +69,21 @@ static float drag_exact(float x, float z) {
 
 void court_build(void) {
     int n = GNX * GNZ;
-    s_gh = pi_alloc(sizeof(float) * n, 32, "bocce sand height");
-    s_gd = pi_alloc(sizeof(float) * n, 32, "bocce sand drag");
-    s_gw = pi_alloc(sizeof(float) * n, 32, "bocce sand wet");
+    s_sand = pi_alloc(sizeof(Sand) * n, 32, "bocce sand");
+    s_wet = pi_alloc(sizeof(float) * n, 32, "bocce sand wet");
     for (int j = 0; j < GNZ; j++)
         for (int i = 0; i < GNX; i++) {
             float x = FIELD_X0 + i * GSTEP, z = FIELD_Z0 + j * GSTEP;
-            s_gh[j * GNX + i] = h_exact(x, z);
-            s_gd[j * GNX + i] = drag_exact(x, z);
-            s_gw[j * GNX + i] = wet_exact(x, z);
+            s_sand[j * GNX + i] = (Sand){h_exact(x, z), drag_exact(x, z)};
+            s_wet[j * GNX + i] = wet_exact(x, z);
         }
 }
 
 void court_free(void) {
-    pi_free(s_gh);
-    pi_free(s_gd);
-    pi_free(s_gw);
-    s_gh = s_gd = s_gw = NULL;
+    pi_free(s_sand);
+    pi_free(s_wet);
+    s_sand = NULL;
+    s_wet = NULL;
 }
 
 static int cell(float x, float z, float* fx, float* fz) {
@@ -93,43 +94,30 @@ static int cell(float x, float z, float* fx, float* fz) {
     return j * GNX + i;
 }
 
-static float sample(const float* g, float x, float z) {
-    float fx, fz;
-    int k = cell(x, z, &fx, &fz);
-    return lerpf(lerpf(g[k], g[k + 1], fx), lerpf(g[k + GNX], g[k + GNX + 1], fx), fz);
-}
-
 float court_wet(float x, float z) {
     if (s_flat) return 0;
-    return s_gw ? sample(s_gw, x, z) : wet_exact(x, z);
+    float fx, fz;
+    const float *g = &s_wet[cell(x, z, &fx, &fz)], *n = g + GNX;
+    return lerpf(lerpf(g[0], g[1], fx), lerpf(n[0], n[1], fx), fz);
 }
 
 float court_h(float x, float z) {
     if (s_flat) return 0;
-    return s_gh ? sample(s_gh, x, z) : h_exact(x, z);
+    float fx, fz;
+    const Sand *g = &s_sand[cell(x, z, &fx, &fz)], *n = g + GNX;
+    return lerpf(lerpf(g[0].h, g[1].h, fx), lerpf(n[0].h, n[1].h, fx), fz);
 }
 
-void court_grad(float x, float z, float* gx, float* gz) {
+float court_feel(float x, float z, float* gx, float* gz) {
     if (s_flat) {
         *gx = *gz = 0;
-        return;
-    }
-    if (!s_gh) {
-        const float e = 0.02f;
-        *gx = (h_exact(x + e, z) - h_exact(x - e, z)) / (2 * e);
-        *gz = (h_exact(x, z + e) - h_exact(x, z - e)) / (2 * e);
-        return;
+        return 2.0f;
     }
     float fx, fz;
-    int k = cell(x, z, &fx, &fz);
-    const float* g = s_gh;
-    *gx = ((g[k + 1] - g[k]) * (1 - fz) + (g[k + GNX + 1] - g[k + GNX]) * fz) / GSTEP;
-    *gz = ((g[k + GNX] - g[k]) * (1 - fx) + (g[k + GNX + 1] - g[k + 1]) * fx) / GSTEP;
-}
-
-float court_drag(float x, float z) {
-    if (s_flat) return 2.0f;
-    return s_gd ? sample(s_gd, x, z) : drag_exact(x, z);
+    const Sand *g = &s_sand[cell(x, z, &fx, &fz)], *n = g + GNX;
+    *gx = ((g[1].h - g[0].h) * (1 - fz) + (n[1].h - n[0].h) * fz) / GSTEP;
+    *gz = ((n[0].h - g[0].h) * (1 - fx) + (n[1].h - g[1].h) * fx) / GSTEP;
+    return lerpf(lerpf(g[0].drag, g[1].drag, fx), lerpf(n[0].drag, n[1].drag, fx), fz);
 }
 
 int court_surface(float x, float z) {
@@ -202,7 +190,6 @@ static void push_ev(Phys* P, int kind, int a, int b, V3 at, float speed) {
 }
 
 static void add_groove(Phys* P, const Ball* b, float yaw, float len, float depth) {
-    if (!P->fx) return;
     Groove* g = &P->groove[P->groove_head];
     P->groove_head = (P->groove_head + 1) % MAX_GROOVE;
     if (P->ngroove < MAX_GROOVE) P->ngroove++;
@@ -276,6 +263,8 @@ static int spawn_on(Phys* P, int owner, V3 p, V3 v, float spin) {
     // every ball leaves the hand at a different turn of its pattern
     rot_apply(b->ax, v3(0, 1, 0), p.x * 7.0f + v.z * 3.0f + (float)i);
     if (P->nball < i + 1) P->nball = i + 1;
+    P->touched = ~0u;
+    P->room = 0;
     return i;
 }
 
@@ -297,6 +286,8 @@ void phys_mark(void) {
         g_ph.ball[i].start = g_ph.ball[i].p;
         g_ph.ball[i].touched = 0;
     }
+    g_ph.touched = ~0u;
+    g_ph.room = 0;
 }
 
 float ball_dist(const Phys* P, int i) {
@@ -310,7 +301,7 @@ static float ground_y(const Ball* b) { return court_h(b->p.x, b->p.z) + b->r - S
 
 static void land(Phys* P, Ball* b, int idx) {
     float gx, gz;
-    court_grad(b->p.x, b->p.z, &gx, &gz);
+    court_feel(b->p.x, b->p.z, &gx, &gz);
     V3 n = v3_norm(v3(-gx, 1, -gz));
     float vn = v3_dot(b->v, n);
     b->p.y = ground_y(b);
@@ -353,27 +344,25 @@ static void come_to_rest(Phys* P, Ball* b, int idx) {
     push_ev(P, EV_REST, idx, -1, b->p, 0);
 }
 
-static void integrate(Phys* P, Ball* b, int idx, float dt) {
+#define SPIN_KEEP 0.999062955f    // expf(-0.45 dt): what a substep leaves of the curl
+
+static void integrate(Phys* P, Ball* b, int idx) {
+    const float dt = DT / SUB;
     if (b->state == BS_FLY) {
         b->v.y -= GRAV * dt;
         b->p = v3_add(b->p, v3_scale(b->v, dt));
-        b->air_t += dt;
-        // a ball in the air still turns the way it left the hand
-        float hs = sqrtf(b->v.x * b->v.x + b->v.z * b->v.z);
-        if (hs > 0.05f) rot_apply(b->ax, v3(b->v.z / hs, 0, -b->v.x / hs), hs * dt / b->r * 0.6f);
         if (b->p.y <= ground_y(b)) land(P, b, idx);
         return;
     }
     if (b->state != BS_ROLL) return;
-    float gx, gz;
-    court_grad(b->p.x, b->p.z, &gx, &gz);
+    float gx, gz, rough = court_feel(b->p.x, b->p.z, &gx, &gz);
     float ax = -(5.0f / 7.0f) * GRAV * gx, az = -(5.0f / 7.0f) * GRAV * gz;
     float vx = b->v.x, vz = b->v.z, s = sqrtf(vx * vx + vz * vz);
     if (s > 1e-4f) {
         float dx = vx / s, dz = vz / s;
         // deeper sinkage at a crawl lets the ball creep its last half-roll instead of stopping dead
         float shape = lerpf(0.42f, 1.0f, smoothstep(0.02f, 0.3f, s)) * (0.85f + 0.1f * s);
-        float drag = court_drag(b->p.x, b->p.z) * shape * dt;
+        float drag = rough * shape * dt;
         // curl bites harder as the ball slows, like a hook
         float c = b->spin * 0.9f / (s + 0.7f);
         ax += -dz * c;
@@ -387,10 +376,10 @@ static void integrate(Phys* P, Ball* b, int idx, float dt) {
     }
     vx += ax * dt;
     vz += az * dt;
-    b->spin *= expf(-0.45f * dt);
+    b->spin *= SPIN_KEEP;
     float ns = sqrtf(vx * vx + vz * vz);
     // sand holds a ball still on any slope gentler than its rolling resistance
-    if (ns < 0.006f && sqrtf(ax * ax + az * az) < 0.9f * court_drag(b->p.x, b->p.z)) {
+    if (ns < 0.006f && sqrtf(ax * ax + az * az) < 0.9f * rough) {
         // b->v still holds the last motion, which sets the direction of the settle
         come_to_rest(P, b, idx);
         return;
@@ -398,13 +387,11 @@ static void integrate(Phys* P, Ball* b, int idx, float dt) {
     b->v.x = vx;
     b->v.z = vz;
     b->v.y = 0;
-    float step = ns * dt;
     b->p.x += vx * dt;
     b->p.z += vz * dt;
     b->p.y = ground_y(b);
-    b->roll_d += step;
-    if (ns > 1e-4f) rot_apply(b->ax, v3(vz / ns, 0, -vx / ns), step / b->r);
-    b->groove_acc += step;
+    if (!P->fx) return;
+    b->groove_acc += ns * dt;
     // short strokes where the ball crawls or turns, longer ones on the run
     if (b->groove_acc >= (ns > 1.2f ? 0.15f : 0.075f)) {
         add_groove(P, b, atan2f(vx, vz), b->groove_acc, saturate(0.45f + 0.5f * (1 - smoothstep(0.2f, 3.0f, ns))));
@@ -450,22 +437,26 @@ static void walls(Phys* P, Ball* b, int idx) {
     }
 }
 
-static void collide(Phys* P, int i, int j) {
+// true if the two met. *near2 keeps the closest any pair came without touching
+static bool collide(Phys* P, int i, int j, float* near2) {
     Ball *a = &P->ball[i], *b = &P->ball[j];
     V3 d = v3_sub(b->p, a->p);
     float rr = a->r + b->r, d2 = v3_dot(d, d);
-    if (d2 >= rr * rr || d2 < 1e-12f) return;
+    if (d2 >= rr * rr || d2 < 1e-12f) {
+        *near2 = minf(*near2, d2);
+        return false;
+    }
     float dist = sqrtf(d2);
     if (a->state == BS_REST && b->state == BS_REST) {
         // two resting balls never share space: ease them apart on the sand without waking them
         float h = sqrtf(d.x * d.x + d.z * d.z), pen = rr - dist;
-        if (h < 1e-6f || pen < 2e-4f) return;
+        if (h < 1e-6f || pen < 2e-4f) return false;
         float ia = 1.0f / a->m, ib = 1.0f / b->m, k = pen / (ia + ib) / h;
         a->p.x -= d.x * k * ia, a->p.z -= d.z * k * ia;
         b->p.x += d.x * k * ib, b->p.z += d.z * k * ib;
         a->p.y = court_h(a->p.x, a->p.z) + a->r - SINK;
         b->p.y = court_h(b->p.x, b->p.z) + b->r - SINK;
-        return;
+        return true;
     }
     bool ga = a->state != BS_FLY, gb = b->state != BS_FLY;
     V3 n;
@@ -491,7 +482,7 @@ static void collide(Phys* P, int i, int j) {
     if (ga) a->p.y = ground_y(a);
     if (gb) b->p.y = ground_y(b);
     float vrel = v3_dot(v3_sub(b->v, a->v), n);
-    if (vrel >= 0) return;
+    if (vrel >= 0) return true;
     const float e = 0.82f;
     float J = -(1 + e) * vrel / (ia + ib);
     a->v = v3_sub(a->v, v3_scale(n, J * ia));
@@ -512,12 +503,32 @@ static void collide(Phys* P, int i, int j) {
     a->touched |= 1u << j;
     b->touched |= 1u << i;
     push_ev(P, EV_CLACK, i, j, v3_lerp(a->p, b->p, a->r / rr), -vrel);
+    return true;
+}
+
+// every pair with a ball of `look` in it, always in the same order: balls that met are looked at too
+static bool contacts(Phys* P, u32 live, u32* look, float* near2) {
+    bool met = false;
+    for (u32 is = live; is; is &= is - 1) {
+        int i = __builtin_ctz(is);
+        u32 above = live & (~1u << i), js;
+        while ((js = above & (*look >> i & 1 ? ~0u : *look))) {
+            int j = __builtin_ctz(js);
+            above &= ~1u << j;
+            if (!collide(P, i, j, near2)) continue;
+            *look |= 1u << i | 1u << j;
+            met = true;
+        }
+    }
+    return met;
 }
 
 static void watch(Phys* P) {
     const Ball *a = &P->ball[P->watch_a], *b = &P->ball[P->watch_b];
     if (!a->live || !b->live) return;
-    float dx = b->p.x - a->p.x, dz = b->p.z - a->p.z, d = sqrtf(dx * dx + dz * dz);
+    float dx = b->p.x - a->p.x, dz = b->p.z - a->p.z, d2 = dx * dx + dz * dz;
+    if (d2 > P->watch_d * P->watch_d * 1.0001f) return;
+    float d = sqrtf(d2);
     if (d >= P->watch_d) return;
     P->watch_d = d;
     // which side of the mover the target lay on: + means it passed with the target to its left (+x)
@@ -525,26 +536,51 @@ static void watch(Phys* P) {
     if (s > 0.05f) P->watch_side = (a->v.z * dx - a->v.x * dz) / s;
 }
 
+// turns a ball by the way it went. one in the air still turns the way it left the hand, only slower
+static void turn_ball(Ball* b, V3 from) {
+    float dx = b->p.x - from.x, dz = b->p.z - from.z, d = sqrtf(dx * dx + dz * dz);
+    if (d > 1e-5f) rot_apply(b->ax, v3(dz / d, 0, -dx / d), d / b->r * (b->state == BS_FLY ? 0.6f : 1.0f));
+}
+
 static void step_n(Phys* P, int nsub) {
-    const float dt = DT / SUB;
+    V3 from[MAX_BALLS];
+    u32 live = 0;
+    for (int i = 0; i < P->nball; i++) {
+        if (P->ball[i].live) live |= 1u << i;
+        from[i] = P->ball[i].p;
+    }
     for (int s = 0; s < nsub; s++) {
         if (P->watch_a >= 0) watch(P);
-        for (int i = 0; i < P->nball; i++) {
+        // a ball at rest is only looked at again after something touched it
+        u32 look = 0;
+        for (u32 is = live; is; is &= is - 1) {
+            int i = __builtin_ctz(is);
             Ball* b = &P->ball[i];
-            if (!b->live || b->state == BS_OFF) continue;
-            integrate(P, b, i, dt);
+            if (b->state == BS_REST && !(P->touched >> i & 1)) continue;
+            V3 was = b->p;
+            integrate(P, b, i);
             walls(P, b, i);
+            look |= 1u << i;
+            P->room -= fabsf(b->p.x - was.x) + fabsf(b->p.y - was.y) + fabsf(b->p.z - was.z);
         }
-        for (int pass = 0; pass < 2; pass++)
-            for (int i = 0; i < P->nball; i++) {
-                if (!P->ball[i].live) continue;
-                for (int j = i + 1; j < P->nball; j++)
-                    if (P->ball[j].live) collide(P, i, j);
-            }
+        if (!look) break;
+        P->touched = 0;
+        // no pair can meet before the closest one has closed the gap it had
+        if (P->room > 0) continue;
+        float near2 = 1e6f;
+        if (contacts(P, live, &look, &near2)) {
+            P->touched = look;
+            contacts(P, live, &look, &near2);
+            P->touched = look;
+        } else {
+            P->room = sqrtf(near2) - 2 * BALL_R - 0.001f;
+        }
     }
-    for (int i = 0; i < P->nball; i++) {
+    for (u32 is = live; is; is &= is - 1) {
+        int i = __builtin_ctz(is);
         Ball* b = &P->ball[i];
-        if (b->live && b->state == BS_REST) b->rock_t += DT * nsub / SUB;
+        if (b->state == BS_REST) b->rock_t += DT * nsub / SUB;
+        if (P->fx) turn_ball(b, from[i]);
     }
 }
 
@@ -653,7 +689,6 @@ void pred_begin(int owner, V3 from, V3 vel, float spin, int watch_ball) {
         s_pred.watch_b = watch_ball;
     }
 }
-
 
 int g_phys_forced, g_phys_forced_state;
 
