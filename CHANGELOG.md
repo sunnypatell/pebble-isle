@@ -40,6 +40,7 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
   its own faint grain
 - small text grew to a size that can be read from a sofa, tips stay up long enough to finish, and warnings pulse slowly
   instead of flickering
+- the endings of paint panic, harbor havoc, river run, reel deal and sky hoops come close enough to see who won
 - medals are struck metal on ribbons, and every solo ladder words its result the same way
 - party: the last game counts double, the standings show game wins and say who took the lead, and the champion stays a
   secret until the ceremony, which has a new podium with a cup and can be hurried along
@@ -72,7 +73,7 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
   race to four points, so a match always has a winner. people sit, ride and dance on things that are really there, and
   the close-up always shows the guest who was found
 - harbor havoc: twenty missions that climb steadily, skippers who find their way round the harbor and use their mines,
-  and a fitted stone quay
+  and a fitted stone quay in dusk grey with warm light under its lanterns
 - pier puck: every match goes to seven, rivals stop scoring own goals, each goal counts for whoever shot it, and the
   winning one is seen again. players hold the cue that moves their mallet, and a chalkboard keeps the score by name
 - beach bocce: a match takes a little over two minutes with no dead time between throws, a tap calls a throw off
@@ -82,7 +83,8 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
   strike always answers the fish that bit, a catch hooked far off to the side always comes in, fish read as fish, and
   rods bend with the line
 - river run: a new stretch every time a group plays, gates that tell each crew whether they took them, and a ghost you
-  can see. one river from near to far, wet stone, real ferns, and a camera that rises at a drop to keep crews in sight
+  can see. one river from near to far, walls with a sunny and a shady side, wet stone, real ferns, and a camera that
+  rises at a drop to keep crews in sight
 - bonfire beat: the drums learn how late each player's tv and hands are, and the ladder gives three tries. drummers raise
   a hand before the note and bring it down on it, grades stand beside their drum and say what went wrong, a pause holds
   the song and counts back in, a song restarted halfway begins at its first note, and guest drummers no longer decide the
