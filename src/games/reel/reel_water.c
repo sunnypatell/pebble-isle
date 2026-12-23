@@ -309,7 +309,7 @@ static void build_surface(void) {
             if (s_cell[a].murk <= 0 && s_cell[a + 1].murk <= 0 && s_cell[a + s_nx].murk <= 0 && s_cell[a + s_nx + 1].murk <= 0) continue;
             mb_quad(a + s_nx, a + s_nx + 1, a + 1, a);
         }
-    s_surf = mb_end(0);
+    s_surf = mb_end();
 }
 
 static float bed_y(float x, float z) { return world_island_height(x, z); }
@@ -332,7 +332,7 @@ static void build_caustics(void) {
             if (((CX0 + i + CZ0 + j) & 1) == 0) mb_tri(a, q, r), mb_tri(a, f, q);
             else mb_tri(a, f, r), mb_tri(r, f, q);
         }
-    s_caus = mb_end(0);
+    s_caus = mb_end();
 }
 
 // a clump of kelp: tapered ribbons with a gentle s-curve, dark at the root, golden at the tips
@@ -366,7 +366,7 @@ static void build_weed(void) {
             prev[1] = v1;
         }
     }
-    s_weed = mb_end(0);
+    s_weed = mb_end();
     // short sea grass tufts for the sandbar
     mb_begin(0);
     for (int b = 0; b < 14; b++) {
@@ -382,7 +382,7 @@ static void build_weed(void) {
         mb_tri(v0, v1, v2);
         mb_tri(v1, v0, v2);
     }
-    s_grass = mb_end(0);
+    s_grass = mb_end();
 }
 
 // the old jetty: a line of weathered posts off the pier's east corner, algae at the waterline
@@ -432,7 +432,7 @@ static void build_jetty(void) {
         mtx_trs_local(m, v3_lerp(a, b, 0.5f), v3(0, atan2f(d.x, d.z), 0.06f), v3(0.09f, 0.13f, v3_len(d) + 0.4f));
         mb_rounded_box(m, v3(1, 1, 1), 0.02f, 1, rgb(118, 102, 84));
     }
-    s_jetty = mb_end(0);
+    s_jetty = mb_end();
 }
 
 // the sandbar's dry crown: pale sand with wind ripples, fading out where the water thins over it
@@ -456,7 +456,7 @@ static void build_bar(void) {
             int a = k * (SEG + 1) + s;
             mb_quad(a, a + 1, a + SEG + 2, a + SEG + 1);
         }
-    s_bar = mb_end(0);
+    s_bar = mb_end();
 }
 
 static void place_clumps(void) {

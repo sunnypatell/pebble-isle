@@ -39,13 +39,13 @@ static float s_yaw;
 static void enter(void) {
     mb_begin(0);
     mb_sphere(NULL, 28, 18, WHITE);
-    s_ball = mb_end(0);
+    s_ball = mb_end();
     mb_begin(0);
     mb_rounded_box(NULL, v3(1.0f, 0.5f, 0.7f), 0.08f, 4, WHITE);
-    s_box = mb_end(0);
+    s_box = mb_end();
     mb_begin(0);
     mb_torus(NULL, 0.34f, 0.11f, 28, 14, WHITE);
-    s_ring = mb_end(0);
+    s_ring = mb_end();
     s_base = world_spot(SPOT_BEACH);
     s_yaw = world_spot_yaw(SPOT_BEACH);
     s_step = 0;

@@ -400,7 +400,7 @@ static void build_surface(void) {
             }
             oquad(q[0], q[1], q[2], q[3]);
         }
-    s_m_surface = mb_end(0);
+    s_m_surface = mb_end();
 }
 
 // soft fair-weather clouds on a plane overhead, seen along direction r
@@ -450,10 +450,10 @@ static void build_cavity(u8* px) {
     mb_begin(0);
     V3 up = v3(0, 1, 0);
     oquad(vx(v3(x0, d, z0), up, WHITE, 0, 0), vx(v3(x1, d, z0), up, WHITE, 1, 0), vx(v3(x1, d, z1), up, WHITE, 1, 1), vx(v3(x0, d, z1), up, WHITE, 0, 1));
-    s_m_mirror = mb_end(0);
+    s_m_mirror = mb_end();
     mb_begin(0);
     oquad(vx(v3(-1, 0, -1), up, WHITE, 0, 0), vx(v3(1, 0, -1), up, WHITE, 1, 0), vx(v3(1, 0, 1), up, WHITE, 1, 1), vx(v3(-1, 0, 1), up, WHITE, 0, 1));
-    s_m_glint = mb_end(0);
+    s_m_glint = mb_end();
     mb_begin(0);
     // walls face inward
     for (int s = 0; s < 4; s++) {
@@ -476,7 +476,7 @@ static void build_cavity(u8* px) {
             oquad(vx(p0, nn, mirror_col(p0), 0, 0), vx(p1, nn, mirror_col(p1), 0, 0), vx(b1, nn, mirror_col(b1), 0, 0), vx(b0, nn, mirror_col(b0), 0, 0));
         }
     }
-    s_m_cavity = mb_end(0);
+    s_m_cavity = mb_end();
 }
 
 static V2 sp(V2 t, V2 o, float a, float b) { return v2_add(v2_scale(t, a), v2_scale(o, b)); }
@@ -553,7 +553,7 @@ static void build_frame(void) {
         oquad(vx(v3(a.x, lo.y, a.z), nrm[s], C_WALNUT, ua * us, lo.y * us), vx(v3(b.x, lo.y, b.z), nrm[s], C_WALNUT, ub * us, lo.y * us),
               vx(v3(b.x, hi.y, b.z), nrm[s], C_WALNUT, ub * us, hi.y * us), vx(v3(a.x, hi.y, a.z), nrm[s], C_WALNUT, ua * us, hi.y * us));
     }
-    s_m_frame = mb_end(0);
+    s_m_frame = mb_end();
 
     // the rounded lip that rises from the brass rod
     mb_begin(0);
@@ -568,7 +568,7 @@ static void build_frame(void) {
         extrude_cap(t->rail[r][0], seg_out(t->rail[r], 0), v2_norm(v2_sub(t->rail[r][0], t->rail[r][1])), co, cy, np + 1, C_WALNUT);
         extrude_cap(t->rail[r][n - 1], seg_out(t->rail[r], n - 2), v2_norm(v2_sub(t->rail[r][n - 1], t->rail[r][n - 2])), co, cy, np + 1, C_WALNUT);
     }
-    s_m_lip = mb_end(0);
+    s_m_lip = mb_end();
 
     // brass bumper rod
     mb_begin(0);
@@ -579,7 +579,7 @@ static void build_frame(void) {
         ry[k] = ROD_R + 0.004f + sinf(a) * ROD_R;
     }
     for (int r = 0; r < t->nrail; r++) extrude(t->rail[r], t->rail_n[r], ro, ry, 11, true, C_BRASS, 1, 1);
-    s_m_rod = mb_end(0);
+    s_m_rod = mb_end();
 }
 
 // a brass bead round the apron at height y, w to each side; its normal leans up as a round one's would
@@ -602,7 +602,7 @@ static void build_brass(void) {
     static const float py[] = {0.0f, 0.0f, RAIL_H + 0.004f, RAIL_H + 0.014f, RAIL_H + 0.02f, RAIL_H + 0.021f};
     GXColor bc[5] = {C_BRASS, C_BRASS, C_BRASS, C_BRASS, C_BRASS};
     for (int i = 0; i < t->npost; i++) art_lathe(v3(t->post[i].x, 0, t->post[i].z), pr, py, bc, 6, 14);
-    s_m_brass = mb_end(0);
+    s_m_brass = mb_end();
 
     // the lines let into the wood: round the top, round the apron and round each goal slot
     mb_begin(0);
@@ -621,7 +621,7 @@ static void build_brass(void) {
         for (int s = -1; s <= 1; s += 2) line_flat(sp(tt, o, s * a, H + 0.03f), sp(tt, o, s * a, b), w, y);
         line_flat(sp(tt, o, -a - w, b), sp(tt, o, a + w, b), w, y);
     }
-    s_m_trim = mb_end(0);
+    s_m_trim = mb_end();
 }
 
 static void dashed(V2 a, V2 b, float w, float y) {
@@ -655,7 +655,7 @@ static void build_inlay(void) {
         V2 dot = v2_scale(G->c, 0.5f);
         ring_flat(v3(dot.x, 0, dot.z), 0.0f, 0.015f, y, 18, C_BRASS);
     }
-    s_m_inlay = mb_end(0);
+    s_m_inlay = mb_end();
 }
 
 // inward step at polyline point i that lands on the bisector between its two segments
@@ -691,7 +691,7 @@ static void build_shade(void) {
             strip_flat(p[i], p[i + 1], ma, mb, reach, reach + 0.025f, y, with_alpha(dk, 0.26f), dk);
         }
     }
-    s_m_shade = mb_end(0);
+    s_m_shade = mb_end();
 
     // the table's shadow on the deck: a soft rounded rectangle thrown along the sun
     mb_begin(0);
@@ -708,7 +708,7 @@ static void build_shade(void) {
         oquad(vx(v3(in4[k].x, yd, in4[k].z), up, core, 0, 0), vx(v3(in4[k2].x, yd, in4[k2].z), up, core, 0, 0),
               vx(v3(ou4[k2].x, yd, ou4[k2].z), up, clear, 0, 0), vx(v3(ou4[k].x, yd, ou4[k].z), up, clear, 0, 0));
     }
-    s_m_deckshade = mb_end(0);
+    s_m_deckshade = mb_end();
 }
 
 // the slot a scored puck drops through: dark walls darkening with depth
@@ -744,7 +744,7 @@ static void build_chute(void) {
     // the stretchers between the legs never see the sun, so they go with the unlit parts
     for (int sx = -1; sx <= 1; sx += 2) box_uv(v3(sx * LEG_X - 0.022f, -TABLE_H + 0.1f, -LEG_Z), v3(sx * LEG_X + 0.022f, -TABLE_H + 0.14f, LEG_Z), C_CHUTE, 1, true);
     box_uv(v3(-LEG_X, -TABLE_H + 0.1f, -0.022f), v3(LEG_X, -TABLE_H + 0.14f, 0.022f), C_CHUTE, 1, true);
-    s_m_chute = mb_end(0);
+    s_m_chute = mb_end();
 }
 
 static void build_legs(void) {
@@ -759,7 +759,7 @@ static void build_legs(void) {
     for (int k = 0; k < 12; k++) yy[k] = ly[k] * h / 0.33f;
     for (int sx = -1; sx <= 1; sx += 2)
         for (int sz = -1; sz <= 1; sz += 2) art_lathe(v3(sx * lx, -TABLE_H, sz * lz), lr, yy, wc, 10, 12);
-    s_m_legs = mb_end(0);
+    s_m_legs = mb_end();
 }
 
 static float s_mk = 1;   // mallet scale against the 0.1-radius design
@@ -772,14 +772,14 @@ static void build_bodies(const GXColor* cols, int nmal) {
     GXColor pc[7] = {C_EBONY, C_EBONY, C_EBONY, C_EBONY, C_EBONY, C_EBONY, C_IVORY};
     mb_begin(0);
     art_lathe(v3(0, 0, 0), pr, py, pc, 8, 22);
-    s_m_puck = mb_end(0);
+    s_m_puck = mb_end();
     art_bake(s_m_puck, MAT_LACQ, NULL);
     mb_begin(0);
     float yi = PUCK_H + 0.0013f;
     ring_flat(v3(0, 0, 0), 0.036f * pk, 0.043f * pk, yi, 32, C_BRASS);
     ring_flat(v3(0.05f * pk, 0, 0), 0.0f, 0.0065f * pk, yi, 12, C_MAHOG);
     ring_flat(v3(-0.05f * pk, 0, 0), 0.0f, 0.0065f * pk, yi, 12, C_MAHOG);
-    s_m_puck_inlay = mb_end(0);
+    s_m_puck_inlay = mb_end();
     art_bake(s_m_puck_inlay, MAT_BRASS, NULL);
 
     // turned mallets: walnut skirt, a lacquered dome in the player's colour, brass collar
@@ -794,7 +794,7 @@ static void build_bodies(const GXColor* cols, int nmal) {
         GXColor mc[15] = {wal, wal, wal, wal, c, c, c, c, c, c, c, c, c, c, c};
         mb_begin(0);
         art_lathe(v3(0, 0, 0), mr, my, mc, 16, 18);
-        s_m_mallet[i] = mb_end(0);
+        s_m_mallet[i] = mb_end();
         art_bake(s_m_mallet[i], MAT_LACQ, NULL);
     }
     {
@@ -803,15 +803,15 @@ static void build_bodies(const GXColor* cols, int nmal) {
         GXColor rub = rgb(38, 30, 28), bc[6] = {rub, rub, C_BRASS, C_BRASS, C_BRASS, C_BRASS};
         mb_begin(0);
         art_lathe(v3(0, 0, 0), br, by, bc, 7, 18);
-        s_m_bumper = mb_end(0);
+        s_m_bumper = mb_end();
         art_bake(s_m_bumper, MAT_BRASS, NULL);
     }
     mb_begin(0);
     mb_cylinder(NULL, 10, true, WHITE);
-    s_m_stick = mb_end(0);
+    s_m_stick = mb_end();
     mb_begin(0);
     mb_torus(NULL, 0.026f * s_mk, 0.0075f * s_mk, 14, 5, C_BRASS);
-    s_m_collar = mb_end(0);
+    s_m_collar = mb_end();
     Mtx at;
     mtx_trs(at, v3(0, 0.08f * s_mk * 0.92f, 0), 0, v3(1, 1, 1));
     art_bake(s_m_collar, MAT_BRASS, at);

@@ -1254,7 +1254,7 @@ static void enter(void) {
     if (!s_stage) {
         mb_begin(0);
         mb_cylinder(NULL, 40, true, WHITE);
-        s_stage = mb_end(0);
+        s_stage = mb_end();
     }
     su_reset(flow_lead_pad());
     s_conf.open = false;

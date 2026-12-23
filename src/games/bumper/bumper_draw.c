@@ -264,12 +264,12 @@ static void emit_side(int k, int s) {
     }
     }
 
-static Mesh* build_top(int k, int s) { mb_begin(0); emit_top(k, s); return mb_end(0); }
-static Mesh* build_side(int k, int s) { mb_begin(0); emit_side(k, s); return mb_end(0); }
+static Mesh* build_top(int k, int s) { mb_begin(0); emit_top(k, s); return mb_end(); }
+static Mesh* build_side(int k, int s) { mb_begin(0); emit_side(k, s); return mb_end(); }
 
 // a whole ring in one mesh: drawn while none of its panels is moving, which is most of a round
-static Mesh* build_ring_top(int k) { mb_begin(0); for (int s = 0; s < bb.ring[k].n; s++) emit_top(k, s); return mb_end(0); }
-static Mesh* build_ring_side(int k) { mb_begin(0); for (int s = 0; s < bb.ring[k].n; s++) emit_side(k, s); return mb_end(0); }
+static Mesh* build_ring_top(int k) { mb_begin(0); for (int s = 0; s < bb.ring[k].n; s++) emit_top(k, s); return mb_end(); }
+static Mesh* build_ring_side(int k) { mb_begin(0); for (int s = 0; s < bb.ring[k].n; s++) emit_side(k, s); return mb_end(); }
 
 // painted center mark: a crisp ring and the venue disc
 static Mesh* build_decal(void) {
@@ -279,7 +279,7 @@ static Mesh* build_decal(void) {
     band_top(0.0f, 0.42f, 0, TAU_F, y, 32, ACCENT);
     band_top(0.42f, 0.48f, 0, TAU_F, y + 0.002f, 32, rgb(244, 244, 240));
     band_top(0.16f, 0.2f, 0, TAU_F, y + 0.002f, 24, rgb(244, 244, 240));
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_flag(void) {
@@ -298,7 +298,7 @@ static Mesh* build_flag(void) {
         if (!side) { mb_tri(b, b + 1, b + 3); mb_tri(b + 1, b + 2, b + 3); mb_tri(b, b + 3, b + 4); }
         else { mb_tri(b, b + 3, b + 1); mb_tri(b + 1, b + 3, b + 2); mb_tri(b, b + 4, b + 3); }
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // bumper tube: glossy vinyl in the player colour, white panels fore and aft, a rubbing strip and two straps
@@ -326,7 +326,7 @@ static Mesh* build_tube(GXColor col) {
         mtx_trs_local(m, v3(h ? HANDLE_X : -HANDLE_X, TUBE_THK - 0.03f, 0.02f), v3(0, 0, PI_F * 0.5f), v3(1, 1, 1.25f));
         mb_torus(m, 0.075f, 0.02f, 12, 5, rgb(36, 38, 44));
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_ball(void) {
@@ -351,7 +351,7 @@ static Mesh* build_ball(void) {
                 if (j != sv - 1) mb_tri(a + 1, b, b + 1);
             }
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // a lane float: a fat bead with rounded shoulders, threaded on the rope along the tangent at angle a
@@ -384,7 +384,7 @@ static Mesh* build_lane(void) {
         if (q == 0 || q == 18) continue;   // either side of a buoy
         lane_float(a, q > 6 && q < 12 ? ACCENT : ((q + 2) / 3) % 2 ? rgb(244, 244, 240) : rgb(220, 56, 52));
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // flat ring from r0 to r1 over angles a0..a1 whose edges fade out, so it stays smooth at any size
@@ -404,13 +404,13 @@ static void soft_band(float r0, float r1, float a0, float a1, int segs) {
 static Mesh* build_arc(int k) {
     mb_begin(0);
     soft_band(0.86f, 1.0f, 0, TAU_F * k / CHARGE_SEGS, k * 2);
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_annulus(float r0, float r1) {
     mb_begin(0);
     soft_band(r0, r1, 0, TAU_F, 48);
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_blob(void) {
@@ -426,7 +426,7 @@ static Mesh* build_blob(void) {
         mb_tri(c, base + i + 1, base + i);
         mb_quad(base + i, base + i + 1, rim + i + 1, rim + i);
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_arrow(void) {
@@ -438,7 +438,7 @@ static Mesh* build_arrow(void) {
     mb_quad(a, d, cc, b);
     u16 h0 = mb_vert(v3(-0.28f, 0, 0.64f), up, c), h1 = mb_vert(v3(0.28f, 0, 0.64f), up, c), h2 = mb_vert(v3(0, 0, 1.0f), up, c);
     mb_tri(h0, h2, h1);
-    return mb_end(0);
+    return mb_end();
 }
 
 // a widening ring with a soft wake inside it
@@ -452,7 +452,7 @@ static Mesh* build_ping(void) {
             quad4(polar(R[b], p0, 0), polar(R[b], p1, 0), polar(R[b + 1], p1, 0), polar(R[b + 1], p0, 0), v3(0, 1, 0), c0, c0, c1, c1);
         }
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 #define FOAM_RIM  0.8f     // how far foam reaches from the rim of the raft
@@ -488,7 +488,7 @@ static void foam_corner(V3 at, V3 from, V3 to, float u0, float u1) {
 static Mesh* build_foam_ring(float r, float w, int segs, float tiles) {
     mb_begin(0);
     foam_arc(r, w, 0, TAU_F, segs, 0, tiles);
-    return mb_end(0);
+    return mb_end();
 }
 
 // what a splash leaves behind: a ring of foam that thins out both ways, a unit across
@@ -504,7 +504,7 @@ static Mesh* build_foam_patch(void) {
             u16 q = i * 4 + j;
             mb_quad(q, q + 1, q + 5, q + 4);
         }
-    return mb_end(0);
+    return mb_end();
 }
 
 // foam round one panel of ring k, +x out from the middle: both arcs, or the side at end = 1 or -1 with its corners
@@ -530,7 +530,7 @@ static Mesh* build_foam_panel(int k, int end) {
         foam_step(polar(r0, a, 0), out, u, true);
         foam_corner(polar(r0, a, 0), out, polar(-w, a, 0), u, u + cap);
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // spray thrown up round whatever fell in: a wall flaring outwards from the water into a ragged rim, a unit across and high
@@ -551,7 +551,7 @@ static Mesh* build_crown(void) {
             u16 q = i * 4 + j;
             mb_quad(q, q + 1, q + 5, q + 4);
         }
-    return mb_end(0);
+    return mb_end();
 }
 
 // ---- the wave: it runs along +z with its crest along x, WAVE_HALF to either side
@@ -595,7 +595,7 @@ static Mesh* build_wave(void) {
     };
     mb_begin(0);
     wave_sheet(W, ARRAY_LEN(W), 2.6f, 0);
-    return mb_end(0);
+    return mb_end();
 }
 
 // and its foam: a lip that tumbles down the face, and what it leaves on the back
@@ -611,7 +611,7 @@ static Mesh* build_wave_foam(void) {
     mb_begin(0);
     wave_sheet(FACE, ARRAY_LEN(FACE), FOAM_TILE, 0.12f);
     wave_sheet(BACK, ARRAY_LEN(BACK), FOAM_TILE, 0.12f);
-    return mb_end(0);
+    return mb_end();
 }
 
 // an open launch, bow at +x: white hull, navy strake, teak gunwale and sole, two thwarts and an outboard
@@ -666,7 +666,7 @@ static Mesh* build_boat(void) {
     mb_rounded_box(m, v3(0.3f, 0.36f, 0.24f), 0.07f, 2, rgb(52, 58, 68));
     mtx_trs(m, v3(-2.1f, 0.0f, 0), 0, v3(0.1f, 0.7f, 0.07f));
     mb_box(m, rgb(52, 58, 68));
-    return mb_end(0);
+    return mb_end();
 }
 
 void bb_draw_init(void) {
@@ -690,7 +690,7 @@ void bb_draw_init(void) {
     for (int i = 0; i < MAX_PLAYERS; i++) m_tube[i] = build_tube(PLAYER_COLORS[i]);
     mb_begin(0);
     mb_torus(NULL, TUBE_RAD, TUBE_THK + 0.02f, 24, 6, WHITE);
-    m_tube_far = mb_end(0);
+    m_tube_far = mb_end();
     m_ball = build_ball();
     m_lane = build_lane();
     for (int k = 1; k <= CHARGE_SEGS; k++) m_arc[k] = build_arc(k);

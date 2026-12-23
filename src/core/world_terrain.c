@@ -819,7 +819,7 @@ static void build_paving(WBake* out, V3 c, float r_out, float curb_w, u32 seed, 
         ring++;
     }
 #undef PV
-    out->m = mb_end(0);
+    out->m = mb_end();
     out->base = pi_alloc(sizeof(u32) * (nb ? nb : 1), 8, "terrain");
     memcpy(out->base, base, sizeof(u32) * nb);
 }

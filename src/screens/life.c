@@ -98,7 +98,7 @@ static void build_props(void) {
             ptri(apex, ring[1][k], ring[1][k + 1], dn, dn, dn, in, dn);
         }
     }
-    s_umbrella = mb_end(0);
+    s_umbrella = mb_end();
 
     // a woven towel, two broad stripes near its ends
     mb_begin(0);
@@ -109,7 +109,7 @@ static void build_props(void) {
         mtx_trs(m, v3(s * 0.42f, 0.003f, 0), 0, v3(1, 1, 1));
         mb_rounded_box(m, v3(0.05f, 0.022f, 0.921f), 0.01f, 2, rgb(248, 243, 232));
     }
-    s_towel = mb_end(0);
+    s_towel = mb_end();
 
     // beach ball with colored gores
     mb_begin(0);
@@ -125,7 +125,7 @@ static void build_props(void) {
             if (j < LAT - 1) ptri(a, b, c, a, b, c, col, mid);
             if (j > 0) ptri(a, c, d, a, c, d, col, mid);
         }
-    s_ball = mb_end(0);
+    s_ball = mb_end();
 
     // a tall drink with a straw
     mb_begin(0);
@@ -135,7 +135,7 @@ static void build_props(void) {
     mb_cylinder(m, 12, true, rgb(250, 246, 238));
     mtx_trs_local(m, v3(0.004f, 0.03f, 0.006f), v3(0.2f, 0.6f, 0), v3(0.0042f, 0.075f, 0.0042f));
     mb_cylinder(m, 6, true, rgb(206, 72, 66));
-    s_cup = mb_end(0);
+    s_cup = mb_end();
 }
 
 // ---------------------------------------------------------------- staging

@@ -217,14 +217,14 @@ static void build_drum(void) {
             mb_quad(a, d, c, b);
         }
     }
-    s_m_drum = mb_end(0);
+    s_m_drum = mb_end();
     // the same outline at a tenth of the triangles, for its shadow
     mb_begin(0);
     static const float SR[] = {0.124f, 0.086f, 0.064f, 0.112f, 0.153f, 0.150f};
     static const float SY[] = {0.000f, 0.080f, 0.170f, 0.262f, 0.372f, DRUM_H};
     GXColor sc[6] = {WHITE, WHITE, WHITE, WHITE, WHITE, WHITE};
     lathe(NULL, SR, SY, sc, 6, 8);
-    s_m_drum_sh = mb_end(0);
+    s_m_drum_sh = mb_end();
     // the skin, separate so it can flash and ripple on a hit
     mb_begin(0);
     const int S = 28;
@@ -237,7 +237,7 @@ static void build_drum(void) {
         ring[i] = mb_vert_uv(v3(cosf(a) * HEAD_R, DRUM_H, -sinf(a) * HEAD_R), up, WHITE, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
     }
     for (int i = 0; i < S; i++) mb_tri(cen, ring[i], ring[(i + 1) % S]);
-    s_m_head = mb_end(0);
+    s_m_head = mb_end();
 }
 
 // a lumpy, flattened ball with a fractured face: a fire-ring stone, sooty where the flames lick, or
@@ -303,12 +303,12 @@ static void build_fire(void) {
         int g = 70 + rng_int(&r, 34);
         lump(m, 91 + i * 17, rgb((u8)(g + 6), (u8)(g + 2), (u8)(g - 4)), LUMP_U, LUMP_V, false);
     }
-    s_m_stones = mb_end(0);
+    s_m_stones = mb_end();
 
     mb_begin(0);
     mtx_trs(m, v3(0, 0.012f, 0), 0, v3(FIRE_R - 0.04f, 1, FIRE_R - 0.04f));
     mb_disc(m, 24, rgb(58, 52, 48));
-    s_m_ash = mb_end(0);
+    s_m_ash = mb_end();
 
     // a teepee of split logs leaning into the flames, two more burning down on the ash
     mb_begin(0);
@@ -341,7 +341,7 @@ static void build_fire(void) {
         mtx_mul(m, l, c);
         lathe(m, LR, LY, LC, ARRAY_LEN(LR), 7);
     }
-    s_m_logs = mb_end(0);
+    s_m_logs = mb_end();
 
     // coals glow on their own (drawn unlit, pulsing with the fire)
     mb_begin(0);
@@ -352,7 +352,7 @@ static void build_fire(void) {
         u8 g = (u8)rng_range(&r, 80, 160);
         lump(m, 401 + i * 13, rgb(255, g, (u8)(g / 4)), 7, 4, true);
     }
-    s_m_coals = mb_end(0);
+    s_m_coals = mb_end();
 }
 
 // woven mats under the drummers: stripes in faded indigo, rust and natural fibre
@@ -373,7 +373,7 @@ static void build_mat(void) {
             mb_quad(a, b, e, f);
         }
     }
-    s_m_mat = mb_end(0);
+    s_m_mat = mb_end();
 }
 
 // the night ground: a layer over the island's sand that modulates it 2x (128 = unchanged), so
@@ -412,7 +412,7 @@ static void build_pool(void) {
             int k1 = (k + 1) % NA;
             mb_quad(idx[i][k], idx[i][k1], idx[i + 1][k1], idx[i + 1][k]);
         }
-    s_m_pool = mb_end(0);
+    s_m_pool = mb_end();
 }
 
 // the night beyond the firelight: a wall of multiplied darkness round the circle. anything seen
@@ -441,7 +441,7 @@ static void build_wall(void) {
             int k1 = (k + 1) % NA;
             mb_quad(idx[j][k], idx[j][k1], idx[j + 1][k1], idx[j + 1][k]);
         }
-    s_m_wall = mb_end(0);
+    s_m_wall = mb_end();
 }
 
 // ---------------------------------------------------------------- init / free

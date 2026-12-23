@@ -223,13 +223,13 @@ static void build_hats(void) {
             }
             part_ell(v3(0, 0.49f, 0), 0, v3(0.016f, 0.01f, 0.016f), 6, 3, rgb(210, 210, 210));
         }
-        s_hat[k] = mb_end(0);
+        s_hat[k] = mb_end();
         mb_begin(0);
         part_post(v3(0, 0, 0), 0.12f, 0.025f, 18, dark);
         part_post(v3(0, 0.025f, 0), 0.026f, 0.2f, 10, wood);
         part_ell(v3(0, 0.33f, 0.004f), 0, v3(0.118f, 0.145f, 0.126f), 18, 12, wood);
         if (k) part_ell(v3(0, 0.535f, 0), 0, v3(0.042f, 0.042f, 0.042f), 10, 7, rgb(240, 240, 236));
-        s_hat_stand[k] = mb_end(0);
+        s_hat_stand[k] = mb_end();
     }
 }
 
@@ -294,11 +294,11 @@ void spot_scene_init(void) {
     mb_begin(0);
     mtx_trs(m, v3(0, 0, 0), 0, v3(1, 0.2f, 1));
     mb_torus(m, 1.0f, 0.055f, 32, 6, WHITE);
-    s_ring = mb_end(0);
+    s_ring = mb_end();
 
     mb_begin(0);
     mb_disc(NULL, 28, WHITE);
-    s_disc = mb_end(0);
+    s_disc = mb_end();
 
     // carousel: platform, skirt, brass poles, striped canopy and a finial
     mb_begin(0);
@@ -342,7 +342,7 @@ void spot_scene_init(void) {
     striped_cone(v3(0, 2.78f, 0), 1.5f, 0.6f, 24, rgb(246, 242, 232), rgb(44, 98, 128));
     mtx_trs(m, v3(0, 3.42f, 0), 0, v3(0.12f, 0.12f, 0.12f));
     mb_sphere(m, 10, 6, rgb(214, 178, 106));
-    s_carousel = mb_end(0);
+    s_carousel = mb_end();
 
     // a parasol of twelve bowed panels: every other one takes the colour, the rest stay cream
     for (int half = 0; half < 2; half++) {
@@ -370,20 +370,20 @@ void spot_scene_init(void) {
             part_post(v3(0, 0, 0), 0.035f, 2.26f, 8, rgb(236, 230, 218));
             part_ell(v3(0, 2.27f, 0), 0, v3(0.05f, 0.06f, 0.05f), 8, 5, rgb(236, 230, 218));
         }
-        *(half ? &s_umbrella_cream : &s_umbrella) = mb_end(0);
+        *(half ? &s_umbrella_cream : &s_umbrella) = mb_end();
     }
 
     mb_begin(0);
     uv_quad(1.0f, 2.0f);
-    s_towel = mb_end(0);
+    s_towel = mb_end();
 
     mb_begin(0);
     mb_torus(NULL, 0.46f, 0.17f, 18, 8, WHITE);
-    s_tube = mb_end(0);
+    s_tube = mb_end();
 
     mb_begin(0);
     uv_quad(1.0f, 1.0f);
-    s_tile = mb_end(0);
+    s_tile = mb_end();
 
     mb_begin(0);
     mtx_trs(m, v3(0, 0.05f, 0), 0, v3(0.22f, 0.62f, 0.22f));
@@ -392,18 +392,18 @@ void spot_scene_init(void) {
     mb_box(m, rgb(255, 120, 40));
     mtx_trs(m, v3(0, 0.26f, 0), 0, v3(0.158f, 0.1f, 0.158f));
     mb_cylinder(m, 10, false, WHITE);
-    s_cone = mb_end(0);
+    s_cone = mb_end();
 
     mb_begin(0);
     mtx_trs(m, v3(0, 0, 0), 0, v3(0.06f, 2.3f, 0.06f));
     mb_cylinder(m, 6, false, rgb(70, 60, 80));
     mtx_trs(m, v3(0, 2.3f, 0), 0, v3(0.18f, 0.08f, 0.18f));
     mb_cylinder(m, 8, true, rgb(70, 60, 80));
-    s_pole = mb_end(0);
+    s_pole = mb_end();
 
     mb_begin(0);
     mb_sphere(NULL, 10, 7, WHITE);
-    s_bulb = mb_end(0);
+    s_bulb = mb_end();
 
     // a resort jogging loop: clay lanes, white edges and dividers, a start line on the near straight
     mb_begin(0);
@@ -422,24 +422,24 @@ void spot_scene_init(void) {
             c = mb_vert_uv(v3(x + 0.06f, 0.012f, z1), n, w, 0.1f, 1), d = mb_vert_uv(v3(x + 0.06f, 0.012f, z0), n, w, 0.1f, 0.01f);
         mb_quad(a, b, c, d);
     }
-    s_track = mb_end(0);
+    s_track = mb_end();
     mb_begin(0);
     build_horse();
-    s_horse = mb_end(0);
+    s_horse = mb_end();
     build_hats();
     mb_begin(0);
     build_table();
-    s_table = mb_end(0);
+    s_table = mb_end();
     mb_begin(0);
     build_planter();
-    s_planter = mb_end(0);
+    s_planter = mb_end();
     mb_begin(0);
     build_blooms();
-    s_blooms = mb_end(0);
+    s_blooms = mb_end();
 
     mb_begin(0);
     uv_box(3.0f);
-    s_box = mb_end(0);
+    s_box = mb_end();
 
     mb_begin(0);
     mtx_trs(m, v3(0, 0.45f, 0), 0, v3(1.7f, 0.9f, 0.7f));
@@ -450,7 +450,7 @@ void spot_scene_init(void) {
         mtx_trs(m, v3(k * 0.82f, 0, -0.3f), 0, v3(0.05f, 2.1f, 0.05f));
         mb_cylinder(m, 6, false, rgb(90, 70, 56));
     }
-    s_stall = mb_end(0);
+    s_stall = mb_end();
     mb_begin(0);
     {
         // sloped canopy, uv'd for the stripe texture
@@ -462,7 +462,7 @@ void spot_scene_init(void) {
         mb_quad(a, b, c, d);
         mb_quad(d, c, b, a);
     }
-    s_awning = mb_end(0);
+    s_awning = mb_end();
     build_textures();
 
     // a shaft of stage light: narrow at the lamp, fading to nothing at its sides and toward the floor
@@ -477,7 +477,7 @@ void spot_scene_init(void) {
             u16 a = j * 9 + i;
             mb_quad(a, a + 1, a + 10, a + 9);
         }
-    s_beam = mb_end(0);
+    s_beam = mb_end();
 }
 
 void spot_scene_free(void) {

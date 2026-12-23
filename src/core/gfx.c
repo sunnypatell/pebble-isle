@@ -905,34 +905,7 @@ static void expand_flat(void) {
     s_nv = nv; s_nt = nt;
 }
 
-// averaged normals across coincident positions so hard edges don't crack the outline hull
-static void hull_normals(V3* out) {
-    int cap = 1;
-    while (cap < s_nv * 2) cap <<= 1;
-    int* table = pi_alloc(sizeof(int) * cap, 8, "hull table");
-    int* rep = pi_alloc(sizeof(int) * s_nv, 8, "hull reps");
-    for (int i = 0; i < cap; i++) table[i] = -1;
-    for (int i = 0; i < s_nv; i++) {
-        V3 p = s_mv[i].p;
-        s32 qx = (s32)floorf(p.x * 2048), qy = (s32)floorf(p.y * 2048), qz = (s32)floorf(p.z * 2048);
-        u32 hsh = ((u32)qx * 73856093u) ^ ((u32)qy * 19349663u) ^ ((u32)qz * 83492791u);
-        int slot = hsh & (cap - 1);
-        rep[i] = i;
-        while (table[slot] >= 0) {
-            V3 q = s_mv[table[slot]].p;
-            if (fabsf(q.x - p.x) < 1e-4f && fabsf(q.y - p.y) < 1e-4f && fabsf(q.z - p.z) < 1e-4f) { rep[i] = table[slot]; break; }
-            slot = (slot + 1) & (cap - 1);
-        }
-        if (rep[i] == i) table[slot] = i;
-        out[i] = v3(0, 0, 0);
-    }
-    for (int i = 0; i < s_nv; i++) out[rep[i]] = v3_add(out[rep[i]], s_mv[i].n);
-    for (int i = 0; i < s_nv; i++) out[i] = v3_norm(out[rep[i]]);
-    pi_free(table);
-    pi_free(rep);
-}
-
-Mesh* mb_end(float outline) {
+Mesh* mb_end(void) {
     if (s_mflags & MB_FLAT) expand_flat();
     Mesh* m = pi_alloc(sizeof(Mesh), 8, "mesh");
     if (s_nv == 0 || s_nt == 0) return m;
@@ -965,25 +938,13 @@ Mesh* mb_end(float outline) {
     DCFlushRange(m->clr, s_nv * 4);
     if (m->uv) DCFlushRange(m->uv, s_nv * 8);
 
-    if (outline > 0) {
-        V3* hn = pi_alloc(sizeof(V3) * s_nv, 8, "hull normals");
-        hull_normals(hn);
-        m->hull = alloc32(s_nv * 12);
-        for (int i = 0; i < s_nv; i++) {
-            V3 p = v3_add(s_mv[i].p, v3_scale(hn[i], outline));
-            m->hull[i * 3] = p.x; m->hull[i * 3 + 1] = p.y; m->hull[i * 3 + 2] = p.z;
-        }
-        DCFlushRange(m->hull, s_nv * 12);
-        pi_free(hn);
-    }
-
     m->dl = strip_dl(s_mi, s_nt, s_nv, m->has_uv ? 4 : 3, GX_VTXFMT0, &m->dl_size);
     return m;
 }
 
 void mesh_free(Mesh* m) {
     if (!m) return;
-    pi_free(m->dl); pi_free(m->pos); pi_free(m->hull); pi_free(m->nrm); pi_free(m->clr); pi_free(m->uv);
+    pi_free(m->dl); pi_free(m->pos); pi_free(m->nrm); pi_free(m->clr); pi_free(m->uv);
     pi_free(m);
 }
 
@@ -1001,13 +962,13 @@ void gfx_load_model(Mtx model) {
     if (s_gloss > 0) GX_LoadTexMtxImm(nrm, GX_TEXMTX2, GX_MTX3x4);
 }
 
-static void bind_mesh(const Mesh* m, bool hull) {
+static void bind_mesh(const Mesh* m) {
     GX_ClearVtxDesc();
     GX_SetVtxDesc(GX_VA_POS, GX_INDEX16);
     GX_SetVtxDesc(GX_VA_NRM, GX_INDEX16);
     GX_SetVtxDesc(GX_VA_CLR0, GX_INDEX16);
     if (m->has_uv) GX_SetVtxDesc(GX_VA_TEX0, GX_INDEX16);
-    GX_SetArray(GX_VA_POS, hull ? m->hull : m->pos, 12);
+    GX_SetArray(GX_VA_POS, m->pos, 12);
     GX_SetArray(GX_VA_NRM, m->nrm, 12);
     GX_SetArray(GX_VA_CLR0, m->clr, 4);
     if (m->has_uv) GX_SetArray(GX_VA_TEX0, m->uv, 8);
@@ -1108,7 +1069,7 @@ static void draw_dl(const Mesh* m) {
 // shadow pass: whatever the caller meant to draw becomes a flat white silhouette
 static void draw_silhouette(const Mesh* m, Mtx model) {
     gfx_load_model(model);
-    bind_mesh(m, false);
+    bind_mesh(m);
     GX_SetNumChans(1);
     GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
@@ -1123,38 +1084,16 @@ void gfx_draw(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
     gfx_load_model(model);
-    bind_mesh(m, false);
+    bind_mesh(m);
     setup_toon(tint);
     draw_dl(m);
-}
-
-void gfx_draw_outlined(const Mesh* m, Mtx model, GXColor tint, GXColor outline) {
-    if (!m || !m->dl_size) return;
-    gfx_draw(m, model, tint);
-    if (!m->hull || s_shadow_pass) return;
-    bind_mesh(m, true);
-    GX_SetNumChans(1);
-    chan_unlit(GX_COLOR0A0);
-    GX_SetNumTexGens(0);
-    GX_SetNumTevStages(1);
-    GX_SetTevKColor(GX_KCOLOR0, outline);
-    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
-    GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
-    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_KONST);
-    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
-    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    gfx_cull(GX_CULL_FRONT);
-    draw_dl(m);
-    gfx_cull(GX_CULL_BACK);
 }
 
 void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
     gfx_load_model(model);
-    bind_mesh(m, false);
+    bind_mesh(m);
     GX_SetNumChans(1);
     chan_lambert();
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
@@ -1166,7 +1105,7 @@ void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint) {
     if (!m || !m->dl_size) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
     gfx_load_model(model);
-    bind_mesh(m, false);
+    bind_mesh(m);
     GX_SetNumChans(1);
     chan_unlit(GX_COLOR0A0);
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
@@ -1181,7 +1120,7 @@ void gfx_draw_tex2(const Mesh* m, Mtx model, const Texture* base, const Texture*
     if (!m || !m->dl_size || !m->has_uv) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
     gfx_load_model(model);
-    bind_mesh(m, false);
+    bind_mesh(m);
     GX_SetNumChans(1);
     if (lit) chan_lambert();
     else chan_unlit(GX_COLOR0A0);
@@ -1213,7 +1152,7 @@ void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool
     if (!m || !m->dl_size || !m->has_uv) return;
     if (s_shadow_pass) { draw_silhouette(m, model); return; }
     gfx_load_model(model);
-    bind_mesh(m, false);
+    bind_mesh(m);
     GX_SetNumChans(1);
     if (lit) chan_lambert();
     else chan_unlit(GX_COLOR0A0);

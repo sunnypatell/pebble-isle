@@ -100,7 +100,7 @@ void water_init(void) {
                 if (i >= s_to[e]) s_to[e] = (u8)(i + 1);
             }
         }
-    s_mesh = mb_end(0);
+    s_mesh = mb_end();
     sky_lut();
     water_reset();
 }

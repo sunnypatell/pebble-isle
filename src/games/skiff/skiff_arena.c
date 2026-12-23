@@ -592,20 +592,20 @@ void arena_meshes_build(void) {
         Obstacle* o = &a->obs[i];
         if (o->kind == OB_WALL || o->kind == OB_JETTY) masonry(o);
     }
-    s_m_stone = mb_end(0);
+    s_m_stone = mb_end();
     bake_wet(s_m_stone);
     mb_begin(0);
     for (int i = 0; i < a->nobs; i++) {
         Obstacle* o = &a->obs[i];
         if (o->kind == OB_WALL || o->kind == OB_JETTY) weed_skirt(o);
     }
-    s_m_weed = mb_end(0);
+    s_m_weed = mb_end();
 
     mb_begin(0);
     quay_cap();
     for (int i = 0; i < a->nobs; i++)
         if (a->obs[i].kind == OB_JETTY) jetty_cap(&a->obs[i]);
-    s_m_coping = mb_end(0);
+    s_m_coping = mb_end();
 
     mb_begin(0);
     float hx = ARENA_HX, hz = ARENA_HZ, t = WALL_T;
@@ -623,11 +623,11 @@ void arena_meshes_build(void) {
     ladder(-hx - 0.02f, 0.4f, 1, 0);
     ladder(hx + 0.02f, -0.4f, -1, 0);
     for (int i = 0; i < a->nlamps; i++) lamp_post(a->lamps[i]);
-    s_m_iron = mb_end(0);
+    s_m_iron = mb_end();
 
     mb_begin(0);
     for (int i = 0; i < a->nlamps; i++) lamp_glass(a->lamps[i]);
-    s_m_glass = mb_end(0);
+    s_m_glass = mb_end();
 
     mb_begin(0);
     // tyre fenders along the jetties and under the ladders
@@ -637,15 +637,15 @@ void arena_meshes_build(void) {
         for (int s = -1; s <= 1; s += 2)
             for (int k = 0; k < 2; k++) tyre(o->x + s * (o->hx + 0.08f), 0.42f, o->z - 0.6f + k * 1.2f, PI_F * 0.5f);
     }
-    s_m_tyres = mb_end(0);
+    s_m_tyres = mb_end();
 
     float phx = PONTOON_HX, phz = 0.55f;
     mb_begin(0);
     build_pontoon_deck(phx, phz);
-    s_m_deck = mb_end(0);
+    s_m_deck = mb_end();
     mb_begin(0);
     build_pontoon_floats(phx, phz);
-    s_m_floats = mb_end(0);
+    s_m_floats = mb_end();
 
     mb_begin(0);
     for (int i = 0; i < a->nobs; i++) {
@@ -670,7 +670,7 @@ void arena_meshes_build(void) {
             mb_torus(m, o->r + 0.03f, 0.045f, 12, 5, rgb(196, 176, 130));
         }
     }
-    s_m_piles = mb_end(0);
+    s_m_piles = mb_end();
 
     // two logs chained end to end with iron straps, centered on the obstacle
     mb_begin(0);
@@ -684,18 +684,18 @@ void arena_meshes_build(void) {
             mb_torus(m, 0.21f, 0.025f, 8, 3, C_IRON);
         }
     }
-    s_m_boom = mb_end(0);
+    s_m_boom = mb_end();
 
     mb_begin(0);
     crate(v3(-0.22f, 0.22f, 0.05f), 0.62f, 0.1f, 0);
     crate(v3(0.34f, 0.2f, -0.18f), 0.56f, -0.25f, 0);
     crate(v3(0.05f, 0.75f, -0.02f), 0.5f, 0.4f, 0);
-    s_m_crates = mb_end(0);
+    s_m_crates = mb_end();
     mb_begin(0);
     barrel(v3(-0.25f, 0.12f, 0.1f), PI_F * 0.5f, 0.3f);
     barrel(v3(0.3f, 0.12f, -0.2f), PI_F * 0.5f, 1.9f);
     barrel(v3(0.05f, 0.25f, 0.35f), 0.15f, 0.0f);
-    s_m_barrels = mb_end(0);
+    s_m_barrels = mb_end();
     test_log("skiff arena tris: stone=%u coping=%u iron=%u tyres=%u deck=%u floats=%u piles=%u crates=%u barrels=%u", (unsigned)s_m_stone->ntris,
              (unsigned)s_m_coping->ntris, (unsigned)s_m_iron->ntris, (unsigned)s_m_tyres->ntris, (unsigned)s_m_deck->ntris, (unsigned)s_m_floats->ntris,
              (unsigned)s_m_piles->ntris, (unsigned)s_m_crates->ntris, (unsigned)s_m_barrels->ntris);

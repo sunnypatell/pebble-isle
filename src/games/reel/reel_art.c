@@ -401,7 +401,7 @@ static void build_species(int spi, bool hi) {
     if (sp->shape == SH_RAY) build_ray(spi, hi);
     else if (sp_junk(spi)) build_junk(spi);
     else build_body(spi, hi);
-    Mesh* m = mb_end(0);
+    Mesh* m = mb_end();
     int nv = m->nverts ? m->nverts : 1;
     Bend b;
     b.w = pi_alloc(sizeof(float) * nv, 32, "reel fish bend");
@@ -498,7 +498,7 @@ static void build_gull(void) {
         mtx_trs_local(m, v3(k * 0.035f, 0.108f, 0.200f), v3(0, 0, 0), v3(0.008f, 0.008f, 0.008f));
         mb_sphere(m, 5, 4, rgb(20, 20, 20));
     }
-    s_gull_body = mb_end(0);
+    s_gull_body = mb_end();
     mb_begin(0);
     for (int k = -1; k <= 1; k += 2) {
         mtx_trs_local(m, v3(k * 0.072f, 0.030f, -0.085f), v3(0.05f, k * 0.10f, k * -0.12f), v3(0.022f, 0.058f, 0.185f));
@@ -510,7 +510,7 @@ static void build_gull(void) {
         mtx_trs_local(m, v3(k * 0.034f, -0.212f, 0.022f), v3(0, 0, 0), v3(0.05f, 0.008f, 0.07f));
         mb_box(m, rgb(226, 168, 120));
     }
-    s_gull_stand = mb_end(0);
+    s_gull_stand = mb_end();
     // wings: spanwise sections of leading and trailing edge, both faces; the outer one hinges at the wrist
     static const float IN[][3] = {{0, 0.070f, -0.080f}, {0.10f, 0.084f, -0.082f}, {0.20f, 0.100f, -0.066f}, {0.30f, 0.108f, -0.044f}};
     static const float OUT[][3] = {{0, 0.108f, -0.044f}, {0.10f, 0.084f, -0.046f}, {0.20f, 0.040f, -0.052f}, {0.29f, -0.014f, -0.060f}, {0.35f, -0.066f, -0.072f}};
@@ -535,7 +535,7 @@ static void build_gull(void) {
                     else mb_quad(q, q + 3, q + 4, q + 1);
                 }
         }
-        s_gull_wing[w] = mb_end(0);
+        s_gull_wing[w] = mb_end();
     }
 }
 
@@ -549,13 +549,13 @@ static void build_props(void) {
     mb_cylinder(m, 10, false, rgb(44, 48, 56));
     mtx_trs_local(m, v3(0, 0.225f, 0), v3(0, 0, 0), v3(0.015f, 0.05f, 0.015f));
     mb_cylinder(m, 6, true, rgb(255, 250, 236));
-    s_float = mb_end(0);
+    s_float = mb_end();
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0.006f, 0), v3(0, 0, 0), v3(0.077f, 0.108f, 0.077f));
     mb_hemisphere(m, 10, 4, WHITE);
     mtx_trs_local(m, v3(0, 0.10f, 0), v3(0, 0, 0), v3(0.012f, 0.13f, 0.012f));
     mb_cylinder(m, 6, false, WHITE);
-    s_float_cap = mb_end(0);
+    s_float_cap = mb_end();
     // reel: a drum across the blank and the foot that holds it there; +z faces away from the rod
     mb_begin(0);
     mtx_trs_local(m, v3(0.055f, 0, 0), v3(0, 0, PI_F * 0.5f), v3(0.065f, 0.11f, 0.065f));
@@ -564,18 +564,18 @@ static void build_props(void) {
     mb_cylinder(m, 14, true, rgb(196, 160, 90));
     mtx_trs_local(m, v3(0, 0, -0.06f), v3(0, 0, 0), v3(0.03f, 0.12f, 0.05f));
     mb_box(m, rgb(58, 60, 66));
-    s_reel = mb_end(0);
+    s_reel = mb_end();
     // the crank: an arm along +z from the axle with its knob at the end
     mb_begin(0);
     mtx_trs_local(m, v3(0.066f, 0, 0.036f), v3(0, 0, 0), v3(0.014f, 0.02f, 0.09f));
     mb_box(m, rgb(150, 152, 158));
     mtx_trs_local(m, v3(0.118f, 0, 0.075f), v3(0, 0, PI_F * 0.5f), v3(0.018f, 0.05f, 0.018f));
     mb_cylinder(m, 8, true, rgb(34, 34, 38));
-    s_crank = mb_end(0);
+    s_crank = mb_end();
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0, 0), v3(0, 0, 0), v3(0.026f, 0.38f, 0.026f));
     mb_cylinder(m, 8, true, rgb(176, 136, 92));
-    s_rod_grip = mb_end(0);
+    s_rod_grip = mb_end();
     // tackle box: weathered teal plastic with a tray lid and brass catches
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0.13f, 0), v3(0, 0, 0), v3(0.52f, 0.26f, 0.3f));
@@ -590,7 +590,7 @@ static void build_props(void) {
         mtx_trs_local(m, v3(k * 0.17f, 0.23f, 0.16f), v3(0, 0, 0), v3(0.05f, 0.05f, 0.02f));
         mb_box(m, rgb(200, 164, 90));
     }
-    s_box = mb_end(0);
+    s_box = mb_end();
     // bucket: ribbed galvanised wall rolled over at the rim, open down to the water in it
     mb_begin(0);
     {
@@ -607,7 +607,7 @@ static void build_props(void) {
         }
         tube(h, 11, 0.007f, 5, rgb(96, 100, 106));
     }
-    s_bucket = mb_end(0);
+    s_bucket = mb_end();
     // a tail sticking up out of it: the wrist of the fish and a forked fin, light so the species can tint it
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0.05f, 0), v3(0, 0, 0), v3(0.022f, 0.13f, 0.038f));
@@ -619,7 +619,7 @@ static void build_props(void) {
         if (side > 0) mb_tri(q0, q2, q1), mb_tri(q0, q3, q2);
         else mb_tri(q0, q1, q2), mb_tri(q0, q2, q3);
     }
-    s_tail = mb_end(0);
+    s_tail = mb_end();
     build_gull();
     // a small working boat for the horizon
     mb_begin(0);
@@ -633,7 +633,7 @@ static void build_props(void) {
     mb_box(m, rgb(60, 80, 100));
     mtx_trs_local(m, v3(0, 1.4f, -0.6f), v3(0, 0, 0), v3(0.05f, 2.4f, 0.05f));
     mb_cylinder(m, 6, true, rgb(90, 90, 94));
-    s_boat = mb_end(0);
+    s_boat = mb_end();
 }
 
 // across a rod: rounded by a highlight and shaded edges. across a line: a soft core, so it never breaks up

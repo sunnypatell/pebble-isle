@@ -75,9 +75,9 @@ V3   mtx_apply_dir(Mtx m, V3 d);
 // ---- meshes ----
 typedef struct Mesh {
     void* dl; u32 dl_size;
-    f32* pos; f32* hull; f32* nrm; u8* clr; f32* uv;
+    f32* pos; f32* nrm; u8* clr; f32* uv;
     u16 nverts; u32 ntris;
-    bool has_uv;
+    bool has_uv, compact;            // compact: packed attributes, see mesh_compact()
     V3 center; float radius;         // bounding sphere in model space
 } Mesh;
 
@@ -89,8 +89,7 @@ u16   mb_vert_uv(V3 p, V3 n, GXColor c, float u, float v);
 void  mb_tri(u16 a, u16 b, u16 c);
 void  mb_quad(u16 a, u16 b, u16 c, u16 d);   // counter-clockwise when viewed from the front
 u16   mb_count(void);
-// outline > 0 bakes an inverted hull pushed out by that many model units
-Mesh* mb_end(float outline);
+Mesh* mb_end(void);
 void  mesh_free(Mesh* m);
 
 // shape generators append to the current builder, transformed by xf (NULL = identity)
@@ -107,7 +106,6 @@ void mb_plane(Mtx xf, int nx, int nz, GXColor c);                   // y-up, -0.
 
 // ---- drawing ----
 void gfx_draw(const Mesh* m, Mtx model, GXColor tint);                     // toon shaded
-void gfx_draw_outlined(const Mesh* m, Mtx model, GXColor tint, GXColor outline);
 void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint);                // smooth lambert
 void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint);
 typedef struct Texture Texture;

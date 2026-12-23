@@ -410,7 +410,7 @@ void compact_release(void) {
 }
 
 static void compact(Mesh* m, bool skinned) {
-    if (!m || !m->dl_size || m->hull == (f32*)m) return;   // empty or already done
+    if (!m || !m->dl_size || m->compact) return;   // empty or already done
     compact_scratch(true);
     int nidx = dl_indices(m, s_idx, MAXT * 3);
     int nv = m->nverts;
@@ -429,7 +429,7 @@ static void compact(Mesh* m, bool skinned) {
     if (o.uv) DCFlushRange(o.uv, nv * 4);
     m->pos = o.pos; m->nrm = o.nrm; m->clr = o.clr; m->uv = o.uv;
     m->dl = dl; m->dl_size = dsz;
-    m->hull = (f32*)m;   // marks the compact layout
+    m->compact = true;
 }
 
 void mesh_compact(Mesh* m) { compact(m, false); }
@@ -437,7 +437,7 @@ void skin_compact(Mesh* m) { compact(m, true); }
 
 void pmesh_free(Mesh* m) {
     if (!m) return;
-    if (m->hull == (f32*)m) return;   // compact meshes stay (shared pointers)
+    if (m->compact) return;   // compact meshes stay (shared pointers)
     pi_free(m->pos); pi_free(m->nrm); pi_free(m->clr);
     if (m->uv) pi_free(m->uv);
     defer_free(m->dl);

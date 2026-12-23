@@ -359,7 +359,7 @@ static Mesh* water_mesh(WVert vert[][WCOLS], const Row* rows, int nr, bool far) 
         a = b;
         na = nb;
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // no ledge runs dead straight across a river: the rows round a drop bend with its lip
@@ -491,7 +491,7 @@ static void build_lagoon(void) {
                 u16 a = (u16)(i * cols + k), b = (u16)(a + cols);
                 mb_quad(a, b, (u16)(b + 1), (u16)(a + 1));
             }
-        *(pass ? &s_surf : &s_lagoon) = mb_end(0);
+        *(pass ? &s_surf : &s_lagoon) = mb_end();
     }
     s_lagoon_c = v3(e->x, 0, e->z);
 }
@@ -519,7 +519,7 @@ static void build_hills(void) {
                 mb_quad(a, b, (u16)(b + 1), (u16)(a + 1));
             }
     }
-    s_hills = mb_end(0);
+    s_hills = mb_end();
 }
 
 static GXColor bed_color(int i) {
@@ -558,7 +558,7 @@ static void build_bed(Chunk* ch) {
             u16 a = (u16)(r * BEDCOLS + j), b = (u16)(r * BEDCOLS + j + 1), cc = (u16)((r + 1) * BEDCOLS + j + 1), dd = (u16)((r + 1) * BEDCOLS + j);
             mb_quad(a, dd, cc, b);
         }
-    ch->bed = mb_end(0);
+    ch->bed = mb_end();
 }
 
 // ---------------------------------------------------------------- banks
@@ -603,7 +603,7 @@ static void build_bank(Chunk* ch, int side) {
             if (v3_dot(fn, v3_add(v3(0, 1.0f, 0), inward)) >= 0) mb_quad(a, b, cc, dd);
             else mb_quad(a, dd, cc, b);
         }
-    ch->bank[side] = mb_end(0);
+    ch->bank[side] = mb_end();
     // far version: every other row, half the columns
     static const int KC[7] = {1, 3, 6, 9, 11, 13, 15};
     mb_begin(0);
@@ -627,7 +627,7 @@ static void build_bank(Chunk* ch, int side) {
             if (v3_dot(fn, v3_add(v3(0, 1.0f, 0), inward)) >= 0) mb_quad(a, b, cc, dd);
             else mb_quad(a, dd, cc, b);
         }
-    ch->bank_lo[side] = mb_end(0);
+    ch->bank_lo[side] = mb_end();
 }
 
 // ---------------------------------------------------------------- cave
@@ -691,7 +691,7 @@ static void build_cave(Chunk* ch) {
                 if (v3_dot(fn, toax) >= 0) mb_quad(a, b, cc, dd);
                 else mb_quad(a, dd, cc, b);
             }
-        ch->vault = mb_end(0);
+        ch->vault = mb_end();
         // the rock mass on top, seen from upstream and from above
         mb_begin(0);
         int hint = a0;
@@ -712,7 +712,7 @@ static void build_cave(Chunk* ch) {
                 mb_quad(a, dd, cc, b);
                 mb_quad(a, b, cc, dd);
             }
-        ch->lid = mb_end(0);
+        ch->lid = mb_end();
     }
     // portals: rock faces around the arch where the river enters and leaves the mountain
     bool in = a0 > 0 && C->smp[a0 - 1].cave <= 0.5f, out = a1 < C->n - 1 && C->smp[a1 + 1].cave <= 0.5f;
@@ -748,7 +748,7 @@ static void build_cave(Chunk* ch) {
             mb_quad(a, dd, cc, b);
         }
     }
-    ch->portal = mb_end(0);
+    ch->portal = mb_end();
 }
 
 // ---------------------------------------------------------------- the falls at the head
@@ -805,7 +805,7 @@ static void build_head(void) {
             if (v3_dot(fn, toc) >= 0) mb_quad(i0, i1, i2, i3);
             else mb_quad(i0, i3, i2, i1);
         }
-    s_head = mb_end(0);
+    s_head = mb_end();
     // the falling water: a sheet from the notch in the lip down into the pool, thinning out at its sides
     V3 lip = v3(ctr.x + sinf(back) * (R - 2.6f), ctr.y + FALL_H, ctr.z + cosf(back) * (R - 2.6f));
     V3 fw = v3(-sinf(back), 0, -cosf(back)), side = v3(cosf(back), 0, -sinf(back));
@@ -828,8 +828,8 @@ static void build_head(void) {
                 u16 a = (u16)(r * NC + j), b = (u16)(a + 1), cc = (u16)(a + NC + 1), dd = (u16)(a + NC);
                 mb_quad(a, b, cc, dd);
             }
-        if (layer) s_fall_wide = mb_end(0);
-        else s_fall = mb_end(0);
+        if (layer) s_fall_wide = mb_end();
+        else s_fall = mb_end();
     }
 }
 

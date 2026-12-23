@@ -54,14 +54,14 @@ static void build_board(void) {
     mtx_trs_local(m, v3(0, -0.315f, 0.03f), v3(0, 0, 0), v3(0.7f, 0.018f, 0.05f));
     mtx_mul(m, P, m);
     mb_box(m, wal);
-    s_m_board = mb_end(0);
+    s_m_board = mb_end();
     art_bake(s_m_board, MAT_MATTE, NULL);
     mb_begin(0);
     mb_box(NULL, WHITE);
-    s_m_stroke = mb_end(0);
+    s_m_stroke = mb_end();
     mb_begin(0);
     mb_disc(XF(v3(0, 0, 0), v3(PI_F * 0.5f, 0, 0), v3(1, 1, 1)), 14, WHITE);
-    s_m_dot = mb_end(0);
+    s_m_dot = mb_end();
 }
 
 // a low iron deck lantern with brass bands and a pale glass globe
@@ -72,7 +72,7 @@ static void build_lantern(void) {
     GXColor c[13] = {iron, iron, iron, iron, iron, brass, brass, glass, glass, brass, iron, iron, iron};
     mb_begin(0);
     art_lathe(v3(0, 0, 0), r, y, c, 14, 14);
-    s_m_lantern = mb_end(0);
+    s_m_lantern = mb_end();
     art_bake(s_m_lantern, MAT_LACQ, NULL);
 }
 
@@ -84,7 +84,7 @@ static void build_gull(void) {
     mb_sphere(XF(v3(0, 0.045f, 0.09f), v3(0, 0, 0), v3(0.032f, 0.032f, 0.036f)), 8, 6, white);
     mb_cone(XF(v3(0, 0.04f, 0.12f), v3(PI_F * 0.5f, 0, 0), v3(0.009f, 0.04f, 0.009f)), 6, false, beak);
     mb_sphere(XF(v3(0, 0.012f, -0.11f), v3(0, 0, 0), v3(0.022f, 0.01f, 0.04f)), 6, 3, dark);
-    s_m_gull = mb_end(0);
+    s_m_gull = mb_end();
     art_bake(s_m_gull, MAT_MATTE, NULL);
     // one wing, shoulder at the origin reaching +x; drawn mirrored for the other side
     mb_begin(0);
@@ -94,11 +94,11 @@ static void build_gull(void) {
     mb_quad(i0, i3, i2, i1);
     u16 j0 = mb_vert(b0, up, grey), j1 = mb_vert(c0, up, dark), j2 = mb_vert(c1, up, dark), j3 = mb_vert(b1, up, grey);
     mb_quad(j0, j3, j2, j1);
-    s_m_wing = mb_end(0);
+    s_m_wing = mb_end();
     art_bake(s_m_wing, MAT_MATTE, NULL);
     mb_begin(0);
     for (int s = -1; s <= 1; s += 2) mb_cylinder(XF(v3(s * 0.015f, 0, 0), v3(0, 0, 0), v3(0.004f, 0.06f, 0.004f)), 5, false, beak);
-    s_m_legs = mb_end(0);
+    s_m_legs = mb_end();
 }
 
 void scene_init(u32 seed, const Peb* const* fans) {

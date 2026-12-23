@@ -368,12 +368,12 @@ static void build_sand(void) {
     static const int NX[3] = {4, 15, 4}, NZ[3] = {10, 61, 6};
     mb_begin(0);
     sand_patch(X[1], Z[1], X[2], Z[2], NX[1], NZ[1], false);
-    s_m_bed = mb_end(0);
+    s_m_bed = mb_end();
     mb_begin(0);
     for (int j = 0; j < 3; j++)
         for (int i = 0; i < 3; i++)
             if (i != 1 || j != 1) sand_patch(X[i], Z[j], X[i + 1], Z[j + 1], NX[i], NZ[j], true);
-    s_m_margin = mb_end(0);
+    s_m_margin = mb_end();
 }
 
 // a flat textured quad lying on the sand, rotated by yaw, slightly lifted to clear it
@@ -419,7 +419,7 @@ static void build_footprints(void) {
         float x = 2.4f + rnd(&s) * 0.6f, z = -1.9f + rnd(&s) * 2.2f, yaw = rnd(&s) * TAU_F;
         ground_quad(x, z, yaw, 0.05f, 0.105f, sand_col(x, z, (90 + 90 * rnd(&s)) / 255.0f), 0.004f, k & 1);
     }
-    s_m_foot = mb_end(0);
+    s_m_foot = mb_end();
 }
 
 // ---------------------------------------------------------------- props
@@ -501,7 +501,7 @@ static void build_props(void) {
         tube(pts, np, 0.0085f, 6, rgb(196, 168, 116), rgb(150, 124, 82), 2.2f);
     }
     // the bed's long edges: a slight lip of raked sand under the ropes
-    s_m_props = mb_end(0);
+    s_m_props = mb_end();
 
     // driftwood: the backstop log, the throw plank, the stakes and the ball tray
     mb_begin(0);
@@ -530,7 +530,7 @@ static void build_props(void) {
             mb_box(XF(v3(c.x - k * 0.31f * sinf(0.15f), c.y + 0.04f, c.z + k * 0.31f * cosf(0.15f)), v3(0, -0.15f, 0), v3(0.34f, 0.06f, 0.024f)), wd);
         }
     }
-    s_m_wood = mb_end(0);
+    s_m_wood = mb_end();
 
     // pebbles and shells in the loose sand around the court, never on it
     mb_begin(0);
@@ -576,7 +576,7 @@ static void build_props(void) {
         }
         tube(pts, 4, 0.009f, 5, rgb(208, 198, 180), rgb(180, 170, 152), 1.0f);
     }
-    s_m_scatter = mb_end(0);
+    s_m_scatter = mb_end();
 }
 
 // the stakes' long shadows, solid at the foot and soft at the tip. the sun never moves in a match
@@ -595,7 +595,7 @@ static void build_stake_shadows(void) {
         }
         mb_quad(id[0], id[3], id[2], id[1]);
     }
-    s_m_stake_sh = mb_end(0);
+    s_m_stake_sh = mb_end();
 }
 
 static Mesh* build_ball_mesh(int SU, int SV) {
@@ -614,7 +614,7 @@ static Mesh* build_ball_mesh(int SU, int SV) {
             else if (j == SV - 1) mb_tri(a, c, b);
             else mb_quad(a, d, c, b);
         }
-    return mb_end(0);
+    return mb_end();
 }
 
 // quads rewritten every frame: positions and colours, uvs fixed
@@ -627,7 +627,7 @@ static Mesh* build_dyn_quads(int n, bool tile_u) {
             id[k] = mb_vert_uv(v3(i * 0.001f, -5, (float)k), v3(0, 1, 0), rgba(255, 255, 255, 0), tile_u ? (float)(i + uv[k][0]) : uv[k][0], uv[k][1]);
         mb_quad(id[0], id[3], id[2], id[1]);
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // the beach camp along the land side: umbrella poles, towels, a cool box, a slate on an easel
@@ -697,7 +697,7 @@ static void build_camp(void) {
             mb_box(XF(c, v3(-0.18f, yaw, (rnd(&s) - 0.5f) * 0.5f), v3(0.012f, 0.06f + 0.03f * rnd(&s), 0.003f)), rgb(214, 214, 206));
         }
     }
-    s_m_camp = mb_end(0);
+    s_m_camp = mb_end();
     // the canopies: sixteen panels, alternating colours, a scalloped hem
     mb_begin(0);
     for (int i = 0; i < 3; i++) {
@@ -727,7 +727,7 @@ static void build_camp(void) {
         (void)apex;
         mb_sphere(XF(v3(top.x, top.y + 0.07f, top.z), v3(0, 0, 0), v3(0.035f, 0.035f, 0.035f)), 8, 5, rgb(214, 204, 186));
     }
-    s_m_canopy = mb_end(0);
+    s_m_canopy = mb_end();
 }
 
 static void build_tape(void) {
@@ -738,7 +738,7 @@ static void build_tape(void) {
     mb_rounded_box(XF(v3(0, 0.032f, 0), v3(0, 0, 0), v3(1, 1, 1)), v3(0.07f, 0.064f, 0.03f), 0.014f, 3, rgb(236, 190, 40));
     mb_rounded_box(XF(v3(0, 0.032f, 0), v3(0, 0, 0), v3(1, 1, 1)), v3(0.074f, 0.03f, 0.032f), 0.008f, 2, rgb(40, 42, 46));
     mb_rounded_box(XF(v3(0.04f, 0.006f, 0), v3(0, 0, 0), v3(1, 1, 1)), v3(0.012f, 0.008f, 0.018f), 0.002f, 1, rgb(190, 194, 200));
-    s_m_case = mb_end(0);
+    s_m_case = mb_end();
 }
 
 void art_init(void) {
@@ -783,7 +783,7 @@ void art_init(void) {
     // a loose length of driftwood the ladder lays across the court, built around its own centre
     mb_begin(0);
     log_geo(OBST_HX, OBST_R, v3(0, 0, 0), OBST_BOW, OBST_SEED);
-    s_m_obst = mb_end(0);
+    s_m_obst = mb_end();
     test_log("bocce art: tris bed=%u margin=%u foot=%u props=%u wood=%u scatter=%u camp=%u canopy=%u groove=%u ball=%u/%u/%u", (unsigned)s_m_bed->ntris,
              (unsigned)s_m_margin->ntris, (unsigned)s_m_foot->ntris, (unsigned)s_m_props->ntris, (unsigned)s_m_wood->ntris, (unsigned)s_m_scatter->ntris,
              (unsigned)s_m_camp->ntris, (unsigned)s_m_canopy->ntris, (unsigned)s_m_groove->ntris, (unsigned)s_m_ball[0]->ntris, (unsigned)s_m_ball[1]->ntris,

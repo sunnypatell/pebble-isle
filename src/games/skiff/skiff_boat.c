@@ -147,7 +147,7 @@ static void build_hull(void) {
     hull_band(3, 4, rgb(236, 232, 222), false);
     transom_band(0, 3, rgb(84, 36, 34));
     transom_band(3, 4, rgb(236, 232, 222));
-    s_m_low = mb_end(0);
+    s_m_low = mb_end();
 
     // topsides and the gunwale cap take the slot paint (white here, tinted at draw)
     mb_begin(0);
@@ -172,7 +172,7 @@ static void build_hull(void) {
         V3 st = hull_pt(0, 6);
         sk_box_uv(v3(0, st.y + 0.02f, st.z + 0.03f), v3(st.x * 2 + 0.03f, 0.04f, 0.1f), v3(0, 0, 0), WHITE, 0.6f);
     }
-    s_m_paint = mb_end(0);
+    s_m_paint = mb_end();
 
     // teak sole, inner bulwarks and the gunwale cap
     mb_begin(0);
@@ -200,7 +200,7 @@ static void build_hull(void) {
                      v3(0, DECK_Y, pb.z), up);
         }
     }
-    s_m_deck = mb_end(0);
+    s_m_deck = mb_end();
 
     // fittings: helm console with screen and wheel, cannon pedestal, cleats, ensign staff
     mb_begin(0);
@@ -225,7 +225,7 @@ static void build_hull(void) {
         mb_sphere(m, 6, 4, rgb(232, 232, 228));
     }
     sk_cyl(v3(-0.3f, 0.48f, -1.08f), 0.015f, 0.72f, 6, rgb(170, 170, 168), true);
-    s_m_fit = mb_end(0);
+    s_m_fit = mb_end();
 
     // navigation lights: port red, starboard green, a white stern light
     mb_begin(0);
@@ -233,7 +233,7 @@ static void build_hull(void) {
     mb_sphere(m, 6, 4, rgb(255, 70, 60));
     sk_trs(m, v3(0.33f, 0.56f, 0.62f), v3(0, 0, 0), v3(0.035f, 0.035f, 0.035f));
     mb_sphere(m, 6, 4, rgb(90, 255, 140));
-    s_m_lights = mb_end(0);
+    s_m_lights = mb_end();
 
     // the pennant: a swallow-tail flag in the slot colour
     mb_begin(0);
@@ -245,7 +245,7 @@ static void build_hull(void) {
         mb_tri(b, c, d);
         mb_tri(a, d, e);
     }
-    s_m_flag = mb_end(0);
+    s_m_flag = mb_end();
 }
 
 static void build_turret(void) {
@@ -281,7 +281,7 @@ static void build_turret(void) {
     sk_trs(m, v3(0, 0, -0.27f), v3(0, 0, 0), v3(0.045f, 0.045f, 0.045f));
     mtx_mul(w, tilt, m);
     mb_sphere(w, 8, 6, rgb(54, 56, 60));
-    s_m_turret = mb_end(0);
+    s_m_turret = mb_end();
 }
 
 static void build_motor(void) {
@@ -295,7 +295,7 @@ static void build_motor(void) {
     sk_box(v3(0, -0.22f, -0.16f), v3(0.08f, 0.62f, 0.14f), v3(0, 0, 0), rgb(52, 54, 58));
     sk_box(v3(0, -0.36f, -0.2f), v3(0.22f, 0.02f, 0.3f), v3(0, 0, 0), rgb(52, 54, 58));
     sk_box(v3(0, 0.02f, -0.06f), v3(0.12f, 0.1f, 0.1f), v3(0, 0, 0), rgb(40, 42, 46));
-    s_m_motor = mb_end(0);
+    s_m_motor = mb_end();
 }
 
 static void build_props(void) {
@@ -303,7 +303,7 @@ static void build_props(void) {
     Mtx m;
     sk_trs(m, v3(0, 0, 0), v3(0, 0, 0), v3(BALL_R, BALL_R, BALL_R));
     mb_sphere(m, 12, 8, WHITE);
-    s_m_ball = mb_end(0);
+    s_m_ball = mb_end();
 
     // a squat contact mine: dark sphere, horns, and a lifting eye
     mb_begin(0);
@@ -319,7 +319,7 @@ static void build_props(void) {
         sk_trs(m, p, v3(pitch + PI_F * 0.5f, yaw, 0), v3(0.04f, 0.13f, 0.04f));
         mb_cylinder(m, 6, true, rgb(160, 126, 64));
     }
-    s_m_mine = mb_end(0);
+    s_m_mine = mb_end();
 
     // a life ring in quarters of signal orange and white
     mb_begin(0);
@@ -341,14 +341,14 @@ static void build_props(void) {
                 mb_quad(i0, i0 + 1, i1 + 1, i1);
             }
     }
-    s_m_ring = mb_end(0);
+    s_m_ring = mb_end();
 
     mb_begin(0);
     sk_box(v3(0, 0, 0), v3(0.05f, 0.04f, 0.32f), v3(0, 0, 0), rgb(180, 140, 100));
-    s_m_splinter = mb_end(0);
+    s_m_splinter = mb_end();
     mb_begin(0);
     sk_box_uv(v3(0, 0, 0), v3(0.18f, 0.05f, 0.62f), v3(0, 0, 0), rgb(168, 126, 86), 0.6f);
-    s_m_plank = mb_end(0);
+    s_m_plank = mb_end();
 }
 
 // the enemy hulls: a moored gun buoy, a mortar barge and an ironclad's plating
@@ -365,7 +365,7 @@ static void build_enemies(void) {
         float a = k * TAU_F / 6;
         sk_beam(v3(cosf(a) * 0.6f, 0.3f, sinf(a) * 0.6f), v3(cosf(a) * 0.6f, 0.66f, sinf(a) * 0.6f), 0.03f, 0.03f, rgb(60, 62, 66));
     }
-    s_m_buoy = mb_end(0);
+    s_m_buoy = mb_end();
 
     mb_begin(0);
     sk_box_uv(v3(0, 0.02f, 0), v3(1.45f, 0.56f, 2.4f), v3(0, 0, 0), rgb(122, 98, 64), 0.8f);
@@ -375,14 +375,14 @@ static void build_enemies(void) {
     sk_box_uv(v3(0.35f, 0.47f, -0.8f), v3(0.4f, 0.32f, 0.4f), v3(0, 0.3f, 0), rgb(140, 118, 90), 0.5f);
     sk_box_uv(v3(-0.32f, 0.44f, -0.85f), v3(0.34f, 0.26f, 0.34f), v3(0, -0.2f, 0), rgb(130, 110, 86), 0.5f);
     sk_cyl(v3(0, 0.32f, 0.35f), 0.3f, 0.08f, 12, rgb(60, 62, 66), true);
-    s_m_barge = mb_end(0);
+    s_m_barge = mb_end();
 
     mb_begin(0);
     sk_trs(m, v3(0, 0.12f, 0.05f), v3(-0.75f, 0, 0), v3(0.17f, 0.55f, 0.17f));
     mb_cylinder(m, 10, true, rgb(54, 56, 60));
     sk_trs(m, v3(0, 0.06f, 0), v3(0, 0, 0), v3(0.26f, 0.12f, 0.2f));
     mb_box(m, rgb(70, 72, 76));
-    s_m_mortar = mb_end(0);
+    s_m_mortar = mb_end();
 
     mb_begin(0);
     for (int s = -1; s <= 1; s += 2) {
@@ -393,7 +393,7 @@ static void build_enemies(void) {
         }
     }
     sk_box(v3(0, 0.42f, 0.78f), v3(0.62f, 0.12f, 0.5f), v3(0, 0, 0), rgb(66, 70, 76));
-    s_m_armor = mb_end(0);
+    s_m_armor = mb_end();
 }
 
 void boats_build(void) {

@@ -179,7 +179,7 @@ static void lining(V3 mid, V3 a, V3 b, GXColor c) {
 }
 
 static Mesh* bake_end(void) {
-    Mesh* m = mb_end(0);
+    Mesh* m = mb_end();
     test_expect(!m->nverts || s_nbaked < MAX_BAKED, "baked prop registry full");
     if (m->nverts && s_nbaked < MAX_BAKED) {
         Baked* b = &s_baked[s_nbaked++];
@@ -809,21 +809,21 @@ static void buoy_geo(Mtx xf) {
 static void build_standalone(void) {
     Mtx id;
     mtx_identity(id);
-    mb_begin(0); s_palm_top = palm_trunk(id, PALM_H, PALM_BEND, false); s_palm_trunk = mb_end(0);
-    for (int v = 0; v < 2; v++) { mb_begin(0); palm_crown(9 + v, 5, 1.0f, 11 + v * 7, true); s_palm_crown[v] = mb_end(0); }
-    mb_begin(0); palm_crown(6, 2, 1.0f, 11, false); s_palm_crown_far = mb_end(0);
-    mb_begin(0); palm_crown(6, 1, 1.0f, 11, false); s_palm_crown_xfar = mb_end(0);
+    mb_begin(0); s_palm_top = palm_trunk(id, PALM_H, PALM_BEND, false); s_palm_trunk = mb_end();
+    for (int v = 0; v < 2; v++) { mb_begin(0); palm_crown(9 + v, 5, 1.0f, 11 + v * 7, true); s_palm_crown[v] = mb_end(); }
+    mb_begin(0); palm_crown(6, 2, 1.0f, 11, false); s_palm_crown_far = mb_end();
+    mb_begin(0); palm_crown(6, 1, 1.0f, 11, false); s_palm_crown_xfar = mb_end();
     static const GXColor ROCKC[4] = {{164, 156, 146, 255}, {150, 144, 136, 255}, {174, 160, 142, 255}, {142, 140, 140, 255}};
     for (int v = 0; v < 4; v++) {
         Mtx m;
         mtx_trs(m, v3(0, 0.3f, 0), 0, v3(0.55f + 0.08f * (v & 1), 0.55f, 0.5f));
-        mb_begin(0); wb_boulder(m, 7 + v * 13, ROCKC[v], 9, 6, false); s_rock[v] = mb_end(0);
+        mb_begin(0); wb_boulder(m, 7 + v * 13, ROCKC[v], 9, 6, false); s_rock[v] = mb_end();
     }
-    for (int v = 0; v < 3; v++) { mb_begin(0); bush_geo(id, v, 3 + v, false); s_bush[v] = mb_end(0); }
-    mb_begin(0); flower_base_geo(id); s_flower_base = mb_end(0);
-    mb_begin(0); flower_petal_geo(id); s_flower_petals = mb_end(0);
-    mb_begin(0); crate_geo(id); s_crate = mb_end(0);
-    mb_begin(0); buoy_geo(id); s_buoy = mb_end(0);
+    for (int v = 0; v < 3; v++) { mb_begin(0); bush_geo(id, v, 3 + v, false); s_bush[v] = mb_end(); }
+    mb_begin(0); flower_base_geo(id); s_flower_base = mb_end();
+    mb_begin(0); flower_petal_geo(id); s_flower_petals = mb_end();
+    mb_begin(0); crate_geo(id); s_crate = mb_end();
+    mb_begin(0); buoy_geo(id); s_buoy = mb_end();
 }
 
 void world_draw_palm(Mtx xf, float sway) {
@@ -1810,7 +1810,7 @@ static void build_emissive(void) {
                 wb_flat_quad(v3_sub(v3_sub(c, r), y), v3_sub(v3_add(c, r), y), v3_add(v3_add(c, r), y), v3_add(v3_sub(c, r), y), WHITE);
             }
         }
-        s_glass[b] = mb_end(0);
+        s_glass[b] = mb_end();
     }
     // lantern glass goes with its region, so it is there exactly as long as its post is
     for (int r = 0; r < REG * REG; r++)
@@ -1823,7 +1823,7 @@ static void build_emissive(void) {
                 mtx_trs(m, b->c, b->yaw, b->size);
                 mb_box(m, WHITE);
             }
-            s_reg[r].core[k] = mb_end(0);
+            s_reg[r].core[k] = mb_end();
         }
 }
 
@@ -1923,7 +1923,7 @@ static void build_landmarks(void) {
     Mtx m;
     mtx_trs(m, v3_add(s_lh_lamp_pos, v3(0, -0.72f, 0)), 0, v3(0.92f, 1.42f, 0.92f));
     mb_cylinder(m, 12, false, WHITE);
-    s_lh_lamp = mb_end(0);
+    s_lh_lamp = mb_end();
     // the sweeping beam: two long cones fading out along their length
     mb_begin(0);
     for (int s = -1; s <= 1; s += 2) {
@@ -1942,7 +1942,7 @@ static void build_landmarks(void) {
                 else mb_tri(q, q + seg + 1, q + seg + 2);
             }
     }
-    s_beam = mb_end(0);
+    s_beam = mb_end();
     mb_begin(0); wb_build_pier(); s_pier = bake_end();
     mb_begin(0); wb_build_bridge(); s_bridge = bake_end();
     // every building shades as one site, whichever lod is drawn
@@ -1960,9 +1960,9 @@ static void build_landmarks(void) {
         *ids[k] = site_from_mesh(sets[k][0]);
         for (int q = 0; q < 3; q++) if (sets[k][q]) site_assign(sets[k][q], *ids[k]);
     }
-    mb_begin(0); wb_build_sailboat(); s_sailboat = mb_end(0);
-    mb_begin(0); wb_build_rowboat(); s_rowboat = mb_end(0);
-    mb_begin(0); wb_build_motorboat(); s_motorboat = mb_end(0);
+    mb_begin(0); wb_build_sailboat(); s_sailboat = mb_end();
+    mb_begin(0); wb_build_rowboat(); s_rowboat = mb_end();
+    mb_begin(0); wb_build_motorboat(); s_motorboat = mb_end();
     arch(22, 12);
     s_arch = bake_end();
     g_wb_lod = 1;
@@ -2010,7 +2010,7 @@ static void build_buoyline(void) {
         prev = p;
         have = true;
     }
-    s_buoyline = mb_end(0);
+    s_buoyline = mb_end();
 }
 
 // footprints wandering from the lifeguard chair down to the water
@@ -2035,7 +2035,7 @@ static void build_prints(void) {
         u16 v3_ = mb_vert_uv(v3_sub(v3_add(p, L), W), v3(0, 1, 0), c, 0.01f, 0.99f);
         mb_quad(v0, v3_, v2, v1);
     }
-    s_prints = mb_end(0);
+    s_prints = mb_end();
 }
 
 // a runabout circling offshore with a fading wake behind it
@@ -2119,7 +2119,7 @@ static void build_flags(void) {
                 mb_quad(a2, a2 + FLAG_X, a2 + FLAG_X + 1, a2 + 1);
             }
     }
-    s_flag_mesh = mb_end(0);
+    s_flag_mesh = mb_end();
 }
 
 static void build_begin(void) {

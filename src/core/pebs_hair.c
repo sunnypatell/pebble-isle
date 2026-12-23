@@ -504,7 +504,7 @@ static Mesh* tie_ring(V3 c, V3 axis, float r, int lod) {
     Mtx m;
     mtx_align_y(m, c, v3_add(c, axis), 1);
     mb_torus(m, r, 0.0075f, lod == PL_HERO ? 14 : lod == PL_FULL ? 9 : 6, lod == PL_HERO ? 8 : 5, rgb(62, 64, 76));
-    return mb_end(0);
+    return mb_end();
 }
 
 static const int TAIL_SEG[PL_COUNT] = {12, 7, 5, 4};
@@ -553,7 +553,7 @@ static void dangles(HB* b, PartMesh* pm) {
                 mtx_align_y(m, c, v3_add(c, v3_norm(v3(sd, -0.3f, -0.1f))), 1);
                 mb_torus(m, 0.0150f, 0.0062f, b->lod == PL_HERO ? 14 : 8, b->lod == PL_HERO ? 8 : 5, rgb(62, 64, 76));
             }
-            ties = mb_end(0);
+            ties = mb_end();
         }
         pm->fixed = ties;
         pm->pivot = v3(0, skull(1.92f, low ? -0.22f : 0.12f, 1).y, -0.03f);

@@ -426,7 +426,7 @@ void wx_build(void) {
     grass(3.5f, -1.95f, 32, 0.62f, 900);
     grass(3.15f, -1.75f, 16, 0.42f, 930);
     grass(-3.3f, -2.05f, 24, 0.5f, 960);
-    s_thin = mb_end(0);
+    s_thin = mb_end();
     mb_begin(0);
     // left: round the towel the friends sit on
     bag(-3.05f, -0.95f, -0.35f);
@@ -442,7 +442,7 @@ void wx_build(void) {
                                    {-1.0f, -1.35f, 5.1f, 0.036f}, {4.3f, -0.4f, 1.1f, 0.05f}, {-4.4f, -0.4f, 3.3f, 0.05f}};
     static const GXColor SC[3] = {{250, 240, 226, 255}, {238, 204, 178, 255}, {226, 214, 206, 255}};
     for (int k = 0; k < 7; k++) shell(SH[k][0], SH[k][1], SH[k][2], SH[k][3], SC[k % 3]);
-    s_set = mb_end(0);
+    s_set = mb_end();
     mb_begin(0);
     shade(-3.05f, -0.95f, 0.26f, 0.34f, 0.62f);
     shade(-1.72f, -1.52f, 0.2f, 0.1f, 0.4f);
@@ -458,7 +458,7 @@ void wx_build(void) {
     }
     shade(3.5f, -1.95f, 0.3f, 0.3f, 0.4f);
     shade(-3.3f, -2.05f, 0.26f, 0.25f, 0.4f);
-    s_shade = mb_end(0);
+    s_shade = mb_end();
     // tracks: up from the camera to the group, out to the water, and one across the whole beach
     static const float A[5][2] = {{2.0f, -6.0f}, {1.75f, -3.4f}, {1.9f, -1.6f}, {2.6f, -0.9f}, {3.45f, 0.7f}};
     static const float B[5][2] = {{-1.5f, -2.3f}, {-1.1f, -0.9f}, {-0.5f, 0.2f}, {-0.9f, 2.6f}, {-1.9f, 8.2f}};
@@ -471,7 +471,7 @@ void wx_build(void) {
     track(C, 6, 1.2f, 31);
     track(E, 5, 1.15f, 41);
     track(F, 4, 1.05f, 51);
-    s_tracks = mb_end(0);
+    s_tracks = mb_end();
     test_log("world: beach set %u tris, tracks %u", (unsigned)(s_set->ntris + s_thin->ntris), (unsigned)s_tracks->ntris);
 }
 

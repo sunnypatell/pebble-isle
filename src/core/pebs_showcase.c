@@ -48,11 +48,11 @@ static void floor_at(float y) {
         Mtx m;
         mtx_trs(m, v3(0, 0, 0), 0, v3(80, 1, 80));
         mb_plane(m, 8, 8, rgb(226, 230, 236));
-        s_floor = mb_end(0);
+        s_floor = mb_end();
         mb_begin(0);
         mtx_trs(m, v3(0, 0, 0), 0, v3(80, 1, 80));
         mb_plane(m, 8, 8, rgb(120, 186, 214));
-        s_water = mb_end(0);
+        s_water = mb_end();
     }
     Mtx m;
     mtx_trs(m, v3(0, y, 0), 0, v3(1, 1, 1));

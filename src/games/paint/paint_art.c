@@ -114,7 +114,7 @@ static void build_floor(void) {
     u16 first = mb_count();
     for (int i = 0; i < OUT_N; i++) vuv(v3(p[i].x, 0.004f, p[i].z), UP, WHITE);
     for (int i = 0; i < OUT_N; i++) mb_tri(ctr, first + (i + 1) % OUT_N, first + i);
-    s_m[M_FLOOR] = mb_end(0);
+    s_m[M_FLOOR] = mb_end();
 
     // inlaid terracotta bands around the fountain
     mb_begin(0);
@@ -133,7 +133,7 @@ static void build_floor(void) {
             mb_quad(a, a + 2, a + 3, a + 1);
         }
     }
-    s_m[M_RING] = mb_end(0);
+    s_m[M_RING] = mb_end();
 }
 
 // upright stone: the texture runs along the wall and up it
@@ -163,7 +163,7 @@ static void build_curb(void) {
                 side_uv(v3(po[j].x, bottom, po[j].z), noj, side, next));
         along = next;
     }
-    s_m[M_CURB] = mb_end(0);
+    s_m[M_CURB] = mb_end();
 }
 
 // a thin wire along an arc from angle a0 to a1 round c, in the plane of u and v
@@ -200,7 +200,7 @@ static void build_fountain(void) {
     mtx_trs(m, v3(0, 1.0f, 0), 0, v3(0.4f, 0.1f, 0.4f)); mb_sphere(m, 16, 6, dk);
     mtx_trs(m, v3(0, 1.2f, 0), 0, v3(0.13f, 0.38f, 0.13f)); mb_cylinder(m, 12, false, lt);
     mtx_trs(m, v3(0, 1.6f, 0), 0, v3(0.17f, 0.17f, 0.17f)); mb_sphere(m, 12, 8, lt);
-    s_m[M_FOUNTAIN] = mb_end(0);
+    s_m[M_FOUNTAIN] = mb_end();
     // each pool darkens toward its rim, where it is deepest in shade
     mb_begin(0);
     static const float POOL[2][3] = {{0.45f, 0.2f, 1.42f}, {1.26f, 0.12f, 0.64f}};
@@ -220,7 +220,7 @@ static void build_fountain(void) {
                 mb_quad(q, q + 1, q + S + 2, q + S + 1);
             }
     }
-    s_m[M_WATER] = mb_end(0);
+    s_m[M_WATER] = mb_end();
 }
 
 static void build_planter(void) {
@@ -229,7 +229,7 @@ static void build_planter(void) {
     mtx_trs(m, v3(0, 0.3f, 0), 0, v3(1, 1, 1)); mb_rounded_box(m, v3(1.46f, 0.6f, 1.46f), 0.1f, 3, TERRACOTTA);
     mtx_trs(m, v3(0, 0.62f, 0), 0, v3(1, 1, 1)); mb_rounded_box(m, v3(1.58f, 0.14f, 1.58f), 0.06f, 3, rgb(236, 158, 112));
     mtx_trs(m, v3(0, 0.66f, 0), 0, v3(1.32f, 0.1f, 1.32f)); mb_box(m, rgb(112, 78, 56));
-    s_m[M_PLANTER] = mb_end(0);
+    s_m[M_PLANTER] = mb_end();
     // shrub clusters with flowers, one flower palette per planter
     static const u32 petals[4][2] = {{0xff8fb8, 0xffffff}, {0xffd84a, 0xff7a5c}, {0xb98cff, 0xffffff}, {0xff6b6b, 0xffe0a0}};
     for (int v = 0; v < 4; v++) {
@@ -250,7 +250,7 @@ static void build_planter(void) {
             mtx_trs(m, v3(cosf(a) * (rad + 0.03f), y + 0.02f, sinf(a) * (rad + 0.03f)), 0, v3(0.035f, 0.035f, 0.035f));
             mb_sphere(m, 5, 3, rgb(255, 226, 90));
         }
-        s_m[M_SHRUB0 + v] = mb_end(0);
+        s_m[M_SHRUB0 + v] = mb_end();
     }
 }
 
@@ -275,7 +275,7 @@ static void build_crate(void) {
     // diagonal braces on the two faces the camera sees most
     mtx_trs_local(m, v3(0, s * 0.5f, e), v3(0, 0, 0.785f), v3(s * 1.12f, w * 0.8f, 0.05f)); mb_box(m, WOOD_DARK);
     mtx_trs_local(m, v3(e, s * 0.5f, 0), v3(0, 1.5708f, -0.785f), v3(s * 1.12f, w * 0.8f, 0.05f)); mb_box(m, WOOD_DARK);
-    s_m[M_CRATE] = mb_end(0);
+    s_m[M_CRATE] = mb_end();
 }
 
 static void build_bench(void) {
@@ -293,7 +293,7 @@ static void build_bench(void) {
         mtx_trs(m, v3(k * 0.88f, 0.48f, -0.02f), 0, v3(0.09f, 0.06f, 0.6f)); mb_box(m, IRON);
         mtx_trs_local(m, v3(k * 0.88f, 0.7f, -0.33f), v3(-0.18f, 0, 0), v3(0.08f, 0.52f, 0.05f)); mb_box(m, IRON);
     }
-    s_m[M_BENCH] = mb_end(0);
+    s_m[M_BENCH] = mb_end();
 }
 
 static void build_lamp(void) {
@@ -304,15 +304,15 @@ static void build_lamp(void) {
     mtx_trs(m, v3(0, 0.2f, 0), 0, v3(0.065f, 2.6f, 0.065f)); mb_cylinder(m, 10, false, IRON);
     mtx_trs(m, v3(0, 2.78f, 0), 0, v3(1, 1, 1)); mb_torus(m, 0.13f, 0.035f, 12, 5, IRON);
     mtx_trs(m, v3(0, 3.18f, 0), 0, v3(0.2f, 0.16f, 0.2f)); mb_cone(m, 12, true, IRON);
-    s_m[M_LAMP] = mb_end(0);
+    s_m[M_LAMP] = mb_end();
     mb_begin(0);
     mtx_trs(m, v3(0, 3.0f, 0), 0, v3(0.21f, 0.24f, 0.21f)); mb_sphere(m, 14, 10, rgb(255, 246, 214));
-    s_m[M_GLOBE] = mb_end(0);
+    s_m[M_GLOBE] = mb_end();
     mb_begin(0);
     mtx_trs(m, v3(0, 0, 0), 0, v3(0.14f, 0.16f, 0.14f)); mb_cylinder(m, 10, true, IRON);
     mtx_trs(m, v3(0, 0.1f, 0), 0, v3(0.055f, 2.55f, 0.055f)); mb_cylinder(m, 8, false, IRON);
     mtx_trs(m, v3(0, 2.68f, 0), 0, v3(0.1f, 0.1f, 0.1f)); mb_sphere(m, 10, 6, rgb(255, 214, 90));
-    s_m[M_POST] = mb_end(0);
+    s_m[M_POST] = mb_end();
 }
 
 // one bunting span along +x, string at y = 0, sagging between two posts
@@ -341,7 +341,7 @@ static void build_bunting(void) {
         if (k) { mb_quad(prev_b, b, a, prev_a); mb_quad(prev_a, a, b, prev_b); }
         prev_a = a; prev_b = b;
     }
-    s_m[M_BUNTING] = mb_end(0);
+    s_m[M_BUNTING] = mb_end();
 }
 
 static void build_cans(void) {
@@ -356,7 +356,7 @@ static void build_cans(void) {
         // a drip running down the side
         mtx_trs(m, v3(0.2f, 0.3f, 0.12f), 0, v3(0.06f, 0.1f, 0.06f)); mb_capsule(m, 0.5f, 0.6f, 8, paint);
         wire(v3(0, 0.33f, 0), v3(1, 0, 0), v3_norm(v3(0, -0.62f, 0.78f)), 0.262f, 0, PI_F, 0.012f, rgb(120, 128, 140));
-        s_m[M_CAN0 + c] = mb_end(0);
+        s_m[M_CAN0 + c] = mb_end();
         // spilled puddle on the ground: an irregular blob
         mb_begin(0);
         Rng r = {0x77 + c * 31};
@@ -376,7 +376,7 @@ static void build_cans(void) {
                 u16 q = k * (S + 1) + s;
                 mb_quad(q, q + 1, q + S + 2, q + S + 1);
             }
-        s_m[M_PUDDLE0 + c] = mb_end(0);
+        s_m[M_PUDDLE0 + c] = mb_end();
     }
 }
 
@@ -386,11 +386,11 @@ static void build_bombs(void) {
     mtx_trs(m, v3(0, 0, 0), 0, v3(0.27f, 0.25f, 0.27f)); mb_sphere(m, 14, 10, WHITE);
     mtx_trs(m, v3(0, 0.22f, 0), 0, v3(0.07f, 0.08f, 0.07f)); mb_cone(m, 8, false, WHITE);
     mtx_trs(m, v3(0, 0.32f, 0), 0, v3(0.06f, 0.05f, 0.06f)); mb_sphere(m, 8, 5, WHITE);
-    s_m[M_BOMB] = mb_end(0);
+    s_m[M_BOMB] = mb_end();
     mb_begin(0);
     mtx_trs(m, v3(0, 0, 0), 0, v3(1, 1, 1)); mb_torus(m, 0.27f, 0.045f, 20, 6, rgb(255, 214, 64));
     mtx_trs_euler(m, v3(0, 0, 0), v3(1.5708f, 0, 0), v3(1, 1, 1)); mb_torus(m, 0.27f, 0.035f, 20, 6, rgb(255, 255, 255));
-    s_m[M_BAND] = mb_end(0);
+    s_m[M_BAND] = mb_end();
 }
 
 // a round bar between two points
@@ -407,7 +407,7 @@ static void build_rollers(void) {
     // held roller: body along local x in front of the peb, handle up to its hands
     mb_begin(0);
     mtx_trs_local(m, v3(-0.78f, 0.19f, 0.78f), v3(0, 0, -1.5708f), v3(0.19f, 1.56f, 0.19f)); mb_cylinder(m, 18, true, WHITE);
-    s_m[M_ROLLER_BODY] = mb_end(0);
+    s_m[M_ROLLER_BODY] = mb_end();
     mb_begin(0);
     GXColor metal = rgb(200, 206, 216);
     // axle through the sleeve, a bent arm round its right end, then the pole up to the hands
@@ -417,7 +417,7 @@ static void build_rollers(void) {
     rod(b, c, 0.04f, metal);
     rod(c, v3_lerp(c, d, 0.45f), 0.045f, metal);
     rod(v3_lerp(c, d, 0.42f), d, 0.065f, rgb(60, 70, 90));
-    s_m[M_ROLLER_HANDLE] = mb_end(0);
+    s_m[M_ROLLER_HANDLE] = mb_end();
     // pickup icon: a chunky roller on its handle
     mb_begin(0);
     mtx_trs_local(m, v3(-0.38f, 0.3f, 0), v3(0, 0, -1.5708f), v3(0.19f, 0.76f, 0.19f)); mb_cylinder(m, 18, true, rgb(250, 250, 246));
@@ -427,7 +427,7 @@ static void build_rollers(void) {
     rod(v3(0.48f, 0.02f, 0), v3(0, -0.02f, 0), 0.03f, metal);
     rod(v3(0, 0, 0), v3(0, -0.2f, 0), 0.03f, metal);
     rod(v3(0, -0.16f, 0), v3(0, -0.56f, 0), 0.07f, rgb(54, 104, 224));
-    s_m[M_PK_ROLLER] = mb_end(0);
+    s_m[M_PK_ROLLER] = mb_end();
     // pickup icon: a running shoe
     mb_begin(0);
     mtx_trs(m, v3(0, -0.16f, 0), 0, v3(1, 1, 1)); mb_rounded_box(m, v3(0.36f, 0.1f, 0.7f), 0.05f, 3, WHITE);
@@ -437,13 +437,13 @@ static void build_rollers(void) {
     for (int k = 0; k < 3; k++) {
         mtx_trs(m, v3(0, 0.12f, 0.02f + k * 0.08f), 0, v3(0.2f, 0.025f, 0.03f)); mb_box(m, WHITE);
     }
-    s_m[M_PK_SNEAKER] = mb_end(0);
+    s_m[M_PK_SNEAKER] = mb_end();
     // a brush for the decorations
     mb_begin(0);
     mtx_trs(m, v3(0, 0, 0), 0, v3(0.05f, 0.7f, 0.05f)); mb_cylinder(m, 8, true, WOOD);
     mtx_trs(m, v3(0, 0.7f, 0), 0, v3(0.07f, 0.1f, 0.07f)); mb_cylinder(m, 8, false, rgb(200, 206, 216));
     mtx_trs(m, v3(0, 0.8f, 0), 0, v3(0.08f, 0.16f, 0.06f)); mb_cone(m, 8, false, rgb(250, 82, 78));
-    s_m[M_BRUSH] = mb_end(0);
+    s_m[M_BRUSH] = mb_end();
 }
 
 void art_init(void) {

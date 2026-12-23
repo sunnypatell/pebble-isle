@@ -118,7 +118,7 @@ static Mesh* build_sail(GXColor main, GXColor accent) {
         V3 nb = v3_scale(n, -1);
         quad_uv(t0, top0, top1, t1, nb, nb, nb, nb, uv, nb, color_scale(accent, 0.85f));
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 static void tube(V3 a, V3 b, float r, int seg, GXColor c) {
@@ -144,7 +144,7 @@ static Mesh* build_frame(void) {
     tube(v3(0, 0.26f, 0.16f), KINGPOST, 0.026f, 6, CARBON);
     for (int s = -1; s <= 1; s += 2) tube(v3(0, 0.06f, 0.16f), v3(s * GL_BAR_W, bar.y, bar.z), 0.026f, 8, ALLOY);
     tube(v3(-GL_BAR_W - 0.05f, bar.y, bar.z), v3(GL_BAR_W + 0.05f, bar.y, bar.z), 0.026f, 8, CARBON);
-    return mb_end(0);
+    return mb_end();
 }
 
 // torus around the y axis built slice by slice so the finish hoop gets crisp checker blocks
@@ -168,7 +168,7 @@ static Mesh* build_checker_torus(float R, float r, int blocks, int slices, int s
             mb_tri(b0, b1, a1);
         }
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // a cut-metal star. the facets carry their own light and shade, so it reads as gold from any side
@@ -191,7 +191,7 @@ static Mesh* build_star(void) {
             else mb_tri(a0, a2, a1);
         }
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 static void build_textures(void) {
@@ -241,7 +241,7 @@ void gl_render_init(void) {
     }
     s_frame = build_frame();
     static const u8 SEG[4][2] = {{72, 12}, {44, 8}, {28, 6}, {18, 4}};
-    for (int i = 0; i < 4; i++) { mb_begin(0); mb_torus(NULL, 1.0f, 0.055f, SEG[i][0], SEG[i][1], WHITE); s_ring[i] = mb_end(0); }
+    for (int i = 0; i < 4; i++) { mb_begin(0); mb_torus(NULL, 1.0f, 0.055f, SEG[i][0], SEG[i][1], WHITE); s_ring[i] = mb_end(); }
     s_ring_fin[0] = build_checker_torus(1.0f, 0.07f, 36, 2, 10);
     s_ring_fin[1] = build_checker_torus(1.0f, 0.07f, 36, 1, 6);
     s_star = build_star();

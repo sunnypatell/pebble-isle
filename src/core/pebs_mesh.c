@@ -95,7 +95,7 @@ Mesh* pb_end(void) {
         mb_vert_uv(v->p, v3_norm(v3_scale(n, 1e4f)), v->c, v->u, v->v);
     }
     for (int i = 0; i < s_nst; i++) mb_tri(s_st[i * 3], s_st[i * 3 + 1], s_st[i * 3 + 2]);
-    return mb_end(0);
+    return mb_end();
 }
 
 // ------------------------------------------------------------------ head
@@ -338,13 +338,13 @@ static void build_head(void) {
     }
     mb_begin(0);
     mb_sphere(NULL, 10, 7, WHITE);
-    g_pm.blob = mb_end(0);
+    g_pm.blob = mb_end();
     mb_begin(0);
     u16 a = mb_vert(v3(0, 0, 0), v3(0, 0, 1), WHITE);
     u16 b = mb_vert(v3(0, 0, 0), v3(0, 0, 1), WHITE);
     u16 c = mb_vert(v3(0, 0, 0), v3(0, 0, 1), WHITE);
     mb_tri(a, b, c);
-    g_pm.dummy = mb_end(0);
+    g_pm.dummy = mb_end();
 }
 
 // ------------------------------------------------------------------ facial hair

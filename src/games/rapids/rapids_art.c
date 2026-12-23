@@ -319,7 +319,7 @@ static void build_rock(int v, int mossy) {
             u16 a = (u16)(base + j * (U + 1) + i), b = (u16)(a + 1), c = (u16)(a + U + 2), d = (u16)(a + U + 1);
             mb_quad(a, d, c, b);
         }
-    s_rock[v][mossy] = mb_end(0);
+    s_rock[v][mossy] = mb_end();
 }
 
 static float tube_x(float a) { float c = cosf(a); return 0.68f * signf(c) * powf(fabsf(c), 0.78f); }
@@ -355,7 +355,7 @@ static Mesh* build_tube(int NA, int NT, bool thwarts) {
         mtx_trs_local(m, v3(-0.6f, 0.2f, k ? -0.32f : 0.3f), v3(0, 0, -PI_F * 0.5f), v3(0.12f, 1.2f, 0.12f));
         mb_cylinder(m, 8, false, color_scale(WHITE, 0.92f));
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // a cloth panel one unit wide hanging from y = 0; v picks the pattern, u how often it repeats
@@ -383,7 +383,7 @@ static void build_ghost_crew(void) {
         mtx_trs_local(m, blade, v3(0, 0, 0.9f * s), v3(0.2f, 0.4f, 0.05f));
         mb_box(m, WHITE);
     }
-    s_ghost_crew = mb_end(0);
+    s_ghost_crew = mb_end();
 }
 
 static Mesh* build_banner(float repeats, float v0, float drop, float sag) {
@@ -394,7 +394,7 @@ static Mesh* build_banner(float repeats, float v0, float drop, float sag) {
         mb_vert_uv(v3(x - 0.5f, y - drop, 0), v3(0, 0, -1), WHITE, x * repeats, v0 + 0.49f);
     }
     for (int k = 0; k < 8; k++) mb_quad((u16)(k * 2), (u16)(k * 2 + 1), (u16)(k * 2 + 3), (u16)(k * 2 + 2));
-    return mb_end(0);
+    return mb_end();
 }
 
 #define PADDLE_LEN 1.22f
@@ -432,13 +432,13 @@ static void build_raft(void) {
             u16 a = (u16)(rb + i * 3 + j), b = (u16)(rb + i * 3 + (j + 1) % 3), c = (u16)(rb + (i + 1) * 3 + (j + 1) % 3), d = (u16)(rb + (i + 1) * 3 + j);
             mb_quad(a, b, c, d);
         }
-    s_floor = mb_end(0);
+    s_floor = mb_end();
     // a lid over the well, drawn into the depth buffer only: the river never shows inside a raft
     mb_begin(0);
     c0 = mb_vert(v3(0, 0.3f, 0), v3(0, 1, 0), WHITE);
     for (int i = 0; i <= NA; i++) mb_vert(v3(tube_x(TAU_F * i / NA), 0.3f + 0.1f * powf(fabsf(tube_z(TAU_F * i / NA)) / 1.14f, 3.0f), tube_z(TAU_F * i / NA)), v3(0, 1, 0), WHITE);
     for (int i = 0; i < NA; i++) mb_tri(c0, (u16)(c0 + 2 + i), (u16)(c0 + 1 + i));
-    s_lid = mb_end(0);
+    s_lid = mb_end();
     // paddle: black shaft with a t-grip, the blade separate so it can carry the crew colour
     mb_begin(0);
     Mtx m;
@@ -446,13 +446,13 @@ static void build_raft(void) {
     mb_cylinder(m, 6, false, rgb(58, 62, 70));
     mtx_trs_local(m, v3(0, PADDLE_LEN - 0.01f, 0), v3(0, 0, 0), v3(0.12f, 0.042f, 0.045f));
     mb_box(m, rgb(58, 62, 70));
-    s_shaft = mb_end(0);
+    s_shaft = mb_end();
     mb_begin(0);
     mtx_trs_local(m, v3(0, 0.19f, 0), v3(0, 0, 0), v3(0.19f, 0.38f, 0.024f));
     mb_box(m, WHITE);
     mtx_trs_local(m, v3(0, 0.02f, 0), v3(0, 0, 0), v3(0.14f, 0.05f, 0.026f));
     mb_box(m, WHITE);
-    s_blade = mb_end(0);
+    s_blade = mb_end();
     // gate pole (striped) with a float at its foot, and the banner strip
     mb_begin(0);
     for (int k = 0; k < 6; k++) {
@@ -461,7 +461,7 @@ static void build_raft(void) {
     }
     mtx_trs_local(m, v3(0, 0.05f, 0), v3(0, 0, 0), v3(0.32f, 0.22f, 0.32f));
     mb_sphere(m, 10, 6, rgb(244, 120, 40));
-    s_pole = mb_end(0);
+    s_pole = mb_end();
     // gates average four metres across and hang one panel a crew, arrows as wide as they are tall
     s_banner = build_banner(1.7f / g_nraft, 0.0f, 0.6f, 0.05f);
     s_finish = build_banner(5.0f, 0.5f, 0.92f, 0.4f);
@@ -471,7 +471,7 @@ static void build_raft(void) {
     mb_sphere(m, 10, 6, rgb(240, 236, 228));
     mtx_trs_local(m, v3(0, 0.12f, 0), v3(0, 0, 0), v3(0.225f, 0.06f, 0.225f));
     mb_cylinder(m, 10, false, rgb(214, 52, 58));
-    s_buoy = mb_end(0);
+    s_buoy = mb_end();
     // a fallen log along +x, one unit long and stretched to size: root plate at x = 0, broken off at x = 1
     mb_begin(0);
     static const float LX[] = {0, 0.02f, 0.05f, 0.1f, 0.2f, 0.36f, 0.52f, 0.68f, 0.84f, 1.0f};
@@ -505,7 +505,7 @@ static void build_raft(void) {
         mtx_trs_local(m, v3(k ? 0.72f : 0.4f, 0.6f, k ? -0.35f : 0.4f), v3(k ? -0.8f : 0.7f, 0, 0), v3(0.013f, k ? 0.62f : 0.8f, 0.3f));
         mb_cylinder(m, 7, true, rgb(176, 144, 106));
     }
-    s_log = mb_end(0);
+    s_log = mb_end();
     // overhanging tree: trunk out of the bank, arching over the water (local +x reaches over)
     mb_begin(0);
     const int TR = 8;
@@ -524,7 +524,7 @@ static void build_raft(void) {
             u16 a = (u16)(i * 7 + j), b = (u16)(a + 1), c = (u16)(a + 8), d = (u16)(a + 7);
             mb_quad(a, b, c, d);
         }
-    s_trunk = mb_end(0);
+    s_trunk = mb_end();
     // a curtain of leaves hanging along the reach
     mb_begin(0);
     for (int k = 0; k < 36; k++) {
@@ -540,7 +540,7 @@ static void build_raft(void) {
         mb_vert_uv(v3_add(v3_sub(c, ax), v3(0, -h, 0.2f)), v3(0, 1, 0), col, 0, 1);
         mb_quad(b, (u16)(b + 1), (u16)(b + 2), (u16)(b + 3));
     }
-    s_leaves = mb_end(0);
+    s_leaves = mb_end();
     // fern: a crown of fronds that rise, arch over and hang at the tips
     mb_begin(0);
     for (int k = 0; k < 8; k++) {
@@ -558,7 +558,7 @@ static void build_raft(void) {
             mb_quad(a, (u16)(a + 1), (u16)(a + 3), (u16)(a + 2));
         }
     }
-    s_fern = mb_end(0);
+    s_fern = mb_end();
     // light beam: three crossed vertical cards (unit radius, unit height, top at y = 1)
     mb_begin(0);
     for (int k = 0; k < 3; k++) {
@@ -571,7 +571,7 @@ static void build_raft(void) {
         mb_vert_uv(v3(-ax.x * 1.5f, 0, -ax.z * 1.5f), v3(0, 1, 0), WHITE, 0, 1);
         mb_quad(b, (u16)(b + 1), (u16)(b + 2), (u16)(b + 3));
     }
-    s_beam = mb_end(0);
+    s_beam = mb_end();
 }
 
 // ---------------------------------------------------------------- scenery placement

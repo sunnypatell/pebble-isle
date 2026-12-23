@@ -108,7 +108,7 @@ static void build_dome_lo(void) {
             u16 a = r * (SEG + 1) + k, b = a + SEG + 1;
             mb_quad(a, a + 1, b + 1, b);
         }
-    s_dome_lo = mb_end(0);
+    s_dome_lo = mb_end();
 }
 
 static void build_dome(void) {
@@ -123,7 +123,7 @@ static void build_dome(void) {
             u16 a = r * (DOME_SEG + 1) + k, b = a + DOME_SEG + 1;
             mb_quad(a, a + 1, b + 1, b);
         }
-    s_dome = mb_end(0);
+    s_dome = mb_end();
     for (int w = 0; w < 6; w++) {
         mb_begin(0);
         for (int v = 0; v < s_dome->nverts; v++) mb_vert(v3(0, 0, 0), v3(0, 1, 0), WHITE);
@@ -132,7 +132,7 @@ static void build_dome(void) {
                 u16 a = r * (DOME_SEG + 1) + k, b = a + DOME_SEG + 1;
                 mb_quad(a, a + 1, b + 1, b);
             }
-        Mesh* m = s_wedge[w] = mb_end(0);
+        Mesh* m = s_wedge[w] = mb_end();
         free(m->pos); free(m->nrm); free(m->clr);
         m->pos = s_dome->pos; m->nrm = s_dome->nrm; m->clr = s_dome->clr;
     }
@@ -174,7 +174,7 @@ static void build_stars(void) {
         u16 b = i * 4;
         mb_quad(b, b + 1, b + 2, b + 3);
     }
-    s_stars = mb_end(0);
+    s_stars = mb_end();
 }
 
 // a cloud is a cluster of chunky low-poly puffs sitting on a flat-ish base
@@ -305,7 +305,7 @@ static void make_bank_tex(void) {
         u16 a = i * 2;
         mb_quad(a, a + 1, a + 3, a + 2);
     }
-    s_bank = mb_end(0);
+    s_bank = mb_end();
 }
 
 static void build_clouds(void) {
@@ -330,7 +330,7 @@ static void build_gulls(void) {
     mtx_trs(m, v3(0, 0.08f, 0.36f), 0, v3(0.13f, 0.13f, 0.14f)); mb_sphere(m, 5, 4, white);
     mtx_trs_euler(m, v3(0, 0.07f, 0.48f), v3(PI_F * 0.5f, 0, 0), v3(0.035f, 0.13f, 0.035f)); mb_cone(m, 4, false, beak);
     mtx_trs_euler(m, v3(0, 0.02f, -0.45f), v3(-PI_F * 0.5f, 0, 0), v3(0.1f, 0.18f, 0.04f)); mb_cone(m, 3, false, grey);
-    s_gull_body = mb_end(0);
+    s_gull_body = mb_end();
     // wings run along local +x (right) or -x (left): a broad inner panel and a swept dark-tipped hand
     for (int side = 0; side < 2; side++) {
         float sx = side ? -1.0f : 1.0f;
@@ -338,7 +338,7 @@ static void build_gulls(void) {
         mtx_trs_euler(m, v3(sx * 0.38f, 0, 0), v3(0, 0, sx * 0.05f), v3(0.76f, 0.035f, 0.34f)); mb_box(m, white);
         mtx_trs_euler(m, v3(sx * 1.0f, 0.03f, -0.06f), v3(0, sx * 0.28f, -sx * 0.12f), v3(0.56f, 0.03f, 0.22f)); mb_box(m, grey);
         mtx_trs_euler(m, v3(sx * 1.32f, 0.06f, -0.14f), v3(0, sx * 0.45f, -sx * 0.15f), v3(0.2f, 0.025f, 0.12f)); mb_box(m, dark);
-        s_gull_wing[side] = mb_end(0);
+        s_gull_wing[side] = mb_end();
     }
 }
 
@@ -381,7 +381,7 @@ static void build_cirrus(void) {
             u16 a = j * (G + 1) + i;
             mb_quad(a, a + G + 1, a + G + 2, a + 1);
         }
-    s_cirrus = mb_end(0);
+    s_cirrus = mb_end();
 }
 
 static void draw_cirrus(V3 eye, float R) {

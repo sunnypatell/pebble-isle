@@ -155,15 +155,15 @@ static void build_deck(void) {
     };
     mb_begin(0);
     sweep(NULL, 0, 0, step, ARRAY_LEN(step), 16);
-    s_base = mb_end(0);
+    s_base = mb_end();
     mb_begin(0);
     lid(NULL, 0, 0, DECK_R, STAGE_FLOOR, 16, WHITE, WHITE, 1 / 2.56f);
-    s_deck = mb_end(0);
+    s_deck = mb_end();
     mb_begin(0);
     Mtx m;
     mtx_trs(m, v3(0, 0.105f, 0), 0, v3(1, 1, 1));
     mb_torus(m, 3.815f, 0.022f, 64, 6, WHITE);
-    s_ring = mb_end(0);
+    s_ring = mb_end();
 }
 
 // ---------------------------------------------------------------- blocks
@@ -175,11 +175,11 @@ static void build_blocks(void) {
     const Ring body[] = {{0.12f, 0, foot}, {0.12f, 0.22f, low}, {0.12f, 1, WHITE}};
     mb_begin(0);
     sweep(NULL, HALF, HALF, body, ARRAY_LEN(body), 5);
-    s_body = mb_end(0);
+    s_body = mb_end();
     mb_begin(0);
     const Ring column[] = {{CUP_COLUMN - 0.03f, 0, foot}, {CUP_COLUMN - 0.03f, 0.22f, low}, {CUP_COLUMN - 0.03f, 1, WHITE}};
     sweep(NULL, 0, 0, column, ARRAY_LEN(column), 8);
-    s_column = mb_end(0);
+    s_column = mb_end();
     for (int i = 0; i <= METALS; i++) {
         // the last one tops the cup's round column
         bool round = i == METALS;
@@ -192,7 +192,7 @@ static void build_blocks(void) {
         mb_begin(0);
         sweep(NULL, half, half, cap, ARRAY_LEN(cap), round ? 8 : 5);
         lid(NULL, half, half, r + 0.068f, -0.006f, round ? 8 : 5, rgb(226, 230, 240), rgb(248, 249, 252), 0);
-        *(round ? &s_column_cap : &s_cap[i]) = mb_end(0);
+        *(round ? &s_column_cap : &s_cap[i]) = mb_end();
     }
     // number plates: a bevelled metal frame round a dark face, turned to look out of the block
     for (int i = 0; i < METALS; i++) {
@@ -204,7 +204,7 @@ static void build_blocks(void) {
         mb_begin(0);
         sweep(m, hx, hz, frame, ARRAY_LEN(frame), 4);
         lid(m, hx, hz, r - 0.036f, 0.012f, 4, rgb(48, 62, 88), rgb(17, 23, 37), 0);
-        s_plate[i] = mb_end(0);
+        s_plate[i] = mb_end();
     }
     // stands in for a peb in the stage's one soft shadow
     mb_begin(0);
@@ -212,7 +212,7 @@ static void build_blocks(void) {
     mb_capsule(NULL, 0.24f, 0.3f, 8, WHITE);
     mtx_trs(m, v3(0, 0.98f, 0), 0, v3(0.34f, 0.32f, 0.34f));
     mb_sphere(m, 8, 6, WHITE);
-    s_figure = mb_end(0);
+    s_figure = mb_end();
 }
 
 // ---------------------------------------------------------------- the cup
@@ -279,7 +279,7 @@ static void build_cup(void) {
         sweep(m, 0.148f, 0.038f, tag, ARRAY_LEN(tag), 2);
         lid(m, 0.148f, 0.038f, 0.006f, 0.01f, 2, rgb(255, 232, 150), rgb(240, 184, 62), 0);
     }
-    s_plinth = mb_end(0);
+    s_plinth = mb_end();
     const Ring cup[] = {
         {0.158f, 0.17f, g}, {0.166f, 0.182f, g}, {0.156f, 0.2f, g}, {0.108f, 0.222f, g}, {0.062f, 0.252f, g}, {0.04f, 0.295f, g}, {0.036f, 0.338f, g},
         {0.036f, 0.338f, g}, {0.058f, 0.35f, g}, {0.071f, 0.374f, g}, {0.058f, 0.398f, g}, {0.038f, 0.41f, g},
@@ -295,7 +295,7 @@ static void build_cup(void) {
         mtx_trs_local(m, v3(0, 0.695f, s ? -0.233f : 0.233f), v3(0.13f, s ? PI_F : 0, 0), v3(1, 1, 1));
         star(m, 0.098f, 0.03f);
     }
-    s_cup = mb_end(0);
+    s_cup = mb_end();
 }
 
 static void build(void) {

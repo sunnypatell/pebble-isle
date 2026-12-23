@@ -108,7 +108,7 @@ static Mesh* chunk_lod(SeaChunk* c, int k) {
             for (int e = 0; e < np; e++) mb_tri(SV_(k / 2, k / 2), per[e], per[(e + 1) % np]);
 #undef SV_
         }
-    Mesh* l = mb_end(0);
+    Mesh* l = mb_end();
     if (l->nverts && c->m->nverts) {
         free(l->pos); free(l->nrm); free(l->clr);
         l->pos = c->m->pos; l->nrm = c->m->nrm; l->clr = c->m->clr;
@@ -170,7 +170,7 @@ static void build_near_chunk(int k) {
                     u16 a = j * SCV + i, b = a + SCV;
                     mb_quad(a, b, b + 1, a + 1);
                 }
-            c->m = mb_end(0);
+            c->m = mb_end();
             c->live = c->m->ntris > 0;
             c->box = WBOX_EMPTY;
             wr_box_add(&c->box, c->m, 0.4f);
@@ -205,7 +205,7 @@ static void build_far(void) {
             }
             far_quad(a, b, v3_scale(b, K), v3_scale(a, K));
         }
-        s_far[side] = mb_end(0);
+        s_far[side] = mb_end();
         s_far_box[side] = WBOX_EMPTY;
         wr_box_add(&s_far_box[side], s_far[side], 0.1f);
     }
@@ -223,7 +223,7 @@ static void build_far(void) {
             }
             far_quad(a, b, v3_scale(b, K), v3_scale(a, K));
         }
-    s_far_lo = mb_end(0);
+    s_far_lo = mb_end();
 }
 
 // marching triangles over the terrain grid at sea level: one foam point per crossed edge
@@ -372,7 +372,7 @@ static void foam_cell(const Seg* segs, int nseg, int c) {
                 mb_quad(a, a + 1, b + 1, b);
             }
         }
-        m[q] = mb_end(0);
+        m[q] = mb_end();
         wr_box_add(&fc->box, m[q], 4.5f);
         if (!m[q]->nverts) continue;
         if (!fc->pos) { fc->pos = m[q]->pos; fc->clr = m[q]->clr; continue; }
@@ -664,7 +664,7 @@ static void build_river(void) {
             u16 q = k * 5 + a;
             mb_quad(q, q + 5, q + 6, q + 1);
         }
-    s_river = mb_end(0);
+    s_river = mb_end();
     // waterfall: march back from the pool until the cliff tops out, then hang a ribbon over it
     V3 head = v3(g_river[0].x, 0, g_river[0].z);
     V3 back = v3_norm(v3(g_river[0].x - g_river[1].x, 0, g_river[0].z - g_river[1].z));
@@ -711,8 +711,8 @@ static void build_river(void) {
                 u16 a = k * C + c;
                 mb_quad(a, a + C, a + C + 1, a + 1);
             }
-        if (layer) s_fall_back = mb_end(0);
-        else s_fall = mb_end(0);
+        if (layer) s_fall_back = mb_end();
+        else s_fall = mb_end();
     }
     {
         static u8 px[64 * 64 * 4];

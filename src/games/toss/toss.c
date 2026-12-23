@@ -632,7 +632,7 @@ static Mesh* build_tiki(const TikiPal* p) {
         }
         ell(V(0, top + 0.04f, -rz * 0.9f - 0.01f), ZERO, V(0.04f, 0.04f, 0.025f), 6, 4, p->crown[1]);
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_crack(int level) {
@@ -648,7 +648,7 @@ static Mesh* build_crack(int level) {
         V3 e[] = {{0.17f, 0.2f, z + 0.03f}, {0.12f, 0.1f, z + 0.01f}, {0.15f, -0.02f, z + 0.02f}};
         for (int i = 0; i < 2; i++) seg_box(e[i], e[i + 1], 0.018f, c);
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // a painted wooden mallard decoy, built facing +x
@@ -668,7 +668,7 @@ static Mesh* build_duck(bool gold) {
         box(V(-0.06f, 0.04f, s * 0.225f), V(0.1f, 0.03f, 0.01f), gold ? rgb(255, 240, 180) : rgb(52, 90, 170));
         ell(V(0.31f, 0.3f, s * 0.095f), ZERO, V(0.022f, 0.024f, 0.02f), 6, 4, rgb(20, 20, 24));
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 // a tin shooting-gallery fish, built facing +x
@@ -685,7 +685,7 @@ static Mesh* build_fish(bool gold) {
         ell(V(0.215f, 0.035f, s * 0.082f), ZERO, V(0.022f, 0.026f, 0.014f), 6, 4, rgb(20, 20, 24));
         ell(V(0.03f, -0.07f, s * 0.07f), V(0, 0, -0.5f), V(0.08f, 0.03f, 0.016f), 6, 3, fin);
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_puffer(void) {
@@ -706,7 +706,7 @@ static Mesh* build_puffer(void) {
         ell(V(s * 0.27f, -0.03f, 0), V(0, 0, s * 0.6f), V(0.09f, 0.05f, 0.025f), 6, 4, spike);
     }
     mb_torus(XF(V(0, -0.08f, -0.24f), V(-PI_F * 0.5f, 0, 0), ONE), 0.035f, 0.015f, 8, 4, rgb(200, 70, 60));
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_lamp(void) {
@@ -718,7 +718,7 @@ static Mesh* build_lamp(void) {
     mb_cylinder(XF(V(0, 0.33f, 0), ZERO, V(0.135f, 0.02f, 0.135f)), 10, true, C_BRASS);
     mb_cylinder(XF(V(0, -0.34f, 0), ZERO, V(0.11f, 0.07f, 0.11f)), 10, true, cap);
     mb_cone(XF(V(0, -0.34f, 0), V(PI_F, 0, 0), V(0.045f, 0.16f, 0.045f)), 6, true, C_BRASS);
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_wedge(void) {
@@ -747,7 +747,7 @@ static Mesh* build_wedge(void) {
         mb_quad(mb_vert(V(r0 * cosf(a0), r0 * sinf(a0), z), ZERO, C_BRASS), mb_vert(V(r0 * cosf(a1), r0 * sinf(a1), z), ZERO, C_BRASS),
                 mb_vert(V(r1 * cosf(a1), r1 * sinf(a1), z), ZERO, C_BRASS), mb_vert(V(r1 * cosf(a0), r1 * sinf(a0), z), ZERO, C_BRASS));
     }
-    return mb_end(0);
+    return mb_end();
 }
 
 static Mesh* build_star(void) {
@@ -761,7 +761,7 @@ static Mesh* build_star(void) {
         mb_vert(v3_add(ctr, V(cosf(a) * r, sinf(a) * r, 0)), V(0, 0, -1), c);
     }
     for (int i = 0; i < 10; i++) mb_tri(cv, first + i + 1, first + i);
-    return mb_end(0);
+    return mb_end();
 }
 
 static float wave_top(int i, int n, float top, float amp, float humps, float phase) {
@@ -879,7 +879,7 @@ static void build_booth(void) {
         for (int k = 0; k < 4; k++) mb_cylinder(XF(V(s * 6.4f, -3.0f, -2.5f + k * 3.2f), ZERO, V(0.2f, 3.0f, 0.2f)), 8, false, C_WALNUT);
         for (int k = 0; k < 3; k++) mb_cylinder(XF(V(s * 7.6f, -3.0f, 1.9f + k * 1.7f), ZERO, V(0.17f, 3.0f, 0.17f)), 8, false, C_WALNUT);
     }
-    s_m_floor = mb_end(0);
+    s_m_floor = mb_end();
 
     mb_begin(MB_FLAT);
     board(V(0, COUNTER_H - 0.045f, COUNTER_Z), V(11.6f, 0.09f, 0.5f), C_TEAK3, true);
@@ -894,7 +894,7 @@ static void build_booth(void) {
             board(V(s * TIER_X(t), TIER_TOP(t) * 0.5f, 3.6f), V(0.75f, TIER_TOP(t), 4.2f), t ? C_TEAK2 : C_TEAK3, true);
     }
     mb_cylinder(XF(V(-4.9f, COUNTER_H, COUNTER_Z), ZERO, V(0.13f, 0.03f, 0.13f)), 10, true, C_WALNUT);
-    s_m_wood = mb_end(0);
+    s_m_wood = mb_end();
 
     // posts, beams and poles: plain walnut, the grain only reads on broad faces
     mb_begin(MB_FLAT);
@@ -910,7 +910,7 @@ static void build_booth(void) {
     box(V(0, WHEEL_Y * 0.5f, WHEEL_Z + 0.24f), V(0.18f, WHEEL_Y, 0.14f), C_WALNUT);
     box(V(0, BEAM_Y, LAMP_Z), V(BOOTH_HW * 2 + 0.5f, 0.18f, 0.18f), C_WALNUT);
     box(V(0, VAL_TOP + 0.12f, FRONT_Z), V(BOOTH_HW * 2 + 0.6f, 0.26f, 0.28f), C_WALNUT);
-    s_m_frame = mb_end(0);
+    s_m_frame = mb_end();
 
     // canvas valance: navy and cream stripes
     mb_begin(0);
@@ -920,7 +920,7 @@ static void build_booth(void) {
         float x = vx0 - (i + 0.5f) * vw;
         box(V(x, (VAL_TOP + VAL_BOT) * 0.5f, FRONT_Z - 0.17f), V(vw + 0.002f, VAL_TOP - VAL_BOT, 0.04f), (i & 1) ? C_CREAM : C_NAVY);
     }
-    s_m_canvas = mb_end(0);
+    s_m_canvas = mb_end();
 
     // painted panels and brass fittings
     mb_begin(0);
@@ -947,18 +947,18 @@ static void build_booth(void) {
         board(V(s * (BOOTH_HW - 0.07f), SIDE_H * 0.9f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.02f, 0.03f, BOARD_Z - FRONT_Z - 0.4f), C_BRASS, false);
     }
     mb_hemisphere(XF(V(-4.9f, COUNTER_H + 0.03f, COUNTER_Z), ZERO, V(0.1f, 0.1f, 0.1f)), 10, 4, C_BRASS);
-    s_m_paint = mb_end(0);
+    s_m_paint = mb_end();
 
     mb_begin(MB_FLAT);
     for (int s = -1; s <= 1; s += 2) boathouse(s);
-    s_m_house = mb_end(0);
+    s_m_house = mb_end();
 
     mb_begin(MB_FLAT);
     wave_panel(RISER_B_TOP - 0.02f, WAVE_B1_TOP - 0.06f, 0.12f, 7, 0.0f, WAVE_B1_Z, C_SEA1, C_SEA2);
-    s_m_wave[0] = mb_end(0);
+    s_m_wave[0] = mb_end();
     mb_begin(MB_FLAT);
     wave_panel(RISER_B_TOP - 0.02f, WAVE_B2_TOP - 0.06f, 0.13f, 6, 0.4f, WAVE_B2_Z, C_SEA2, rgb(60, 140, 164));
-    s_m_wave[1] = mb_end(0);
+    s_m_wave[1] = mb_end();
 
     // contact shadows wherever something meets the deck or a riser
     mb_begin(0);
@@ -979,7 +979,7 @@ static void build_booth(void) {
     ao_quad(V(w, FLOOR_Y, BOARD_A_Z - 0.05f), V(-w, FLOOR_Y, BOARD_A_Z - 0.05f), V(0, 0.2f, 0), 0.35f);
     ao_quad(V(w, FLOOR_Y, RISER_B_Z0 - 0.03f), V(-w, FLOOR_Y, RISER_B_Z0 - 0.03f), V(0, 0.25f, 0), 0.35f);
     ao_quad(V(w, RISER_B_TOP - 0.03f, RISER_B_Z0 - 0.03f), V(-w, RISER_B_TOP - 0.03f, RISER_B_Z0 - 0.03f), V(0, -0.2f, 0), 0.3f);
-    s_m_ao = mb_end(0);
+    s_m_ao = mb_end();
 
     s_nbulb = 0;
     mb_begin(0);
@@ -997,7 +997,7 @@ static void build_booth(void) {
         float a = i * TAU_F / 16;
         bulb(V(cosf(a) * (WHEEL_R + 0.095f), WHEEL_Y + sinf(a) * (WHEEL_R + 0.095f), WHEEL_Z - 0.07f), 2);
     }
-    s_m_lights = mb_end(0);
+    s_m_lights = mb_end();
 }
 
 static void build_meshes(void) {
@@ -1020,7 +1020,7 @@ static void build_meshes(void) {
     s_m_crack[1] = build_crack(1);
     mb_begin(0);
     mb_cylinder(XF(V(0, -1.2f, 0.02f), ZERO, V(0.04f, 0.95f, 0.04f)), 6, false, C_WALNUT);
-    s_m_stick = mb_end(0);
+    s_m_stick = mb_end();
     s_m_duck[0] = build_duck(false);
     s_m_duck[1] = build_duck(true);
     s_m_fish[0] = build_fish(false);
@@ -1029,20 +1029,20 @@ static void build_meshes(void) {
     s_m_lamp = build_lamp();
     mb_begin(0);
     box(V(0, -0.5f, 0), V(0.016f, 1, 0.016f), rgb(40, 32, 30));
-    s_m_string = mb_end(0);
+    s_m_string = mb_end();
     s_m_wedge = build_wedge();
     s_m_star = build_star();
     mb_begin(0);
     mb_cylinder(XF(V(0, 0, -0.02f), V(-PI_F * 0.5f, 0, 0), V(0.31f, 0.12f, 0.31f)), 24, true, C_WALNUT);
     mb_cylinder(XF(V(0, 0, -0.14f), V(-PI_F * 0.5f, 0, 0), V(0.22f, 0.04f, 0.22f)), 24, true, C_BRASS);
     ell(V(0, 0, -0.19f), ZERO, V(0.075f, 0.075f, 0.05f), 10, 6, C_CREAM);
-    s_m_hub = mb_end(0);
+    s_m_hub = mb_end();
     // the wheel turns in front of a dark backboard, so a knocked-out wedge leaves a clear gap
     mb_begin(0);
     mb_cylinder(XF(V(0, 0, 0.12f), V(-PI_F * 0.5f, 0, 0), V(WHEEL_R + 0.05f, 0.05f, WHEEL_R + 0.05f)), 32, true, rgb(62, 40, 30));
     mb_torus(XF(V(0, 0, 0.02f), V(-PI_F * 0.5f, 0, 0), ONE), WHEEL_R + 0.045f, 0.045f, 40, 6, C_WALNUT);
     mb_torus(XF(V(0, 0, -0.03f), V(-PI_F * 0.5f, 0, 0), ONE), WHEEL_R + 0.095f, 0.022f, 40, 5, C_BRASS);
-    s_m_rim = mb_end(0);
+    s_m_rim = mb_end();
 
     mb_begin(MB_FLAT);
     ell(ZERO, ZERO, V(COCO_R, COCO_R * 0.96f, COCO_R), 9, 6, rgb(118, 76, 44));
@@ -1050,26 +1050,26 @@ static void build_meshes(void) {
         float a = i * TAU_F / 3;
         ell(V(cosf(a) * 0.035f, COCO_R * 0.93f, sinf(a) * 0.035f), ZERO, V(0.022f, 0.012f, 0.022f), 4, 2, rgb(54, 32, 20));
     }
-    s_m_coco = mb_end(0);
+    s_m_coco = mb_end();
     mb_begin(0);
     // a painted stripe hugging the shell
     mb_cylinder(XF(V(0, -0.022f, 0), ZERO, V(COCO_R * 1.02f, 0.044f, COCO_R * 1.02f)), 18, false, WHITE);
-    s_m_band = mb_end(0);
+    s_m_band = mb_end();
     mb_begin(MB_FLAT);
     mb_hemisphere(XF(ZERO, ZERO, V(COCO_R, COCO_R, COCO_R)), 9, 3, rgb(118, 76, 44));
     mb_disc(XF(V(0, 0.002f, 0), V(PI_F, 0, 0), V(COCO_R * 0.97f, 1, COCO_R * 0.97f)), 9, rgb(250, 246, 234));
     mb_disc(XF(V(0, 0.004f, 0), ZERO, V(COCO_R * 0.97f, 1, COCO_R * 0.97f)), 9, rgb(250, 246, 234));
-    s_m_half = mb_end(0);
+    s_m_half = mb_end();
     mb_begin(MB_FLAT);
     mb_sphere(NULL, 4, 2, WHITE);
-    s_m_chunk = mb_end(0);
+    s_m_chunk = mb_end();
     mb_begin(MB_FLAT);
     box(ZERO, V(0.4f, 0.4f, 1.6f), WHITE);
-    s_m_splinter = mb_end(0);
+    s_m_splinter = mb_end();
     mb_begin(0);
     box(V(0, 0.015f, 0), V(1.1f, 0.03f, 0.8f), WHITE);
     box(V(0, 0.032f, 0), V(0.96f, 0.006f, 0.66f), rgb(225, 225, 225));
-    s_m_mat = mb_end(0);
+    s_m_mat = mb_end();
     mb_begin(0);
     mb_cylinder(XF(ZERO, ZERO, V(0.19f, 0.15f, 0.19f)), 10, true, rgb(150, 112, 70));
     mb_torus(XF(V(0, 0.15f, 0), ZERO, ONE), 0.19f, 0.025f, 10, 3, C_WALNUT);
@@ -1077,7 +1077,7 @@ static void build_meshes(void) {
         float a = i * 1.7f;
         ell(V(cosf(a) * (i ? 0.09f : 0), 0.17f + (i ? 0 : 0.06f), sinf(a) * (i ? 0.09f : 0)), V(a, 0, 0), V(0.095f, 0.095f, 0.095f), 6, 4, rgb(118, 76, 44));
     }
-    s_m_basket = mb_end(0);
+    s_m_basket = mb_end();
 }
 
 static void free_meshes(void) {

@@ -135,7 +135,7 @@ static void texlab_enter(void) {
     tex_create(&s_leaf, 64, 64, px, GX_TF_RGB5A3, false, true);
     mb_begin(0);
     mb_plane(NULL, 8, 8, WHITE);
-    s_ground = mb_end(0);
+    s_ground = mb_end();
 }
 
 static void texlab_draw(void) {

@@ -735,7 +735,7 @@ static GXColor shoe_color(const Peb* p) {
 static GXColor part_mean(const Mesh* m, GXColor none) {
     if (!m || !m->nverts) return none;
     u32 r = 0, g = 0, b = 0, n = m->nverts;
-    bool packed = m->hull == (f32*)m;
+    bool packed = m->compact;
     for (u32 i = 0; i < n; i++) {
         if (packed) { u16 c = ((const u16*)(const void*)m->clr)[i]; r += (c >> 11) << 3; g += (c >> 5 & 63) << 2; b += (c & 31) << 3; }
         else { r += m->clr[i * 4]; g += m->clr[i * 4 + 1]; b += m->clr[i * 4 + 2]; }
@@ -1032,7 +1032,7 @@ static void build_ferry(void) {
     wb_pole(v3(0, 2.9f, -3.2f), v3(0, 4.4f, -3.3f), 0.38f, 0.34f, 8, white, white, false);
     wb_pole(v3(0, 4.0f, -3.28f), v3(0, 4.45f, -3.3f), 0.35f, 0.345f, 8, red, red, true);
     wb_pole(v3(0, 3.0f, 1.0f), v3(0, 5.2f, 1.0f), 0.05f, 0.04f, 5, white, white, true);
-    s_ferry = mb_end(0);
+    s_ferry = mb_end();
 }
 
 static void sail_tri(V3 a, V3 b, V3 c, GXColor col) {
@@ -1047,7 +1047,7 @@ static void build_yacht(void) {
     GXColor sail = rgb(246, 244, 236);
     sail_tri(v3(0, 1.55f, 0.48f), v3(0, 6.0f, 0.46f), v3(0, 1.45f, -1.95f), sail);
     sail_tri(v3(0, 5.4f, 0.52f), v3(0, 0.75f, 2.25f), v3(0, 1.25f, 0.6f), color_scale(sail, 0.97f));
-    s_yacht = mb_end(0);
+    s_yacht = mb_end();
 }
 
 static void build_fisher(void) {
@@ -1072,7 +1072,7 @@ static void build_fisher(void) {
         mb_sphere(m, 5, 3, orange);
     }
     wb_box(v3(0.55f, 0.72f, -1.2f), v3(0.5f, 0.5f, 0.6f), 0, rgb(70, 96, 120));
-    s_fisher = mb_end(0);
+    s_fisher = mb_end();
 }
 
 static void find_fish_spots(void) {
@@ -1129,7 +1129,7 @@ static void build_towels_at(int tod) {
             else mb_quad(v0, v3_, v2, v1);
         }
     }
-    s_towels[tod] = mb_end(0);
+    s_towels[tod] = mb_end();
 }
 
 static void build_towels(void) {
@@ -1330,7 +1330,7 @@ static Dyn* dyn_new(Tpl* t, int count, GXColor (*rolecol)(int role)) {
         for (int k = 0; k < t->nt; k++) mb_tri(base + t->idx[k * 3], base + t->idx[k * 3 + 1], base + t->idx[k * 3 + 2]);
         d->nslot++;
     }
-    d->m = mb_end(0);
+    d->m = mb_end();
     d->ntris = (int)d->m->ntris;
     return d;
 }
@@ -4045,7 +4045,7 @@ static void lab_scene(const Camera* c, int mode) {
                 wb_box(v3(0, 0.86f, s * 2.24f), v3(2.4f, 0.12f, 0.1f), 0, rim);
                 for (int t = -1; t <= 1; t += 2) wb_box(v3(s * 1.0f, 0.38f, t * 1.9f), v3(0.12f, 0.76f, 0.12f), 0, leg);
             }
-            s_lab_table = mb_end(0);
+            s_lab_table = mb_end();
         }
         Mtx m;
         V3 e = g_spot[SPOT_PIER_END];
