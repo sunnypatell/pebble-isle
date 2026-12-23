@@ -294,10 +294,13 @@ static void villa(V3 p, float yaw, float W, float D, int floors, int style) {
     }
     float rise = minf(W, D) * 0.36f;
     hip_roof(xf, W, D, H + 0.08f, rise, 0.38f, wb_vary(ROOFS[(style / 2) % 3], (u32)style * 77, 0.05f));
+    wo_house(mtx_apply(xf, v3(0, H + 0.08f, 0)), W + 0.5f, D + 0.5f, yaw, rise);
+    if (floors == 2) wo_house(mtx_apply(xf, v3(0, fh + 0.86f, D * 0.5f + 0.45f)), W * 0.62f, 0.9f, yaw, 0);
     // chimney through the back slope
     if (floors == 2 || style % 3 == 2) {
         wb_box_xf(xf, v3(W * 0.26f, H + rise * 0.55f + 0.3f, -D * 0.18f), v3(0.55f, rise + 0.9f, 0.55f), 0, color_scale(wall, 0.92f));
         wb_box_xf(xf, v3(W * 0.26f, H + rise * 1.05f + 0.78f, -D * 0.18f), v3(0.72f, 0.12f, 0.72f), 0, rgb(96, 92, 90));
+        wo_house(mtx_apply(xf, v3(W * 0.26f, H + rise * 1.05f + 0.84f, -D * 0.18f)), 0.72f, 0.72f, yaw, 0);
     }
     if (!g_wb_lod) {
         // striped canvas awning over the door
@@ -367,6 +370,8 @@ static void cafe(V3 p, float yaw) {
     else wp_add_glass(g, v3(2.4f, 1.0f, 0.04f), yaw);
     door(xf, v3(1.7f, 0.12f, D * 0.5f - 0.2f), WOOD_D);
     hip_roof(xf, W, D, H + 0.08f, 1.1f, 0.35f, TERRACOTTA);
+    wo_house(mtx_apply(xf, v3(0, H + 0.08f, -0.1f)), W + 0.5f, D + 0.5f, yaw, 1.1f);
+    wo_house(mtx_apply(xf, v3(0, H - 0.2f, D * 0.5f + 0.4f)), W - 0.3f, 1.2f, yaw, 0);
     // striped awning sloping over the counter
     for (int i = 0; i < 9; i++) {
         Mtx l, m;
@@ -396,6 +401,7 @@ static void market_stall(V3 p, float yaw) {
         return;
     }
     GXColor wood = rgb(168, 126, 88);
+    wo_house(mtx_apply(xf, v3(0, 2.75f, 0)), 3.5f, 2.3f, yaw, 0);
     // a stone pad levels the stall on the slope; posts stand on it
     wb_box_xf(xf, v3(0, -(y - low) * 0.5f + 0.02f, 0), v3(3.3f, y - low + 0.25f, 2.3f), 0, rgb(176, 168, 156));
     for (int sx = -1; sx <= 1; sx += 2)
@@ -452,6 +458,8 @@ static void kiosk(V3 p, float yaw) {
     }
     hip_roof(xf, 3.0f, 2.4f, 2.48f, 0.9f, 0.25f, ROOFS[0]);
     wb_box_xf(xf, v3(0, 3.6f, 1.1f), v3(1.6f, 0.4f, 0.08f), 0, CANVAS[0]);
+    wo_house(mtx_apply(xf, v3(0, 2.48f, 0)), 3.4f, 2.8f, yaw, 0.9f);
+    wo_house(mtx_apply(xf, v3(0, 2.4f, 1.6f)), 3.0f, 1.0f, yaw, 0);
 }
 
 static void boathouse(V3 p, float yaw) {
@@ -472,6 +480,7 @@ static void boathouse(V3 p, float yaw) {
     wb_box_xf(xf, v3(0, 2.55f, 1.96f), v3(2.7f, 0.14f, 0.12f), 0, rgb(236, 232, 224));
     hip_roof(xf, 4.4f, 3.8f, 2.8f, 1.2f, 0.35f, ROOFS[2]);
     wb_box_xf(xf, v3(0, 3.0f, 2.25f), v3(2.0f, 0.42f, 0.08f), 0, CANVAS[0]);
+    wo_house(mtx_apply(xf, v3(0, 2.8f, 0)), 4.8f, 4.2f, yaw, 1.2f);
 }
 
 int wb_town_count(void) { return ARRAY_LEN(B) + 2; }
@@ -554,6 +563,9 @@ void wb_build_lighthouse(V3* lamp_pos) {
     mtx_trs(l, v3(0, -0.4f, 0), 0, v3(2.6f, 1.0f, 2.6f)); mtx_mul(m, xf, l);
     wb_frustum(m, 1.04f, 1.0f, 18, color_scale(stone, 0.9f), stone, true);
     float h0 = 0.6f, H = 11.0f, rb = 2.0f, rt = 1.35f;
+    wo_tube(v3_add(b, v3(0, h0, 0)), v3_add(b, v3(0, h0 + H, 0)), rb, rt, 1);
+    wo_tube(v3_add(b, v3(0, h0 + H + 0.4f, 0)), v3_add(b, v3(0, h0 + H + 0.4f, 0)), 1.9f, 1.9f, 1);
+    wo_tube(v3_add(b, v3(0, h0 + H + 1.0f, 0)), v3_add(b, v3(0, h0 + H + 2.2f, 0)), 1.15f, 1.15f, 1);
     mtx_trs(l, v3(0, h0, 0), 0, v3(1, H - 1.2f, 1)); mtx_mul(m, xf, l);
     wb_frustum(m, rb, lerpf(rb, rt, (H - 1.2f) / H), 18, white, white, false);
     mtx_trs(l, v3(0, h0 + H - 1.2f, 0), 0, v3(1, 1.2f, 1)); mtx_mul(m, xf, l);
@@ -769,6 +781,8 @@ void wb_build_bridge(void) {
         for (int k = 0; k < 6; k++) wb_beam(wb_bridge_at(e0, e1, rise, k / 6.0f), wb_bridge_at(e0, e1, rise, (k + 1) / 6.0f), 2.0f, 0.2f, plank);
         return;
     }
+    V3 mid = v3_lerp(e0, e1, 0.5f);
+    wo_house(v3(mid.x, wb_bridge_at(e0, e1, rise, 0.3f).y + 0.9f, mid.z), 1.9f, len * 0.7f, atan2f(dir.x, dir.z), 0);
     const int N = g_wb_lod ? 8 : 10;
     V3 deck[11], line[11];
     for (int k = 0; k <= N; k++) deck[k] = v3_sub(wb_bridge_at(e0, e1, rise, (float)k / N), v3(0, 0.1f, 0));
@@ -833,6 +847,11 @@ void wb_build_hotel(void) {
     }
     wb_box_xf(xf, v3(0, -0.6f, 0), v3(W + 0.6f, 1.4f, D + 0.6f), 0, rgb(176, 168, 156));
     wb_box_xf(xf, v3(0, fh * floors * 0.5f, 0), v3(W, fh * floors, D), 0, wall);
+    // walls and parapet, balconies, lobby canopy, top floor, pergola
+    static const float SHAPE[5][5] = {{0, 0, 12.4f, 6.4f, 10.9f}, {0, 3.5f, 11.3f, 1.0f, 8.5f}, {0, 3.9f, 6.0f, 1.8f, 2.4f},
+                                      {-2.16f, -0.4f, 7.1f, 4.1f, 13.2f}, {4.15f, 0.6f, 2.9f, 2.6f, 13.0f}};
+    for (int k = 0; k < ARRAY_LEN(SHAPE); k++)
+        wo_house(mtx_apply(xf, v3(SHAPE[k][0], SHAPE[k][4], SHAPE[k][1])), SHAPE[k][2], SHAPE[k][3], PI_F * 0.5f, 0);
     for (int f = 0; f <= floors; f++) wb_box_xf(xf, v3(0, f * fh, 0), v3(W + 0.12f, 0.16f, D + 0.12f), 0, trim);
     // ground floor: glazed lobby with a canopy
     V3 g = mtx_apply(xf, v3(0, 1.15f, D * 0.5f + (g_wb_lod ? 0.01f : 0.05f)));
@@ -955,6 +974,8 @@ void wb_build_marina(void) {
         (void)post;
         return;
     }
+    wo_house(v3(-28, 1.42f, 32.2f), 13.2f, 2.6f, 0, 0);
+    wo_house(v3(-28, 0.51f, 40.5f), 2.0f, 14.2f, 0, 0);
     // stone quay along the north shore
     wb_box(v3(-28, 0.5f, 32.2f), v3(13, 1.6f, 2.4f), 0, quay);
     wb_box(v3(-28, 1.36f, 32.2f), v3(13.2f, 0.12f, 2.6f), 0, rgb(200, 194, 182));

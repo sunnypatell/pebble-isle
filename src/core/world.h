@@ -93,6 +93,13 @@ int   world_surface(float x, float z);
 // 1 in full sun (hills, buildings, trees and props all cast into it)
 float world_shade(float x, float z);
 
+// ---- solid things ----
+// how far p is from the nearest building or big rock (negative inside), and the way out of it in n (may be
+// NULL). looks no further than WORLD_SOLID_REACH and returns that when nothing is nearer. the ground and the
+// decks belong to world_island_height; trees, posts and small props are no obstacle
+#define WORLD_SOLID_REACH 4.0f
+float world_solid_dist(V3 p, V3* n);
+
 // sliced world_init for loading screens: does at most a few ms of work per call and returns
 // true once the island is ready. world_init is a loop over it
 bool  world_init_step(void);

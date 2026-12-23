@@ -166,6 +166,11 @@ static inline void wsm_lit(const WLight* w, V3 n, float sh, float face, float* o
     wsm_lit_k(w, smoothstep(-0.3f, 0.6f, v3_dot(n, w->to_sun)), 0.84f + 0.16f * n.y, sh, face, out);
 }
 
+// ---- solid things (world_solid.c), added by the builders of the full-detail meshes ----
+void  wo_house(V3 eaves, float w, float d, float yaw, float roof);   // from the ground up to the eaves, then a hip roof this high
+void  wo_tube(V3 a, V3 b, float ra, float rb, float wide);           // round from a to b, wide times as thick along world x
+void  wo_index(void);                   // once everything is in
+
 // ---- sea (world_sea.c) ----
 void  ws_update(void);
 void  ws_draw(float level);
@@ -190,6 +195,7 @@ void  wp_add_glass(V3 c, V3 size, float yaw);   // window glass, lit at night
 void  wp_add_core(V3 c, V3 size, float yaw);    // lantern glass
 int   wp_props_in_circle(float x, float z, float r);
 int   wp_casters(WCaster* out, int max);
+void  wp_solids(void);                  // the big rocks among the props
 V3    wp_wake_boat(void);                 // where the circling runabout is now
 
 // ---- the beach set of the title and menu views (world_beach.c) ----

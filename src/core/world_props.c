@@ -1830,19 +1830,25 @@ static void build_emissive(void) {
 // a natural arch off the north-east tip, big enough to glide through: a noisy tube swept along a half ellipse
 static void arch(int RINGS, int SIDES) {
     mb_begin(0);
-    V3 ring[23][13];
+    V3 ring[23][13], from = v3(0, 0, 0);
+    float thick = 0;
     for (int k = 0; k <= RINGS; k++) {
         float t = (float)k / RINGS, th = PI_F * t;
         V3 c = v3(80 + 0.9f * sinf(th * 3), -2.5f + 12.5f * sinf(th), -35.5f - 9.5f * cosf(th));
         V3 tg = v3_norm(v3(0.9f * 3 * cosf(th * 3) * 0.2f, 12.5f * cosf(th), 9.5f * sinf(th)));
         V3 nx = v3(1, 0, 0), ny = v3_norm(v3_cross(tg, nx));
-        float r = lerpf(3.6f, 2.3f, powf(maxf(sinf(th), 0), 0.7f));
+        float r = lerpf(3.6f, 2.3f, powf(maxf(sinf(th), 0), 0.7f)), sum = 0;
         for (int i = 0; i <= SIDES; i++) {
             float a2 = TAU_F * (i % SIDES) / SIDES;
             V3 d = v3_add(v3_scale(nx, cosf(a2) * r * 1.35f), v3_scale(ny, sinf(a2) * r)), q = v3_add(c, d);
             float jit = 1 + 0.2f * wt_noise(q.x * 0.35f + q.y * 0.21f, q.z * 0.35f) + 0.14f * wt_noise(q.x * 0.8f + 9, q.z * 0.7f + q.y * 0.9f);
             ring[k][i] = v3_add(c, v3_scale(d, jit));
+            if (i) sum += r * jit / SIDES;
         }
+        if (k & 1) continue;
+        if (k) wo_tube(from, c, thick, sum, 1.35f);
+        from = c;
+        thick = sum;
     }
     u16 a0 = mb_count();
     for (int k = 0; k <= RINGS; k++)
@@ -1959,8 +1965,10 @@ static void build_landmarks(void) {
     mb_begin(0); wb_build_motorboat(); s_motorboat = mb_end(0);
     arch(22, 12);
     s_arch = bake_end();
+    g_wb_lod = 1;
     arch(16, 8);
     s_arch_far = bake_end();
+    g_wb_lod = 0;
 }
 
 // roof tile texture: rounded barrel courses with a dark lap line under each row
@@ -2461,6 +2469,16 @@ int wp_props_in_circle(float x, float z, float r) {
         if (dx * dx + dz * dz < r * r) n++;
     }
     return n;
+}
+
+void wp_solids(void) {
+    for (int i = 0; i < s_nprops; i++) {
+        const Prop* p = &s_props[i];
+        float s = p->s;
+        V3 at = v3(p->x, p->y, p->z);
+        if (p->kind == P_STACK) wo_tube(v3_add(at, v3(0, -s, 0)), v3_add(at, v3(0, 1.1f * s, 0)), 0.9f * s, 0.75f * s, 1);
+        else if (p->kind == P_ROCK && s > 1.6f) wo_tube(v3_add(at, v3(0, -2 * s, 0)), at, 0.8f * s, 0.8f * s, 1);
+    }
 }
 
 int wp_casters(WCaster* o, int max) {

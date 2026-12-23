@@ -90,6 +90,11 @@ static bool st_casters(void) {
     wsm_casters(casters, s_ncasters);
     return true;
 }
+static bool st_solids(void) {
+    wp_solids();
+    wo_index();
+    return true;
+}
 static bool st_palette(void) {
     apply_palette(TIME_DAY);
     return true;
@@ -110,9 +115,9 @@ static struct {
 
 bool world_init_step(void) {
     static bool (*const JOBS[])(void) = {st_begin,       wt_build_step, ws_build_step, wk_build_step, wp_build_step,
-                                         st_casters,     wsm_terrain_step, st_palette, wsm_bake_step, wt_bake_step,
+                                         st_casters,     st_solids,     wsm_terrain_step, st_palette, wsm_bake_step, wt_bake_step,
                                          st_relight,     wp_bake_step};
-    static const char* const NAMES[] = {"begin", "terrain", "sea", "sky", "props", "casters", "terrain sun", "palette",
+    static const char* const NAMES[] = {"begin", "terrain", "sea", "sky", "props", "casters", "solids", "terrain sun", "palette",
                                         "shadow map", "terrain light", "sea and sky light", "props light"};
     if (s_ready) return true;
     if (!s_init.calls++) s_init.t_start = gettime();
