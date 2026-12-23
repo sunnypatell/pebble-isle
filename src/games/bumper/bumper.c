@@ -15,7 +15,7 @@
 
 #include <stdio.h>
 
-enum { PH_INTRO, PH_CARD, PH_COUNT, PH_PLAY, PH_ROUND_END, PH_WIPE, PH_FINISH, PH_VICTORY, PH_DONE };
+enum { PH_INTRO, PH_CARD, PH_COUNT, PH_PLAY, PH_ROUND_END, PH_WIPE, PH_FINISH, PH_VICTORY };
 
 #define COUNT_DELAY 1.0f
 #define LADDER_LIVES 3
@@ -29,7 +29,7 @@ static int s_round_winner;
 static int s_match_winner;
 static float s_go_t;
 static float s_wipe_t = -1;
-static bool s_awarded, s_ladder_won, s_ladder_over;
+static bool s_awarded, s_ladder_won, s_ladder_over, s_over;
 static float s_confetti_t;
 static int s_start_stage;
 
@@ -237,7 +237,7 @@ static void init(const MatchSetup* setup) {
     s_draws = s_rounds_done = 0;
     s_len_sum = 0;
     s_kos_total = s_saves_total = s_falls_total = s_sudden_rounds = 0;
-    s_deciding = s_comeback = s_ladder_won = s_ladder_over = false;
+    s_deciding = s_comeback = s_ladder_won = s_ladder_over = s_over = false;
     s_lead_changes = 0;
     s_last_leader = -1;
     s_guard_breaks = 0;
@@ -495,7 +495,7 @@ static void reset_match(void) {
     s_lead_changes = 0;
     s_last_leader = -1;
     s_match_winner = s_round_winner = -1;
-    s_ladder_won = s_ladder_over = false;
+    s_ladder_won = s_ladder_over = s_over = false;
     bb.match_over = false;
     if (bb.mode == MODE_LADDER) { bb.stage_idx = s_start_stage; bb.cleared = s_start_stage; bb.lives = LADDER_LIVES; }
     start_round();
@@ -747,14 +747,14 @@ static bool update(void) {
             break;
         case PH_FINISH:
             if (s_pt > 0.9f) bb.timescale = 1;
-            if (s_pt >= PT(s_match_winner >= 0 ? 1.6f : 2.6f)) {
-                s_phase = s_match_winner >= 0 ? PH_VICTORY : PH_DONE;
+            if (s_match_winner < 0) {
+                s_over = s_pt >= PT(2.6f);
+            } else if (s_pt >= PT(1.6f)) {
+                s_phase = PH_VICTORY;
                 s_pt = 0;
                 s_confetti_t = 0;
-                if (s_match_winner >= 0) {
-                    sfx_play(SFX_FANFARE, 1.0f, 1.0f, 0);
-                    bb.cheer_t = 6;
-                }
+                sfx_play(SFX_FANFARE, 1.0f, 1.0f, 0);
+                bb.cheer_t = 6;
             }
             break;
         case PH_VICTORY: {
@@ -764,7 +764,7 @@ static bool update(void) {
                 V3 at = w->state == PS_DECK ? w->pos : v3(w->pos.x, 0, w->pos.z);
                 fx_burst(FX_CONFETTI, bb_world(v3_add(at, v3(rng_range(&bb.rng, -1, 1), 2.6f, rng_range(&bb.rng, -1, 1)))), 16, 5.0f, WHITE, 0.28f);
             }
-            if (s_pt >= PT(3.6f)) s_phase = PH_DONE;
+            s_over = s_pt >= PT(3.6f);
             break;
         }
         default: break;
@@ -775,7 +775,7 @@ static bool update(void) {
     if (s_phase == PH_CARD) cam_mode = CAM_CARD;
     if (s_phase == PH_ROUND_END && s_pt > 0.6f && s_round_winner >= 0 && bb.pl[s_round_winner].state == PS_DECK) { cam_mode = CAM_WINNER; focus = s_round_winner; }
     if (s_phase == PH_FINISH && s_pt > 0.5f && s_match_winner >= 0) { cam_mode = CAM_WINNER; focus = s_match_winner; }
-    if ((s_phase == PH_VICTORY || s_phase == PH_DONE) && s_match_winner >= 0) { cam_mode = CAM_VICTORY; focus = s_match_winner; }
+    if (s_phase == PH_VICTORY) { cam_mode = CAM_VICTORY; focus = s_match_winner; }
     bb_camera_update(DT, focus, cam_mode);
 
     shot_events();
@@ -783,7 +783,7 @@ static bool update(void) {
     invariants();
     digest_frame();
     if (s_logq > 0 && s_logq <= 5) log_match(s_logq++ - 1);
-    if (s_fuzz && s_phase == PH_DONE) {
+    if (s_fuzz && s_over) {
         if (s_fuzz_steps < s_fuzz_target) {
             reset_match();
         } else if (!s_fz_logged) {
@@ -793,7 +793,7 @@ static bool update(void) {
             return false;
         }
     }
-    return s_phase == PH_DONE;
+    return s_over;
 }
 
 // ---------------------------------------------------------------- hud
@@ -831,12 +831,12 @@ static void draw(void) {
     bool hints = first && any_human && (s_phase == PH_COUNT || (s_phase == PH_PLAY && s_go_t < 9.0f));
 
     labels_begin();
-    if (s_phase != PH_VICTORY && s_phase != PH_DONE && s_phase != PH_FINISH && s_phase != PH_CARD) bb_draw_tags(cpu_tag, human_tag, hints);
+    if (s_phase != PH_VICTORY && s_phase != PH_FINISH && s_phase != PH_CARD) bb_draw_tags(cpu_tag, human_tag, hints);
     bb_draw_callouts(hints);
     labels_draw();
     if (s_phase == PH_PLAY) bb_draw_wave_warning();
 
-    bool show_top = s_phase != PH_VICTORY && s_phase != PH_DONE && s_phase != PH_CARD && s_phase != PH_INTRO;
+    bool show_top = s_phase != PH_VICTORY && s_phase != PH_CARD && s_phase != PH_INTRO;
     if (show_top) {
         bb_hud_round_box(s_round, s_target, bb.sudden);
         if (bb.mode == MODE_LADDER) bb_hud_ladder_bar();
@@ -858,7 +858,7 @@ static void draw(void) {
     MatchSetup chips = bb.setup;
     chips.count = bb.n;
     for (int i = 0; i < bb.n; i++) chips.human[i] = bb.setup.human[i] && !bb.pl[i].cpu_hold;
-    if (s_phase != PH_VICTORY && s_phase != PH_DONE && s_phase != PH_CARD && s_phase != PH_INTRO) hud_scores(&chips, labels, mask);
+    if (s_phase != PH_VICTORY && s_phase != PH_CARD && s_phase != PH_INTRO) hud_scores(&chips, labels, mask);
     if (hints) {
         static const char* lines[] = {"[PTR] Point to steer your tube", "[A] Hold, let go in the flash for a power dash",
                                       "[B] Brace right before a hit to counter", "[SHAKE] Spin through a brace"};
@@ -914,7 +914,7 @@ static void draw(void) {
         hud_banner("FINISH", s_pt, rgb(22, 34, 62));
         text_font(FONT_UI);
     }
-    if ((s_phase == PH_VICTORY || s_phase == PH_DONE) && s_match_winner >= 0) bb_hud_victory(s_match_winner, s_pt, s_target);
+    if (s_phase == PH_VICTORY) bb_hud_victory(s_match_winner, s_pt, s_target);
 
     if (s_phase == PH_COUNT || s_phase == PH_PLAY)
         for (int i = 0; i < bb.n; i++) {
