@@ -346,7 +346,7 @@ static void villa(V3 p, float yaw, float W, float D, int floors, int style) {
 }
 
 static void cafe(V3 p, float yaw) {
-    float low = ground_min(p.x, p.z, 3.4f), fy = lerpf(low, ground_max(p.x, p.z, 3.0f), 0.55f) + 0.12f;
+    float low = ground_min(p.x, p.z, 3.4f), fy = low + 0.12f;
     Mtx xf;
     mtx_trs(xf, v3(p.x, fy, p.z), yaw, v3(1, 1, 1));
     float W = 5.2f, D = 3.4f, H = 2.6f;
@@ -513,7 +513,7 @@ int wb_town_casters(WCaster* o, int max, const u16* site) {
             y0 = fy - 1;
         } else if (B[i].kind == 1) {
             W = 5.2f; D = 3.4f; zoff = -0.2f;
-            float fy = ground_max(x, z, 3.0f) + 0.12f;
+            float fy = ground_min(x, z, 3.4f) + 0.12f;
             top = fy + 2.6f + 0.6f;
             y0 = fy - 1;
         } else {

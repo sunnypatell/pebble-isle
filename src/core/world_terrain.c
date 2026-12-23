@@ -167,6 +167,7 @@ static const Flat FLATS[] = {
     {{55.0f, 0.55f, 40.0f}, 2.5f, 5.0f},
     {{-62.0f, 2.9f, 8.0f}, 8.8f, 5.0f},
     {{-46.0f, 3.1f, 30.0f}, 7.6f, 5.0f},
+    {{-19.6f, 3.4f, 0.8f}, 3.4f, 5.0f},   // the cafe and its tables, cut into the foot of the hill
 };
 
 float wt_shape(float x, float z) {

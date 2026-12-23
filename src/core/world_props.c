@@ -1294,8 +1294,8 @@ static void place_landmark_props(void) {
     }
     // cafe tables under parasols in front of the cafe
     for (int i = 0; i < 3; i++) {
-        float a = 1.73f + i * 0.13f;
-        add_prop(P_CAFE, c.x + sinf(a) * 18.0f, c.z + cosf(a) * 18.0f, a, 1, i, 0);
+        float a = 1.79f + i * 0.14f;
+        add_prop(P_CAFE, c.x + sinf(a) * 16.8f, c.z + cosf(a) * 16.8f, a, 1, i, 0);
     }
     // flower beds on the plaza rim
     static const float BEDS[] = {-0.5f, -1.33f, -2.45f};

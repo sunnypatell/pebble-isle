@@ -588,7 +588,7 @@ static void find_furniture(void) {
             float g = o->c.y - 2.1f, yaw = fatan2(x - P.x, z - P.z);
             for (int k = 0; k < 2; k++) {
                 float a = yaw + k * PI_F + 0.5f;
-                seat_add(x + sinf(a) * 0.86f, g + 0.43f, z + cosf(a) * 0.86f, a + PI_F, SK_CAFE, area_of(x, z));
+                seat_add(x + sinf(a) * 0.74f, g + 0.43f, z + cosf(a) * 0.74f, a + PI_F, SK_CAFE, area_of(x, z));
             }
             obs_add(x, z, 1.1f);
         } else if (o->kind == WC_ELLIPSOID && fabsf(o->r - 1.25f) < 0.01f && fabsf(o->ry - 0.3f) < 0.01f) {
