@@ -147,7 +147,6 @@ void aud_init(void);                                 // heavy: pre-renders every
 // (splash sounds first, then music, then the rest). music commands wait until songs exist
 void aud_init_begin(void);
 void aud_init_work(void);
-int  aud_init_done(void);
 int  aud_sfx_ready(int id);
 void aud_render(int16_t* out, int frames);           // consumer thread only
 int  aud_sfx_play(int id, float vol, float pitch, float pan);

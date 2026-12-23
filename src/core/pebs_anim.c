@@ -572,9 +572,6 @@ static void rig_lerp(Rig* out, const Rig* a, const Rig* b, float t) {
 
 #define INST_MAX 96
 static PebInst s_inst[INST_MAX];
-static u32 s_inst_frame;
-
-void inst_frame(void) { s_inst_frame = gfx_frame_count(); }
 
 bool peb_hand_world(const Peb* p, V3 near, int hand, V3* out) {
     u32 fr = gfx_frame_count(), h = peb_hash(p);

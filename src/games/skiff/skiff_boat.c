@@ -40,8 +40,6 @@ float boat_radius(const Boat* b) { return BOAT_R * b->scl; }
 #define DRAG_Q    0.05f
 #define DRAG_L    4.0f
 #define TURN      2.8f
-#define TURRET_R  13.0f
-#define FIRE_CD   0.34f
 #define WAKE_K    9.0f
 #define SHOT_HOT  rgb(255, 118, 44)   // iron from the furnace: it lights itself, so it reads at dusk
 #define DECK_Y    0.24f

@@ -58,7 +58,6 @@ enum { VIEW_LINE, VIEW_HEAD };
 
 enum { BS_OFF, BS_FLY, BS_ROLL, BS_REST };
 enum { SHOT_ROLL, SHOT_LOB, SHOT_DRIVE, SHOT_COUNT };
-enum { SF_DRY, SF_WET, SF_PATH };
 
 typedef struct {
     bool live;                  // on the sand and simulated
@@ -112,7 +111,6 @@ float court_wet(float x, float z);               // 0..1 damp band toward the se
 float court_path(float x, float z);              // 0..1 trodden path across the court
 // the slope at a point, and its rolling deceleration in m/s^2 before speed shaping
 float court_feel(float x, float z, float* gx, float* gz);
-int   court_surface(float x, float z);
 bool  court_inside(float x, float z, float r);   // between the ropes, past the short line, short of the log
 
 void phys_reset(void);

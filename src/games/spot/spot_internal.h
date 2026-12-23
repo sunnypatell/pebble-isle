@@ -14,8 +14,6 @@
 
 #define SPOT_MAX 50
 #define SPOT_PURPLE rgb(176, 108, 255)
-#define SPOT_PURPLE_DARK rgb(92, 48, 168)
-#define SPOT_INK rgb(52, 44, 92)
 #define SPOT_FOV 40.0f
 // the jogging loop: two straights and two half circles, TRACK_LANES lanes wide
 #define TRACK_L 3.3f                       // half a straight

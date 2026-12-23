@@ -753,7 +753,7 @@ static void fence_arc(V3 c, float r, float a0, float a1, float spacing) {
 // ---------------------------------------------------------------- standalone props
 
 static Mesh *s_palm_trunk, *s_palm_crown[2], *s_palm_crown_far, *s_palm_crown_xfar, *s_bush[3], *s_flower_base, *s_flower_petals;
-static Mesh *s_crate, *s_buoy;
+static Mesh* s_buoy;
 static const float PALM_H = 6.2f, PALM_BEND = 0.12f;
 static V3 s_palm_top;
 
@@ -816,7 +816,6 @@ static void build_standalone(void) {
     for (int v = 0; v < 3; v++) { mb_begin(0); bush_geo(id, v, 3 + v, false); s_bush[v] = mb_end(); }
     mb_begin(0); flower_base_geo(id); s_flower_base = mb_end();
     mb_begin(0); flower_petal_geo(id); s_flower_petals = mb_end();
-    mb_begin(0); crate_geo(id); s_crate = mb_end();
     mb_begin(0); buoy_geo(id); s_buoy = mb_end();
 }
 
@@ -837,7 +836,6 @@ void world_draw_flower(Mtx xf, GXColor petals) {
     gfx_draw(s_flower_base, xf, WHITE);
     gfx_draw(s_flower_petals, xf, petals);
 }
-void world_draw_crate(Mtx xf) { gfx_draw(s_crate, xf, WHITE); }
 void world_draw_buoy(Mtx xf, float bob) {
     Mtx l, m;
     mtx_trs_euler(l, v3(0, bob * 0.15f, 0), v3(bob * 0.08f, 0, bob * 0.05f), v3(1, 1, 1));
@@ -2226,8 +2224,6 @@ void wp_update(void) {
 static void draw_static(Mesh* m, Mtx id) {
     if (m && m->ntris && wr_visible(m->center, m->radius)) { gfx_draw_unlit(m, id, WHITE); wr_stat(WS_LANDMARKS, m); }
 }
-
-#define TOWN_NEAR 45.0f
 
 // near, far stand-in and a bare silhouette beyond XFAR
 static void draw_lod3(Mesh* near, Mesh* far, Mesh* xfar, float d, Mtx id) {

@@ -23,11 +23,8 @@ enum { FR_EYE_STYLES = 16, FR_BROW_STYLES = 12, FR_MOUTH_STYLES = 12 };
 #define FR_BLUSH    1
 #define FR_FRECKLES 2
 #define FR_GLASSES  4
-#define FR_MUSTACHE 8
-#define FR_BEARD    16
-#define FR_STUBBLE  32
+#define FR_MOLE_BIT 8
 #define FR_LINES    64
-#define FR_MOLE_BIT 8     // with FR_MUSTACHE gone from specs, its bit marks a mole
 
 typedef struct {
     uint8_t eyes, brows, mouth, extra, face;
@@ -52,14 +49,11 @@ typedef struct {
 #define FR_CELL 16
 
 void fr_clear(FaceTarget* t);
-void fr_face(const FaceSpec* f, FaceTarget* t);
-// the same work in pieces, for spreading a big raster over several frames
+// a whole face in pieces, for spreading a big raster over several frames
 #define FR_FACE_STEPS 6
 void fr_face_step(const FaceSpec* f, FaceTarget* t, int step);
 // one feature group only (studio icons): 0 eyes, 1 brows, 2 mouth
 void fr_part(int kind, const FaceSpec* f, FaceTarget* t);
-// pupil drawn at the window center with transparent surroundings (gaze tiles)
-void fr_pupil(int eye_style, FaceTarget* t, float cx, float cy);
 
 // ---- sprites: single features rendered once at boot, composited on the gpu (pebs_face.c)
 typedef struct {

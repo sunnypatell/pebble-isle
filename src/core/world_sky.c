@@ -547,16 +547,6 @@ static void cloud_sprites(V3 p, float s, int v, GXColor lit, GXColor shade, floa
     }
 }
 
-void wk_cloud_draw(Mtx xf, int variant) {
-    V3 p = v3(xf[0][3], xf[1][3], xf[2][3]);
-    float s = sqrtf(xf[0][0] * xf[0][0] + xf[1][0] * xf[1][0] + xf[2][0] * xf[2][0]);
-    gfx_blend(BLEND_ALPHA);
-    gfx_depth(true, false);
-    cloud_sprites(p, s, variant, g_wp.cloud_lit, g_wp.cloud_shadow, 1.0f);
-    gfx_depth(true, true);
-    gfx_blend(BLEND_OFF);
-}
-
 static void draw_bank(V3 eye, float R) {
     Mtx m;
     mtx_trs(m, eye, 0.7f, v3(R, R, R));

@@ -1099,20 +1099,11 @@ void fr_face_step(const FaceSpec* f, FaceTarget* t, int step) {
     }
 }
 
-void fr_face(const FaceSpec* f, FaceTarget* t) {
-    for (int i = 0; i < FR_FACE_STEPS; i++) fr_face_step(f, t, i);
-}
-
 void fr_part(int kind, const FaceSpec* f, FaceTarget* t) {
     begin(t);
     if (kind == 0) eyes(f);
     else if (kind == 1) brows(f);
     else mouth(f);
-}
-
-void fr_pupil(int style, FaceTarget* t, float cx, float cy) {
-    begin(t);
-    pupil_at(style % FR_EYE_STYLES, cx, cy, 1, NO_SDF);
 }
 
 // ------------------------------------------------------------------ sprites

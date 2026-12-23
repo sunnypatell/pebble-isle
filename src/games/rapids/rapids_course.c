@@ -82,13 +82,7 @@ static const CourseDef COURSES[N_COURSES] = {
       S(SEG_ESTUARY, TH_ESTUARY, 1, 50, 0, 0), END}},
 };
 
-const char* crs_name(int id) { return COURSES[clampi(id, 0, N_COURSES - 1)].name; }
 int crs_tod(int id) { return COURSES[clampi(id, 0, N_COURSES - 1)].tod; }
-const char* crs_note(int id) { return COURSES[clampi(id, 0, N_COURSES - 1)].note; }
-float crs_target(int id, int medal) {
-    const CourseDef* c = &COURSES[clampi(id, 0, N_COURSES - 1)];
-    return medal >= 2 ? c->gold : medal == 1 ? c->silver : c->bronze;
-}
 
 // ---------------------------------------------------------------- noise
 

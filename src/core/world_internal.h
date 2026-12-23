@@ -12,7 +12,6 @@
 #define WT_N      96                    // cells per side
 #define WT_X0     (-84.0f)              // grid covers [WT_X0, WT_X0 + WT_N * WT_CELL]
 
-#define PLAZA_R   14.0f
 #define PLAZA_PAVE_R 15.2f              // paving disc incl. curb
 #define LH_TERRACE_R 6.5f
 #define LH_TOWER_R 2.0f
@@ -182,7 +181,6 @@ float ws_wave(float x, float z);        // height of the drawn surface over sea 
 void  wk_bake(void);
 void  wk_update(void);
 void  wk_draw(void);
-void  wk_cloud_draw(Mtx xf, int variant);
 GXColor wk_sky_color(V3 d);             // the dome's colour in a direction
 
 // ---- props (world_props.c) ----

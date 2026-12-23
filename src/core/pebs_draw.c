@@ -12,23 +12,10 @@ static int dl_indices(const Mesh* m, u16* out, int max);
 static int s_desc = -1, s_mat = -1;   // vertex layout and material currently loaded
 static bool s_gloss_on;
 #define GLOSS 0.25f
-static u32 s_tris, s_draws, s_tris_last, s_draws_last, s_frame = 0xffffffffu;
-
-static void frame_check(void) {
-    u32 f = gfx_frame_count();
-    if (f == s_frame) return;
-    s_frame = f;
-    s_tris_last = s_tris; s_draws_last = s_draws;
-    s_tris = s_draws = 0;
-}
-
-u32 pebs_tris_last_frame(void) { frame_check(); return s_tris_last; }
-u32 pebs_draws_last_frame(void) { frame_check(); return s_draws_last; }
 
 // loads the toon channels, the sun, the ramp and the gloss lobe through gfx_draw once; the
 // materials below then only swap tev stages
 void lean_begin(void) {
-    frame_check();
     Mtx id;
     mtx_identity(id);
     gfx_view_mtx(s_view);
@@ -510,8 +497,6 @@ static void bind_slots(void* pos, void* nrm, void* clr, bool i8) {
 static void call(void* dl, u32 size, u32 ntris) {
     GX_CallDispList(dl, size);
     gfx_count(ntris, 1);
-    s_tris += ntris;
-    s_draws++;
 }
 
 void lean_pair(const PairMesh* p, Mtx a, Mtx b, GXColor tint) {

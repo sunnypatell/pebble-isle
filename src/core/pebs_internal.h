@@ -180,12 +180,10 @@ typedef struct PebInst {
     float charge_prev, release_t;
     V3    head_prev, head_vel;
     V3    spring, spring_v;
-    float t_prev;
     V3    hand_w[2];          // where each hand was last drawn, world space
     u32   hand_frame;
 } PebInst;
 PebInst* inst_get(const Peb* p, u32 hash, V3 wpos);
-void inst_frame(void);
 u32 peb_hash(const Peb* p);
 
 // ---- faces (pebs_face.c)
@@ -223,8 +221,6 @@ void lean_textured(int tex, bool sheen);  // one tint times an HT_* texture; the
 void lean_inks(const GXColor c[4], int finish);   // skinned bodies: four colours picked by the vertex masks
 void lean_end(void);
 void lean_skin(const Mesh* m, Mtx* w, int n);
-u32 pebs_tris_last_frame(void);
-u32 pebs_draws_last_frame(void);
 
 // ---- memory (pebs_draw.c): checked, zeroed, counted
 void* pebs_alloc(u32 size, u32 align);

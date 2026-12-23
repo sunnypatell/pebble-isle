@@ -150,5 +150,3 @@ const Scene* devrun_scene(const GameDef* g, const MatchSetup* s) {
     s_setup = *s;
     return &scene_devrun;
 }
-
-void devrun_start(const GameDef* g, const MatchSetup* s) { app_goto(devrun_scene(g, s)); }

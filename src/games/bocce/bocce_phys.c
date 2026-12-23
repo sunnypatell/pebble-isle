@@ -120,12 +120,6 @@ float court_feel(float x, float z, float* gx, float* gz) {
     return lerpf(lerpf(g[0].drag, g[1].drag, fx), lerpf(n[0].drag, n[1].drag, fx), fz);
 }
 
-int court_surface(float x, float z) {
-    if (court_wet(x, z) > 0.5f) return SF_WET;
-    if (court_path(x, z) > 0.5f) return SF_PATH;
-    return SF_DRY;
-}
-
 bool court_inside(float x, float z, float r) {
     return fabsf(x) <= COURT_HW && z >= SHORT_Z && z + r <= LOG_Z;
 }

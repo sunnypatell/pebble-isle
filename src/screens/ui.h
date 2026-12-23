@@ -35,7 +35,6 @@
 #define UI_ACCENT     rgb(41, 182, 236)
 #define UI_ACCENT_LT  rgb(96, 206, 247)
 #define UI_ACCENT_DK  rgb(12, 128, 188)
-#define UI_FOCUS      UI_ACCENT
 #define UI_GOLD       rgb(246, 186, 40)
 #define UI_GOLD_DARK  rgb(196, 132, 12)
 #define UI_RED        rgb(228, 70, 70)

@@ -1030,7 +1030,6 @@ void aud_init_work(void) {
     s_init_done = 1;
 }
 
-int aud_init_done(void) { return s_init_done; }
 
 void aud_init(void) {
     aud_init_begin();

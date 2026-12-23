@@ -84,12 +84,9 @@ typedef struct {
     float eddy;                     // 0..1 inside an eddy
 } Flow;
 
-const char* crs_name(int id);
 int   crs_tod(int id);
 extern float g_crs_heading;          // initial heading of the river, chosen against the sun
-const char* crs_note(int id);
 void  crs_build(int id);
-float crs_target(int id, int medal);   // 0 bronze, 1 silver, 2 gold
 // course coordinates of a world point; hint is a sample index kept by the caller
 void  crs_project(float x, float z, int* hint, float* s, float* d);
 void  crs_sample(float s, CSample* out);          // interpolated
