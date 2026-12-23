@@ -1886,14 +1886,20 @@ static void build_landmarks(void) {
     // the sweeping beam: two long cones fading out along their length
     mb_begin(0);
     for (int s = -1; s <= 1; s += 2) {
-        const int seg = 10;
-        u16 apex = mb_count();
-        for (int i = 0; i <= seg; i++) {
-            float a = TAU_F * i / seg;
-            mb_vert(v3(0, 0, 0), v3(0, 1, 0), rgba(255, 255, 255, 70));
-            mb_vert(v3(cosf(a) * 2.6f, sinf(a) * 2.6f - 3.0f, s * 55.0f), v3(0, 1, 0), rgba(255, 255, 255, 0));
-        }
-        for (int i = 0; i < seg; i++) mb_tri(apex + i * 2, apex + i * 2 + 1, apex + i * 2 + 3);
+        // square falloff: a straight one still shows where the cone ends
+        const int seg = 10, rings = 4;
+        u16 b = mb_count();
+        for (int k = 0; k <= rings; k++)
+            for (int i = 0; i <= seg; i++) {
+                float a = TAU_F * i / seg, t = (float)k / rings;
+                mb_vert(v3(cosf(a) * 2.6f * t, (sinf(a) * 2.6f - 3.0f) * t, s * 55.0f * t), v3(0, 1, 0), rgba(255, 255, 255, (u8)(70 * (1 - t) * (1 - t))));
+            }
+        for (int k = 0; k < rings; k++)
+            for (int i = 0; i < seg; i++) {
+                u16 q = b + k * (seg + 1) + i;
+                if (k) mb_quad(q, q + seg + 1, q + seg + 2, q + 1);
+                else mb_tri(q, q + seg + 1, q + seg + 2);
+            }
     }
     s_beam = mb_end(0);
     mb_begin(0); wb_build_pier(); s_pier = bake_end();
