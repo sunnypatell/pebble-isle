@@ -69,6 +69,7 @@ static void shut_down(void) {
     VIDEO_WaitVSync();
     input_rumble_stop();
     if (s_cur->leave) s_cur->leave();
+    audio_set_volume(0, 0);          // a match turns it back up on its way out
     storage_close();
 }
 
