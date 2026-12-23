@@ -74,7 +74,8 @@ static void ladder_load(void) {
     for (int i = 0; s_ladder_read && i <= GL_STAGES; i++) {
         u32 bits;
         memcpy(&bits, &card.best[i], sizeof bits);
-        bool timed = bits && bits <= 0x45610000u;   // up to an hour; as bits, since fast math can't tell a nan
+        // no checksum here. a hundredth to an hour, as bits: fast math can't tell a nan
+        bool timed = bits >= 0x3c23d70au && bits <= 0x45610000u;
         if (timed && (s_save.best[i] <= 0 || card.best[i] < s_save.best[i])) s_save.best[i] = card.best[i];
         if (card.medal[i] <= MEDAL_GOLD && card.medal[i] > s_save.medal[i]) s_save.medal[i] = card.medal[i];
     }
@@ -84,12 +85,6 @@ static void ladder_store(void) {
     ladder_load();
     if (!s_ladder_read) storage_keep(SAVE_STAGES, SAVE_STAGES_UNREAD);
     s_ladder_read = storage_write(SAVE_STAGES, &s_save, sizeof s_save);
-    // no checksum here: a damaged byte must not become a medal that does not exist or a time nobody can beat
-    for (int i = 0; i <= GL_STAGES; i++) {
-        int cs = gl_centis(s_save.best[i]);
-        if (cs <= 0 || cs > 60 * 6000) s_save.best[i] = 0;
-        if (s_save.medal[i] > MEDAL_GOLD) s_save.medal[i] = MEDAL_NONE;
-    }
 }
 
 static bool stage_unlocked(int card) {
