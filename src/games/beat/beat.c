@@ -945,16 +945,18 @@ static void pose_update(int i) {
     // strokes at the near edge, the other hand rests just above the head
     if (S->peb) {
         float ph = peb_height(S->peb), hip = peb_hip_height(S->peb);
-        float hy = DRUM_H * S->drum_sy - hip, hz = DRUM_FWD * ph;
+        // the skin as the body sees it, bent over the drum
+        float pitch = 0.36f + S->pose.lean, c = cosf(pitch), s = sinf(pitch);
+        float hy = DRUM_H * S->drum_sy - hip + 0.05f, hz = DRUM_FWD * ph + 0.04f;
         int hand = S->hit_side > 0 ? 0 : 1;
         float up = saturate(1 - strike) * (1 - 0.6f * antic);
         for (int k = 0; k < 2; k++) {
             float side = k ? 1.0f : -1.0f;
             bool stroke = k == hand && h < 0.6f;
             bool rim = stroke && S->hit_type == HIT_RIM;
-            float lift = stroke ? 0.012f + 0.07f * up : 0.03f + 0.03f * antic;
-            float z = hz - (rim ? HEAD_R * 0.72f : 0.03f);
-            S->pose.hand_at[k] = v3(side * (rim ? 0.06f : 0.045f), hy + lift, z);
+            float y = hy + (stroke ? 0.03f + 0.07f * up : 0.045f + 0.03f * antic);
+            float z = hz - (rim ? HEAD_R * 0.72f : 0.05f);
+            S->pose.hand_at[k] = v3(side * (rim ? 0.06f : 0.05f), y * c + z * s, z * c - y * s);
             S->pose.hand_w[k] = 1;
         }
     }
