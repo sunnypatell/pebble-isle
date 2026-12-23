@@ -1116,11 +1116,10 @@ static void draw_winner(float t) {
     }
     text_font(FONT_DISPLAY);
     text_draw(ties ? "IT'S A TIE" : "WINNER", x + 118, y + 30, 22, ALIGN_LEFT, with_alpha(ties ? SPOT_PURPLE : PLAYER_COLORS_DARK[w], a), NO_OUTLINE);
-    char line[48];
-    snprintf(line, sizeof line, "%s", ties ? "Shared first place" : G.setup.peb[w].name);
-    text_draw(line, x + 118, y + 64, 36, ALIGN_LEFT, with_alpha(rgb(36, 42, 56), a), NO_OUTLINE);
     char sc[16];
-    snprintf(sc, sizeof sc, "%d PTS", best);
+    snprintf(sc, sizeof sc, best == 1 ? "%d PT" : "%d PTS", best);
+    const char* line = ties ? "Shared first place" : G.setup.peb[w].name;
+    text_draw(line, x + 118, y + 64, text_fit(line, 36, W - 118 - 34 - text_width(sc, 30)), ALIGN_LEFT, with_alpha(rgb(36, 42, 56), a), NO_OUTLINE);
     text_draw(sc, x + W - 20, y + 64, 30, ALIGN_RIGHT, with_alpha(rgb(108, 116, 132), a), NO_OUTLINE);
     text_font(FONT_UI);
 }
