@@ -48,6 +48,7 @@ void ai_init(int i, int skill, int style, u32 seed) {
     b->target = -1;
     b->orbit = b->side = (i & 1) ? 1.0f : -1.0f;
     b->think = br(b, 0.1f, 0.4f);
+    b->mine_t = br(b, 1.5f, 4.0f);
     b->ax = g_boat[i].aim_x;
     b->az = g_boat[i].aim_z;
     s_seen = -1;
@@ -255,7 +256,7 @@ static void think(int i) {
     }
     Boat* t = &g_boat[b->target];
     // hold a fighting distance on a slow orbit around the mark
-    float keep = b->k->keep * (b->style == ST_SNIPER ? 1.25f : b->style == ST_BRAWLER ? 0.6f : 1.0f) * (b->kind == BK_HUNTER ? 1.6f : 1.0f);
+    float keep = b->k->keep * (b->style == ST_SNIPER ? 1.25f : b->style == ST_BRAWLER ? 0.75f : 1.0f) * (b->kind == BK_HUNTER ? 1.6f : 1.0f);
     float dx = me->x - t->x, dz = me->z - t->z;
     if (br(b, 0, 1) < (b->kind == BK_HUNTER ? 0.3f : 0.15f)) b->orbit = -b->orbit;
     float ang = atan2f(dx, dz) + b->orbit * 0.7f;
@@ -285,7 +286,7 @@ static void think(int i) {
         b->shot_x = px;
         b->shot_z = pz;
     } else {
-        float bank = b->k->bank_p * (b->style == ST_TRICKSTER ? 1.2f : b->style == ST_BRAWLER ? 0.4f : 0.8f);
+        float bank = b->k->bank_p * (b->style == ST_TRICKSTER ? 0.95f : 0.8f);
         float ax = 0, az = 0;
         if (br(b, 0, 1) < bank && find_bank(mx, mz, px, pz, &ax, &az)) {
             b->have_shot = !self_risk(me, mx, mz, ax, az);
@@ -411,19 +412,23 @@ void ai_update(int i, AiOut* out) {
         bool aligned = fabsf(wrap_pi(want - me->turret)) < 0.12f;
         // never shoot point blank into a wall
         bool safe = clear_path(mx, mz, mx + sinf(me->turret) * 3.2f, mz + cosf(me->turret) * 3.2f);
-        float fp = b->k->fire_p * (b->style == ST_BRAWLER ? 1.6f : b->style == ST_SNIPER ? 0.9f : b->style == ST_HUNTER ? 1.25f : 1.0f) * (b->kind == BK_HUNTER ? 0.5f : 1.0f);
+        float fp = b->k->fire_p * (b->style == ST_BRAWLER ? 1.6f : b->style == ST_SNIPER ? 0.98f : b->style == ST_HUNTER ? 1.2f : 1.1f) * (b->kind == BK_HUNTER ? 0.5f : 1.0f);
         if (aligned && safe && br(b, 0, 1) < fp * 0.25f) {
             out->fire = true;
             b->fire_wait = b->k->react * br(b, 0.5f, 1.2f);
         }
     }
-    // a mine for anyone tailing close behind
-    if (b->target >= 0 && me->mine_cd <= 0) {
+    // a mine for anyone tailing close behind, and tricksters seed the water as they go. only under way: it arms where it drops
+    if (g_live && b->kind == BK_SKIFF) b->mine_t -= DT;
+    if (b->target >= 0 && me->mine_cd <= 0 && me->speed > 2.6f) {
         Boat* t = &g_boat[b->target];
         float rx = t->x - me->x, rz = t->z - me->z, dd = sqrtf(rx * rx + rz * rz);
         bool behind = rx * sinf(me->h) + rz * cosf(me->h) < -0.3f * dd;
-        float p = b->k->mine_p * (b->style == ST_TRICKSTER ? 1.4f : 1.0f);
-        if (behind && dd < 5.5f && br(b, 0, 1) < p * DT * 2.0f) out->mine = true;
+        out->mine = behind && dd < 6 && br(b, 0, 1) < b->k->mine_p * DT * 8;
+        if (b->style == ST_TRICKSTER && b->kind == BK_SKIFF && b->mine_t <= 0 && dd < 11) {
+            out->mine = true;
+            b->mine_t = br(b, 3.5f, 6.0f) / (0.7f + b->k->mine_p);
+        }
     }
 }
 
