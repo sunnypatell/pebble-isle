@@ -3,13 +3,13 @@
 #include "input.h"
 #include "gfx.h"
 #include "hand.h"
+#include "pointer.h"
 
 Pad g_pad[MAX_PLAYERS];
 
 static bool s_synth;
 static Pad s_next[MAX_PLAYERS];
 static int s_rumble[MAX_PLAYERS];
-static int s_shake_cd[MAX_PLAYERS];
 static bool s_next_shake[MAX_PLAYERS];
 static bool s_rumble_on = true;
 static u32 s_mute[MAX_PLAYERS];          // held buttons nobody gets to see until they are let go
@@ -60,13 +60,18 @@ static void finish_pad(int c, Pad* p, u32 prev_held, float prev_x, float prev_y,
     if (changed) s_idle = 0;
 }
 
+static void on_report(s32 r, const WPADData* d) {
+    if (!(d->data_present & WPAD_DATA_IR)) return;   // an answer to a command carries no motion
+    pointer_report(r, &d->ir, v3(sane(d->gforce.x, 0), sane(d->gforce.y, 0), sane(d->gforce.z, 1)));
+}
+
 static void scan_hands(void) {
     for (int c = 0; c < MAX_PLAYERS; c++) {
         int r = s_remote[c];
         HandWant w = {s_next[r].px, s_next[r].py, s_next[r].held, s_next_shake[r], g_pad[c].px, g_pad[c].py};
         s_next_shake[r] = false;
         hand_frame(r, &w);
-        while (hand_report(r)) {}
+        while (hand_report(r)) on_report(r, hand_data(r));
     }
 }
 
@@ -92,7 +97,7 @@ void input_update(void) {
     }
 
     if (s_synth) scan_hands();
-    else WPAD_ScanPads();
+    else WPAD_ReadPending(WPAD_CHAN_ALL, on_report);
     for (int c = 0; c < MAX_PLAYERS; c++) {
         Pad* p = &g_pad[c];
         int r = s_remote[c];
@@ -113,11 +118,7 @@ void input_update(void) {
         WPADData* d = s_synth ? hand_data(r) : WPAD_Data(r);
         p->held = d->btns_h;
         p->nunchuk = d->exp.type == WPAD_EXP_NUNCHUK;
-        p->ptr_valid = d->ir.valid;
-        if (d->ir.valid) {
-            p->px = d->ir.x * UI_W / g_rmode->fbWidth;
-            p->py = d->ir.y * UI_H / g_rmode->xfbHeight;
-        }
+        pointer_frame(r, p);
         p->gx = sane(d->gforce.x, 0); p->gy = sane(d->gforce.y, 0); p->gz = sane(d->gforce.z, 1);
         p->roll = sane(d->orient.roll, 0) * PI_F / 180.0f;
         p->pitch = sane(d->orient.pitch, 0) * PI_F / 180.0f;
@@ -131,9 +132,6 @@ void input_update(void) {
         float g = sqrtf(p->gx * p->gx + p->gy * p->gy + p->gz * p->gz);
         float energy = fabsf(g - 1.0f);
         p->shake_power = approach(p->shake_power, energy, 12.0f);
-        if (s_shake_cd[c] > 0) s_shake_cd[c]--;
-        p->shake = false;
-        if (energy > 1.6f && s_shake_cd[c] == 0) { p->shake = true; s_shake_cd[c] = 14; }
         finish_pad(c, p, ph, ox, oy, ov);
 
         if (s_rumble[c] > 0) {
