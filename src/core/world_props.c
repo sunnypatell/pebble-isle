@@ -1469,8 +1469,13 @@ static void scatter_5(void) {
     Rng* r = &s_prng;
     // sea stacks off the north and west cliffs
     static const float STACKS[][3] = {{-14, -66, 3.2f}, {-6, -70, 2.2f}, {-82, -32, 2.8f}, {-81, -16, 1.8f}, {52, -56, 2.6f}, {-48, -62, 2.0f}};
-    for (int i = 0; i < ARRAY_LEN(STACKS); i++)
-        add_prop(P_STACK, STACKS[i][0], STACKS[i][1], rng_range(r, 0, TAU_F), STACKS[i][2], rng_u32(r), rng_f(r));
+    for (int i = 0; i < ARRAY_LEN(STACKS); i++) {
+        const float *k = STACKS[i], yaw = rng_range(r, 0, TAU_F);
+        u32 seed = rng_u32(r);
+        float p0 = rng_f(r);
+        // not where only a tip would show above the water
+        if (wt_height(k[0], k[1]) + 1.9f * k[2] > 1) add_prop(P_STACK, k[0], k[1], yaw, k[2], seed, p0);
+    }
 }
 
 static void scatter_6(void) {
