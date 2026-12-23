@@ -202,7 +202,7 @@ void bb_hud_ladder_bar(void) {
     d2_skew_rect(x, y, w, h, 10, NAVY);
     text_font(FONT_DISPLAY);
     char buf[16];
-    snprintf(buf, sizeof buf, "%d/%d", bb.cleared, BB_STAGE_COUNT);
+    snprintf(buf, sizeof buf, "%d / %d", bb.cleared, BB_STAGE_COUNT);
     text_draw(buf, x + 16, y + h * 0.5f, 24, ALIGN_LEFT, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
     int slots = bb.lives > 3 ? bb.lives : 3;

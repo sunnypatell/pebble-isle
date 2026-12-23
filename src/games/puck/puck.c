@@ -1448,7 +1448,7 @@ static void draw_stage_hud(void) {
         return;
     }
     // where you are on the ladder: in the free corner beside the score, under it on a 4:3 picture
-    float w = 120, h = 46, x = UI_SAFE_X, y = UI_W > 800 ? 14 : 66;
+    float w = 112, h = 46, x = UI_SAFE_X, y = UI_W > 800 ? 14 : 66;
     d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 12, 30, 60));
     d2_skew_rect_grad(x, y, w, h, 10, rgb(252, 252, 250), rgb(236, 239, 243));
     text_font(FONT_DISPLAY);
