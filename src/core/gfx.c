@@ -1103,8 +1103,7 @@ static void draw_dl(const Mesh* m) {
 }
 
 // shadow pass: whatever the caller meant to draw becomes a flat white silhouette
-static void draw_silhouette(const Mesh* m, Mtx model) {
-    gfx_load_model(model);
+static void draw_flat(const Mesh* m) {
     bind_mesh(m);
     GX_SetNumChans(1);
     GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_REG, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
@@ -1114,6 +1113,17 @@ static void draw_silhouette(const Mesh* m, Mtx model) {
     GX_SetNumTevStages(1);
     tev_modulate_stage(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
     draw_dl(m);
+}
+static void draw_silhouette(const Mesh* m, Mtx model) {
+    gfx_load_model(model);
+    draw_flat(m);
+}
+
+void gfx_draw_depth(const Mesh* m, Mtx model) {
+    if (!m || !m->dl_size || s_shadow_pass || !place(m, model)) return;
+    GX_SetColorUpdate(GX_FALSE);
+    draw_flat(m);
+    GX_SetColorUpdate(GX_TRUE);
 }
 
 void gfx_draw(const Mesh* m, Mtx model, GXColor tint) {

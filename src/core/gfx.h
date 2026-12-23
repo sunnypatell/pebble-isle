@@ -113,6 +113,8 @@ void mb_plane(Mtx xf, int nx, int nz, GXColor c);                   // y-up, -0.
 void gfx_draw(const Mesh* m, Mtx model, GXColor tint);                     // toon shaded
 void gfx_draw_soft(const Mesh* m, Mtx model, GXColor tint);                // smooth lambert
 void gfx_draw_unlit(const Mesh* m, Mtx model, GXColor tint);
+// depth alone, ahead of something big and opaque that is drawn last: nothing behind it gets shaded meanwhile
+void gfx_draw_depth(const Mesh* m, Mtx model);
 typedef struct Texture Texture;
 void gfx_draw_tex(const Mesh* m, Mtx model, const Texture* t, GXColor tint, bool lit);
 // base texture times a faster-repeating detail texture (x2, mid-grey = neutral), e.g. terrain

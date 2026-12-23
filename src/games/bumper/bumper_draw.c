@@ -965,6 +965,17 @@ static void draw_raft(void) {
     }
 }
 
+// the deck hides up to half of the lagoon, so its depth goes first: no sand or water is shaded under it
+static void mask_deck(void) {
+    for (int k = 1; k < BB_RINGS; k++) {
+        int n = bb.ring[k].n, solid = 0;
+        for (int s = 0; s < n; s++) solid += bb.ring[k].seg[s].state == SEG_SOLID;
+        if (solid == n) { gfx_draw_depth(m_ring_top[k], s_raft); continue; }
+        for (int s = 0; s < n; s++)
+            if (bb.ring[k].seg[s].state == SEG_SOLID) gfx_draw_depth(m_top[k][s], s_raft);
+    }
+}
+
 // what shows through the water: panels on their way down and the tubes of whoever fell in
 static void draw_sunken(void) {
     for (int k = 0; k < BB_RINGS; k++)
@@ -1297,6 +1308,7 @@ void bb_draw_world(void) {
     shadow_pass();
     gfx_camera(&bb.cam.cam);
     world_draw_sky();
+    mask_deck();
     world_draw_island();
     draw_lane();
     draw_boats();
