@@ -69,7 +69,7 @@ Their terms are word for word those printed under libbte below.
 
 Copyright 2006-2007 Michael Laforest. Licensed under the GNU General Public License version 3
 with the following linking exception, under which Pebble Isle links it unmodified
-(full license: https://github.com/devkitPro/libogc/blob/master/wiiuse/license_libogc.txt):
+(full license: https://github.com/devkitPro/libogc/blob/v3.2.1/wiiuse/license_libogc.txt):
 
 ```
 As a special exception, the copyright holders of this library give you permission to link
@@ -212,19 +212,28 @@ by use of this software.
 ### newlib C library and gcc runtime (devkitPPC)
 
 The C standard library (newlib 4.6.0.20260123, with devkitPro's changes) is a collection of
-permissively licensed parts. The complete license text of that release is in [assets/licenses/newlib.txt](assets/licenses/newlib.txt) and ships with every
-binary release as `COPYING-newlib.txt`. The gcc runtime support library (libgcc) is covered by the
-GCC Runtime Library Exception, which places no conditions on the compiled game.
+permissively licensed parts. The complete license text of that release is in
+[assets/licenses/newlib.txt](assets/licenses/newlib.txt) and ships with every binary release as
+`COPYING-newlib.txt`.
+
+The gcc runtime support library (libgcc) is under the GNU General Public License version 3 with
+the GCC Runtime Library Exception 3.1 (https://www.gnu.org/licenses/gcc-exception-3.1.html), which
+lets a program compiled with gcc contain it under terms of the program's own choice.
 
 ## fonts (assets/fonts, embedded into the game binary)
 
 **Barlow** and **Barlow Condensed**: Copyright 2017 The Barlow Project Authors
 (https://github.com/jpt/barlow). Licensed under the SIL Open Font License, Version 1.1; the
-full license is in [assets/fonts/OFL.txt](assets/fonts/OFL.txt). The fonts are bundled and
-embedded as permitted by the OFL; they are not sold by themselves.
+full license is in [assets/fonts/OFL.txt](assets/fonts/OFL.txt) and ships with every binary release
+as `OFL-Barlow.txt`. The font files are unmodified. The glyph atlases in src/gen are made from them
+and stay under the same license. The fonts are not sold by themselves.
+
+The cover art in docs/assets/boxart is also set in **Inter**: Copyright 2020 The Inter Project
+Authors (https://github.com/rsms/inter), SIL Open Font License, Version 1.1. The font itself is
+neither in this repository nor in the game.
 
 ## used to build and test, not distributed
 
 devkitPro / devkitPPC toolchain, Docker, Dolphin Emulator (headless testing only, no Dolphin
-code is included), Python, Pillow, NumPy and fontTools. These tools are not part of the
-Pebble Isle distribution.
+code is included), Python, Pillow, NumPy, SciPy, FFmpeg and Remotion (cover art). These tools are
+not part of the Pebble Isle distribution.
