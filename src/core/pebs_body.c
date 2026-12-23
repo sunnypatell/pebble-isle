@@ -50,7 +50,7 @@ static void side_stripe(const Ring* r, int n, int seg, int lod, int dir, float h
         if (r[j].lod < lod) continue;
         int b = pb_count();
         for (int k = -1; k <= 1; k += 2) {
-            float x = cosf(facet) * r[j].rx + 0.0014f, z = tanf(minf(half, facet * 0.9f)) * cosf(facet) * r[j].rz;
+            float x = cosf(facet) * r[j].rx + 0.0007f, z = tanf(minf(half, facet * 0.9f)) * cosf(facet) * r[j].rz;
             bb_v(v3(r[j].ox + dir * x, r[j].y, r[j].oz - dir * k * z), r[j].bone, ink, r[j].sh);
         }
         if (prev >= 0) pb_quad(prev, prev + 1, b + 1, b);
