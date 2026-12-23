@@ -113,6 +113,8 @@ typedef struct {
     int hit_type;
     float hit_pow;                 // 0..1 strength of that hit
     float hit_side;                // alternates -1 / 1: which hand played
+    float lift[2];                 // 0..1 how far each hand is up off the skin
+    bool both;                     // the stroke coming up lands with both hands
     float rolling;                 // 0..1 a roll is going on
     float spot;                    // 0..1 solo / call spotlight
     float glow;                    // 0..1 drum highlight

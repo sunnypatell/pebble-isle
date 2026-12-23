@@ -946,32 +946,45 @@ static void pose_update(int i) {
     float k1 = h / 0.05f, k2 = h / rec;
     float strike = h < 0.6f ? k1 * expf(1 - k1) * S->hit_pow * amp : 0;
     float recoil = h < 1.2f ? -0.35f * k2 * expf(1 - k2) * S->hit_pow : 0;
-    // a breath of wind-up before the next note
-    float antic = 0;
-    if ((B.phase == PH_PLAY || B.phase == PH_CALIB) && P->next < B.nn[i]) {
-        float db = (B.note[i][P->next].beat - B.beat) * beat_spb();
-        if (db > 0 && db < 0.16f) antic = sinf(db / 0.16f * PI_F);
-    }
+    // the hands take turns: up beside the head as a note comes in, down hard on it, a small bounce after
+    int last = S->hit_side > 0 ? 0 : 1;
+    float up[2] = {0, 0};
+    if (h < 0.3f) up[last] = 0.24f * S->hit_pow * sinf(saturate((h - 0.05f) / 0.25f) * PI_F);
+    if (S->rolling > 0.3f) up[1 - last] = 0.4f;
+    if (h < 0.05f) S->lift[last] = 0;
+    if (h < 0.05f && S->both) S->lift[0] = S->lift[1] = 0;
+    else S->both = false;
+    if (B.phase == PH_PLAY || B.phase == PH_CALIB)
+        for (int k = 0; k < 2 && P->next + k < B.nn[i]; k++) {
+            const Note* n = &B.note[i][P->next + k];
+            float db = (n->beat - B.beat) * beat_spb(), fall = 1 - saturate(db / 0.07f);
+            if (db > 0.36f || db < -0.2f) break;
+            float to = minf((0.36f - db) / 0.2f, 1) * (1 - 0.6f * fall * fall) * minf(amp * (n->flags & (NF_ACCENT | NF_SLAP | NF_UNISON) ? 1 : 0.85f), 1);
+            bool both = !k && (n->flags & NF_UNISON);
+            int hand = k ? last : 1 - last;
+            up[hand] = maxf(up[hand], to);
+            if (both) up[1 - hand] = maxf(up[1 - hand], to);
+            if (both && h >= 0.05f) S->both = true;
+        }
+    for (int k = 0; k < 2; k++) S->lift[k] = up[k] > S->lift[k] ? approach(S->lift[k], up[k], 24.0f) : maxf(up[k], S->lift[k] - DT / 0.05f);
+    float raised = maxf(S->lift[0], S->lift[1]);
     float bob = 0.5f + 0.5f * cosf(g_art.beat * TAU_F);
     float sway = sinf(g_art.beat * PI_F + i) * 0.025f;
     float roll = S->rolling > 0.05f ? S->rolling * 0.05f * sinf(g_art.t * 38.0f) : 0;
-    S->pose.lean = -0.07f + 0.08f * strike + 0.05f * recoil - 0.04f * antic + 0.025f * bob * (0.4f + g_art.party) + sway + roll;
-    // both hands on the skin: the stroke hand alternates, centre strokes land mid-head and rim
-    // strokes at the near edge, the other hand rests just above the head
+    S->pose.lean = -0.07f + 0.12f * strike + 0.05f * recoil - 0.09f * raised + 0.025f * bob * (0.4f + g_art.party) + sway + roll;
+    // centre strokes land mid-head, rim strokes at the near edge, a resting hand just above the skin
     if (S->peb) {
         float ph = peb_height(S->peb), hip = peb_hip_height(S->peb);
         // the skin as the body sees it, bent over the drum
         float pitch = 0.36f + S->pose.lean, c = cosf(pitch), s = sinf(pitch);
         float hy = DRUM_H * S->drum_sy - hip + 0.05f, hz = DRUM_FWD * ph + 0.04f;
-        int hand = S->hit_side > 0 ? 0 : 1;
-        float up = saturate(1 - strike) * (1 - 0.6f * antic);
         for (int k = 0; k < 2; k++) {
             float side = k ? 1.0f : -1.0f;
-            bool stroke = k == hand && h < 0.6f;
+            bool stroke = h < 0.6f && (k == last || S->both);
             bool rim = stroke && S->hit_type == HIT_RIM;
-            float y = hy + (stroke ? 0.03f + 0.07f * up : 0.045f + 0.03f * antic);
-            float z = hz - (rim ? HEAD_R * 0.72f : 0.05f);
-            S->pose.hand_at[k] = v3(side * (rim ? 0.06f : 0.05f), y * c + z * s, z * c - y * s);
+            float y = hy + (stroke ? 0.03f : 0.045f), z = hz - (rim ? HEAD_R * 0.72f : 0.05f);
+            V3 skin = v3(side * (rim ? 0.06f : 0.05f), y * c + z * s, z * c - y * s);
+            S->pose.hand_at[k] = v3_lerp(skin, v3(side * 0.17f * ph, 0.36f * ph, 0.17f * ph), S->lift[k]);
             S->pose.hand_w[k] = 1;
         }
     }
@@ -984,8 +997,8 @@ static void pose_update(int i) {
     }
     for (int k = 0; k < 2 && over; k++) S->pose.hand_w[k] = 0;
     if (over) S->pose.lean = 0;
-    S->pose.squash = -0.035f * strike + 0.012f * antic - 0.015f * bob * g_art.party;
-    S->pose.look_y = over ? 0.2f : -0.55f + 0.25f * S->spot;
+    S->pose.squash = -0.05f * strike + 0.025f * raised - 0.015f * bob * g_art.party;
+    S->pose.look_y = over ? 0.2f : -0.55f + 0.25f * S->spot + 0.3f * minf(S->lift[0], S->lift[1]);
     S->pose.look_x = 0;
     PebFace f = FACE_AUTO;
     if (S->spot > 0.6f) f = FACE_DETERMINED;
