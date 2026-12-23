@@ -927,7 +927,7 @@ static void draw_solo_hud(void) {
     snprintf(buf, sizeof buf, "MISSION %d", s_mission + 1);
     text_draw(buf, x + 44, y + 9, 13, ALIGN_CENTER, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(MISSIONS[s_mission].name, x + 96, y + 10, 13, ALIGN_LEFT, rgb(40, 46, 62), NO_OUTLINE);
+    text_draw(MISSIONS[s_mission].name, x + 101, y + 10, 13, ALIGN_LEFT, rgb(40, 46, 62), NO_OUTLINE);
     snprintf(buf, sizeof buf, "%d of %d afloat", craft_afloat(), g_nboats - 1);
     text_draw(buf, x + 10, y + 28, 12, ALIGN_LEFT, rgb(90, 96, 114), NO_OUTLINE);
     // lives as small hulls along the right of the panel; past five, one hull and a number
@@ -1008,11 +1008,13 @@ static void draw_chips(void) {
         draw_solo_hud();
         return;
     }
-    float timer_w = 150, gap = 8, h = 38, y = UI_SAFE_Y;
-    float w = minf(156, (UI_W - 2 * UI_SAFE_X - timer_w - 3 * gap) / 4);
+    // the clock leans right, so the chips on that side stand a little further out
+    float gap = 8, h = 38, y = UI_SAFE_Y, left = UI_W * 0.5f - 80, right = UI_W * 0.5f + 84;
+    float w = minf(156, s_n == 2 ? left - UI_SAFE_X : (left - UI_SAFE_X - gap) / 2);
+    bool slim = w < 120;
     for (int i = 0; i < s_n; i++) {
         int col = s_n == 2 ? i + 1 : i;
-        float x = col < 2 ? UI_SAFE_X + col * (w + gap) : UI_W - UI_SAFE_X - (4 - col) * (w + gap) + gap;
+        float x = col < 2 ? left - w - (1 - col) * (w + gap) : right + (col - 2) * (w + gap);
         bool out = !g_boat[i].alive && (s_phase == PH_PLAY || s_phase == PH_ROUND_END);
         d2_shadow(x, y + 3, w, h, 3, 8, rgba(0, 10, 30, 70));
         d2_rect_grad(x, y, w, h, out ? rgba(196, 201, 208, 246) : rgba(250, 250, 248, 246), out ? rgba(180, 186, 195, 246) : rgba(232, 236, 240, 246));
@@ -1023,18 +1025,16 @@ static void draw_chips(void) {
         snprintf(tag, sizeof tag, "P%d", i + 1);
         text_draw(s_pl[i].human ? tag : "CPU", x + 14, y + h * 0.5f + 1, s_pl[i].human ? 17 : 12, ALIGN_CENTER, WHITE, NO_OUTLINE);
         text_font(FONT_UI);
-        float tx = x + 38, room = w - 44;
+        float tx = x + 42, room = w - 46;
         const char* nm = s_set.peb[i].name;
         float ns = text_width(nm, 13) > room ? 13 * room / text_width(nm, 13) : 13;
         text_draw(nm, tx, y + 12, ns, ALIGN_LEFT, out ? rgb(92, 98, 112) : rgb(40, 46, 62), NO_OUTLINE);
         for (int k = 0; k < s_need; k++) {
-            float px = tx + 6 + k * 15, py = y + 27;
-            if (k < s_pl[i].wins) d2_circle(px, py, 5.5f, PLAYER_COLORS_DARK[i]);
-            else d2_ring(px, py, 5.5f, 1.6f, 0, TAU_F, out ? rgb(134, 140, 152) : rgb(150, 156, 168));
+            float pr = slim ? 4.7f : 5.5f, px = tx + pr + 0.5f + k * (slim ? 11.5f : 15), py = y + 27;
+            if (k < s_pl[i].wins) d2_circle(px, py, pr, PLAYER_COLORS_DARK[i]);
+            else d2_ring(px, py, pr, 1.6f, 0, TAU_F, out ? rgb(134, 140, 152) : rgb(150, 156, 168));
         }
-        if (out) {
-            text_draw("SUNK", x + w - 8, y + 27, 12, ALIGN_RIGHT, rgb(138, 44, 38), NO_OUTLINE);
-        }
+        if (out) text_draw("SUNK", x + w - (slim ? 4 : 8), y + 27, slim ? 11 : 12, ALIGN_RIGHT, rgb(138, 44, 38), NO_OUTLINE);
     }
 }
 
