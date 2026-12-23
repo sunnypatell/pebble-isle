@@ -14,6 +14,10 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 ### added
 
 - a credits page in the main menu: the end of the pier at night, with sunny on the boards and five secrets to find
+- peb studio: importing your miis, starting from one of the island's guests and deleting a peb can be reached from the
+  menu, the import list pages through every mii instead of the first twelve, and all 13 outfits can be picked
+- when a remote drops out the others can play on with a cpu in that seat, and a spare remote can take it over
+- a solo run's card shows your best so far and what the next medal takes
 - docs/GAMEPLAY.md: every game in motion, with a short clip and a longer cut to watch
 - the readme says what every game should cost on a real console, and which of those numbers are measured
 
@@ -22,74 +26,83 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - characters: remodeled hair, heads, hats and bodies, with clothes that bend with the body instead of tearing at it
 - the island: terrain, sea, sky, trees, rocks and buildings redone, so nothing repeats, shimmers or shows its grid
 - the title beach is a group of friends spending the day instead of a row of people standing about
-- menus: one grid, one text size per row, and [A] only ever acts on what is lit
+- menus: one grid, one text size per row, titles that are sharp at any size, and [A] only ever acts on what is lit
 - medals are struck metal on ribbons, and every solo ladder words its result the same way
-- party standings show game wins as well as points, and the ceremony can be hurried along
-- rivals: in every game each cpu personality now wins its share, no seat has an edge, and normal is a fair fight
-- paint panic: the winner is whoever holds the most floor, paint runs right up to the stone, and rollers and bombs are
-  held in the hands
-- bumper bay: a raft of trimmed planks, spray and foam that behave like water, and riders who hold on
-- tiki toss: a finished booth, coconuts that leave from the hand, and stages that run into each other without a cut
-- sky hoops: pilots fly in a harness with both hands on the bar, races are four laps, rivals can be beaten, and houses,
-  the lighthouse and the rock arch are solid
-- spot on: people sit, ride and dance on things that are really there, and every question has one answer you can see
-- pier puck: players hold the cue that moves their mallet, matches go to seven, and the winning goal is seen again
-- harbor havoc: twenty missions that climb steadily, a fitted stone quay, and captains who use everything they have
-- bonfire beat: grades stand beside their drum and say what went wrong, and a pause holds the song
-- beach bocce: a match takes a little over two minutes, with no dead time between throws
-- river run: one river from near to far, wet stone, real ferns, a new stretch every time a group plays, and a camera
-  that rises at a drop to keep every crew in sight
-- reel deal: fish that read as fish, rods that bend with the line, and twelve requests that never hang on luck
+- party: standings show game wins as well as points, and the ceremony has a new podium with a champion's cup and can be
+  hurried along
+- rivals: the cpu personalities in each game win about as often as each other, no seat has an edge, and normal is a
+  fair fight
 - a new launcher icon
+
+### game by game
+
+- paint panic: the winner is whoever holds the most floor, the solo stages climb steadily, and the controls are taught
+  beside the clock. paint runs right up to the stone, and rollers and bombs are held in the hands
+- bumper bay: a round nobody wins is played again, and fewer rounds reach sudden death. a raft of trimmed planks, spray
+  and foam that behave like water, and riders who hold on
+- tiki toss: a coconut in the air at the bell still counts, and failing a stage no longer pays better than clearing it.
+  a finished booth, coconuts that leave from the hand, and stages that run into each other without a cut
+- sky hoops: matches are four laps, rivals can be beaten, medal times are worth flying for, and stars stay collected.
+  houses, the lighthouse and the rock arch are solid, the camera never loses a glider behind them, a bump right at a
+  hoop is no longer a miss, and pilots fly in a harness with both hands on the bar
+- spot on: every question has one answer you can see, and a head count ends once everybody has guessed. people sit, ride
+  and dance on things that are really there, and the close-up always shows the guest who was found
+- harbor havoc: twenty missions that climb steadily, skippers who find their way round the harbor and use their mines,
+  and a fitted stone quay
+- pier puck: every match goes to seven, rivals stop scoring own goals, each goal counts for whoever shot it, and the
+  winning one is seen again. players hold the cue that moves their mallet, and a chalkboard keeps the score by name
+- beach bocce: a match takes a little over two minutes with no dead time between throws, and a tap calls a throw off
+  instead of dribbling the ball. the ring stays in sight wherever it is laid, and the score board clear of the balls
+- reel deal: a gauge that says what to do, a lost fish that says why, and twelve requests that never hang on luck. a
+  strike always answers the fish that bit, a catch hooked far off to the side always comes in, fish read as fish, and
+  rods bend with the line
+- river run: a new stretch every time a group plays, gates that tell each crew whether they took them, and a ghost you
+  can see. one river from near to far, wet stone, real ferns, and a camera that rises at a drop to keep crews in sight
+- bonfire beat: grades stand beside their drum and say what went wrong, a pause holds the song and counts back in, a
+  song restarted halfway begins at its first note, and guest drummers no longer decide the together bonus
 
 ### fixed
 
+- a mii database copied from a real console was turned away as the wrong size; it imports now
 - peb studio on a 4:3 set: the name keyboard's letters were tiny and upside down, and the eye and brow controls
   could not be read
-- a mii database copied from a real console was turned away as the wrong size; it imports now
 - every power-on deals its own matches, guests and party order, where each evening used to repeat the last
-- a remote that drops, sleeps or was never calibrated no longer disturbs a match, and a spare one can take over its seat
-- saving never freezes a frame, and the game says so when a card did not take the save
+- saving never freezes a frame, the game says so when a card did not take the save, and the quit prompt says whether
+  your progress is safe
 - quitting, reset, the power button, running out of memory and even a crash all lead back to the loader
+- usb drives that need a moment to start, or keep their fat32 partition behind another one, are found
+- the tv stays black until the game's first picture, where it used to show the last program's
 - a scene that needs a little longer than one refresh keeps its speed instead of dropping to half
-- photo finishes, equal scores and goals in the same instant go to the right player in every game
-- presses during a hit-pause or a countdown are no longer lost
-- the last card of a match stays up while the screen fades, where the view used to jump under it
-- leaving a solo run from the pause menu keeps the stages already cleared
-- the camera never loses a glider behind a building
-- results, standings, medals and records are all judged on the numbers they show
-- the sea and clouds keep their pace on a console left on for hours
-- a new peb never shares a name with one in the roster, and a random name suits the face it lands on
-- beach bocce: the ring stays in sight when it is laid short on the wet side of the court
-- nobody plays against, or is watched by, their own double
-- names, callouts and score panels keep out of each other's way, off the match clock and inside the title-safe area
-- soft shadows, score chips and the clock keep their shape and stay readable over any scene
+- a remote that drops, sleeps or was never calibrated no longer disturbs a match, and one that dropped out while it was
+  rumbling is quiet when it comes back
 - pausing never sets anything off: a throw or charge that was being held is called off, sounds that loop go quiet with
   the game, and the press that closes the menu stays in the menu
-- a remote that dropped out while it was rumbling is quiet when it comes back
-- usb drives that need a moment to start, or keep their fat32 partition behind another one, are found
-- sky hoops: a bump right at a hoop no longer turns a clean pass into a miss
-- bonfire beat: a song restarted halfway begins at its first note, the timing setup listens to whoever opened it, and
-  guest drummers no longer decide the together bonus
-- reel deal: a catch hooked far off to the side always comes in, and a strike always answers the fish that bit
-- spot on: the close-up always shows the guest who was found, and a shared win shows everyone who shares it
-- beach bocce: the score board stays clear of the balls it is counting
+- presses during a hit-pause or a countdown are no longer lost
+- photo finishes, equal scores and goals in the same instant go to the right player in every game
+- results, standings, medals and records are all judged on the numbers they show, and a run the cpu flew or finished for
+  you sets no record
+- leaving a solo run from the pause menu keeps the stages already cleared
+- the last card of a match stays up while the screen fades, where the view used to jump under it
+- nobody plays against, or is watched by, their own double, and a new peb never shares a name with one in the roster
+- names, callouts and score panels keep out of each other's way, off the match clock and inside the title-safe area
+- soft shadows, score chips and the clock keep their shape and stay readable over any scene
+- the sea and clouds keep their pace on a console left on for hours
 
 ### performance
 
 - models reach the gpu as triangle strips: under half the vertices, and 3.4 MB less memory for the island
-- what lies in front is drawn first, so the console never textures ground that nobody will see
-- each piece of ground, sea and painted floor is blended with only what lies on it, and the sky is filled in last, where
-  nothing covers it
-- the sea, the title and the pier cost a third of what they did
-- paint, harbor water and resting bocce balls cost a fraction of the cpu time they did
+- what lies in front is drawn first and the sky last, so the console never textures ground that nobody will see
+- each piece of ground, sea and painted floor is blended with only what lies on it
+- paint panic's floor, harbor havoc's water, reel deal's sea and resting bocce balls take less than half the cpu time
+  they did
 - in dolphin the splash is gone in about seven seconds instead of thirteen; it holds the name until the island is
   ready, and its line shows how far along it is
 
-### packaging
+### packaging and tools
 
 - the third-party notices now credit exactly what is linked: devkitPro's libdvm with fatfs, where 1.0.0 named libfat
 - the launcher entry no longer asks for full hardware access
+- `tools/gallery.py` and `tools/clips.py` play, record and cut every picture and clip in the readme and gameplay page
 
 ## [1.0.0] - 2026-12-04
 
