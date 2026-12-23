@@ -37,8 +37,8 @@ static u32 s_room_frame, s_life_acc, s_life_prev, s_world_mark, s_world_view[4];
 static int s_view, s_nview = 1;
 static const int BUDGET_D[3] = {240, 90, 30};
 static const int REAL_N[3] = {10, 5, 2};         // real pebs per view
-// cpu per view for real pebs (ms, dolphin estimate) and what each lod costs
-static const float REAL_MS[3] = {0.6f, 0.24f, 0.08f};
+// estimated cpu per view for real pebs (ms) and what each lod costs: never a stopwatch, or a busy frame thins the crowd
+static const float REAL_MS[3] = {0.5f, 0.21f, 0.065f};
 static const float PEB_MS[3] = {0.085f, 0.06f, 0.034f};
 // detail follows how tall a person stands on screen, in ui pixels: distance alone is wrong for a narrow lens
 #define PX_FULL 140.0f
@@ -181,10 +181,6 @@ static u32 s_tris, s_draws;
 static float s_ms_upd, s_ms_draw, s_ms_real, s_ms_fig, s_ms_sh, s_ms_crit, s_ms_agents;
 static float s_ms_frame_draw;   // every view drawn since the last update
 static int s_undrawn;           // updates since the island was last drawn
-static float s_ms_other;        // a view's draw cost besides real characters, figures and shadows
-static float s_allow_real, s_allow_fig;
-// what island life may spend per frame, update and every view together (ms, dolphin estimate)
-#define LIFE_MS 1.2f
 static int s_nreal, s_nfa, s_nfb, s_ndot, s_nshadow;
 static bool s_force_fig, s_lab_off;
 static int s_cast_next;
@@ -3152,7 +3148,7 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
             Agent* a = &L->ag[L->vis[k]];
             if (a->tall < PX_REAL * small * (a->was_real ? PX_KEEP : 1)) continue;
             // a newcomer needs room for its first, dearer draw
-            float extra = a->was_real ? 0 : 0.04f, room = s_allow_real + (a->was_real ? 0.03f : 0);
+            float extra = a->was_real ? 0 : 0.04f, room = REAL_MS[det] + (a->was_real ? 0.03f : 0);
             if (!pass) {
                 if (a->tier != 1 || nreal >= REAL_N[det]) continue;
                 int lod = 1;
@@ -3242,9 +3238,9 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
             Dyn* d = s_figA[a->fslot / FIGA_PER];
             int sl = a->fslot % FIGA_PER;
             bool kept = d->owner[sl] == me && d->live[sl];
-            if (kept && (((s_frame + (u32)me) & every) || fms > s_allow_fig)) continue;
+            if (kept && (((s_frame + (u32)me) & every) || fms > FIG_MS[det])) continue;
             // a whole new crowd at a camera cut: the late ones are sprites for a frame
-            if (!kept && fms > s_allow_fig * 1.3f && t_used + 4 <= bt && (ndot || d_used < bd)) {
+            if (!kept && fms > FIG_MS[det] * 1.3f && t_used + 4 <= bt && (ndot || d_used < bd)) {
                 dyn_clear(d, sl);
                 d->owner[sl] = -1;
                 a->tier = 4;
@@ -3262,8 +3258,8 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
             Dyn* d = s_figB[g / FIGB_PER];
             int sl = g % FIGB_PER;
             bool kept = d->owner[sl] == me && d->live[sl];
-            bool skip = kept && (((s_frame + (u32)me) & every) || fms > s_allow_fig);
-            if (!kept && fms > s_allow_fig * 1.3f && t_used + 4 <= bt && (ndot || d_used < bd)) {
+            bool skip = kept && (((s_frame + (u32)me) & every) || fms > FIG_MS[det]);
+            if (!kept && fms > FIG_MS[det] * 1.3f && t_used + 4 <= bt && (ndot || d_used < bd)) {
                 dyn_clear(d, sl);
                 d->owner[sl] = -1;
                 a->tier = 4;
@@ -3573,13 +3569,6 @@ void world_draw_life(void) {
     s_undrawn = 0;
     s_tod = world_time();
     if (s_focus_on && !s_focus_placed) focus_place();
-    // this view's share of the frame, less what everything but real characters and figures costs
-    {
-        static const float VIEWS_AT[3] = {1, 2, 4};
-        float avail = (LIFE_MS - s_ms_upd) / VIEWS_AT[det] - s_ms_other - s_ms_sh;
-        s_allow_real = clampf(avail * 0.55f, PEB_MS[2], REAL_MS[det]);
-        s_allow_fig = clampf(avail - s_allow_real, 0.03f, FIG_MS[det]);
-    }
     u32 tris = 0;
     int draws = 0;
     gfx_cull(GX_CULL_BACK);
@@ -3700,9 +3689,7 @@ void world_draw_life(void) {
     s_draws = (u32)(pd + draws) + (s_nshadow ? 1 : 0) + (nb ? 1 : 0) + (s_ndot ? 1 : 0);
     (void)dt;
     (void)dd;
-    float view_ms = ticks_to_microsecs(gettime() - t0) / 1000.0f;
-    s_ms_frame_draw += view_ms;
-    s_ms_other = lerpf(s_ms_other, maxf(view_ms - s_ms_real - s_ms_fig - s_ms_sh, 0), 0.06f);
+    s_ms_frame_draw += ticks_to_microsecs(gettime() - t0) / 1000.0f;
 }
 
 // ================================================================ init and stats
