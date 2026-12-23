@@ -14,111 +14,111 @@ effects.
 
 Whoever owns the most floor when the clock runs out wins.
 
-<img src="./assets/clips/paint.webp" alt="Four players paint a plaza in red, blue, yellow and green. Sunny, in red, runs a loop along the bottom edge and takes the lead." width="720">
+<img src="./assets/clips/paint.webp" alt="Four players paint a plaza in red, blue, yellow and green. Sunny, in red, runs a loop along the bottom edge and takes the lead." width="720" height="405">
 
 Point at the plaza to run and paint. **A** lobs a paint bomb, **B** dashes through rivals to steal, and a shake or **1** sets off a Splash Burst when it is charged.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/paint.mp4)
+[Paint Panic, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/paint.mp4)
 
 ### Bumper Bay
 
 Sumo on the water, on a pontoon that comes apart as you fight.
 
-<img src="./assets/clips/bumper.webp" alt="Sudden death on a shrinking pontoon. Rosa and Aiko go over the edge together, and Sunny is the last one dry and wins." width="720">
+<img src="./assets/clips/bumper.webp" alt="Sudden death on a shrinking pontoon. Rosa and Aiko go over the edge together, and Sunny is the last one dry and wins." width="720" height="405">
 
 Point to steer. Hold **A** to charge and release to dash, press **B** to brace, and shake or press **1** for a spin bump.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/bumper.mp4)
+[Bumper Bay, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/bumper.mp4)
 
 ### Sky Hoops
 
 A hang glider race round the island. Fly through every hoop.
 
-<img src="./assets/clips/glide.webp" alt="Sunny's red glider chases Rosa past the mountain and over the village, takes first place above the beach, and Rosa catches up again past the pier." width="720">
+<img src="./assets/clips/glide.webp" alt="Sunny's red glider chases Rosa past the mountain and over the village, takes first place above the beach, and Rosa catches up again past the pier." width="720" height="405">
 
 Point to steer. **A** is the boost, **B** the air brake.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/glide.mp4)
+[Sky Hoops, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/glide.mp4)
 
 ### River Run
 
 Four rafts race down the gorge and take the gates on the way.
 
-<img src="./assets/clips/rapids.webp" alt="Four rafts run down a red rock canyon between the walls. Sunny, in the red raft, is first through the gates." width="720">
+<img src="./assets/clips/rapids.webp" alt="Four rafts run down a red rock canyon between the walls. Sunny, in the red raft, is first through the gates." width="720" height="405">
 
 Point where the raft should head and stroke with **A** in a steady rhythm. **B** back-paddles for tight turns. Or hold the remote flat and tilt it to steer.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/rapids.mp4)
+[River Run, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/rapids.mp4)
 
 ### Bonfire Beat
 
 Drum round the fire and keep it burning.
 
-<img src="./assets/clips/beat.webp" alt="Four drummers stand round a bonfire at night. Sunny plays a solo in the spotlight, then the solo passes round the circle." width="720">
+<img src="./assets/clips/beat.webp" alt="Four drummers stand round a bonfire at night. Sunny plays a solo in the spotlight, then the solo passes round the circle." width="720" height="405">
 
 Strike as each beat reaches your drum: **A** for the center, **B** for the rim. Hold **A** through a roll. Before a song, **1** opens the timing setup for a TV that lags.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/beat.mp4)
+[Bonfire Beat, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/beat.mp4)
 
 ### Tiki Toss
 
 A shooting gallery on the boardwalk, with everyone after the same targets.
 
-<img src="./assets/clips/toss.webp" alt="Coconuts fly at tikis, ducks and lanterns in a boardwalk booth at sunset. Golden tikis pop up for double points." width="720">
+<img src="./assets/clips/toss.webp" alt="Coconuts fly at tikis, ducks and lanterns in a boardwalk booth at sunset. Golden tikis pop up for double points." width="720" height="405">
 
 Point to aim, and lead anything that moves. Release **A** to throw a coconut, or hold it longer for a power throw. Steer clear of the pufferfish.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/toss.mp4)
+[Tiki Toss, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/toss.mp4)
 
 ### Pier Puck
 
 A lacquered table at the end of the pier, first to seven.
 
-<img src="./assets/clips/puck.webp" alt="Four players with long mallets knock a puck over a dark wooden table while a crowd watches from the rail." width="720">
+<img src="./assets/clips/puck.webp" alt="Four players with long mallets knock a puck over a dark wooden table while a crowd watches from the rail." width="720" height="405">
 
 Point to move your mallet. Hold **A** to plant it for a heavy strike, press **B** to lunge.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/puck.mp4)
+[Pier Puck, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/puck.mp4)
 
 ### Harbor Havoc
 
 Deck cannons in a walled harbor, where shots bank off the stone.
 
-<img src="./assets/clips/skiff.webp" alt="Two small motor boats circle each other in a walled harbor at dusk, firing cannonballs until Sunny sinks Rosa." width="720">
+<img src="./assets/clips/skiff.webp" alt="Two small motor boats circle each other in a walled harbor at dusk, firing cannonballs until Sunny sinks Rosa." width="720" height="405">
 
 Steer the skiff with the D-pad or a Nunchuk's stick and aim the cannon with the pointer. **A** fires, **B** drops a mine.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/skiff.mp4)
+[Harbor Havoc, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/skiff.mp4)
 
 ### Beach Bocce
 
 Roll it close to the jack and knock your rivals away.
 
-<img src="./assets/clips/bocce.webp" alt="The deciding ball. Sunny rolls to rest 18 cm from the jack, Rosa answers at 27, and Sunny takes the match." width="720">
+<img src="./assets/clips/bocce.webp" alt="The deciding ball. Sunny rolls to rest 18 cm from the jack, Rosa answers at 27, and Sunny takes the match." width="720" height="405">
 
 Point to place the ring where the ball should stop, hold **A** and release on the mark. The D-pad picks a roll, a lob or a drive and adds curl, and **1** changes the view. Or hold **B** and swing the remote underarm.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/bocce.mp4)
+[Beach Bocce, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/bocce.mp4)
 
 ### Reel Deal
 
 Morning off the end of the pier. Heavy, rare fish score most.
 
-<img src="./assets/clips/reel.webp" alt="Four anglers stand on the pier. Sunny fights a fish on a bent rod and lifts out a needle barracuda worth 703 points." width="720">
+<img src="./assets/clips/reel.webp" alt="Four anglers stand on the pier. Sunny fights a fish on a bent rod and lifts out a needle barracuda worth 703 points." width="720" height="405">
 
 Aim, hold **A** and release to cast. Strike with **A** as the float sinks, then reel in with **A**, but let the fish run when it pulls. **B** brings the bait back in.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/reel.mp4)
+[Reel Deal, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/reel.mp4)
 
 ### Spot On!
 
 Find them in the crowd before anyone else does.
 
-<img src="./assets/clips/spot.webp" alt="Four pointers sweep a plaza full of Pebs to count the hats. The answer is six, and Sunny scores." width="720">
+<img src="./assets/clips/spot.webp" alt="Four pointers sweep a plaza full of Pebs to count the hats. The answer is six, and Sunny scores." width="720" height="405">
 
 Search the crowd with the pointer and pick with **A**. Wrong picks cost you.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/spot.mp4)
+[Spot On!, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/spot.mp4)
 
 ## Around the games
 
@@ -126,21 +126,21 @@ Search the crowd with the pointer and pick with **A**. Wrong picks cost you.
 
 Everyone in the game is a Peb, and this is where you make yours.
 
-<img src="./assets/clips/studio.webp" alt="A Peb with short red hair gets a new haircut, black hair, a goatee and earrings, one click at a time." width="720">
+<img src="./assets/clips/studio.webp" alt="A Peb with short red hair gets a new haircut, black hair, a goatee and earrings, one click at a time." width="720" height="405">
 
 Pick a body, a face, hair and a name with the pointer and **A**. Drag the Peb to turn it round.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/studio.mp4)
+[Peb Studio, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/studio.mp4)
 
 ### Credits
 
 The last entry in the main menu is a night on the pier.
 
-<img src="./assets/clips/credits.webp" alt="The name Sunny Patel lights up letter by letter over a pier at night, then fireworks draw a star, a heart and a smiling face." width="720">
+<img src="./assets/clips/credits.webp" alt="The name Sunny Patel lights up letter by letter over a pier at night, then fireworks draw a star, a heart and a smiling face." width="720" height="405">
 
 Press **A** at the sky for a firework, or hold it to write with light. Each letter of the name plays a note, and there are five secrets to find.
 
-[Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/credits.mp4)
+[Credits, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/credits.mp4)
 
 Both kinds of clip are made by one command, `python tools/clips.py`. The controls for a mouse and keyboard
 are in the [readme](../README.md#controls).
