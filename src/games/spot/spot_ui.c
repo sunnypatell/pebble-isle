@@ -479,22 +479,28 @@ void spot_ui_cursors(void) {
 
 // ---------------------------------------------------------------- versus pips
 
+// matches hud_scores' chip layout
+#define CHIP_GAP 12.0f
+float spot_ui_chip_w(void) {
+    int n = spot_g.setup.count;
+    return minf(184, (UI_W - 2 * UI_SAFE_X - CHIP_GAP * (n - 1)) / n);
+}
+
 void spot_ui_pips(void) {
     if (spot_g.solo) return;
-    // matches hud_scores' chip layout so the pips sit on each chip's top edge
     int n = spot_g.setup.count;
-    float gap = 12, ch = 50;
-    float cw = minf(184, (UI_W - 2 * UI_SAFE_X - gap * (n - 1)) / n);
+    float gap = CHIP_GAP, cw = spot_ui_chip_w();
     float total = n * cw + (n - 1) * gap;
+    // from just past the widest score to the panel's slanted edge
+    bool tight = cw < SPOT_CHIP_TIGHT;
+    float left = (tight ? 45 : 52) + display_width(tight ? "0" : "0 pts", 28) + 7, right = cw - 13;
+    float pitch = minf(14, (right - left + 4) / SPOT_WIN_POINTS), pw = pitch - 4;
     float x0 = UI_W * 0.5f - total * 0.5f, y = HUD_CHIPS_TOP;
-    (void)ch;
     for (int i = 0; i < n; i++) {
-        // right half of the chip, on the score's line
-        float cx = x0 + i * (cw + gap) + cw - 52;
+        float end = x0 + i * (cw + gap) + right;
         for (int k = 0; k < SPOT_WIN_POINTS; k++) {
-            float px = cx - 24 + k * 14, py = y + 34;
             bool on = k < spot_g.pl[i].points;
-            d2_skew_rect(px - 5, py - 4, 10, 8, 3, on ? PLAYER_COLORS_DARK[i] : rgba(20, 30, 50, 45));
+            d2_skew_rect(end - pw - (SPOT_WIN_POINTS - 1 - k) * pitch, y + 30, pw, 8, 3, on ? PLAYER_COLORS_DARK[i] : rgba(20, 30, 50, 45));
         }
     }
 }

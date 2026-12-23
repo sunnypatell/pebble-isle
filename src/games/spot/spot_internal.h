@@ -261,6 +261,8 @@ void spot_ui_button_rect(int i, float* x, float* y, float* w, float* h);
 void spot_ui_dark_mask(void);
 void spot_ui_spotlight(float x, float y, float rad, float a);
 void spot_ui_cursors(void);
+#define SPOT_CHIP_TIGHT 160.0f   // chips narrower than this have no room for "pts" beside the pips
+float spot_ui_chip_w(void);
 void spot_ui_pips(void);
 void spot_ui_emblem(float cx, float cy, float size, float t);
 void spot_ui_shuffle_hint(void);

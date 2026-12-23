@@ -1056,6 +1056,7 @@ static void draw_scores(void) {
     for (int p = 0; p < G.setup.count; p++) best = G.pl[p].points > best ? G.pl[p].points : best;
     for (int p = 0; p < G.setup.count; p++) {
         if (G.solo) snprintf(lab[p], sizeof lab[p], "Stage %d", G.level);
+        else if (spot_ui_chip_w() < SPOT_CHIP_TIGHT) snprintf(lab[p], sizeof lab[p], "%d", G.pl[p].points);
         else snprintf(lab[p], sizeof lab[p], "%d %s", G.pl[p].points, G.pl[p].points == 1 ? "pt" : "pts");
         labels[p] = lab[p];
         if (!G.solo && best > 0 && G.pl[p].points == best) lead |= 1 << p;
