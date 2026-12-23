@@ -129,6 +129,17 @@ static u32 hash_of(const void* data, int n) {
     return h;
 }
 
+// the library can neither clear a read-only mark nor remove such a file, only rename it
+static void discard(const char* path) {
+    struct stat st;
+    char aside[112];
+    if (remove(path) == 0 || stat(path, &st) != 0) return;
+    for (int i = 1; i < 10; i++) {
+        snprintf(aside, sizeof aside, "%s.%d", path, i);
+        if (rename(path, aside) == 0) return;
+    }
+}
+
 // whenever power is lost, either the file or its backup is whole
 static bool replace_file(const Job* j) {
     char path[96], bak[96], tmp[104];
@@ -141,10 +152,10 @@ static bool replace_file(const Job* j) {
     if (stat(path, &st) == 0) {
         if (j->backup[0]) {
             storage_path(bak, sizeof bak, j->backup);
-            remove(bak);
+            discard(bak);
             rename(path, bak);
         } else {
-            remove(path);
+            discard(path);
         }
     }
     return rename(tmp, path) == 0 && !s_write_err;
@@ -250,7 +261,7 @@ void storage_remove(const char* name) {
     if (!s_mounted || !storage_flush()) return;
     char path[96];
     storage_path(path, sizeof path, name);
-    remove(path);
+    discard(path);
 }
 
 void storage_close(void) {
