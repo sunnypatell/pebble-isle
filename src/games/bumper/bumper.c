@@ -389,7 +389,7 @@ static void award_versus(void) {
         BbPlayer* p = &bb.pl[w];
         bb_ping(p->pos, PLAYER_COLORS[w], 3.0f, 0.6f);
         sfx_play(SFX_CHEER, 0.7f, 1.0f, 0);
-        sfx_play(SFX_VOICE_YAY, 0.8f, 1.0f, 0);
+        sfx_play(SFX_VOICE_YAY, 0.8f, peb_voice(&bb.setup.peb[w]), 0);
         bb_rumble(w, 10);
         bb.cheer_t = 2.5f;
     } else {
@@ -427,7 +427,7 @@ static void award_ladder(void) {
             test_log("ladder: bonus tube for clearing stage %d (%d lives)", bb.stage_idx + 1, bb.lives);
         }
         sfx_play(SFX_CHEER, 0.7f, 1.0f, 0);
-        sfx_play(SFX_VOICE_YAY, 0.8f, 1.0f, 0);
+        sfx_play(SFX_VOICE_YAY, 0.8f, peb_voice(&bb.setup.peb[0]), 0);
         bb.cheer_t = 2.5f;
         test_log("ladder: cleared stage %d", bb.stage_idx + 1);
         if (bb.stage_idx + 1 >= BB_STAGE_COUNT) { s_ladder_won = true; s_match_winner = 0; }

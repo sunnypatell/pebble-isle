@@ -416,7 +416,7 @@ static void start_fall(int i) {
     p->out_order = ++bb.falls_this_round;
     p->surprise_t = 1.0f;
     bb_sfx_at(SFX_FALL, 0.8f, rng_range(&bb.rng, 0.95f, 1.1f), p->pos);
-    bb_sfx_at(SFX_VOICE_HUH, 0.8f, 1.1f, p->pos);
+    bb_sfx_at(SFX_VOICE_HUH, 0.8f, 1.1f * peb_voice(&bb.setup.peb[i]), p->pos);
     bb_rumble(i, 14);
     int hitter = (p->last_hitter >= 0 && p->last_hitter != i && p->last_hit_age < 3.0f) ? p->last_hitter : -1;
     if (hitter >= 0) {
@@ -635,7 +635,7 @@ static void edge_check(int i, float dt, bool live) {
     float vout = -v3_dot(flat(p->vel), in);
     if (vout > 3.4f && p->lip_t <= 0) { p->lip_in = in; start_fall(i); return; }
     if (p->lip_t <= 0) {
-        bb_sfx_at(SFX_VOICE_HUH, 0.7f, 1.3f, p->pos);
+        bb_sfx_at(SFX_VOICE_HUH, 0.7f, 1.25f * peb_voice(&bb.setup.peb[i]), p->pos);
         p->surprise_t = 0.6f;
         bb_rumble(i, 5);
     }
@@ -691,7 +691,7 @@ static void bonk_feedback(int ia, int ib, V3 at, V3 n, float power, bool clash, 
         if (clash) bb_callout(ia, "CLASH"), bb_callout(ib, "CLASH");
         else if (a_hits ? a->power : b->dash_t > 0 && b->power) bb_callout(a_hits ? ia : ib, "POWER HIT");
         BbPlayer* victim = a_hits ? b : a;
-        bb_sfx_at(SFX_VOICE_OOF, 0.8f, rng_range(&bb.rng, 0.95f, 1.15f), victim->pos);
+        bb_sfx_at(SFX_VOICE_OOF, 0.8f, rng_range(&bb.rng, 0.95f, 1.1f) * peb_voice(&bb.setup.peb[a_hits ? ib : ia]), victim->pos);
     }
 }
 

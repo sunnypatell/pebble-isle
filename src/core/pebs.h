@@ -81,6 +81,7 @@ void pose_reset(PebPose* pose);
 // feet at the origin of world, facing +z. an average peb is ~1.0 unit tall.
 void  peb_draw(const Peb* p, const PebPose* pose, Mtx world);
 float peb_height(const Peb* p);
+static inline float peb_voice(const Peb* p) { return 1.22f - p->height / 255.0f * 0.4f; }   // pitch: small ones speak higher
 float peb_hip_height(const Peb* p);   // the origin of PebPose.hand_at, above the feet
 // where a character's hand ([0] right, [1] left) was drawn this frame or the last, in world space,
 // for props held in it; near is where the character was drawn. false if it has not been drawn

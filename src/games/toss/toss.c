@@ -1608,7 +1608,7 @@ static void award(int pl, int base, V3 at, bool big) {
         P->mult = nm;
         P->mult_pop = 1;
         sfx_play(SFX_COMBO, 0.65f * loud(P), 0.9f + 0.08f * nm, pan_of(at));
-        if (nm == MAX_MULT) sfx_play(SFX_VOICE_YAY, 0.5f, 1.0f, pan_of(at));
+        if (nm == MAX_MULT) sfx_play(SFX_VOICE_YAY, 0.5f, peb_voice(&s_set.peb[pl]), pan_of(at));
         P->mood = FACE_GRIN;
         P->mood_t = 1.2f;
     } else if (P->mood_t <= 0.2f) {
@@ -1626,7 +1626,7 @@ static void penalize(int pl, V3 at) {
     snprintf(buf, sizeof buf, "-%d", PTS_PUFFER);
     popup_at(v3_add(at, V(0, 0.5f, 0)), buf, rgb(214, 170, 250), rgb(52, 22, 84), true);
     sfx_play(SFX_BOING, 0.9f, 0.8f, pan_of(at));
-    sfx_play(SFX_VOICE_OOF, 0.6f, 1.0f, pan_of(at));
+    sfx_play(SFX_VOICE_OOF, 0.6f, peb_voice(&s_set.peb[pl]), pan_of(at));
     P->mood = FACE_SURPRISED;
     P->mood_t = 1.0f;
     P->mood_anim = PEB_DIZZY;

@@ -507,7 +507,7 @@ static void finish_racer(GlRacer* r, int i) {
     if (g.st && g.st->star_penalty > 0 && !r->cpu) {
         g.penalty += (gC.nstar - __builtin_popcount(r->star_mask)) * g.st->star_penalty;
     }
-    if (audible(i)) sfx_play(SFX_VOICE_YAY, 0.8f, 1, pan_for(i));
+    if (audible(i)) sfx_play(SFX_VOICE_YAY, 0.8f, peb_voice(&g.peb[i]), pan_for(i));
     g.crowd_cheer = 2.5f;
     r->face = FACE_HAPPY;
     r->face_t = 4.0f;
@@ -587,7 +587,7 @@ static void pass_ring(GlRacer* r, int i, float dist) {
         r->face = chain >= 3 ? FACE_GRIN : FACE_HAPPY;
         r->face_t = 1.2f;
         r->squash = 0.25f;
-        if (chain == 3 && audible(i)) sfx_play(SFX_VOICE_YAY, 0.7f, 1, pan_for(i));
+        if (chain == 3 && audible(i)) sfx_play(SFX_VOICE_YAY, 0.7f, peb_voice(&g.peb[i]), pan_for(i));
         rumble(i, 8);
     } else {
         rumble(i, 6);
@@ -674,7 +674,7 @@ static void bump(GlRacer* r, int i, int what, V3 at, float hard) {
         fx_burst(FX_PUFF, at, gl_fxn(14), 4.0f, dust, 1.3f);
         if (audible(i)) sfx_play(SFX_BUMP, 0.9f, what == HIT_WALL ? 0.85f : 1, pan_for(i));
     }
-    if (audible(i)) sfx_play(SFX_VOICE_OOF, 0.8f, 1, pan_for(i));
+    if (audible(i)) sfx_play(SFX_VOICE_OOF, 0.8f, peb_voice(&g.peb[i]), pan_for(i));
     shake_views(i, 0.35f + hard * 0.3f);
     rumble(i, 12);
 }

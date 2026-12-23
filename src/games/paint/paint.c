@@ -75,7 +75,6 @@ static float pan_of(float x, float z) {
     return 0;
 }
 
-static float voice_pitch(int i) { return 1.22f - G.setup.peb[i].height / 255.0f * 0.4f; }
 static bool is_human(int i) { return G.setup.human[i]; }
 static void rumble(int i, int frames) { if (is_human(i)) input_rumble(G.setup.pad[i], frames); }
 static void face(Player* p, PebFace f, float t) { p->face = f; p->face_t = t; }
@@ -455,7 +454,7 @@ static void credit(int i, const PaintResult* r, float x, float z, bool show) {
         call_gain(i, x, z, pct);
         if (r->gained >= 90 && p->stun_t <= 0) face(p, FACE_HAPPY, 0.8f);
         if (r->gained >= 170 && p->voice_t <= 0) {
-            sfx_play(SFX_VOICE_YAY, 0.45f, voice_pitch(i), pan_of(x, z));
+            sfx_play(SFX_VOICE_YAY, 0.45f, peb_voice(&G.setup.peb[i]), pan_of(x, z));
             p->voice_t = 4.0f;
         }
     }
@@ -483,7 +482,7 @@ static void stun(int v, int by, float t) {
     G.shake = maxf(G.shake, t > 1.2f ? 0.3f : 0.16f);
     float pan = pan_of(p->x, p->z);
     sfx_play(SFX_HIT, 0.9f, t > 1.2f ? 0.85f : 1.0f, pan);
-    sfx_play(SFX_VOICE_OOF, 0.7f, voice_pitch(v), pan);
+    sfx_play(SFX_VOICE_OOF, 0.7f, peb_voice(&G.setup.peb[v]), pan);
     fxb(FX_DROP, W(p->x, PEB_SCALE * 0.9f, p->z), 12, 3.5f, paint_color(by), 0.2f);
     fxb(FX_SPARK, W(p->x, PEB_SCALE * 1.1f, p->z), 6, 3.0f, rgb(255, 250, 230), 0.22f);
     call_event(by, v, p->x, p->z, "Direct hit", 0);
@@ -1385,7 +1384,7 @@ static bool update(void) {
                     Player* p = &G.pl[i];
                     fxb(FX_CONFETTI, W(p->x, PEB_SCALE * 1.6f, p->z), 70, 7.0f, WHITE, 0.3f);
                     p->pose.squash = 0.3f;
-                    sfx_play(SFX_VOICE_YAY, 0.8f, voice_pitch(i), 0);
+                    sfx_play(SFX_VOICE_YAY, 0.8f, peb_voice(&G.setup.peb[i]), 0);
                     rumble(i, 20);
                 }
             }

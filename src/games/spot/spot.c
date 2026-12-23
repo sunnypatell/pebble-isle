@@ -254,14 +254,12 @@ static void popup(int p, float x, float y, const char* s, GXColor c) {
 
 static float pan_of(float x) { return clampf((x / UI_W) * 2 - 1, -1, 1) * 0.6f; }
 
-static float voice_pitch(int i) { return 0.85f + 0.3f * (G.m[i].look.height / 255.0f) + 0.05f * (i % 3); }
-
 static void wrong_pick(int p, int idx, int btn) {
     Player* pl = &G.pl[p];
     sfx_play(SFX_UI_ERROR, 0.75f, 1, pan_of(pl->x));
     if (idx >= 0) {
         spot_react(idx, REACT_SHRUG, 1.3f, 0);
-        sfx_play(SFX_VOICE_HUH, 0.55f, voice_pitch(idx), pan_of(pl->x));
+        sfx_play(SFX_VOICE_HUH, 0.55f, peb_voice(&G.m[idx].look), pan_of(pl->x));
     }
     pl->x_t = 0.6f;
     pl->x_x = pl->x;
@@ -316,7 +314,7 @@ static void begin_reveal(int winners, int found) {
         sfx_play(SFX_SPARKLE, 0.7f, 1, pan_of(fx));
         sfx_play(SFX_CHEER, 0.45f, 1, 0);
         if (found >= 0) {
-            sfx_play(SFX_VOICE_YAY, 0.6f, voice_pitch(found), pan_of(fx));
+            sfx_play(SFX_VOICE_YAY, 0.6f, peb_voice(&G.m[found].look), pan_of(fx));
             fx_burst(FX_CONFETTI, v3_add(at, v3(0, 0.6f, 0)), 18, 3.8f, WHITE, 0.17f);
             fx_burst(FX_STAR, v3_add(at, v3(0, 0.4f, 0)), 5, 2.2f, rgb(255, 236, 160), 0.3f);
             fx_spawn(FX_RING, v3(at.x, G.m[found].pos.y, at.z), v3(0, 0, 0), WHITE, 2.2f, 0.6f);
