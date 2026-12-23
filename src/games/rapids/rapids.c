@@ -40,6 +40,7 @@ typedef struct {
     float away_t;                    // since the pointer was last on the screen
     bool a_was;                      // bot: A held last frame
     int place;
+    int gates, pts, rank;            // as they stood when the race ended, ranked by points
     float popup_t;
     char popup[20];
     GXColor popup_c;
@@ -801,6 +802,20 @@ static void update_leader(void) {
     }
 }
 
+// crews still on the river drift on under the results: the board does not
+static void close_board(void) {
+    for (int i = 0; i < g_nraft; i++) {
+        s_pl[i].gates = g_raft[i].gates;
+        s_pl[i].pts = PLACE_PTS[s_pl[i].place - 1] + g_raft[i].gates * GATE_PTS;
+    }
+    // level on points, the crew that was down the river first is ahead
+    for (int i = 0; i < g_nraft; i++) {
+        s_pl[i].rank = 1;
+        for (int j = 0; j < g_nraft; j++)
+            s_pl[i].rank += s_pl[j].pts > s_pl[i].pts || (s_pl[j].pts == s_pl[i].pts && s_pl[j].place < s_pl[i].place);
+    }
+}
+
 static void solo_finish(void) {
     Raft* r = &g_raft[0];
     s_solo_time = r->finish_t;
@@ -945,6 +960,7 @@ static bool update(void) {
                 s_phase = PH_FINISH;
                 s_pt = 0;
                 s_end_t = g_time;
+                close_board();
                 for (int i = 0; i < g_nraft && all; i++) s_end_t = i ? maxf(s_end_t, g_raft[i].finish_t) : g_raft[i].finish_t;
                 if (s_solo) {
                     if (g_raft[0].finished) solo_finish();
@@ -1062,13 +1078,13 @@ static void checks(void) {
 
 static void log_summary(void) {
     if (!test_active()) return;
-    int order[MAX_RAFTS];
-    standings(order);
+    int order[MAX_RAFTS] = {0};
+    for (int i = 0; i < g_nraft; i++) order[s_pl[i].place - 1] = i;
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
         test_log("rapids stats slot %d %s style=%s skill=%d: place=%d fin=%d t=%.2f pen=%.1f gates=%d hits=%d scoops=%d strokes=%d good=%d mash=%d boofs=%d "
                  "peels=%d auto=%.1fs",
-                 i, s_pl[i].human ? "human" : "cpu", STYLE_NAME[s_pl[i].style], s_pl[i].skill, s_pl[i].place, r->finished, r->finish_t, r->penalty, r->gates,
+                 i, s_pl[i].human ? "human" : "cpu", STYLE_NAME[s_pl[i].style], s_pl[i].skill, s_pl[i].place, r->finished, r->finish_t, r->penalty, s_pl[i].gates,
                  r->rock_hits, r->scoops, r->strokes, r->good_strokes, r->mashed, r->boofs, r->peels, s_pl[i].auto_time);
     }
     float margin = 0;
@@ -1259,8 +1275,8 @@ static void draw_solo_panel(void) {
 
 static void draw_tally(float a) {
     if (a <= 0) return;
-    int order[MAX_RAFTS];
-    standings(order);
+    int order[MAX_RAFTS] = {0};
+    for (int i = 0; i < g_nraft; i++) order[s_pl[i].rank - 1] = i;
     float w = 440, rh = 40, h = 65 + g_nraft * rh, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f - 10;
     if (s_solo) h = 150;
     d2_shadow(x, y + 6, w, h, 6, 18, rgba(0, 16, 40, (u8)(70 * a)));
@@ -1300,9 +1316,9 @@ static void draw_tally(float a) {
         if (r->finished) fmt_time(adjusted_time(i), tb, sizeof tb);
         else snprintf(tb, sizeof tb, "DNF");
         text_draw(tb, x + w - 168, ry, 14, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
-        snprintf(buf, sizeof buf, "%d", r->gates);
+        snprintf(buf, sizeof buf, "%d", s_pl[i].gates);
         text_draw(buf, x + w - 100, ry, 14, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
-        snprintf(buf, sizeof buf, "%d", PLACE_PTS[k] + r->gates * GATE_PTS);
+        snprintf(buf, sizeof buf, "%d", s_pl[i].pts);
         text_font(FONT_DISPLAY);
         text_draw(buf, x + w - 30, ry + 1, 20, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
         text_font(FONT_UI);
@@ -1330,17 +1346,12 @@ static void draw_hud(void) {
         int lead_mask = 0;
         for (int i = 0; i < s_n; i++) {
             const Raft* r = &g_raft[i];
-            if (s_phase >= PH_FINISH) {
-                int order[MAX_RAFTS];
-                standings(order);
-                int place = 1;
-                for (int k = 0; k < g_nraft; k++) if (order[k] == i) place = k + 1;
-                snprintf(lb[i], sizeof lb[i], "%s  %d pts", ordinal(place), PLACE_PTS[place - 1] + r->gates * GATE_PTS);
-            } else if (s_phase == PH_COUNT) snprintf(lb[i], sizeof lb[i], "0 gates");
+            if (s_phase >= PH_FINISH) snprintf(lb[i], sizeof lb[i], "%s  %d pts", ordinal(s_pl[i].rank), s_pl[i].pts);
+            else if (s_phase == PH_COUNT) snprintf(lb[i], sizeof lb[i], "0 gates");
             else if (r->penalty > 0) snprintf(lb[i], sizeof lb[i], "%s  +%.0fs", ordinal(s_pl[i].place), r->penalty);
             else snprintf(lb[i], sizeof lb[i], "%s  %d gate%s", ordinal(s_pl[i].place), r->gates, r->gates == 1 ? "" : "s");
             labels[i] = lb[i];
-            if (s_pl[i].place == 1 && s_phase > PH_COUNT) lead_mask |= 1 << i;
+            if ((s_phase >= PH_FINISH ? s_pl[i].rank : s_pl[i].place) == 1 && s_phase > PH_COUNT) lead_mask |= 1 << i;
         }
         hud_scores(&s_set, labels, lead_mask);
     }
@@ -1418,13 +1429,9 @@ static void results(MatchResult* r) {
         return;
     }
     snprintf(r->stat_name, sizeof r->stat_name, "Points");
-    int order[MAX_RAFTS];
-    standings(order);
-    for (int k = 0; k < g_nraft; k++) {
-        int i = order[k];
-        int pts = PLACE_PTS[k] + g_raft[i].gates * GATE_PTS;
-        r->score[i] = pts * 10 + (MAX_RAFTS - k);
-        snprintf(r->label[i], sizeof r->label[i], "%d pts  %s", pts, ordinal(k + 1));
+    for (int i = 0; i < g_nraft; i++) {
+        r->score[i] = s_pl[i].pts * 10 + MAX_RAFTS - s_pl[i].rank;
+        snprintf(r->label[i], sizeof r->label[i], "%d pts", s_pl[i].pts);
     }
     r->record_score = -1;
     log_summary();
