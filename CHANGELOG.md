@@ -64,6 +64,16 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - nobody plays against, or is watched by, their own double
 - names, callouts and score panels keep out of each other's way, off the match clock and inside the title-safe area
 - soft shadows, score chips and the clock keep their shape and stay readable over any scene
+- pausing never sets anything off: a throw or charge that was being held is called off, sounds that loop go quiet with
+  the game, and the press that closes the menu stays in the menu
+- a remote that dropped out while it was rumbling is quiet when it comes back
+- usb drives that need a moment to start, or keep their fat32 partition behind another one, are found
+- sky hoops: a bump right at a hoop no longer turns a clean pass into a miss
+- bonfire beat: a song restarted halfway begins at its first note, the timing setup listens to whoever opened it, and
+  guest drummers no longer decide the together bonus
+- reel deal: a catch hooked far off to the side always comes in, and a strike always answers the fish that bit
+- spot on: the close-up always shows the guest who was found, and a shared win shows everyone who shares it
+- beach bocce: the score board stays clear of the balls it is counting
 
 ### performance
 
