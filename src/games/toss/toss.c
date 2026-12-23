@@ -24,8 +24,9 @@
 #define PLAY_TIME   60.0f
 #define RUSH_AT     50.0f
 #define INTRO_TIME  3.0f
-#define TIMEUP_TIME 1.3f
-#define TALLY_TIME  2.2f
+#define TIMEUP_TIME 2.15f
+#define TALLY_TIME  3.0f
+#define BANNER_OUT  1.75f   // hud_banner starts to leave
 #define THROW_CD    0.45f
 #define BUFFER_WIN  0.15f
 #define CHARGE_WAIT 0.12f
@@ -176,7 +177,7 @@ static const Stage STAGES[] = {
      {2, 0.8f, 2.0f, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0.25f, 1.8f, 1.9f, 1}},
     {"Flying Fish", "Hit 5 leaping fish.", 40, G_COUNT, 5, 0, TK_FISH, false,
      {2, 0.8f, 2.0f, 0, 0, 0, false, 0, 0, 0, 0, 0.9f, 0, 0, 0.25f, 1.8f, 0.6f, 1}},
-    {"Sharp Eye", "80% accuracy over 25 hits", 50, G_ACC, 80, 25, CK_ANY, false,
+    {"Sharp Eye", "80% accuracy over 25 hits.", 50, G_ACC, 80, 25, CK_ANY, false,
      {3, 0.5f, 2.0f, 0.1f, 0.02f, 0.1f, true, 1.5f, 1.7f, 0.1f, 0, 1.8f, 0, 0, 0.3f, 2.0f, 0.9f, 1}},
     {"Combo Artist", "Reach a 15-hit streak.", 45, G_COMBO, 15, 0, CK_ANY, false,
      {4, 0.4f, 1.8f, 0.12f, 0.03f, 0.15f, true, 1.2f, 1.9f, 0.12f, 0, 1.6f, 0.1f, 0, 0.35f, 2.1f, 1.1f, 1}},
@@ -201,7 +202,7 @@ typedef struct {
     float rise, rise_v, peek;
     int stage;
     V3 pos, vel, p0;
-    float a, b, c;
+    float a, b, c, a_goal;
     float len, len_goal;
     float hit_t, puff, rock;
     float r;
@@ -331,7 +332,7 @@ static int s_lamp_tgt[N_LAMPS];
 static float s_lamp_cd[N_LAMPS];
 static float s_pop_t, s_duck_t, s_fish_t, s_gold_t;
 static int s_wave;
-static bool s_rush, s_rush_tempo;
+static bool s_rush;
 static float s_ann_t;
 static char s_ann[64];
 static bool s_ann_big;
@@ -1181,8 +1182,9 @@ static Target* tgt_alloc(int kind, int move) {
         t->kind = (u8)kind;
         t->move = (u8)move;
         t->slot = -1;
+        // 0 means "no target" and 0xffff "somebody else got it" on a coconut
         t->id = s_next_id++;
-        if (!s_next_id) s_next_id = 1;
+        if (s_next_id == 0xffff) s_next_id = 1;
         t->hp = 1;
         t->hit_t = 9;
         t->hit_by = -1;
@@ -1270,7 +1272,7 @@ static void spawn_lamp(int i, bool instant) {
     t->p0 = V(LAMP_X[i], BEAM_Y - 0.1f, LAMP_Z);
     t->len_goal = 0.92f + 0.12f * (i & 1);
     t->len = instant ? t->len_goal : 0.0f;
-    t->a = s_pace.lamp_amp + rf(0, 0.08f);
+    t->a = t->a_goal = s_pace.lamp_amp + rf(0, 0.08f);
     t->b = s_pace.lamp_freq + rf(-0.15f, 0.15f);
     t->c = rf(0, TAU_F);
     s_lamp_tgt[i] = (int)(t - s_tgt);
@@ -1392,6 +1394,7 @@ static void update_targets(void) {
             }
             case MV_SWING: {
                 t->len = approach(t->len, t->len_goal, 4.0f);
+                t->a = approach(t->a, t->a_goal, 1.5f);
                 float th = t->a * sinf(t->b * t->age + t->c);
                 t->pos = v3_add(t->p0, V(t->len * sinf(th), -t->len * cosf(th), 0));
                 t->rock = th;
@@ -1609,7 +1612,7 @@ static void award(int pl, int base, V3 at, bool big) {
         P->mult = nm;
         P->mult_pop = 1;
         sfx_play(SFX_COMBO, 0.65f, 0.9f + 0.08f * nm, pan_of(at));
-        if (nm >= 4) sfx_play(SFX_VOICE_YAY, 0.5f, 1.0f, pan_of(at));
+        if (nm == MAX_MULT) sfx_play(SFX_VOICE_YAY, 0.5f, 1.0f, pan_of(at));
         P->mood = FACE_GRIN;
         P->mood_t = 1.2f;
     } else if (P->mood_t <= 0.2f) {
@@ -2028,7 +2031,13 @@ static void versus_waves(void) {
     s_wave = wave;
     if (wave == 1) {
         announce("Stone tikis take three hits. Hold [A] to power throw.", false);
-        spawn_pop(2, TK_STONE, false, 3.2f);
+        // the free spot nearest the middle, so the one being talked about always shows up
+        static const u8 near[N_SLOTS] = {2, 1, 3, 6, 7, 0, 4, 5, 8};
+        for (int k = 0; k < N_SLOTS; k++)
+            if (s_slot_tgt[near[k]] < 0) {
+                spawn_pop(near[k], TK_STONE, false, 3.2f);
+                break;
+            }
     } else if (wave == 2) {
         announce("Pufferfish cost points. Leave them be.", false);
         spawn_rail(TK_PUFFER, false, 1.6f);
@@ -2044,12 +2053,18 @@ static void versus_waves(void) {
     }
 }
 
-static void spawn_jackpot(void) {
-    int slot = 2;
-    if (s_slot_tgt[slot] >= 0) tgt_free(&s_tgt[s_slot_tgt[slot]]);
-    spawn_pop(slot, TK_TIKI, true, 4.5f);
-    if (s_slot_tgt[slot] < 0) return;
-    Target* t = &s_tgt[s_slot_tgt[slot]];
+#define JACKPOT_SLOT 2
+
+// the middle of the front row is kept free for it from the start of the rush; whatever still stands
+// there ducks down first. returns false until it is up
+static bool spawn_jackpot(void) {
+    if (s_slot_tgt[JACKPOT_SLOT] >= 0) {
+        s_tgt[s_slot_tgt[JACKPOT_SLOT]].stage = 2;
+        return false;
+    }
+    spawn_pop(JACKPOT_SLOT, TK_TIKI, true, 4.5f);
+    if (s_slot_tgt[JACKPOT_SLOT] < 0) return false;
+    Target* t = &s_tgt[s_slot_tgt[JACKPOT_SLOT]];
     t->jackpot = true;
     t->hp = 3;
     t->r = 0.5f;
@@ -2057,14 +2072,13 @@ static void spawn_jackpot(void) {
     t->stage = 1;
     announce("Jackpot tiki: 300 to whoever cracks it", true);
     sfx_play(SFX_FANFARE, 0.8f, 1.1f, 0);
+    return true;
 }
 
 static void director(void) {
     const Pace* p = &s_pace;
-    if (!s_ladder && s_rush && !s_jackpot_done && s_clock >= 53.5f) {
-        s_jackpot_done = true;
-        spawn_jackpot();
-    }
+    bool saved = !s_ladder && s_rush && !s_jackpot_done;
+    if (saved && s_clock >= 53.5f) s_jackpot_done = spawn_jackpot();
     float k = s_ladder ? 0.5f : s_clock / PLAY_TIME;
     for (int i = 0; i < N_SLOTS; i++) s_slot_cd[i] -= DT;
     s_pop_t -= DT;
@@ -2073,7 +2087,7 @@ static void director(void) {
     if (p->pop_max > 0 && up < p->pop_max && s_pop_t <= 0) {
         for (int tries = 0; tries < 12; tries++) {
             int slot = rng_int(&s_rng, p->back_row ? N_SLOTS : 5);
-            if (s_slot_tgt[slot] >= 0 || s_slot_cd[slot] > 0) continue;
+            if (s_slot_tgt[slot] >= 0 || s_slot_cd[slot] > 0 || (saved && slot == JACKPOT_SLOT)) continue;
             float r = rng_f(&s_rng);
             int kind = TK_TIKI;
             bool gold = false;
@@ -2171,7 +2185,7 @@ static void clear_board(void) {
     wheel_reset();
 }
 
-static void stage_begin(int n) {
+static void stage_begin(int n, bool retry) {
     s_stage = clampi(n, 0, N_STAGES - 1);
     const Stage* st = &STAGES[s_stage];
     s_pace = st->pace;
@@ -2184,9 +2198,26 @@ static void stage_begin(int n) {
     s_pop_t = 0.3f;
     s_duck_t = 0.4f;
     s_fish_t = 0.8f;
-    clear_board();
-    for (int i = 0; i < N_LAMPS; i++) spawn_lamp(i, true);
+    // what is still out leaves by itself, missing lanterns and wedges come back
+    for (int i = 0; i < N_LAMPS; i++) {
+        if (s_lamp_tgt[i] < 0) {
+            spawn_lamp(i, false);
+            continue;
+        }
+        Target* t = &s_tgt[s_lamp_tgt[i]];
+        float ph = t->b * t->age + t->c;
+        t->a_goal = s_pace.lamp_amp + rf(0, 0.08f);
+        t->b = s_pace.lamp_freq + rf(-0.15f, 0.15f);
+        t->c = ph - t->b * t->age;
+    }
+    for (int i = 0; i < N_SEGS; i++)
+        if (!s_wheel.seg[i]) {
+            s_wheel.seg[i] = true;
+            s_wheel.pop[i] = 1;
+        }
     Player* P = &s_pl[0];
+    // a missed try banks nothing, or failing on purpose would pay better than clearing
+    if (retry) P->score = s_prev_score[0] = s_run_total;
     s_run_total = P->score;
     P->counted = 0;
     P->streak = 0;
@@ -2195,7 +2226,7 @@ static void stage_begin(int n) {
     P->hits0 = P->hits;
     P->throws0 = P->throws;
     P->stolen0 = P->stolen;
-    test_log("toss ladder: stage %d '%s' (%s)", s_stage + 1, st->name, st->goal);
+    test_log("toss ladder: stage %d '%s' (%s) total %d", s_stage + 1, st->name, st->goal, P->score);
 }
 
 // ---------------------------------------------------------------- cpu brain (also the autotest bot)
@@ -2666,7 +2697,7 @@ static void init(const MatchSetup* setup) {
     s_fish_t = 1.0f;
     s_gold_t = 8.5f;
     s_wave = 0;
-    s_rush = s_rush_tempo = false;
+    s_rush = false;
     s_ann_t = 99;
     s_ann[0] = 0;
     s_freeze = 0;
@@ -2744,9 +2775,8 @@ static void init(const MatchSetup* setup) {
         }
     }
     fans_init(base + 20);
-    if (s_ladder) stage_begin(s_stage0);
-    else
-        for (int i = 0; i < N_LAMPS; i++) spawn_lamp(i, true);
+    for (int i = 0; i < N_LAMPS; i++) spawn_lamp(i, true);
+    if (s_ladder) stage_begin(s_stage0, false);
     test_log("toss: %d players, cpu skill %d, bot skill %d, seed %u, mode %s", s_n, setup->cpu_skill, bot_skill, (unsigned)setup->seed,
              s_ladder ? "ladder" : "versus");
 }
@@ -3060,6 +3090,9 @@ static void enter_tally(void) {
 static void end_play(bool won) {
     s_pt = 0;
     music_set_tempo(1.0f);
+    if (s_ladder)
+        for (int i = 0; i < MAX_TGT; i++)
+            if (s_tgt[i].used && s_tgt[i].move == MV_POP) s_tgt[i].stage = 2;
     if (s_ladder && won) {
         s_phase = PH_CLEAR;
         s_cleared++;
@@ -3099,11 +3132,13 @@ static bool update(void) {
     scripts_update();
     for (int k = 0; k < s_n; k++) player_update((first + k) % s_n);
     float intro_len = (s_ladder && s_stage != s_stage0) ? 1.8f : INTRO_TIME;
-    // A skips the end-of-stage and end-of-match beats once they have registered
+    // A moves the end beats along once they have been read: everyone is still throwing when time runs
+    // out, so an early press must not count. the banner is sent off, never cut
     bool skip = false;
-    if (s_pt > 0.35f)
+    if (s_pt > (s_phase == PH_TALLY ? 1.4f : 1.0f))
         for (int i = 0; i < s_n; i++)
             if (s_pl[i].human && !s_pl[i].bot && (g_pad[s_pl[i].pad].down & BTN_A)) skip = true;
+    if (skip && s_pt < BANNER_OUT && (s_phase == PH_TIMEUP || s_phase == PH_CLEAR || s_phase == PH_MISS)) s_pt = BANNER_OUT;
     bool frozen = false;
     switch (s_phase) {
         case PH_INTRO:
@@ -3138,20 +3173,16 @@ static bool update(void) {
             }
             break;
         case PH_MISS:
-            if (s_pt >= 1.8f || skip) {
-                s_rush_tempo = false;
-                stage_begin(s_stage);
-            }
+            if (s_pt >= 2.2f) stage_begin(s_stage, true);
             break;
         case PH_CLEAR:
-            if (s_pt >= 2.4f || skip) {
-                s_rush_tempo = false;
-                if (s_stage + 1 < (int)N_STAGES) stage_begin(s_stage + 1);
+            if (s_pt >= 2.2f) {
+                if (s_stage + 1 < (int)N_STAGES) stage_begin(s_stage + 1, false);
                 else enter_tally();
             }
             break;
         case PH_TIMEUP:
-            if ((s_pt >= TIMEUP_TIME || skip) && count_alive_cocos() == 0) enter_tally();
+            if (s_pt >= TIMEUP_TIME && count_alive_cocos() == 0) enter_tally();
             break;
         case PH_TALLY:
             if (s_pt >= TALLY_TIME || skip) {
