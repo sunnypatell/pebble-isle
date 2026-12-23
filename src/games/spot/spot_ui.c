@@ -135,7 +135,8 @@ static void swatch(float cx, float cy, float rad, float a) {
     p.outfit = spot_g.r.count_outfit;
     d2_rrect(cx - rad - 3, cy - rad - 3, rad * 2 + 6, rad * 2 + 6, 6, with_alpha(WHITE, a));
     d2_rrect(cx - rad, cy - rad, rad * 2, rad * 2, 4, with_alpha(peb_favorite_color(&p), a));
-    d2_rrect_outline(cx - rad - 3, cy - rad - 3, rad * 2 + 6, rad * 2 + 6, 6, 1.2f, rgba(20, 30, 50, (u8)(40 * a)));
+    // a white outfit still shows as a square on the white panel
+    d2_rrect_outline(cx - rad, cy - rad, rad * 2, rad * 2, 4, 1.5f, rgba(20, 30, 50, (u8)(120 * a)));
 }
 
 static void portrait_frame(float x, float y, float w, float h, float t, PebFace face, float a) {
@@ -146,7 +147,7 @@ static void portrait_frame(float x, float y, float w, float h, float t, PebFace 
     if (spot_g.r.rule == R_LOST) {
         // the hat itself, on its stand
         gfx_inset_begin(x, y, w, h);
-        Camera c = {{0, 0.62f, 1.5f}, {0, 0.37f, 0}, {0, 1, 0}, 21, 0.05f, 20};
+        Camera c = {{0, 0.6f, 1.5f}, {0, 0.37f, 0}, {0, 1, 0}, 17, 0.05f, 20};
         gfx_camera(&c);
         gfx_fog_off();
         Mtx m;

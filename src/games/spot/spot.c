@@ -1038,7 +1038,7 @@ static void draw_quick_count(void) {
         float a = 1 - smoothstep(0.45f, 1.0f, f);
         float w = 220 * ease_out_cubic(f * 3);
         d2_skew_rect(cx - w * 0.5f, cy - 34, w, 68, 14, rgba(41, 182, 236, (u8)(230 * a)));
-        text_draw("GO", cx, cy + 2, 70, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
+        text_draw("GO!", cx, cy + 2, 70, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
     }
     text_font(FONT_UI);
 }
@@ -1309,7 +1309,7 @@ static void results(MatchResult* out) {
     snprintf(out->stat_name, sizeof out->stat_name, "%s", G.solo ? "Stages" : "Points");
     for (int p = 0; p < G.setup.count; p++) {
         out->score[p] = G.solo ? G.cleared : G.pl[p].points;
-        if (G.solo) snprintf(out->label[p], sizeof out->label[p], "%d cleared", G.cleared);
+        if (G.solo) snprintf(out->label[p], sizeof out->label[p], G.cleared <= LADDER_N ? "%d of %d stages" : "%d stages", G.cleared, LADDER_N);
         else snprintf(out->label[p], sizeof out->label[p], "%d %s", G.pl[p].points, G.pl[p].points == 1 ? "pt" : "pts");
     }
     out->record_score = G.solo && G.setup.human[0] ? G.cleared : -1;
@@ -1324,7 +1324,7 @@ static void shutdown(void) {
 
 static void icon(float cx, float cy, float size, float t) { spot_ui_emblem(cx, cy, size, t); }
 
-static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, "%d %s", score, score == 1 ? "stage" : "stages"); }
+static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, score <= LADDER_N ? "%d of %d" : "%d stages", score, LADDER_N); }
 
 const GameDef game_spot = {
     "spot", "Spot On!", "Find them in the crowd.",
