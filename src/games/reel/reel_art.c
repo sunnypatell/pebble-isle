@@ -783,7 +783,10 @@ static bool in_hands(int i, int sp, float len, V3* p, float* yaw) {
     bool ray = SPECIES[sp].shape == SH_RAY;
     float half = sp_junk(sp) ? 0.12f : ray ? 0 : is_flat(sp) ? sh->wmax * 0.6f : sh->hmax * 0.55f;
     float y = angler_yaw(i), ahead = ray ? 0.075f : 0.045f;
-    *p = v3_add(v3_lerp(r, l, 0.5f), v3(sinf(y) * ahead, 0.02f + half * len, cosf(y) * ahead));
+    float lift = half * len;
+    // at the weigh-in a deep fish hangs lower in the hands, or its back hides the face
+    if (g_phase == PH_TALLY && !is_flat(sp) && !sp_junk(sp)) lift = minf(lift, 0.18f - sh->hmax * len);
+    *p = v3_add(v3_lerp(r, l, 0.5f), v3(sinf(y) * ahead, 0.02f + lift, cosf(y) * ahead));
     *yaw = atan2f(l.x - r.x, l.z - r.z);
     return true;
 }

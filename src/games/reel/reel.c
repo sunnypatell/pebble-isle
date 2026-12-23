@@ -6,6 +6,7 @@
 #include "reel.h"
 #include "../../core/audio.h"
 #include "../../core/crowd.h"
+#include "../../core/world_life.h"
 #include "../../core/draw2d.h"
 #include "../../core/fx.h"
 #include "../../core/hud.h"
@@ -37,7 +38,7 @@ const Request REQUESTS[N_REQUESTS] = {
     {"Weed Line", "A Kelp Wrasse from the weed bed.", 75, RQ_SPECIES, SP_WRASSE, 1, 0, 0, 0, HAB_WEED},
     {"Moving Bait", "Three Barred Mackerel. They chase a bait that moves.", 60, RQ_SPECIES, SP_MACKEREL, 3, 0, 0, 0, HAB_OPEN},
     {"Nothing Under 40", "Three in a row of 40 cm or more.", 100, RQ_MINLEN, -1, 3, 40, 0, 0, HAB_CHANNEL},
-    {"Crowded Pier", "Land three before either of the regulars does.", 90, RQ_RACE, -1, 3, 0, 2, ST_BRUTE, -1},
+    {"Crowded Pier", "Land three before either regular does.", 90, RQ_RACE, -1, 3, 0, 2, ST_BRUTE, -1},
     {"Four Kinds", "Four different species.", 100, RQ_KINDS, -1, 4, 0, 0, 0, -1},
     {"Heavy Hitter", "One fish of 4 kg or more.", 75, RQ_WEIGHT, -1, 1, 4000, 0, 0, HAB_CHANNEL},
     {"Clean Lines", "Four in a row without losing one or hooking junk.", 85, RQ_CLEAN, -1, 4, 0, 0, 0, -1},
@@ -392,6 +393,12 @@ static int maxi_guest(void) { return peb_guest_count() > 0 ? peb_guest_count() :
 bool reel_first_intro(void) { return !g_ladder || s_opening; }
 static void camera_setup(void);
 
+static void onlookers_setup(void) {
+    Peb p[MAX_ANGLERS];
+    for (int i = 0; i < g_nang; i++) p[i] = *peb_of(i);
+    world_life_players(p, g_nang);
+}
+
 static void stage_begin(int n, bool first) {
     g_stage = n;
     const Request* R = &REQUESTS[n];
@@ -417,6 +424,7 @@ static void stage_begin(int n, bool first) {
     s_last10 = false;
     fish_spawn_round(first);
     camera_setup();
+    if (!first) onlookers_setup();
     g_phase = PH_INTRO;
     g_pt = 0;
     test_log("reel ladder: request %d %s (%s), %d rivals", n + 1, R->name, R->text, R->rivals);
@@ -508,6 +516,7 @@ static void init(const MatchSetup* setup) {
         fish_spawn_round(true);
     }
     camera_setup();
+    onlookers_setup();
     Camera cut = cut_view();
     water_shade(&cut);
     s_gallery = test_get_int("fishgallery", 0);
@@ -905,7 +914,9 @@ static void camera_for_frame(Camera* c) {
     if (g_phase == PH_INTRO && first && g_pt < INTRO_FRONT) {
         // the opening: from the water, the anglers at the rail with the island behind them
         float u = ease_out_cubic(saturate(g_pt / INTRO_FRONT));
-        eye = v3_lerp(v3(PIER_CX + ax + 2.2f, 3.8f, 45.3f + 8.2f * k), v3(PIER_CX + ax + 0.8f, 3.5f, 45.3f + 6.8f * k), u);
+        // three in a row: from the usual side the far lamps would stand on two of their heads
+        float x0 = g_nang == 3 ? -1.8f : 2.2f, x1 = g_nang == 3 ? -0.4f : 0.8f;
+        eye = v3_lerp(v3(PIER_CX + ax + x0, 3.8f, 45.3f + 8.2f * k), v3(PIER_CX + ax + x1, 3.5f, 45.3f + 6.8f * k), u);
         tgt = v3(PIER_CX + ax, 2.35f, 44.4f);
         fov = 44;
     } else if (g_phase == PH_INTRO && first) {
@@ -921,7 +932,7 @@ static void camera_for_frame(Camera* c) {
         int w = -1;
         for (int i = 0; i < g_nang; i++) if (reel_place(i) == 1) w = w < 0 ? i : g_nang;
         if (!g_ladder && g_nang > 1 && w < g_nang) {
-            float in = ease_in_out(saturate((g_pt - 1.5f) / 1.2f)), x = g_ang[w].at.x, lean = x < PIER_CX ? 0.7f : -0.7f;
+            float in = ease_in_out(saturate((g_pt - 1.5f) / 1.2f)), x = g_ang[w].at.x, lean = x < PIER_CX + 1.0f ? 0.7f : -0.7f;
             // from the middle, a lamp of the far rail would grow out of the head of whoever stands at the end
             if (fabsf(x - PIER_CX) > 3.5f) lean *= -0.45f;
             eye = v3_lerp(eye, v3(x + lean, 3.0f, 47.7f), in);

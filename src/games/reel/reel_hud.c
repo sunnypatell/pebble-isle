@@ -114,9 +114,9 @@ static void draw_request_card(void) {
     float a = saturate(t / 0.25f) * (1 - smoothstep(end - 0.35f, end, g_pt));
     if (a <= 0 || reel_front_view()) return;
     const Request* R = &REQUESTS[g_stage];
-    float w = minf(440, UI_W - UI_SAFE_X * 2), x = UI_W * 0.5f - w * 0.5f;
+    float w = minf(g_nang > 1 ? 560 : 440, UI_W - UI_SAFE_X * 2), x = UI_W * 0.5f - w * 0.5f;
     int lines = draw_wrapped(R->text, 0, 0, 16, w - 40, 20, WHITE, false);
-    float h = 78 + lines * 20, y = first ? UI_H - UI_SAFE_Y - h - 46 : UI_H * 0.5f - h * 0.5f + 40;
+    float h = 78 + lines * 20, y = first ? UI_H - UI_SAFE_Y - h - 46 : 296 - h;
     float e = ease_out_cubic(saturate(t / 0.3f));
     y += (1 - e) * 14;
     d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(80 * a)));
