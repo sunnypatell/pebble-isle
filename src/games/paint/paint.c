@@ -29,6 +29,9 @@ void prof_add(int k, u64 t0) { g_prof[k] += ticks_to_microsecs(gettime() - t0) /
 #define CHARGE_CELLS 9000.0f
 #define TALLY_RISE   0.5f
 #define TALLY_BARS   0.7f
+#define HERO_AT      0.6f    // after the winner is out, the floor stays in view this long
+#define HERO_IN      0.9f
+#define HERO_HOLD    1.7f
 #define NAVY         rgb(22, 30, 50)
 #define CORAL        rgb(255, 94, 87)
 
@@ -184,6 +187,31 @@ static void play_camera(Camera* c) {
     c->zfar = 400;
 }
 
+static float tally_reveal_time(void) { return TALLY_RISE + TALLY_BARS + 0.1f; }
+
+// whoever won alone, once the count is in; -1 before that and after a tie
+static int lone_winner(void) {
+    if (G.phase != PH_TALLY || !G.revealed || (G.winner_mask & (G.winner_mask - 1))) return -1;
+    for (int i = 0; i < G.n; i++) if ((G.winner_mask >> i) & 1) return i;
+    return -1;
+}
+
+// the side from which nothing and nobody on the floor stands between the winner and the camera
+static float hero_angle(const Player* p) {
+    static const float TRY[] = {0.4f, -0.4f, 0.0f, 0.75f, -0.75f, 1.1f, -1.1f};
+    float best = -1e9f, pick = 0;
+    for (int k = 0; k < ARRAY_LEN(TRY); k++) {
+        float clear = 0.7f;
+        for (float d = 1.0f; d < 6.5f; d += 0.5f) {
+            float x = p->x + sinf(TRY[k]) * d, z = p->z + cosf(TRY[k]) * d;
+            clear = minf(clear, obstacles_sdf(x, z));
+            for (int i = 0; i < G.n; i++) if (i != lone_winner()) clear = minf(clear, hypotf(x - G.pl[i].x, z - G.pl[i].z) - 0.9f);
+        }
+        if (clear > best) { best = clear; pick = TRY[k]; }
+    }
+    return pick;
+}
+
 static void current_camera(Camera* out) {
     Camera c = G.cam_play;
     if (G.phase == PH_CARD || G.phase == PH_LADDER_END) {
@@ -206,6 +234,15 @@ static void current_camera(Camera* out) {
         c.eye = v3_lerp(c.eye, eye, u);
         c.target = v3_lerp(c.target, tgt, u);
         c.fovy = lerpf(c.fovy, 40, u);
+        // the floor has been seen: come down to the one who took it
+        int w = lone_winner();
+        float in = w < 0 ? 0 : ease_in_out(saturate((G.phase_t - tally_reveal_time() - HERO_AT) / HERO_IN));
+        if (in > 0) {
+            const Player* p = &G.pl[w];
+            float a = G.hero_a, r = 7.6f;
+            c.eye = v3_lerp(c.eye, W(p->x + sinf(a) * r, 3.7f, p->z + cosf(a) * r), in);
+            c.target = v3_lerp(c.target, W(p->x, 1.6f, p->z), in);   // room for a jump under the banner
+        }
     }
     if (G.shake > 0.001f) {
         float a = G.shake * gfx_sway(), t = G.phase_t;
@@ -1234,8 +1271,6 @@ static void check_invariants(void) {
     }
 }
 
-static float tally_reveal_time(void) { return TALLY_RISE + TALLY_BARS + 0.1f; }
-
 // a human pressed A to skip the outro
 static bool skip_pressed(void) {
     for (int i = 0; i < G.n; i++)
@@ -1366,7 +1401,7 @@ static bool update(void) {
             for (int i = 0; i < G.n; i++) {
                 G.shown[i] = clampf((t - TALLY_RISE) * rate, 0, G.pct[i] + 0.01f);
                 shown_max = maxf(shown_max, G.shown[i]);
-                G.pl[i].yaw = approach_angle(G.pl[i].yaw, 0, 5);
+                G.pl[i].yaw = approach_angle(G.pl[i].yaw, i == lone_winner() ? G.hero_a : 0, 5);
                 G.pl[i].speed = approach(G.pl[i].speed, 0, 8);
             }
             int tick = (int)(shown_max / 2.5f);
@@ -1376,6 +1411,7 @@ static bool update(void) {
             }
             if (!G.revealed && t >= rv) {
                 G.revealed = true;
+                if (lone_winner() >= 0) G.hero_a = hero_angle(&G.pl[lone_winner()]);
                 sfx_play(SFX_FANFARE, 0.9f, 1.0f, 0);
                 sfx_play(SFX_CHEER, 0.8f, 1.0f, 0);
                 world_life_react(LIFE_APPLAUSE);
@@ -1393,8 +1429,9 @@ static bool update(void) {
                     if ((G.winner_mask >> i) & 1)
                         fxb(FX_CONFETTI, W(G.pl[i].x + rng_range(&G.rng, -2, 2), 6.0f, G.pl[i].z + rng_range(&G.rng, -2, 2)), 8, 2.0f, WHITE, 0.26f);
             if (test_active() && t >= TALLY_RISE + TALLY_BARS * 0.55f && t < TALLY_RISE + TALLY_BARS * 0.55f + DT) test_shot("tally");
-            if (test_active() && t >= rv + 0.6f && t < rv + 0.6f + DT) test_shot("winner");
-            if (t >= rv + 1.6f || (t > rv + 0.5f && skip_pressed())) G.finished = true;
+            float hold = lone_winner() >= 0 ? HERO_AT + HERO_IN + HERO_HOLD : 1.6f;
+            if (test_active() && t >= rv + hold - 1.0f && t < rv + hold - 1.0f + DT) test_shot("winner");
+            if (t >= rv + hold || (t > rv + 0.5f && skip_pressed())) G.finished = true;
             else if (t > 0.3f && t < rv && skip_pressed()) G.phase_t = rv;
             break;
         }

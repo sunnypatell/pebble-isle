@@ -147,6 +147,7 @@ typedef struct {
     float shown[MAX_PLAYERS];
     int winner_mask, tick_last;
     bool revealed, finished;
+    float hero_a;                    // where the camera stands for the winner
     // challenge ladder (exactly one participant)
     bool ladder;
     int stage, lives, cleared, best_stage, stages_left;
