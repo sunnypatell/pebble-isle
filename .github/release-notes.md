@@ -15,7 +15,7 @@ See every game in motion on the [gameplay page](https://github.com/sunnypatell/p
 
 ### Install
 
-1. Unzip `pebble-isle.zip` and copy its `apps` folder to the root of your SD card or USB drive.
+1. Unzip [pebble-isle.zip](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/pebble-isle.zip) and copy its `apps` folder to the root of your SD card or USB drive.
 2. Start **Pebble Isle** from the Homebrew Channel. WiiFlow and USB Loader GX list it too.
 
 **Updating from 1.0.0:** do the same and let it replace the old files. Pebs, medals and records are kept in the `pebble` folder next to `apps` and carry over.
@@ -26,7 +26,7 @@ One build runs in every region, at 50 or 60 Hz, in 480i, 576i or 480p, on 16:9 a
 
 ### Good to know
 
-- **It has not been run on a real Wii yet**, only in Dolphin. By [my estimates](https://github.com/sunnypatell/pebble-isle#on-a-real-wii) it holds 60 frames a second on the console. If you play it on one, [tell me](https://github.com/sunnypatell/pebble-isle/issues) which model it was and how it ran.
+- **It has not been run on a real Wii yet**, only in Dolphin. By [my estimates](https://github.com/sunnypatell/pebble-isle#on-a-real-wii) it holds 60 frames a second on the console. If you play it on one, [tell me](https://github.com/sunnypatell/pebble-isle/issues/new?template=console_report.yml) which model it was and how it ran.
 - **The console may refuse to share its Miis with the game.** If Peb Studio says so, put an exported `RFL_DB.dat` in the `pebble` folder.
 - **Sky Hoops matches are always four laps now.** Some were three in 1.0.0, so an old best time can be hard to beat.
 - **There is no disc image.** Pebble Isle is a Homebrew Channel app and contains no Nintendo code, keys or data.
