@@ -49,7 +49,7 @@ typedef struct GameDef {
     void (*results)(MatchResult* out);
     void (*shutdown)(void);         // free everything allocated in init
     void (*draw_icon)(float cx, float cy, float size, float t);  // 2d emblem for menus
-    // optional: prints a record_score / medal target in the game's own units ("42.3%", "1:23.4").
+    // optional: prints a record_score / medal target in the game's own units ("12 of 20", "1:23.45").
     // NULL falls back to the plain number
     void (*format_score)(int score, char* out, int out_size);
     // optional: ways to play, ended by a {NULL} entry. the intro card offers the ones that fit
@@ -57,6 +57,7 @@ typedef struct GameDef {
     const GameVariant* variants;
     // true: the pause menu holds the song where it is instead of ducking it (a chart is locked to it)
     bool hold_music_on_pause;
+    const char* record_name;        // optional: NULL reads "Solo best", a record any match can set has its own
 } GameDef;
 
 extern const GameDef* const g_games[];

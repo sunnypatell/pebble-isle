@@ -855,7 +855,7 @@ static void stars_step(GlRacer* r, int i) {
         r->star_mask |= 1u << s;
         if (gl_star_hunt()) {
             char t[32];
-            snprintf(t, sizeof t, "STAR %d OF %d", __builtin_popcount(r->star_mask), gC.nstar);
+            snprintf(t, sizeof t, "STAR %d / %d", __builtin_popcount(r->star_mask), gC.nstar);
             gl_pop(r, t, rgb(255, 214, 110), 0.95f);
         } else {
             gl_pop(r, "STAR  \xb7  BOOST FULL", rgb(255, 214, 110), 0.95f);

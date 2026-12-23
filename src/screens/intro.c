@@ -273,7 +273,7 @@ static void draw_goals(float x, float y, float w, float rh, float t) {
             d2_circle(x + 44, cy, 12, ui_fade(UI_LINE, a));
             d2_star(x + 44, cy, 7, 0, ui_fade(WHITE, a));
         } else if (a > 0.4f) progress_draw_medal(show, x + 44, cy + 4, 25, app_time() * 0.5f + k);
-        ui_caps(k ? cap : "Solo best", x + 72, cy - 10, 11, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a));
+        ui_caps(k ? cap : ui_record_name(g), x + 72, cy - 10, 11, ALIGN_LEFT, ui_fade(UI_INK_SOFT, a));
         text_draw(text[k], x + 72, cy + 8, size, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
     }
 }

@@ -197,5 +197,6 @@ void flow_medal_goal(const GameDef* g, char* out, int n) {
     // reads right whatever units the game prints
     char v[32];
     ui_fmt_record(v, sizeof v, g, target);
-    snprintf(out, n, "%s: solo best %s", name, v);
+    const char* what = ui_record_name(g);
+    snprintf(out, n, "%s: %c%s %s", name, what[0] | 32, what + 1, v);
 }

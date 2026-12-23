@@ -898,7 +898,7 @@ static void draw_tags(void) {
         Boat* b = &g_boat[i];
         char tag[40];
         if (s_pl[i].human) snprintf(tag, sizeof tag, "P%d  %s", i + 1, s_set.peb[i].name);
-        else snprintf(tag, sizeof tag, "%s  |  %s", s_set.peb[i].name, ai_style_name(s_pl[i].style));
+        else snprintf(tag, sizeof tag, "%s \xb7 %s", s_set.peb[i].name, ai_style_name(s_pl[i].style));
         float x, y;
         // the intro camera is still moving, so go through the live projection
         if (!gfx_project(to_world(b->x, 1.9f, b->z), &x, &y)) continue;

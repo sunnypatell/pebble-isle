@@ -135,6 +135,7 @@ float ui_display_fit(const char* s, float size, float max_w);
 float ui_row_fit(const char* const* s, int n, float size, float max_w);
 float ui_row_display_fit(const char* const* s, int n, float size, float max_w);
 void  ui_fmt_record(char* out, int n, const GameDef* g, int score);
+const char* ui_record_name(const GameDef* g);
 
 // ---- little drawings ----
 void ui_check(float cx, float cy, float s, GXColor c);

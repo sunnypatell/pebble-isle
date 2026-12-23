@@ -816,4 +816,5 @@ const GameDef game_glide = {
     shutdown,
     gl_draw_icon,
     format_score,
+    .record_name = "Best time",
 };

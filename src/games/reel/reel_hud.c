@@ -130,7 +130,7 @@ static void draw_request_card(void) {
     d2_rrect(x, y, w, h, 6, rgba(252, 252, 250, (u8)(244 * a)));
     d2_skew_rect(x - 4, y + 12, 150, 24, 6, with_alpha(C_ACCENT, a));
     char t1[32];
-    snprintf(t1, sizeof t1, "REQUEST %d OF %d", g_stage + 1, N_REQUESTS);
+    snprintf(t1, sizeof t1, "REQUEST %d / %d", g_stage + 1, N_REQUESTS);
     text_font(FONT_UI);
     text_draw(t1, x + 12, y + 24, 11, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
     text_font(FONT_DISPLAY);
@@ -155,7 +155,7 @@ static void draw_request_panel(void) {
     d2_skew_rect_grad(x, y, w, h, 8, with_alpha(C_PANEL, a), with_alpha(C_PANEL2, a));
     d2_skew_rect(x, y, 8, h, 8, with_alpha(C_ACCENT, a));
     char t[48];
-    snprintf(t, sizeof t, "REQUEST %d OF %d", g_stage + 1, N_REQUESTS);
+    snprintf(t, sizeof t, "REQUEST %d / %d", g_stage + 1, N_REQUESTS);
     text_font(FONT_UI);
     text_draw(t, x + 20, y + 13, 10, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
     text_font(FONT_DISPLAY);
@@ -626,7 +626,7 @@ static void draw_ladder_tally(void) {
         d2_circle(cx, cy, 5.5f, on ? with_alpha(C_ACCENT, a) : rgba(40, 50, 70, (u8)(50 * a)));
     }
     d2_rect(x + 16, y + 106, w - 32, 1, rgba(40, 50, 70, (u8)(40 * a)));
-    snprintf(t, sizeof t, "FISH LOG  %d OF %d", log_species_count(), N_REAL);
+    snprintf(t, sizeof t, "FISH LOG  %d / %d", log_species_count(), N_REAL);
     text_draw(t, x + 18, y + 122, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
     draw_fish_log(x + 8, y + 138, w - 16, a);
 }

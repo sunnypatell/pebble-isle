@@ -1370,7 +1370,7 @@ static void draw_tags(void) {
         float x, y;
         char tag[40];
         if (s_pl[i].human) snprintf(tag, sizeof tag, "P%d  %s", i + 1, peb_of(i)->name);
-        else snprintf(tag, sizeof tag, "%s  \x7c  %s", peb_of(i)->name, STYLE_NAME[s_pl[i].style]);
+        else snprintf(tag, sizeof tag, "%s \xb7 %s", peb_of(i)->name, STYLE_NAME[s_pl[i].style]);
         if (view_project(&s_vdraw, v3_add(s_pl[i].at, v3(0, peb_height(peb_of(i)) * PEB_SCALE + 0.06f, 0)), &x, &y))
             labels_add(i, x, y, tag, PLAYER_COLORS_DARK[i], WHITE, 2, a);
     }

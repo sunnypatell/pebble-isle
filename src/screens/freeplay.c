@@ -163,10 +163,10 @@ static void draw_card(int gi, float cx, float cy, float o, float a, float hover)
         char v[24];
         ui_fmt_record(v, sizeof v, g, rec);
         // a plate along the art's right edge, slanted where it begins
-        float vw = ui_display_width(v, 20), lw = ui_caps_width("Solo best", 11), bw = vw + lw + 40, bh = 26, rx = x + w - bw, ry = y + ah - bh;
+        float vw = ui_display_width(v, 20), lw = ui_caps_width(ui_record_name(g), 11), bw = vw + lw + 40, bh = 26, rx = x + w - bw, ry = y + ah - bh;
         float plate[8] = {rx + 7, ry, x + w, ry, x + w, ry + bh, rx, ry + bh};
         d2_poly(plate, 4, rgba(10, 16, 28, (u8)(200 * a)));
-        ui_caps("Solo best", rx + 16, ry + bh * 0.5f, 11, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 215), a));
+        ui_caps(ui_record_name(g), rx + 16, ry + bh * 0.5f, 11, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 215), a));
         ui_display(v, x + w - 12, ry + bh * 0.5f, 20, ALIGN_RIGHT, ui_fade(WHITE, a), NO_OUTLINE);
     }
     // two lines of pitch, three when it runs long, always whole sentences

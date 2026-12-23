@@ -73,8 +73,8 @@ static void draw(void) {
     float lx = m - (1 - e) * 40;
     ui_panel(lx, py, lw, lh, UI_R, a);
     ui_tag("Medals", lx, py + 12, a);
-    ui_caps("Solo best", lx + lw - 16, py + 26, 12, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a));
-    // columns: emblem, title, four medals, solo best. one size for every title and every score
+    ui_caps("Best", lx + lw - 16, py + 26, 12, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a));
+    // columns: emblem, title, four medals, the record. one size for every title and every score
     float vw = ws ? 112 : 88, mstep = ws ? 34 : 26, ms = ws ? 21 : 18, mx0 = lx + lw - 16 - vw - 12 - mstep * 3.5f, is = 29;
     const char* titles[32];
     char val[REC_ROWS][24];

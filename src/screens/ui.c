@@ -509,6 +509,8 @@ float ui_wrap(const char* s, float x, float y, float size, float max_w, float lh
     return n;
 }
 
+const char* ui_record_name(const GameDef* g) { return g->record_name ? g->record_name : "Solo best"; }
+
 // each game formats its own units when it can
 void ui_fmt_record(char* out, int n, const GameDef* g, int score) {
     if (g && g->format_score) {

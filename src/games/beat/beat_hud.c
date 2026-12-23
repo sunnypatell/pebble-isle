@@ -485,7 +485,7 @@ static void draw_stage_card(void) {
     float cx = UI_W * 0.5f, cy = UI_H * 0.42f;
     panel(cx, cy, 380, 150, a);
     char top[32];
-    snprintf(top, sizeof top, "STAGE %d OF %d", B.stage + 1, beat_stage_count());
+    snprintf(top, sizeof top, "STAGE %d / %d", B.stage + 1, beat_stage_count());
     text_draw(top, cx, cy - 50, 14, ALIGN_CENTER, rgba(150, 104, 80, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_DISPLAY);
     text_draw(beat_stage_name(), cx, cy - 22, 32, ALIGN_CENTER, rgba(40, 30, 28, (u8)(255 * a)), NO_OUTLINE);
