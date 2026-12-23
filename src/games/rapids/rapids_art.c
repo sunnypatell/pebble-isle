@@ -577,7 +577,7 @@ static void build_raft(void) {
 // ---------------------------------------------------------------- scenery placement
 
 enum { V_PALM, V_BUSH, V_FERN, V_ROCK };
-typedef struct { V3 p; float yaw, scale; u8 kind, var; GXColor leaf; } Veg;
+typedef struct { V3 p; float yaw, scale; u8 kind, var; GXColor tint; } Veg;
 #define MAX_VEG 900
 static Veg s_veg[MAX_VEG];
 static int s_nveg;
@@ -589,6 +589,19 @@ typedef struct { V3 p; float yaw; int g; } Fan;
 static Fan s_fan[MAX_FANS];
 static int s_nfan;
 
+// loose stone is grey whatever the walls are made of; a hint of the gorge's colour
+static GXColor rock_tint(int theme) {
+    switch (theme) {
+        case TH_CANYON: return rgb(236, 208, 188);
+        case TH_FOREST: return rgb(214, 218, 198);
+        case TH_ESTUARY: return rgb(246, 236, 218);
+        case TH_STAIRS: return rgb(236, 236, 230);
+        case TH_CAVE: return rgb(182, 176, 166);
+        default: return rgb(196, 200, 200);
+    }
+}
+static bool rock_mossy(int theme) { return theme == TH_FOREST || theme == TH_FALLS; }
+
 static void add_veg(int i, int side, float e, int kind, float scale) {
     if (s_nveg >= MAX_VEG || i < 0 || i >= g_crs.n) return;
     Veg* v = &s_veg[s_nveg++];
@@ -599,7 +612,13 @@ static void add_veg(int i, int side, float e, int kind, float scale) {
     v->scale = scale * rng_range(&s_vrng, 0.8f, 1.2f);
     v->kind = (u8)kind;
     v->var = (u8)rng_int(&s_vrng, 4);
-    if (kind == V_FERN) v->leaf = leaf_light(0.3f + 0.7f * terrain_sun_vis(v3(v->p.x, v->p.y + 0.6f, v->p.z), &i));
+    int theme = g_crs.smp[i].theme;
+    float vis = kind == V_FERN || kind == V_ROCK ? terrain_sun_vis(v3(v->p.x, v->p.y + 0.6f, v->p.z), &i) : 1.0f;
+    if (kind == V_FERN) v->tint = leaf_light(0.3f + 0.7f * vis);
+    if (kind == V_ROCK) {
+        v->tint = color_scale(rock_tint(theme), 0.62f + 0.38f * vis);
+        v->var = (u8)((v->var & 1) * 2 + rock_mossy(theme));
+    }
 }
 
 static void place_scenery(void) {
@@ -1015,25 +1034,14 @@ static void draw_rocks(void) {
         if (!fr_visible(p, k->r * 1.5f + 1)) continue;
         CSample c;
         crs_sample(k->s, &c);
-        int th = c.theme;
-        GXColor tint;
-        switch (th) {
-            // river boulders are grey whatever the walls are made of; a hint of the gorge's colour
-            case TH_CANYON: tint = rgb(236, 208, 188); break;
-            case TH_FOREST: tint = rgb(214, 218, 198); break;
-            case TH_ESTUARY: tint = rgb(246, 236, 218); break;
-            case TH_STAIRS: tint = rgb(236, 236, 230); break;
-            case TH_CAVE: tint = rgb(182, 176, 166); break;
-            default: tint = rgb(196, 200, 200); break;
-        }
         float vis = s_rock_vis[i];
         float lk = art_cave_light(p);
-        tint = color_scale(tint, (0.62f + 0.38f * vis) * (0.35f + 0.65f * lk));
+        GXColor tint = color_scale(rock_tint(c.theme), (0.62f + 0.38f * vis) * (0.35f + 0.65f * lk));
         Mtx m;
         int v = rock_shape(i);
         float hy = maxf(k->h, 0.3f) * (v == 1 ? 1.9f : 1.15f);
         mtx_trs_local(m, p, v3(0, rock_yaw(i), 0), v3(k->r * 1.05f, hy, k->r * 1.05f));
-        gfx_draw_tex2(s_rock[v][th == TH_FOREST || th == TH_FALLS], m, &g_tx_rock, &g_tx_grain, 3.0f, tint, true);
+        gfx_draw_tex2(s_rock[v][rock_mossy(c.theme)], m, &g_tx_rock, &g_tx_grain, 3.0f, tint, true);
         g_cost[COST_ROCK] += s_rock[v][0]->ntris;
     }
     gfx_gloss(0.0f);
@@ -1144,7 +1152,7 @@ static void draw_scenery(void) {
         float k = v->scale * grown(v3_dist(v->p, g_fr.eye), RANGE[v->kind]);
         if (k < 0.05f || !fr_visible(v->p, 6.0f * v->scale)) continue;
         Mtx m;
-        mtx_trs(m, v->p, v->yaw, v3(k, k, k));
+        mtx_trs(m, v->p, v->yaw, v->kind == V_ROCK ? v3(0.58f * k, 0.75f * k, 0.52f * k) : v3(k, k, k));
         switch (v->kind) {
             case V_PALM:
                 if (++palms > 7) break;
@@ -1155,11 +1163,16 @@ static void draw_scenery(void) {
                 world_draw_bush(m, v->var);
                 g_cost[COST_VEG] += 200;
                 break;
-            case V_ROCK: world_draw_rock(m, v->var); break;
+            case V_ROCK: {
+                Mesh* rock = s_rock[v->var & 2 ? 3 : 0][v->var & 1];
+                gfx_draw_tex2(rock, m, &g_tx_rock, &g_tx_grain, 3.0f, v->tint, true);
+                g_cost[COST_ROCK] += rock->ntris;
+                break;
+            }
             case V_FERN:
                 gfx_cull(GX_CULL_NONE);
                 gfx_alpha_cutout(true);
-                gfx_draw_tex(s_fern, m, &g_tx_fern, v->leaf, false);
+                gfx_draw_tex(s_fern, m, &g_tx_fern, v->tint, false);
                 gfx_alpha_cutout(false);
                 gfx_cull(GX_CULL_BACK);
                 break;

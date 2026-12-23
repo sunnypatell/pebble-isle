@@ -752,7 +752,7 @@ static void fence_arc(V3 c, float r, float a0, float a1, float spacing) {
 
 // ---------------------------------------------------------------- standalone props
 
-static Mesh *s_palm_trunk, *s_palm_crown[2], *s_palm_crown_far, *s_palm_crown_xfar, *s_rock[4], *s_bush[3], *s_flower_base, *s_flower_petals;
+static Mesh *s_palm_trunk, *s_palm_crown[2], *s_palm_crown_far, *s_palm_crown_xfar, *s_bush[3], *s_flower_base, *s_flower_petals;
 static Mesh *s_crate, *s_buoy;
 static const float PALM_H = 6.2f, PALM_BEND = 0.12f;
 static V3 s_palm_top;
@@ -813,12 +813,6 @@ static void build_standalone(void) {
     for (int v = 0; v < 2; v++) { mb_begin(0); palm_crown(9 + v, 5, 1.0f, 11 + v * 7, true); s_palm_crown[v] = mb_end(); }
     mb_begin(0); palm_crown(6, 2, 1.0f, 11, false); s_palm_crown_far = mb_end();
     mb_begin(0); palm_crown(6, 1, 1.0f, 11, false); s_palm_crown_xfar = mb_end();
-    static const GXColor ROCKC[4] = {{164, 156, 146, 255}, {150, 144, 136, 255}, {174, 160, 142, 255}, {142, 140, 140, 255}};
-    for (int v = 0; v < 4; v++) {
-        Mtx m;
-        mtx_trs(m, v3(0, 0.3f, 0), 0, v3(0.55f + 0.08f * (v & 1), 0.55f, 0.5f));
-        mb_begin(0); wb_boulder(m, 7 + v * 13, ROCKC[v], 9, 6, false); s_rock[v] = mb_end();
-    }
     for (int v = 0; v < 3; v++) { mb_begin(0); bush_geo(id, v, 3 + v, false); s_bush[v] = mb_end(); }
     mb_begin(0); flower_base_geo(id); s_flower_base = mb_end();
     mb_begin(0); flower_petal_geo(id); s_flower_petals = mb_end();
@@ -838,7 +832,6 @@ void world_draw_palm(Mtx xf, float sway) {
     gfx_cull(GX_CULL_BACK);
 }
 
-void world_draw_rock(Mtx xf, int variant) { gfx_draw(s_rock[variant & 3], xf, WHITE); }
 void world_draw_bush(Mtx xf, int variant) { gfx_draw(s_bush[((variant % 3) + 3) % 3], xf, WHITE); }
 void world_draw_flower(Mtx xf, GXColor petals) {
     gfx_draw(s_flower_base, xf, WHITE);
