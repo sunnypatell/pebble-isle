@@ -156,7 +156,7 @@ void bb_hud_victory(int w, float t, int target) {
     char name[16], buf[40], sub[48];
     upper(name, sizeof name, bb.setup.peb[w].name);
     text_font(FONT_DISPLAY);
-    if (bb.mode == MODE_LADDER) snprintf(buf, sizeof buf, "LADDER CLEARED");
+    if (bb.mode == MODE_LADDER) snprintf(buf, sizeof buf, "LADDER CLEAR");
     else snprintf(buf, sizeof buf, "%s WINS", name);
     text_draw(buf, x + 40, y + bh * 0.5f, 52, ALIGN_LEFT, WHITE, NO_OUTLINE);
     text_font(FONT_UI);

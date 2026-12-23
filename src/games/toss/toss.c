@@ -3662,7 +3662,7 @@ static void draw_hud(void) {
     draw_tags();
     if (s_phase == PH_INTRO && (!s_ladder || s_stage == s_stage0)) hud_countdown(s_pt);
     else if (s_phase == PH_PLAY && s_pt < 1.2f) hud_countdown(INTRO_TIME + s_pt);
-    if (s_phase == PH_TIMEUP) hud_banner(s_ladder ? "CHALLENGE OVER" : "TIME UP", s_pt, rgb(214, 104, 46));
+    if (s_phase == PH_TIMEUP) hud_banner(s_ladder ? "LADDER OVER" : "TIME UP", s_pt, rgb(214, 104, 46));
     if (s_phase == PH_MISS) {
         hud_banner(s_stage_failed ? "PUFFERFISH" : "STAGE MISSED", s_pt, rgb(214, 104, 46));
         if (s_pt > 0.3f) {
@@ -3674,7 +3674,7 @@ static void draw_hud(void) {
         }
     }
     if (s_phase == PH_CLEAR) {
-        hud_banner(s_stage + 1 >= (int)N_STAGES ? "LADDER COMPLETE" : "STAGE CLEAR", s_pt, C_TEAL);
+        hud_banner(s_stage + 1 >= (int)N_STAGES ? "LADDER CLEAR" : "STAGE CLEAR", s_pt, C_TEAL);
         if (s_pt > 0.4f && s_pt < 2.1f) {
             float a = saturate((s_pt - 0.4f) / 0.2f) * (1 - smoothstep(1.8f, 2.1f, s_pt));
             char b[32];

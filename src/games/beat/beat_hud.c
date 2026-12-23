@@ -513,7 +513,7 @@ static void draw_stage_end(void) {
 static void draw_ladder_plate(void) {
     if (!B.ladder || (B.phase != PH_PLAY && B.phase != PH_WAIT)) return;
     char a[40], p[48];
-    snprintf(a, sizeof a, "STAGE %d/%d  %s", B.stage + 1, beat_stage_count(), beat_stage_name());
+    snprintf(a, sizeof a, "STAGE %d / %d  %s", B.stage + 1, beat_stage_count(), beat_stage_name());
     beat_stage_progress(p, sizeof p);
     // left of the fire meter, or under it on a 4:3 screen
     float w = maxf(text_width(a, 14), text_width(p, 14)) + 28, x = UI_SAFE_X + 6, y = UI_SAFE_Y + 2;

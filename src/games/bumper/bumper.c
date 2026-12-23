@@ -910,7 +910,7 @@ static void draw(void) {
     }
     if (s_phase == PH_FINISH && s_ladder_over) {
         snprintf(buf, sizeof buf, "Reached stage %d of %d", bb.stage_idx + 1, BB_STAGE_COUNT);
-        bb_hud_result_card("RUN OVER", buf, rgb(230, 70, 62), minf(s_pt, 1.4f));
+        bb_hud_result_card("LADDER OVER", buf, rgb(230, 70, 62), minf(s_pt, 1.4f));
     }
     if (s_phase == PH_FINISH && s_match_winner >= 0) {
         text_font(FONT_DISPLAY);

@@ -1706,7 +1706,7 @@ static void draw_stage_result(void) {
     } else snprintf(buf, sizeof buf, "Target %.0f%%", st->target);
     text_draw(buf, x + 28, y + 96, 19, ALIGN_LEFT, rgba(40, 46, 64, (u8)(200 * a)), NO_OUTLINE);
     if (!G.stage_won) snprintf(buf, sizeof buf, G.lives > 2 ? "%d tries left" : G.lives == 2 ? "1 try left" : "Last try used", G.lives - 1);
-    else snprintf(buf, sizeof buf, G.stage + 1 < LADDER_LEN ? "Next: %s" : "Ladder complete", G.stage + 1 < LADDER_LEN ? LADDER[G.stage + 1].name : "");
+    else snprintf(buf, sizeof buf, G.stage + 1 < LADDER_LEN ? "Next: %s" : "Ladder clear", G.stage + 1 < LADDER_LEN ? LADDER[G.stage + 1].name : "");
     text_draw(buf, x + 28, y + 128, 19, ALIGN_LEFT, with_alpha(ink, a), NO_OUTLINE);
 }
 
@@ -1718,7 +1718,7 @@ static void draw_ladder_end(void) {
     bool all = G.best_stage >= LADDER_LEN;
     skew_bar(x - 12, y + 18, 280, 44, all ? rgb(30, 170, 100) : NAVY, a);
     text_font(FONT_DISPLAY);
-    text_draw(all ? "LADDER COMPLETE" : "CHALLENGE OVER", x + 12, y + 40, 32, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
+    text_draw(all ? "LADDER CLEAR" : "LADDER OVER", x + 12, y + 40, 32, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
     char buf[48];
     snprintf(buf, sizeof buf, "%d / %d", G.best_stage, LADDER_LEN);
     text_draw(buf, x + 28, y + 108, 60, ALIGN_LEFT, with_alpha(ink, a), NO_OUTLINE);
