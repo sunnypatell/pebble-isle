@@ -161,14 +161,14 @@ static void draw(void) {
         for (; k > 0 && g_save.trophies[best[k - 1]] < g_save.trophies[i]; k--) if (k < 4) best[k] = best[k - 1];
         if (k < 4) best[k] = i;
     }
-    float pitch = (rw - 32) / 4, r = minf(21, pitch * 0.5f - 3);
+    float pitch = (rw - 32) / 4, r = minf(21, pitch * 0.5f - 3), ns = shown && g_save.trophies[best[0]] > 99 ? 15 : 18;
     for (int k = 0; k < shown; k++) {
         float cx = tx + 16 + (k + 0.5f) * pitch, cy = ty + 66;
         ui_avatar(&g_save.roster[best[k]], FACE_HAPPY, cx, cy, r, rgba(0, 0, 0, 0), ta);
         snprintf(buf, sizeof buf, "%d", g_save.trophies[best[k]]);
-        float w = ui_display_width(buf, 18) + 19;
+        float w = ui_display_width(buf, ns) + 19;
         ui_trophy(cx - w * 0.5f + 7, cy + r + 15, 17, ta);
-        ui_display(buf, cx - w * 0.5f + 19, cy + r + 15, 18, ALIGN_LEFT, ui_fade(UI_INK, ta), NO_OUTLINE);
+        ui_display(buf, cx - w * 0.5f + 19, cy + r + 15, ns, ALIGN_LEFT, ui_fade(UI_INK, ta), NO_OUTLINE);
     }
     if (!shown) ui_wrap("Win a party with one of your Pebs to earn a trophy.", tx + rw * 0.5f, ty + 64, 15, rw - 36, 19, ALIGN_CENTER, ui_fade(UI_INK_SOFT, ta), NO_OUTLINE);
     ui_button(&s_btn[R_BACK], "Back", UI_SECONDARY, BTN_GLYPH_B, s_nav.focus == R_BACK);
