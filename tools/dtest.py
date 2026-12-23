@@ -421,6 +421,13 @@ def hires_pass(a, out: Path, dol, shots, overrides, widescreen, log_text):
             print(f"hires: {name} has no exact frame (difference {d:.1f}); nearest kept")
 
 
+def media_seconds(p):
+    """how long a dump plays, from its last packet: a dump's header can miss its length."""
+    cmd = ["ffprobe", "-v", "error", "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0", str(p)]
+    last = subprocess.run(cmd, capture_output=True, text=True, check=True).stdout.split()[-1]
+    return sum(float(x) for x in last.split(",") if x)
+
+
 def contact_sheet(pngs, dest: Path, cols=3, tw=427, th=240):
     if not pngs:
         return
@@ -522,7 +529,10 @@ def main():
             # one edit-ready file: picture and the game's own sound, lightly compressed
             cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(clips[-1])]
             if (out / "audio.wav").exists():
-                cmd += ["-i", str(out / "audio.wav"), "-c:a", "aac", "-b:a", "256k", "-shortest"]
+                # the sound dump can start seconds before the picture, so the two are lined up at their ends;
+                # dolphin stops with the last 40 ms or so of pictures unwritten (timed on countdown ticks)
+                lead = media_seconds(out / "audio.wav") - media_seconds(clips[-1]) - 0.04
+                cmd += ["-ss" if lead > 0 else "-itsoffset", f"{abs(lead):.4f}", "-i", str(out / "audio.wav"), "-c:a", "aac", "-b:a", "256k", "-shortest"]
             cmd += ["-c:v", "libx264", "-preset", "slow", "-crf", "14", "-pix_fmt", "yuv420p", str(out / "video.mp4")]
             subprocess.run(cmd, check=False)
             print(f"video: {out / 'video.mp4'}")
