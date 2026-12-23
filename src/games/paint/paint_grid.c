@@ -18,7 +18,7 @@ static int s_count[MAX_PLAYERS + 1];
 static int s_paintable;
 static u16 s_reg[REGN * REGN][MAX_PLAYERS + 2];
 static int s_texels_last;
-static Texture s_tex, s_pgrain;
+static Texture s_tex, s_pgrain[MAX_PLAYERS];
 static const Obstacle* s_obs;
 static int s_nobs;
 
@@ -320,6 +320,19 @@ static void rebuild_tile(int tix, int tiz) {
     s_texels_last += TILE * TILE * 4;
 }
 
+// each slot's roller leaves its own mark, so a patch has an owner even without its hue: smooth, slanted
+// strokes, dots, waves
+static int brush_mark(int slot, int x, int y) {
+    float amp = colors_sight() == SIGHT_STANDARD ? 9 : 18;
+    if (slot == 1) return (int)(amp * sinf((x + y) * TAU_F / 16));
+    if (slot == 2) {
+        float dx = (x + (y / 8 & 1) * 8) % 16 - 7.5f, dy = y % 8 - 3.5f;
+        return (int)(amp * (1 - 2 * smoothstep(2.2f, 4.2f, sqrtf(dx * dx + dy * dy))));
+    }
+    if (slot == 3) return (int)(amp * sinf((y + 4 * sinf(x * TAU_F / 32)) * TAU_F / 16));
+    return 0;
+}
+
 static inline void dirty_all(void) { memset(s_dirty, 1, sizeof s_dirty); }
 
 void grid_init(const Obstacle* obs, int n) {
@@ -374,11 +387,12 @@ void grid_init(const Obstacle* obs, int n) {
             s_nav[nz * NAV + nx] = (arena_sdf(x, z) > -(PEB_R + 0.05f) || obstacles_sdf(x, z) < PEB_R + 0.12f) ? 1 : 0;
         }
     if (!s_tex.data) tex_create(&s_tex, TEXN, TEXN, NULL, GX_TF_RGBA8, false, true);
-    if (!s_pgrain.data) {
+    for (int k = 0; k < MAX_PLAYERS; k++) {
+        if (s_pgrain[k].data) continue;
         static u8 px[64 * 64 * 4];
         Rng r = {0x9a1e7u};
-        for (int i = 0; i < 64 * 64; i++) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = px[i * 4 + 3] = (u8)(128 + rng_int(&r, 15) - 7);
-        tex_create(&s_pgrain, 64, 64, px, GX_TF_I8, true, true);
+        for (int i = 0; i < 64 * 64; i++) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = px[i * 4 + 3] = (u8)(128 + rng_int(&r, 15) - 7 + brush_mark(k, i % 64, i / 64));
+        tex_create(&s_pgrain[k], 64, 64, px, GX_TF_I8, true, true);
     }
     // the old paint clears through the normal per-frame tile budget (a quick wipe under the stage card)
     dirty_all();
@@ -388,8 +402,8 @@ void grid_free(void) {
     pi_free(s_cell); s_cell = NULL;
     pi_free(s_tex.data);
     memset(&s_tex, 0, sizeof s_tex);
-    pi_free(s_pgrain.data);
-    memset(&s_pgrain, 0, sizeof s_pgrain);
+    for (int k = 0; k < MAX_PLAYERS; k++) pi_free(s_pgrain[k].data);
+    memset(s_pgrain, 0, sizeof s_pgrain);
 }
 
 static inline void set_cell(int cx, int cz, int code, PaintResult* res) {
@@ -750,7 +764,6 @@ void grid_draw(V3 org) {
     GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX1);
     GX_SetTexCoordGen(GX_TEXCOORD2, GX_TG_MTX2x4, GX_TG_TEX0, GX_TEXMTX2);
     tex_bind(&s_tex, GX_TEXMAP0);
-    tex_bind(&s_pgrain, GX_TEXMAP1);
     // swap tables that route a single coverage channel into alpha
     GX_SetTevSwapModeTable(GX_TEV_SWAP2, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_GREEN);
     GX_SetTevSwapModeTable(GX_TEV_SWAP3, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_BLUE);
@@ -820,6 +833,7 @@ void grid_draw(V3 org) {
         GX_SetTevColor(GX_TEVREG0, c);
         GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, SWAP_FOR[o]);
         GX_SetTevSwapMode(GX_TEVSTAGE2, GX_TEV_SWAP0, SWAP_FOR[o]);
+        tex_bind(&s_pgrain[o], GX_TEXMAP1);
         GX_Begin(GX_QUADS, GX_VTXFMT1, tiles * 4);
         for (int t = 0; t < NT * NT; t++) {
             if (!(s_owners[t] >> o & 1)) continue;
