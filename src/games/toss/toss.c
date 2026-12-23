@@ -31,7 +31,7 @@
 #define CHARGE_WAIT 0.12f
 #define CHARGE_TIME 0.60f
 #define COCO_R      0.13f
-#define LEAP_G      6.2f
+#define LEAP_G      5.6f
 #define MAX_MULT    3
 
 #define MAX_TGT  40
@@ -69,8 +69,11 @@ enum { PTS_TIKI = 10, PTS_TIKI_BACK = 15, PTS_DUCK = 15, PTS_LAMP = 20, PTS_FISH
 #define WAVE_B2_TOP 1.80f
 #define RAIL_Z      2.70f
 #define DUCK_Y      2.02f
+#define RAIL_END    6.05f    // ducks turn round out of sight, inside the boathouses
+#define HOUSE_X0    5.2f     // the boathouses' inner and outer walls
+#define HOUSE_X1    6.4f
 #define FISH_Z      3.12f
-#define FISH_BASE   1.45f
+#define FISH_BASE   0.85f    // hidden behind the front wave until the leap
 #define RISER_C_Z0  3.60f
 #define RISER_C_Z1  5.00f
 #define RISER_C_TOP 2.50f
@@ -79,15 +82,19 @@ enum { PTS_TIKI = 10, PTS_TIKI_BACK = 15, PTS_DUCK = 15, PTS_LAMP = 20, PTS_FISH
 #define LAMP_Z      5.45f
 #define BEAM_Y      5.45f
 #define WHEEL_Z     6.45f
-#define WHEEL_Y     3.65f
-#define WHEEL_R     1.25f
-#define WHEEL_R0    0.36f
+#define WHEEL_Y     3.58f    // clear of the clock above it and the back board below it
+#define WHEEL_R     1.0f
+#define WHEEL_R0    0.29f
 #define BOARD_Z     7.15f
 #define BOARD_TOP   2.30f
 #define SIDE_H      1.90f
 #define POST_H      5.75f
 #define VAL_TOP     5.28f
 #define VAL_BOT     4.58f
+
+// the grandstands either side: the front step stands high enough that the wall hides nobody's face
+#define TIER_X(t)   (6.75f + (t) * 0.75f)
+#define TIER_TOP(t) (1.35f + (t) * 0.6f)
 
 typedef struct { float x, z, hide_y, up_y; int row; } Slot;
 static const Slot SLOTS[N_SLOTS] = {
@@ -112,6 +119,7 @@ static const float LAMP_X[N_LAMPS] = {4.75f, 2.85f, -2.85f, -4.75f};
 #define C_TEAL2    rgb(46, 140, 140)
 #define C_ORANGE   rgb(214, 104, 46)
 #define C_RED      rgb(170, 52, 44)
+#define C_BARN     rgb(158, 62, 50)
 #define C_SEA1     rgb(26, 88, 128)
 #define C_SEA2     rgb(38, 118, 152)
 #define C_FOAM     rgb(232, 236, 230)
@@ -351,7 +359,7 @@ static bool s_disc_auto_seen;
 static int s_spawned[TK_COUNT];
 
 // meshes
-static Mesh *s_m_floor, *s_m_wood, *s_m_frame, *s_m_paint, *s_m_canvas, *s_m_ao, *s_m_lights, *s_m_wave[2];
+static Mesh *s_m_floor, *s_m_wood, *s_m_frame, *s_m_paint, *s_m_house, *s_m_canvas, *s_m_ao, *s_m_lights, *s_m_wave[2];
 static Mesh *s_m_tiki[3], *s_m_crack[2], *s_m_stick, *s_m_duck[2], *s_m_fish[2], *s_m_puffer, *s_m_lamp, *s_m_string;
 static Mesh *s_m_wedge, *s_m_star, *s_m_hub, *s_m_rim;
 static Mesh *s_m_coco, *s_m_band, *s_m_half, *s_m_chunk, *s_m_splinter, *s_m_mat, *s_m_basket;
@@ -400,6 +408,28 @@ static f32 (*XF(V3 p, V3 r, V3 s))[4] {
 #define ONE v3(1, 1, 1)
 
 static void box(V3 c, V3 size, GXColor col) { mb_box(XF(c, ZERO, size), col); }
+// a box textured at a fixed scale, one repeat per GRAIN units, so long boards show grain instead of
+// one tile smeared from end to end. wood runs its grain along v, brushed paint along u
+#define GRAIN 1.3f
+static void board(V3 c, V3 size, GXColor col, bool wood) {
+    static const V3 N[6] = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+    static const V3 U[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}};
+    static const V3 W[6] = {{0, 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}};
+    for (int f = 0; f < 6; f++) {
+        float lu = fabsf(v3_dot(U[f], size)), lw = fabsf(v3_dot(W[f], size));
+        bool turn = wood ? lu > lw : lw > lu;
+        // each board samples its own stretch of the texture
+        float ou = c.x * 0.37f + c.y * 0.71f, ov = c.z * 0.29f + c.x * 0.53f;
+        u16 q[4];
+        for (int k = 0; k < 4; k++) {
+            float a = (k == 1 || k == 2) ? 0.5f : -0.5f, b = k >= 2 ? 0.5f : -0.5f;
+            V3 p = v3_add(c, v3_add(v3_mul(N[f], v3_scale(size, 0.5f)), v3_add(v3_scale(U[f], a * lu), v3_scale(W[f], b * lw))));
+            float tu = a * lu / GRAIN + ou, tv = b * lw / GRAIN + ov;
+            q[k] = mb_vert_uv(p, N[f], col, turn ? tv : tu, turn ? tu : tv);
+        }
+        mb_quad(q[0], q[1], q[2], q[3]);
+    }
+}
 static void ell(V3 c, V3 rot, V3 radii, int su, int sv, GXColor col) { mb_sphere(XF(c, rot, radii), su, sv, col); }
 // disc facing -z, toward the players
 static void disc_front(V3 c, float rx, float ry, int seg, GXColor col) {
@@ -430,6 +460,13 @@ static void draw_tx(const Mesh* m, V3 pos, V3 rot, V3 scl, const Texture* tx, fl
     trs(l, pos, rot, scl);
     mtx_mul(w, s_booth, l);
     gfx_draw_tex2(m, w, tx, &s_tx_noise, detail, tint, lit);
+}
+// painted wood with no fine detail over it
+static void draw_painted(const Mesh* m, V3 pos, V3 rot, V3 scl, const Texture* tx, GXColor tint) {
+    Mtx l, w;
+    trs(l, pos, rot, scl);
+    mtx_mul(w, s_booth, l);
+    gfx_draw_tex(m, w, tx, tint, true);
 }
 static void draw_unlit(const Mesh* m, V3 pos, V3 rot, V3 scl, GXColor tint) {
     Mtx l, w;
@@ -529,7 +566,7 @@ static void make_tex(Texture* t, int n, int kind) {
                     break;
                 }
                 default:
-                    l = 0.5f + 0.16f * (vnoise(u * 16, v * 16, 16, 16) - 0.5f) + 0.08f * (hash2(x, y) - 0.5f);
+                    l = 0.5f + 0.09f * (vnoise(u * 16, v * 16, 16, 16) - 0.5f) + 0.04f * (hash2(x, y) - 0.5f);
                     break;
             }
             u8* p = px + (y * n + x) * 4;
@@ -538,7 +575,7 @@ static void make_tex(Texture* t, int n, int kind) {
             p[2] = (u8)clampf(l * b * 255, 0, 255);
             p[3] = 255;
         }
-    tex_create(t, n, n, px, GX_TF_RGB565, true, true);
+    tex_create_mip(t, n, n, px, GX_TF_RGB565, true, 4);
 }
 
 typedef struct { GXColor base, dark, deep, eye, pupil, paint, paint2, crown[3]; int crown_kind; } TikiPal;
@@ -694,7 +731,7 @@ static Mesh* build_wedge(void) {
     mb_quad(mb_vert(out_f[4], ZERO, side), mb_vert(in_f[4], ZERO, side), mb_vert(in_b[4], ZERO, side), mb_vert(out_b[4], ZERO, side));
     for (int j = 0; j < 4; j++) {
         float a0 = gap * 0.5f + j * (span - gap) / 4, a1 = gap * 0.5f + (j + 1) * (span - gap) / 4;
-        float r0 = WHEEL_R - 0.11f, r1 = WHEEL_R - 0.08f, z = -h - 0.004f;
+        float r0 = WHEEL_R - 0.1f, r1 = WHEEL_R - 0.065f, z = -h - 0.012f;
         mb_quad(mb_vert(V(r0 * cosf(a0), r0 * sinf(a0), z), ZERO, C_BRASS), mb_vert(V(r0 * cosf(a1), r0 * sinf(a1), z), ZERO, C_BRASS),
                 mb_vert(V(r1 * cosf(a1), r1 * sinf(a1), z), ZERO, C_BRASS), mb_vert(V(r1 * cosf(a0), r1 * sinf(a0), z), ZERO, C_BRASS));
     }
@@ -705,10 +742,10 @@ static Mesh* build_star(void) {
     mb_begin(0);
     GXColor c = rgb(255, 250, 232);
     float mid = TAU_F / N_SEGS * 0.5f, rc = (WHEEL_R0 + WHEEL_R) * 0.5f;
-    V3 ctr = V(rc * cosf(mid), rc * sinf(mid), -0.062f);
+    V3 ctr = V(rc * cosf(mid), rc * sinf(mid), -0.07f);
     u16 cv = mb_vert(ctr, V(0, 0, -1), c), first = mb_count();
     for (int i = 0; i <= 10; i++) {
-        float a = PI_F * 0.5f - i * TAU_F / 10, r = (i & 1) ? 0.08f : 0.19f;
+        float a = PI_F * 0.5f - i * TAU_F / 10, r = (i & 1) ? 0.065f : 0.155f;
         mb_vert(v3_add(ctr, V(cosf(a) * r, sinf(a) * r, 0)), V(0, 0, -1), c);
     }
     for (int i = 0; i < 10; i++) mb_tri(cv, first + i + 1, first + i);
@@ -739,23 +776,31 @@ static void wave_panel(float base, float top, float amp, float humps, float phas
     }
 }
 
+static void bulb(V3 p, int col) {
+    if (s_nbulb >= MAX_BULB) return;
+    ell(p, ZERO, V(0.036f, 0.046f, 0.036f), 6, 4, color_lerp(BULB_COLS[col], WHITE, 0.55f));
+    s_bulb[s_nbulb].p = p;
+    s_bulb[s_nbulb].col = (u8)col;
+    s_nbulb++;
+}
+
+// a sagging cable with a lamp holder and a bulb every 1/n of the way
 static void bulb_strand(V3 a, V3 b, float sag, int n) {
+    int seg = n * 3;
     V3 prev = a;
-    for (int i = 1; i <= n; i++) {
-        float u = (float)i / n;
+    for (int i = 1; i <= seg; i++) {
+        float u = (float)i / seg;
         V3 p = v3_lerp(a, b, u);
         p.y -= sag * 4 * u * (1 - u);
-        seg_box(prev, p, 0.02f, rgb(34, 30, 30));
+        seg_box(prev, p, 0.018f, rgb(34, 30, 30));
         prev = p;
     }
-    for (int i = 0; i < n && s_nbulb < MAX_BULB; i++) {
+    for (int i = 0; i < n; i++) {
         float u = (i + 0.5f) / n;
         V3 p = v3_lerp(a, b, u);
-        p.y -= sag * 4 * u * (1 - u) + 0.06f;
-        int c = i % 3;
-        s_bulb[s_nbulb].p = p;
-        s_bulb[s_nbulb].col = (u8)c;
-        s_nbulb++;
+        p.y -= sag * 4 * u * (1 - u);
+        box(V(p.x, p.y - 0.025f, p.z), V(0.032f, 0.05f, 0.032f), rgb(34, 30, 30));
+        bulb(V(p.x, p.y - 0.085f, p.z), i % 3);
     }
 }
 
@@ -766,26 +811,75 @@ static void ao_quad(V3 a, V3 b, V3 out, float alpha) {
             mb_vert(v3_add(a, out), V(0, 1, 0), clear));
 }
 
+// a painted boathouse at each end of the duck rail: the ducks sail out of one doorway and into the
+// other instead of appearing beside the booth
+static void boathouse(int s) {
+    float z0 = 2.14f, z1 = 3.2f, y0 = RISER_B_TOP - 0.02f, y1 = 2.62f, xi = s * HOUSE_X0, xo = s * HOUSE_X1, xm = (xi + xo) * 0.5f, w = HOUSE_X1 - HOUSE_X0;
+    board(V(xm, (y0 + y1) * 0.5f, z0), V(w, y1 - y0, 0.06f), C_BARN, false);
+    board(V(xm, (y0 + y1) * 0.5f, z1), V(w, y1 - y0, 0.06f), C_BARN, false);
+    board(V(xo, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), V(0.06f, y1 - y0, z1 - z0), C_BARN, false);
+    // the inner end is all doorway: a dark lining, a cream frame and a lintel
+    box(V(xi + s * 0.2f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), V(0.03f, y1 - y0 - 0.04f, z1 - z0 - 0.1f), rgb(20, 16, 20));
+    for (int k = 0; k < 2; k++) board(V(xi, (y0 + y1) * 0.5f, k ? z1 - 0.02f : z0 + 0.02f), V(0.1f, y1 - y0, 0.1f), C_CREAM, false);
+    board(V(xi, y1 - 0.05f, (z0 + z1) * 0.5f), V(0.1f, 0.12f, z1 - z0), C_CREAM, false);
+    // front trim: corner posts, a sill and a round window
+    for (int k = 0; k < 2; k++) board(V(k ? xo : xi, (y0 + y1) * 0.5f, z0 - 0.03f), V(0.1f, y1 - y0, 0.05f), C_CREAM, false);
+    board(V(xm, y1 - 0.05f, z0 - 0.03f), V(w, 0.1f, 0.05f), C_CREAM, false);
+    disc_front(V(xm, 2.2f, z0 - 0.036f), 0.19f, 0.19f, 18, C_CREAM);
+    disc_front(V(xm, 2.2f, z0 - 0.042f), 0.145f, 0.145f, 18, rgb(36, 62, 84));
+    box(V(xm, 2.2f, z0 - 0.046f), V(0.29f, 0.026f, 0.012f), C_CREAM);
+    box(V(xm, 2.2f, z0 - 0.046f), V(0.026f, 0.29f, 0.012f), C_CREAM);
+    // a gabled roof with the ridge along the rail
+    float zm = (z0 + z1) * 0.5f, ry = 3.02f, ex = 0.14f, ez = 0.17f, th = 0.05f;
+    V3 rl = V(xi - s * ex, ry, zm), rr = V(xo + s * ex, ry, zm);
+    for (int k = -1; k <= 1; k += 2) {
+        float ze = k < 0 ? z0 - ez : z1 + ez, ye = y1 - 0.04f;
+        V3 a = V(rl.x, ye, ze), b = V(rr.x, ye, ze), n = v3_norm(V(0, zm - z0 + ez, k * (ry - ye)));
+        V3 lift = v3_scale(n, th);
+        for (int face = 0; face < 2; face++) {
+            V3 o = face ? ZERO : lift;
+            u16 q0 = mb_vert_uv(v3_add(a, o), ZERO, C_WALNUT, 0, 0), q1 = mb_vert_uv(v3_add(b, o), ZERO, C_WALNUT, 1.1f, 0),
+                q2 = mb_vert_uv(v3_add(rr, o), ZERO, C_WALNUT, 1.1f, 0.6f), q3 = mb_vert_uv(v3_add(rl, o), ZERO, C_WALNUT, 0, 0.6f);
+            bool ccw = (s * k > 0) != (face == 1);
+            if (ccw) mb_quad(q0, q1, q2, q3);
+            else mb_quad(q3, q2, q1, q0);
+        }
+        // the eave board closes the edge
+        board(V((a.x + b.x) * 0.5f, ye + 0.01f, ze + k * 0.01f), V(fabsf(b.x - a.x), 0.07f, 0.03f), C_CREAM, false);
+    }
+    // gable ends
+    for (int e = 0; e < 2; e++) {
+        float x = e ? xo : xi - s * 0.02f;
+        u16 a = mb_vert(V(x, y1, z0), ZERO, C_BARN), b = mb_vert(V(x, y1, z1), ZERO, C_BARN), c = mb_vert(V(x, ry, zm), ZERO, C_BARN);
+        if ((s > 0) == (e == 1)) mb_tri(a, c, b);
+        else mb_tri(a, b, c);
+    }
+}
+
 static void build_booth(void) {
     mb_begin(MB_FLAT);
     const GXColor planks[3] = {C_TEAK, C_TEAK2, C_TEAK3};
-    for (int i = 0; i < 27; i++) box(V(-6.3f + i * 0.485f + 0.24f, FLOOR_Y - 0.07f, 2.35f), V(0.47f, 0.14f, 10.0f), planks[(i * 7) % 3]);
-    box(V(0, FLOOR_Y - 0.1f, -2.7f), V(13.2f, 0.2f, 0.3f), C_WALNUT);
-    for (int s = -1; s <= 1; s += 2)
+    for (int i = 0; i < 27; i++) board(V(-6.3f + i * 0.485f + 0.24f, FLOOR_Y - 0.07f, 2.35f), V(0.47f, 0.14f, 10.0f), planks[(i * 7) % 3], true);
+    // a dark bed under the planks, or the pale pier deck shows through every gap
+    box(V(0, 0, 2.35f), V(13.0f, 0.06f, 9.98f), rgb(40, 26, 20));
+    board(V(0, FLOOR_Y - 0.1f, -2.7f), V(13.2f, 0.2f, 0.3f), C_WALNUT, true);
+    for (int s = -1; s <= 1; s += 2) {
         for (int k = 0; k < 4; k++) mb_cylinder(XF(V(s * 6.4f, -3.0f, -2.5f + k * 3.2f), ZERO, V(0.2f, 3.0f, 0.2f)), 8, false, C_WALNUT);
+        for (int k = 0; k < 3; k++) mb_cylinder(XF(V(s * 7.6f, -3.0f, 1.9f + k * 1.7f), ZERO, V(0.17f, 3.0f, 0.17f)), 8, false, C_WALNUT);
+    }
     s_m_floor = mb_end(0);
 
     mb_begin(MB_FLAT);
-    box(V(0, COUNTER_H - 0.045f, COUNTER_Z), V(11.6f, 0.09f, 0.5f), C_TEAK3);
-    box(V(0, COUNTER_H * 0.5f, COUNTER_Z + 0.06f), V(11.4f, COUNTER_H - 0.08f, 0.3f), C_TEAK2);
-    box(V(0, RISER_B_TOP * 0.5f, (RISER_B_Z0 + RISER_B_Z1) * 0.5f), V(BOOTH_HW * 2, RISER_B_TOP, RISER_B_Z1 - RISER_B_Z0), C_TEAK2);
-    box(V(0, RISER_C_TOP * 0.5f, (RISER_C_Z0 + RISER_C_Z1) * 0.5f), V(BOOTH_HW * 2, RISER_C_TOP, RISER_C_Z1 - RISER_C_Z0), C_TEAK);
-    box(V(0, (RISER_C_TOP + LIP_C_TOP) * 0.5f, RISER_C_Z0 + 0.1f), V(BOOTH_HW * 2, LIP_C_TOP - RISER_C_TOP + 0.02f, 0.08f), C_WALNUT);
+    board(V(0, COUNTER_H - 0.045f, COUNTER_Z), V(11.6f, 0.09f, 0.5f), C_TEAK3, true);
+    board(V(0, COUNTER_H * 0.5f, COUNTER_Z + 0.06f), V(11.4f, COUNTER_H - 0.08f, 0.3f), C_TEAK2, true);
+    board(V(0, RISER_B_TOP * 0.5f, (RISER_B_Z0 + RISER_B_Z1) * 0.5f), V(BOOTH_HW * 2, RISER_B_TOP, RISER_B_Z1 - RISER_B_Z0), C_TEAK2, true);
+    board(V(0, RISER_C_TOP * 0.5f, (RISER_C_Z0 + RISER_C_Z1) * 0.5f), V(BOOTH_HW * 2, RISER_C_TOP, RISER_C_Z1 - RISER_C_Z0), C_TEAK, true);
+    board(V(0, (RISER_C_TOP + LIP_C_TOP) * 0.5f, RISER_C_Z0 + 0.1f), V(BOOTH_HW * 2, LIP_C_TOP - RISER_C_TOP + 0.02f, 0.08f), C_WALNUT, true);
     for (int s = -1; s <= 1; s += 2) {
-        box(V(s * BOOTH_HW, SIDE_H * 0.5f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.1f, SIDE_H, BOARD_Z - FRONT_Z), C_TEAK2);
-        box(V(s * BOOTH_HW, SIDE_H + 0.04f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.2f, 0.08f, BOARD_Z - FRONT_Z + 0.1f), C_WALNUT);
+        board(V(s * BOOTH_HW, SIDE_H * 0.5f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.1f, SIDE_H, BOARD_Z - FRONT_Z), C_TEAK2, true);
+        board(V(s * BOOTH_HW, SIDE_H + 0.04f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.2f, 0.08f, BOARD_Z - FRONT_Z + 0.1f), C_WALNUT, true);
         for (int t = 0; t < 2; t++)
-            box(V(s * (6.75f + t * 0.75f), 0.5f + t * 0.4f, 3.6f), V(0.75f, 1.0f + t * 0.8f, 4.2f), t ? C_TEAK2 : C_TEAK3);
+            board(V(s * TIER_X(t), TIER_TOP(t) * 0.5f, 3.6f), V(0.75f, TIER_TOP(t), 4.2f), t ? C_TEAK2 : C_TEAK3, true);
     }
     mb_cylinder(XF(V(-4.9f, COUNTER_H, COUNTER_Z), ZERO, V(0.13f, 0.03f, 0.13f)), 10, true, C_WALNUT);
     s_m_wood = mb_end(0);
@@ -818,29 +912,34 @@ static void build_booth(void) {
 
     // painted panels and brass fittings
     mb_begin(0);
-    box(V(0, VAL_BOT + 0.02f, FRONT_Z - 0.2f), V(vx0 * 2, 0.05f, 0.03f), C_BRASS);
-    box(V(0, VAL_TOP - 0.02f, FRONT_Z - 0.2f), V(vx0 * 2, 0.04f, 0.03f), C_BRASS);
-    box(V(0, COUNTER_H * 0.5f, COUNTER_Z - 0.26f), V(11.4f, COUNTER_H - 0.12f, 0.04f), C_NAVY);
-    box(V(0, COUNTER_H * 0.72f, COUNTER_Z - 0.285f), V(11.4f, 0.025f, 0.012f), C_CREAM);
-    box(V(0, COUNTER_H * 0.22f, COUNTER_Z - 0.285f), V(11.4f, 0.025f, 0.012f), C_CREAM);
-    box(V(0, COUNTER_H - 0.1f, COUNTER_Z - 0.27f), V(11.6f, 0.03f, 0.02f), C_BRASS);
-    box(V(0, BOARD_A_TOP * 0.5f, BOARD_A_Z), V(BOOTH_HW * 2, BOARD_A_TOP, 0.08f), C_CREAM);
-    box(V(0, BOARD_A_TOP - 0.03f, BOARD_A_Z - 0.05f), V(BOOTH_HW * 2, 0.05f, 0.02f), C_BRASS);
-    box(V(0, BOARD_A_TOP * 0.45f, BOARD_A_Z - 0.045f), V(BOOTH_HW * 2, 0.04f, 0.01f), C_NAVY);
-    box(V(0, 0.06f, BOARD_A_Z - 0.045f), V(BOOTH_HW * 2, 0.08f, 0.01f), C_NAVY);
-    for (int i = 0; i < 12; i++) box(V(-5.5f + i, BOARD_A_TOP * 0.45f, BOARD_A_Z - 0.05f), V(0.06f, 0.06f, 0.01f), C_BRASS);
-    box(V(0, RISER_B_TOP * 0.5f, RISER_B_Z0 - 0.01f), V(BOOTH_HW * 2, RISER_B_TOP, 0.03f), C_TEAL);
-    box(V(0, RISER_C_TOP - 0.25f, RISER_C_Z0 - 0.012f), V(BOOTH_HW * 2, 0.05f, 0.012f), C_CREAM);
-    box(V(0, LIP_C_TOP - 0.03f, RISER_C_Z0 + 0.05f), V(BOOTH_HW * 2, 0.035f, 0.02f), C_BRASS);
-    box(V(0, BOARD_TOP * 0.5f, BOARD_Z), V(BOOTH_HW * 2, BOARD_TOP, 0.1f), C_TEAL);
-    box(V(0, BOARD_TOP * 0.72f, BOARD_Z - 0.055f), V(BOOTH_HW * 2, 0.04f, 0.01f), C_CREAM);
-    box(V(0, BOARD_TOP - 0.05f, BOARD_Z - 0.06f), V(BOOTH_HW * 2, 0.06f, 0.02f), C_BRASS);
+    board(V(0, VAL_BOT + 0.02f, FRONT_Z - 0.2f), V(vx0 * 2, 0.05f, 0.03f), C_BRASS, false);
+    board(V(0, VAL_TOP - 0.02f, FRONT_Z - 0.2f), V(vx0 * 2, 0.04f, 0.03f), C_BRASS, false);
+    board(V(0, COUNTER_H * 0.5f, COUNTER_Z - 0.26f), V(11.4f, COUNTER_H - 0.12f, 0.04f), C_NAVY, false);
+    board(V(0, COUNTER_H * 0.72f, COUNTER_Z - 0.285f), V(11.4f, 0.025f, 0.02f), C_CREAM, false);
+    board(V(0, COUNTER_H * 0.22f, COUNTER_Z - 0.285f), V(11.4f, 0.025f, 0.02f), C_CREAM, false);
+    board(V(0, COUNTER_H - 0.1f, COUNTER_Z - 0.29f), V(11.6f, 0.03f, 0.04f), C_BRASS, false);
+    board(V(0, BOARD_A_TOP * 0.5f, BOARD_A_Z), V(BOOTH_HW * 2, BOARD_A_TOP, 0.08f), C_CREAM, false);
+    board(V(0, BOARD_A_TOP - 0.03f, BOARD_A_Z - 0.05f), V(BOOTH_HW * 2, 0.05f, 0.03f), C_BRASS, false);
+    board(V(0, BOARD_A_TOP * 0.45f, BOARD_A_Z - 0.045f), V(BOOTH_HW * 2, 0.04f, 0.02f), C_NAVY, false);
+    board(V(0, 0.06f, BOARD_A_Z - 0.045f), V(BOOTH_HW * 2, 0.08f, 0.02f), C_NAVY, false);
+    for (int i = 0; i < 12; i++) box(V(-5.5f + i, BOARD_A_TOP * 0.45f, BOARD_A_Z - 0.055f), V(0.06f, 0.06f, 0.02f), C_BRASS);
+    board(V(0, RISER_B_TOP * 0.5f, RISER_B_Z0 - 0.01f), V(BOOTH_HW * 2, RISER_B_TOP, 0.03f), C_TEAL, false);
+    board(V(0, RISER_C_TOP - 0.25f, RISER_C_Z0 - 0.012f), V(BOOTH_HW * 2, 0.05f, 0.03f), C_CREAM, false);
+    board(V(0, LIP_C_TOP - 0.03f, RISER_C_Z0 + 0.05f), V(BOOTH_HW * 2, 0.035f, 0.02f), C_BRASS, false);
+    board(V(0, BOARD_TOP * 0.5f, BOARD_Z), V(BOOTH_HW * 2, BOARD_TOP, 0.1f), C_TEAL, false);
+    board(V(0, BOARD_TOP * 0.72f, BOARD_Z - 0.055f), V(BOOTH_HW * 2, 0.04f, 0.02f), C_CREAM, false);
+    board(V(0, BOARD_TOP - 0.05f, BOARD_Z - 0.06f), V(BOOTH_HW * 2, 0.06f, 0.02f), C_BRASS, false);
     for (int s = -1; s <= 1; s += 2) {
-        box(V(s * (BOOTH_HW - 0.06f), SIDE_H * 0.55f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.02f, SIDE_H * 0.7f, BOARD_Z - FRONT_Z - 0.4f), C_TEAL);
-        box(V(s * (BOOTH_HW - 0.07f), SIDE_H * 0.9f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.02f, 0.03f, BOARD_Z - FRONT_Z - 0.4f), C_BRASS);
+        // the shaded wall is painted lighter: it only ever sees light bounced off the water
+        board(V(s * (BOOTH_HW - 0.06f), SIDE_H * 0.55f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.02f, SIDE_H * 0.7f, BOARD_Z - FRONT_Z - 0.4f), s < 0 ? rgb(74, 196, 196) : C_TEAL, false);
+        board(V(s * (BOOTH_HW - 0.07f), SIDE_H * 0.9f, (FRONT_Z + BOARD_Z) * 0.5f), V(0.02f, 0.03f, BOARD_Z - FRONT_Z - 0.4f), C_BRASS, false);
     }
     mb_hemisphere(XF(V(-4.9f, COUNTER_H + 0.03f, COUNTER_Z), ZERO, V(0.1f, 0.1f, 0.1f)), 10, 4, C_BRASS);
     s_m_paint = mb_end(0);
+
+    mb_begin(MB_FLAT);
+    for (int s = -1; s <= 1; s += 2) boathouse(s);
+    s_m_house = mb_end(0);
 
     mb_begin(MB_FLAT);
     wave_panel(RISER_B_TOP - 0.02f, WAVE_B1_TOP - 0.06f, 0.12f, 7, 0.0f, WAVE_B1_Z, C_SEA1, C_SEA2);
@@ -882,12 +981,9 @@ static void build_booth(void) {
     }
     for (int s = -1; s <= 1; s += 2)
         bulb_strand(V(s * (BOOTH_HW + 0.16f), VAL_TOP + 0.2f, FRONT_Z), V(s * (BOOTH_HW + 0.16f), BEAM_Y + 0.1f, LAMP_Z), 0.5f, 7);
-    for (int i = 0; i < 16 && s_nbulb < MAX_BULB; i++) {
+    for (int i = 0; i < 16; i++) {
         float a = i * TAU_F / 16;
-        V3 p = V(cosf(a) * (WHEEL_R + 0.14f), WHEEL_Y + sinf(a) * (WHEEL_R + 0.14f), WHEEL_Z - 0.08f);
-        s_bulb[s_nbulb].p = p;
-        s_bulb[s_nbulb].col = 2;
-        s_nbulb++;
+        bulb(V(cosf(a) * (WHEEL_R + 0.095f), WHEEL_Y + sinf(a) * (WHEEL_R + 0.095f), WHEEL_Z - 0.07f), 2);
     }
     s_m_lights = mb_end(0);
 }
@@ -925,13 +1021,15 @@ static void build_meshes(void) {
     s_m_wedge = build_wedge();
     s_m_star = build_star();
     mb_begin(0);
-    mb_cylinder(XF(V(0, 0, -0.02f), V(-PI_F * 0.5f, 0, 0), V(0.38f, 0.12f, 0.38f)), 16, true, C_WALNUT);
-    mb_cylinder(XF(V(0, 0, -0.14f), V(-PI_F * 0.5f, 0, 0), V(0.27f, 0.04f, 0.27f)), 16, true, C_BRASS);
-    ell(V(0, 0, -0.19f), ZERO, V(0.09f, 0.09f, 0.06f), 8, 6, C_CREAM);
+    mb_cylinder(XF(V(0, 0, -0.02f), V(-PI_F * 0.5f, 0, 0), V(0.31f, 0.12f, 0.31f)), 24, true, C_WALNUT);
+    mb_cylinder(XF(V(0, 0, -0.14f), V(-PI_F * 0.5f, 0, 0), V(0.22f, 0.04f, 0.22f)), 24, true, C_BRASS);
+    ell(V(0, 0, -0.19f), ZERO, V(0.075f, 0.075f, 0.05f), 10, 6, C_CREAM);
     s_m_hub = mb_end(0);
+    // the wheel turns in front of a dark backboard, so a knocked-out wedge leaves a clear gap
     mb_begin(0);
-    mb_torus(XF(V(0, 0, 0.02f), V(-PI_F * 0.5f, 0, 0), ONE), WHEEL_R + 0.05f, 0.07f, 32, 5, C_WALNUT);
-    mb_torus(XF(V(0, 0, -0.03f), V(-PI_F * 0.5f, 0, 0), ONE), WHEEL_R + 0.14f, 0.035f, 32, 4, C_BRASS);
+    mb_cylinder(XF(V(0, 0, 0.12f), V(-PI_F * 0.5f, 0, 0), V(WHEEL_R + 0.05f, 0.05f, WHEEL_R + 0.05f)), 32, true, rgb(62, 40, 30));
+    mb_torus(XF(V(0, 0, 0.02f), V(-PI_F * 0.5f, 0, 0), ONE), WHEEL_R + 0.045f, 0.045f, 40, 6, C_WALNUT);
+    mb_torus(XF(V(0, 0, -0.03f), V(-PI_F * 0.5f, 0, 0), ONE), WHEEL_R + 0.095f, 0.022f, 40, 5, C_BRASS);
     s_m_rim = mb_end(0);
 
     mb_begin(MB_FLAT);
@@ -942,7 +1040,8 @@ static void build_meshes(void) {
     }
     s_m_coco = mb_end(0);
     mb_begin(0);
-    mb_torus(XF(ZERO, ZERO, ONE), COCO_R * 0.98f, 0.026f, 14, 4, WHITE);
+    // a painted stripe hugging the shell
+    mb_cylinder(XF(V(0, -0.022f, 0), ZERO, V(COCO_R * 1.02f, 0.044f, COCO_R * 1.02f)), 18, false, WHITE);
     s_m_band = mb_end(0);
     mb_begin(MB_FLAT);
     mb_hemisphere(XF(ZERO, ZERO, V(COCO_R, COCO_R, COCO_R)), 9, 3, rgb(118, 76, 44));
@@ -970,7 +1069,7 @@ static void build_meshes(void) {
 }
 
 static void free_meshes(void) {
-    Mesh** all[] = {&s_m_floor, &s_m_wood, &s_m_frame, &s_m_paint, &s_m_canvas, &s_m_ao, &s_m_lights, &s_m_wave[0], &s_m_wave[1], &s_m_tiki[0],
+    Mesh** all[] = {&s_m_floor, &s_m_wood, &s_m_frame, &s_m_paint, &s_m_house, &s_m_canvas, &s_m_ao, &s_m_lights, &s_m_wave[0], &s_m_wave[1], &s_m_tiki[0],
                     &s_m_tiki[1], &s_m_tiki[2], &s_m_crack[0], &s_m_crack[1], &s_m_stick, &s_m_duck[0], &s_m_duck[1], &s_m_fish[0],
                     &s_m_fish[1], &s_m_puffer, &s_m_lamp, &s_m_string, &s_m_wedge, &s_m_star, &s_m_hub, &s_m_rim, &s_m_coco,
                     &s_m_band, &s_m_half, &s_m_chunk, &s_m_splinter, &s_m_mat, &s_m_basket};
@@ -979,10 +1078,7 @@ static void free_meshes(void) {
         *all[i] = NULL;
     }
     Texture* tx[] = {&s_tx_wood, &s_tx_canvas, &s_tx_paint, &s_tx_stone, &s_tx_noise};
-    for (int i = 0; i < ARRAY_LEN(tx); i++) {
-        pi_free(tx[i]->data);
-        tx[i]->data = NULL;
-    }
+    for (int i = 0; i < ARRAY_LEN(tx); i++) tex_free(tx[i]);
 }
 
 // ---------------------------------------------------------------- effects
@@ -1135,7 +1231,7 @@ static void spawn_rail(int kind, bool gold, float speed) {
     t->gold = gold;
     t->r = tgt_radius(kind);
     s_duck_dir = -s_duck_dir;
-    t->p0 = V(6.5f * s_duck_dir, DUCK_Y, RAIL_Z + (s_duck_dir > 0 ? -0.22f : 0.2f));
+    t->p0 = V(RAIL_END * s_duck_dir, DUCK_Y, RAIL_Z + (s_duck_dir > 0 ? -0.22f : 0.2f));
     t->a = -speed * s_duck_dir;
     t->c = rf(0, TAU_F);
     t->pos = t->p0;
@@ -1146,7 +1242,7 @@ static void spawn_leap(int kind, bool gold, float k) {
     if (!t) return;
     t->gold = gold;
     t->r = tgt_radius(kind);
-    float vx = rf(1.0f, 1.6f) * (1 + 0.4f * k), vy = rf(5.0f, 5.5f), air = 2 * vy / LEAP_G;
+    float vx = rf(1.0f, 1.6f) * (1 + 0.4f * k), vy = rf(4.95f, 5.25f), air = 2 * vy / LEAP_G;
     // either direction, mirrored spawn range: no side of the counter sees the fish first
     float dir = rng_f(&s_rng) < 0.5f ? 1.0f : -1.0f, x0 = rf(-4.8f, 4.8f - vx * air);
     t->p0 = V(x0 * dir, FISH_BASE, FISH_Z);
@@ -1187,7 +1283,7 @@ static bool tgt_hittable(const Target* t) {
     if (!t->used || t->dead) return false;
     switch (t->move) {
         case MV_POP: return t->rise > 0.55f;
-        case MV_RAIL: return fabsf(t->pos.x) < BOOTH_HW - 0.25f;
+        case MV_RAIL: return fabsf(t->pos.x) < HOUSE_X0 - 0.1f;
         case MV_LEAP: return t->pos.y > WAVE_B2_TOP - 0.05f;
         default: return t->len > t->len_goal * 0.75f;
     }
@@ -1201,7 +1297,7 @@ static float tgt_remaining(const Target* t) {
             float typical = t->gold ? 0.9f : (t->kind == TK_STONE ? s_pace.up_time * 1.5f + 0.5f : s_pace.up_time) * 0.85f;
             return maxf(0.0f, typical - (t->age - t->peek));
         }
-        case MV_RAIL: return (t->a < 0 ? t->pos.x + BOOTH_HW - 0.3f : BOOTH_HW - 0.3f - t->pos.x) / maxf(0.1f, fabsf(t->a));
+        case MV_RAIL: return (t->a < 0 ? t->pos.x + HOUSE_X0 - 0.15f : HOUSE_X0 - 0.15f - t->pos.x) / maxf(0.1f, fabsf(t->a));
         case MV_LEAP: {
             // time until it drops back below the crest
             float a = 0.5f * LEAP_G, b = -t->b, c = (WAVE_B2_TOP - 0.05f) - t->p0.y;
@@ -1261,7 +1357,7 @@ static void update_targets(void) {
             case MV_RAIL:
                 t->pos = tgt_future(t, 0);
                 t->rock = sinf(t->age * 5.0f + t->c) * 0.08f;
-                if (fabsf(t->pos.x) > 6.6f) {
+                if (fabsf(t->pos.x) > RAIL_END + 0.1f) {
                     tgt_free(t);
                     continue;
                 }
@@ -1274,10 +1370,11 @@ static void update_targets(void) {
                     tgt_free(t);
                     continue;
                 }
-                bool up = prev.y < WAVE_B2_TOP - 0.1f && t->pos.y >= WAVE_B2_TOP - 0.1f;
-                bool down = prev.y >= WAVE_B2_TOP - 0.1f && t->pos.y < WAVE_B2_TOP - 0.1f;
-                if (t->age > 0.03f && (up || down) && !t->dead) {
-                    fxb(FX_SPLASH, V(t->pos.x, WAVE_B2_TOP, FISH_Z - 0.1f), 7, 2.0f, C_FOAM, 0.13f);
+                // it breaks the surface where the front crest hides it from the counter
+                const float crest = 1.52f;
+                bool up = prev.y < crest && t->pos.y >= crest, down = prev.y >= crest && t->pos.y < crest;
+                if (t->age > 0.03f && (up || down)) {
+                    fxb(FX_SPLASH, V(t->pos.x, crest, FISH_Z - 0.1f), 7, 2.0f, C_FOAM, 0.13f);
                     sfx_play(SFX_SPLASH_SMALL, 0.3f, rf(0.9f, 1.1f), pan_of(t->pos));
                 }
                 break;
@@ -1419,6 +1516,8 @@ static Aim aim_pick(float ux, float uy) {
         {5.8f, 0, FRONT_Z, 5.95f, SIDE_H, BOARD_Z},
         {-5.95f, 0, FRONT_Z, -5.8f, SIDE_H, BOARD_Z},
         {-0.12f, 0, WHEEL_Z + 0.12f, 0.12f, WHEEL_Y, WHEEL_Z + 0.36f},
+        {HOUSE_X0, RISER_B_TOP, 2.1f, HOUSE_X1, 2.8f, 3.24f},
+        {-HOUSE_X1, RISER_B_TOP, 2.1f, -HOUSE_X0, 2.8f, 3.24f},
     };
     for (int i = 0; i < ARRAY_LEN(boxes); i++) {
         if (ray_box(o, d, V(boxes[i][0], boxes[i][1], boxes[i][2]), V(boxes[i][3], boxes[i][4], boxes[i][5]), &t) && t < best) {
@@ -2444,11 +2543,12 @@ static void peb_update(int i, const int* place) {
 static void fans_init(int base) {
     s_nfans = 0;
     // spectators on the side grandstands, and a crowd on the boardwalk behind the players
+    static const float SEAT_Z[4] = {1.85f, 2.25f, 2.6f, 3.3f};   // clear of the boathouse roof
     for (int s = -1; s <= 1; s += 2)
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < 4; k++) {
             Fan* f = &s_fan[s_nfans++];
             int tier = k & 1;
-            f->at = V(s * (6.75f + tier * 0.75f), 1.0f + tier * 0.8f, 2.6f + k * 1.6f);
+            f->at = V(s * TIER_X(tier), TIER_TOP(tier), SEAT_Z[k] + rf(-0.06f, 0.06f));
             f->yaw = -s * (PI_F * 0.5f + 0.35f) + rf(-0.2f, 0.2f);
             f->back = false;
         }
@@ -2458,8 +2558,11 @@ static void fans_init(int base) {
         f->yaw = rf(-0.3f, 0.3f);
         f->back = true;
     }
-    for (int i = 0; i < s_nfans; i++) {
-        s_fan[i].peb = *peb_sample(base + 7 + i * 3);
+    for (int i = 0, k = base + 7; i < s_nfans; i++, k += 3) {
+        // nobody watches themselves play
+        for (int q = 0; q < s_n; q++)
+            if (!strcmp(peb_sample(k)->name, s_set.peb[q].name)) k++, q = -1;
+        s_fan[i].peb = *peb_sample(k);
         pose_reset(&s_fan[i].pose);
         s_fan[i].ph = rf(0, 3);
     }
@@ -3123,6 +3226,7 @@ static void draw_world(void) {
     draw_m(s_m_frame, ZERO, ZERO, ONE, WHITE);
     draw_tx(s_m_canvas, ZERO, ZERO, ONE, &s_tx_canvas, 6, WHITE, true);
     draw_tx(s_m_paint, ZERO, ZERO, ONE, &s_tx_paint, 6, WHITE, true);
+    draw_tx(s_m_house, ZERO, ZERO, ONE, &s_tx_paint, 6, WHITE, true);
     for (int k = 0; k < 2; k++) draw_tx(s_m_wave[k], V(sinf(tt * 0.8f + k * 2.1f) * 0.12f, 0, 0), ZERO, ONE, &s_tx_paint, 4, WHITE, true);
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
@@ -3133,13 +3237,13 @@ static void draw_world(void) {
     gfx_blend(BLEND_OFF);
     draw_unlit(s_m_lights, ZERO, ZERO, ONE, WHITE);
     V3 wc = V(0, WHEEL_Y, WHEEL_Z);
-    draw_tx(s_m_rim, wc, ZERO, ONE, &s_tx_wood, 4, WHITE, true);
+    draw_m(s_m_rim, wc, ZERO, ONE, WHITE);
     float wob = sinf(tt * 30) * 0.04f * s_wheel.wobble;
     for (int i = 0; i < N_SEGS; i++) {
         if (!s_wheel.seg[i]) continue;
         float s = 1 + s_wheel.pop[i] * 0.1f;
         V3 rot = V(0, wob, s_wheel.ang + i * TAU_F / N_SEGS);
-        draw_tx(s_m_wedge, wc, rot, V(s, s, 1), &s_tx_paint, 3, WEDGE_COLS[i], true);
+        draw_painted(s_m_wedge, wc, rot, V(s, s, 1), &s_tx_paint, WEDGE_COLS[i]);
         if (i == 0) draw_m(s_m_star, wc, rot, V(s, s, 1), WHITE);
     }
     draw_m(s_m_hub, V(0, WHEEL_Y, WHEEL_Z - 0.06f), V(0, 0, s_wheel.ang), ONE, WHITE);
@@ -3202,8 +3306,8 @@ static void draw_glows(void) {
             c = color_lerp(c, rgb(255, 196, 80), s_rush_glow);
             tw = lerpf(tw, 0.4f + 0.8f * chase, s_rush_glow);
         }
-        c.a = (u8)clampf(80 * tw, 0, 255);
-        gfx_billboard(L2W(b->p), 0.32f, 0.32f, 0, c, NULL);
+        c.a = (u8)clampf(96 * tw, 0, 255);
+        gfx_billboard(L2W(b->p), 0.26f, 0.26f, 0, c, NULL);
     }
     for (int i = 0; i < MAX_TGT; i++) {
         Target* t = &s_tgt[i];
