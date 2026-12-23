@@ -48,7 +48,7 @@ typedef struct {
     const char* brief;
     u8 layout;
     bool booms, fog;
-    float current;
+    float current, crew;
     int n;
     Craft c[6];
 } Mission;
@@ -61,41 +61,37 @@ typedef struct {
 #define M BK_MORTAR
 #define S BK_SCOUT
 #define I BK_IRONCLAD
-// twenty handcrafted missions: each one brings in a new craft, a new layout or a new twist
+// twenty handcrafted missions, each a little harder than the last: a new craft, a new layout or a new twist, and better crews
 static const Mission MISSIONS[] = {
-    {"Moorings", "Sink the two gun buoys.", LQ, false, false, 0, 2, {{G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
-    {"Harbor Patrol", "Two patrol dinghies and a buoy.", LQ, false, false, 0, 3,
-     {{D, 4, -5.5f, 1.57f, 11, -5.5f}, {D, 12.3f, 1, 3.14f, 12.3f, -6.5f}, {G, 1, 0, 0, 0, 0}}},
-    {"The Hunter", "It chases, and it banks its shots.", LQ, false, false, 0, 1, {{H, 11, -6.5f, -2.2f, 0, 0}}},
-    {"Crossfire", "Three guns and a patrol.", LQ, false, false, 0, 4,
-     {{G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}, {G, 1, 0, 0, 0, 0}, {D, 12.3f, 1, 3.14f, 12.3f, -6.5f}}},
-    {"Mortar Barge", "Keep moving: watch for the red rings.", LQ, false, false, 0, 3,
-     {{M, 11, -6.5f, 3.14f, 0, 0}, {G, 4.5f, 2.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
-    {"Mine Layer", "Two scouts seeding the harbor.", LQ, false, false, 0, 2, {{S, 11, -6.5f, -1.57f, 0, 0}, {S, 11.5f, 1.5f, -1.57f, 0, 0}}},
-    {"Boom Gate", "The booms swing shut at 1:35.", LQ, true, false, 0, 3,
-     {{H, 11, -6.5f, -2.2f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}, {D, 0, -3.5f, 1.57f, 6, -5.5f}}},
-    {"Ironclad", "Plated hull: two hits to sink.", LQ, false, false, 0, 2, {{I, 11.5f, 1.5f, -1.57f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}}},
-    {"Fog Bank", "They only show up close.", LQ, false, true, 0, 4,
-     {{D, 4, -5.5f, 1.57f, 11, -5.5f}, {D, 5, 5.5f, 1.57f, 11, 6.5f}, {D, 12.3f, 1, 3.14f, 12.3f, -6.5f}, {G, 1, 0, 0, 0, 0}}},
-    {"The Pack", "Two hunters working together.", LQ, false, false, 0, 2, {{H, 11, -6.5f, -2.2f, 0, 0}, {H, 11.5f, 1.5f, -1.57f, 0, 0}}},
-    {"Bombardment", "Two barges in the boatyard.", BY, false, false, 0, 3,
+    {"Moorings", "Sink the two gun buoys.", LQ, false, false, 0, 1, 2, {{G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
+    {"Harbor Patrol", "A patrol dinghy and a gun buoy.", LQ, false, false, 0, 1, 2, {{D, 4, -5.5f, 1.57f, 11, -5.6f}, {G, 8, 5.5f, 0, 0, 0}}},
+    {"The Hunter", "It chases, and it banks its shots.", LQ, false, false, 0, 1.6f, 1, {{H, 11, -6.5f, -2.2f, 0, 0}}},
+    {"Crossfire", "Three gun buoys cover the basin.", LQ, false, false, 0, 0.6f, 3, {{G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}, {G, 1, 0, 0, 0, 0}}},
+    {"Mortar Barge", "Keep moving: watch for the red rings.", LQ, false, false, 0, 1, 3,
+     {{M, 11, -6.5f, 3.14f, 0, 0}, {G, 1, 0, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
+    {"Mine Layer", "Two scouts seeding the harbor.", LQ, false, false, 0, 1, 2, {{S, 11, -6.5f, -1.57f, 0, 0}, {S, 11.5f, 1.5f, -1.57f, 0, 0}}},
+    {"Boom Gate", "The booms swing shut at 1:35.", LQ, true, false, 0, 0.8f, 2, {{H, 11, -6.5f, -2.2f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}}},
+    {"Ironclad", "Plated hull: two hits to sink.", LQ, false, false, 0, 0, 2, {{I, 11.5f, 1.5f, -1.57f, 0, 0}, {D, 5, 5.5f, 1.57f, 11, 6.5f}}},
+    {"Fog Bank", "They only show up close.", LQ, false, true, 0, 0.5f, 2, {{D, 4, -5.5f, 1.57f, 11, -5.6f}, {D, 5, 5.5f, 1.57f, 11, 6.5f}}},
+    {"The Pack", "Two hunters working together.", LQ, false, false, 0, 2, 2, {{H, 11, -6.5f, -2.2f, 0, 0}, {H, 11.5f, 1.5f, -1.57f, 0, 0}}},
+    {"Bombardment", "Two barges and a scout in the boatyard.", BY, false, false, 0, 1.8f, 3,
      {{M, 10, -6.5f, 3.14f, 0, 0}, {M, 10, 5, 3.14f, 0, 0}, {S, 11.5f, -1, -1.57f, 0, 0}}},
-    {"Undertow", "The eddy runs round the basin.", LQ, false, false, 1.6f, 3,
+    {"Undertow", "The eddy runs round the basin.", LQ, false, false, 1.6f, 0.4f, 3,
      {{H, 11, -6.5f, -2.2f, 0, 0}, {G, 6, -5.5f, 0, 0, 0}, {G, 8, 5.5f, 0, 0, 0}}},
-    {"Sandbar", "The shallows drag at your hull.", BY, false, false, 0, 3,
+    {"Sandbar", "The shallows drag at your hull.", BY, false, false, 0, 0.4f, 3,
      {{I, 11.5f, -1, -1.57f, 0, 0}, {S, 10, -6.5f, -1.57f, 0, 0}, {S, 10, 5, -1.57f, 0, 0}}},
-    {"Shadows", "Two hunters inside the fog.", BY, false, true, 0, 2, {{H, 10, -6.5f, -2.2f, 0, 0}, {H, 10, 5, -1.57f, 0, 0}}},
-    {"Siege", "Shells from two barges, and plating.", BY, false, false, 0, 3,
-     {{M, 10, -6.5f, 3.14f, 0, 0}, {M, 10, 5, 3.14f, 0, 0}, {I, 8, 1.5f, -1.57f, 0, 0}}},
-    {"Minefield", "Three scouts on the eddy.", LQ, false, false, 1.2f, 4,
+    {"Shadows", "Two hunters inside the fog.", BY, false, true, 0, 0.6f, 2, {{H, 10, -6.5f, -2.2f, 0, 0}, {H, 10, 5, -1.57f, 0, 0}}},
+    {"Siege", "Two barges behind two ironclads.", BY, false, false, 0, 0.2f, 4,
+     {{M, 10, -6.5f, 3.14f, 0, 0}, {M, 10, 5, 3.14f, 0, 0}, {I, 8, 1.5f, -1.57f, 0, 0}, {I, 11.5f, -1, -1.57f, 0, 0}}},
+    {"Minefield", "Three scouts and a gun buoy on the eddy.", LQ, false, false, 1.2f, 2, 4,
      {{S, 11, -6.5f, -1.57f, 0, 0}, {S, 11.5f, 1.5f, -1.57f, 0, 0}, {S, 8, 5.5f, -1.57f, 0, 0}, {G, 1, 0, 0, 0, 0}}},
-    {"Iron Line", "Two ironclads and a hunter.", BY, false, false, 0, 3,
+    {"Iron Line", "Two ironclads and a hunter.", BY, false, false, 0, 0.9f, 3,
      {{I, 11.5f, -1, -1.57f, 0, 0}, {I, 8, 1.5f, -1.57f, 0, 0}, {H, 10, -6.5f, -2.2f, 0, 0}}},
-    {"Night Watch", "Fog, booms, and a barge behind it all.", LQ, true, true, 0, 3,
+    {"Night Watch", "Fog, booms, and a barge behind it all.", LQ, true, true, 0, 2, 3,
      {{H, 11, -6.5f, -2.2f, 0, 0}, {H, 11.5f, 1.5f, -1.57f, 0, 0}, {M, 8, 5.5f, 3.14f, 0, 0}}},
-    {"Armada", "One of everything, on the eddy.", BY, false, false, 1.2f, 4,
-     {{H, 10, -6.5f, -2.2f, 0, 0}, {I, 11.5f, -1, -1.57f, 0, 0}, {S, 10, 5, -1.57f, 0, 0}, {M, 12, 6.5f, 3.14f, 0, 0}}},
-    {"Flagship", "The whole fleet comes out.", LQ, true, false, 0, 4,
+    {"Armada", "One of everything, on the eddy.", BY, false, false, 1.2f, 0.6f, 6,
+     {{H, 10, -6.5f, -2.2f, 0, 0}, {I, 11.5f, -1, -1.57f, 0, 0}, {S, 10, 5, -1.57f, 0, 0}, {M, 12, 6.5f, 3.14f, 0, 0}, {D, 4, -5.5f, 1.57f, 9, -5.5f}, {G, 8, 1.5f, 0, 0, 0}}},
+    {"Flagship", "Two ironclads, two hunters, closing booms.", LQ, true, false, 0, 1, 4,
      {{I, 11.5f, 1.5f, -1.57f, 0, 0}, {I, 8, 5.5f, -1.57f, 0, 0}, {H, 11, -6.5f, -2.2f, 0, 0}, {H, 6, -5.5f, -2.2f, 0, 0}}},
 };
 #undef G
@@ -318,7 +314,7 @@ static void round_begin(void) {
             const Craft* c = &M->c[k];
             boat_spawn(1 + k, MAX_PLAYERS + k, c->kind, c->x, c->z, c->h);
             g_boat[1 + k].team = 1;
-            ai_init_kind(1 + k, c->kind, c->px, c->pz, s_set.seed + 97u * (u32)s_mission + (u32)k);
+            ai_init_kind(1 + k, c->kind, M->crew, c->px, c->pz, s_set.seed + 97u * (u32)s_mission + (u32)k);
         }
     }
     s_nboats_total = g_nboats;

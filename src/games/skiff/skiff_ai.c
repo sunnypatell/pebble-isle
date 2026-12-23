@@ -24,6 +24,7 @@ typedef struct {
     float side;                    // which way it is going round whatever is ahead
     float about, about_t;          // coming about: the way it turns, and for how long yet
     float grace;                   // holds fire this long after the start
+    float spread;                  // how far a fixed gun's aim strays, 1 = a regular crew
     float ax, az;                  // smoothed aim point, so a cpu turret swings like a hand on the pointer
     int kind, leg;
     float sx, sz, px, pz, mine_t;
@@ -32,6 +33,7 @@ typedef struct {
 } Brain;
 
 static Brain s_br[MAX_BOATS];
+static Skill s_crew[MAX_BOATS];
 static int s_seen, s_left, s_row;      // what the route grid was made for, how many of its rows are out of date, the last one done
 static const char* STYLE_NAME[ST_COUNT] = {"Hunter", "Sniper", "Trickster", "Brawler"};
 
@@ -434,11 +436,25 @@ void ai_update(int i, AiOut* out) {
     }
 }
 
-void ai_init_kind(int i, int kind, float px, float pz, u32 seed) {
-    static const int SK[BK_COUNT] = {1, 0, 0, 1, 1, 0, 1};
+// a crew's skill lies anywhere between two of the skippers'
+static Skill blend(float grade) {
+    int k = clampi((int)grade, 0, 1);
+    const Skill *a = &SKILLS[k], *b = a + 1;
+    float t = saturate(grade - k);
+#define MIX(f) lerpf(a->f, b->f, t)
+    return (Skill){MIX(react), MIX(think_lo), MIX(think_hi), MIX(aim_err), MIX(lead), MIX(fire_p), MIX(bank_p), MIX(dodge), MIX(mine_p), MIX(keep)};
+#undef MIX
+}
+
+// crew: 0 green, 1 regular, 2 veteran
+void ai_init_kind(int i, int kind, float crew, float px, float pz, u32 seed) {
+    static const float SK[BK_COUNT] = {1, 0, 0, 1, 1, 0, 1};
     static const int STY[BK_COUNT] = {ST_HUNTER, ST_SNIPER, ST_SNIPER, ST_HUNTER, ST_SNIPER, ST_TRICKSTER, ST_BRAWLER};
-    ai_init(i, SK[kind], STY[kind], seed);
+    ai_init(i, 0, STY[kind], seed);
     Brain* b = &s_br[i];
+    s_crew[i] = blend(maxf(SK[kind] + crew - 1, 0));
+    b->k = &s_crew[i];
+    b->spread = 1 / (0.6f + 0.4f * crew);
     b->kind = kind;
     b->sx = g_boat[i].x;
     b->sz = g_boat[i].z;
@@ -446,7 +462,7 @@ void ai_init_kind(int i, int kind, float px, float pz, u32 seed) {
     b->pz = pz;
     b->mine_t = br(b, 1.0f, 3.0f);
     // a moment to look around before anyone opens up
-    b->grace = kind == BK_GUNBUOY || kind == BK_DINGHY ? br(b, 2.6f, 4.2f) : br(b, 1.8f, 2.8f);
+    b->grace = br(b, 2.6f, 4.2f);
 }
 
 // fixed guns and slow craft get their own simple habits; skippers use the full brain
@@ -481,7 +497,7 @@ void enemy_update(int i, AiOut* out) {
             float dist = sqrtf((t->x - mx) * (t->x - mx) + (t->z - mz) * (t->z - mz));
             // moored guns aim where you are, not where you're going; dinghies lead a little
             float lead = b->kind == BK_MORTAR ? 1.9f * 0.6f : b->kind == BK_GUNBUOY ? 0.0f : dist / BALL_SPEED * 0.35f;
-            float e = b->kind == BK_MORTAR ? 1.1f : (b->kind == BK_GUNBUOY ? 0.22f : 0.3f) * dist;
+            float e = b->spread * (b->kind == BK_MORTAR ? 1.1f : (b->kind == BK_GUNBUOY ? 0.22f : 0.3f) * dist);
             b->shot_x = t->x + t->vx * lead + br(b, -e, e);
             b->shot_z = t->z + t->vz * lead + br(b, -e, e);
             b->have_shot = b->kind == BK_MORTAR ? dist < 20 : clear_path(mx, mz, b->shot_x, b->shot_z);

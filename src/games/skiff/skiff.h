@@ -201,7 +201,7 @@ void ai_init(int i, int skill, int style, u32 seed);
 void ai_update(int i, AiOut* out);
 void ai_look_around(void);         // once a frame, before the brains: where a hull has room
 // mission craft: each kind gets its own brain; px/pz is a dinghy's patrol turn point
-void ai_init_kind(int i, int kind, float px, float pz, u32 seed);
+void ai_init_kind(int i, int kind, float crew, float px, float pz, u32 seed);
 void enemy_update(int i, AiOut* out);
 const char* ai_style_name(int style);
 
