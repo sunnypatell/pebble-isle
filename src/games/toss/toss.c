@@ -222,6 +222,7 @@ typedef struct {
     V3 h, p, pos, vel;
     float t, dur, arc;
     V3 spin;
+    V3 from;              // drawn only: from the simulated release point to the hand on screen
 } Coco;
 
 typedef struct {
@@ -327,7 +328,7 @@ static bool s_ann_big;
 static int s_freeze;
 static float s_shake, s_flash, s_rush_glow, s_cheer_t;
 static V3 s_bump, s_bump_v;
-static Mtx s_booth;
+static Mtx s_booth, s_booth_inv;
 static float s_yaw;
 static Bulb s_bulb[MAX_BULB];
 static int s_nbulb;
@@ -1632,10 +1633,20 @@ static float flight_time(float dist, bool power) { return (0.3f + 0.032f * dist)
 // its coconuts sooner just because it stands closer to the action
 static V3 neutral_hand(void) { return V(0, 1.0f, PEB_Z + 0.2f); }
 
+// straight in front of the player, not from the right hand: mirrored seats throw mirrored paths
 static V3 hand_pos(int pl) {
     Player* P = &s_pl[pl];
     float up = P->charge * 0.25f;
-    return v3_add(P->at, V(-0.22f * cosf(P->yaw), 1.0f + up, 0.2f - up * 0.6f));
+    return v3_add(P->at, V(0, 1.0f + up, 0.2f - up * 0.6f));
+}
+
+// a coconut resting on the palm the thrower was last drawn with. for pictures only: the simulation
+// keeps to hand_pos, so a match plays the same whether or not it is drawn
+static bool palm(int pl, V3* out) {
+    V3 w;
+    if (!peb_hand_world(&s_set.peb[pl], L2W(s_pl[pl].at), 0, &w)) return false;
+    *out = v3_add(mtx_apply(s_booth_inv, w), V(0, COCO_R * 0.8f, 0));
+    return true;
 }
 
 static void do_throw(int pl, bool power) {
@@ -1680,6 +1691,8 @@ static void do_throw(int pl, bool power) {
     }
     c->arc = (0.28f + 0.1f * minf(dist, 12)) * (power ? 0.4f : 1.0f);
     c->pos = c->h;
+    V3 hand;
+    if (palm(pl, &hand)) c->from = v3_sub(hand, c->h);
     c->spin = V(rf(6, 12), rf(-4, 4), rf(-6, 6));
     P->cd = THROW_CD;
     P->throws++;
@@ -2516,6 +2529,11 @@ static void peb_update(int i, const int* place) {
     } else if (P->mood_t > 0 && P->mood_anim != PEB_IDLE) {
         anim = P->mood_anim;
     }
+    // between throws the next coconut waits in the right hand, held out beside the hip
+    bool ready = anim == PEB_IDLE && s_phase != PH_TALLY;
+    q->hand_w[0] = q->hand_w[1] = ready ? 1.0f : 0.0f;
+    q->hand_at[0] = V(-0.27f, 0.1f + 0.008f * sinf(s_time_total * 1.6f + i * 1.7f), 0.13f);
+    q->hand_at[1] = V(0.19f, -0.03f, 0.04f);
     if (P->mood_t > 0 && s_phase != PH_TALLY) face = P->mood;
     if (P->mood_t <= 0) P->mood_anim = PEB_IDLE;
     if (anim != q->anim) {
@@ -2677,6 +2695,7 @@ static void init(const MatchSetup* setup) {
     s_yaw = world_spot_yaw(SPOT_PIER_END);
     V3 fwd = V(sinf(s_yaw), 0, cosf(s_yaw));
     mtx_trs(s_booth, v3_sub(spot, v3_scale(fwd, 2.35f)), s_yaw, ONE);
+    guMtxInverse(s_booth, s_booth_inv);
 
     build_meshes();
     view_make(&s_vplay, V(0, 3.2f, -7.7f), V(0, 3.2f - 10 * sinf(0.1745f), -7.7f + 10 * cosf(0.1745f)), 44);
@@ -3253,8 +3272,10 @@ static void draw_world(void) {
         Coco* c = &s_coco[i];
         if (!c->used) continue;
         V3 rot = v3_scale(c->spin, c->t);
-        draw_tx(s_m_coco, c->pos, rot, ONE, &s_tx_wood, 2, WHITE, true);
-        draw_m(s_m_band, c->pos, rot, ONE, PLAYER_COLORS[c->owner]);
+        float k = 1 - saturate(c->t / (c->dur * 0.35f));
+        V3 at = v3_add(c->pos, v3_scale(c->from, k * k));
+        draw_tx(s_m_coco, at, rot, ONE, &s_tx_wood, 2, WHITE, true);
+        draw_m(s_m_band, at, rot, ONE, PLAYER_COLORS[c->owner]);
     }
     for (int i = 0; i < MAX_DEB; i++) {
         Debris* d = &s_deb[i];
@@ -3269,10 +3290,11 @@ static void draw_world(void) {
         Mtx w;
         thrower_world(i, w);
         peb_draw(&s_set.peb[i], &P->pose, w);
-        if (P->cd < 0.12f && (s_phase == PH_PLAY || s_phase == PH_INTRO)) {
-            V3 hp = hand_pos(i);
-            draw_m(s_m_coco, hp, V(0.3f, tt, 0), ONE, WHITE);
-            draw_m(s_m_band, hp, V(0.3f, tt, 0), ONE, PLAYER_COLORS[i]);
+        V3 hp;
+        if (P->cd < 0.12f && s_phase != PH_TALLY && s_phase != PH_DONE && palm(i, &hp)) {
+            float k = ease_out_cubic(1 - P->cd / 0.12f);
+            draw_tx(s_m_coco, hp, V(0.35f, 0.4f, 0.2f), V(k, k, k), &s_tx_wood, 2, WHITE, true);
+            draw_m(s_m_band, hp, V(0.35f, 0.4f, 0.2f), V(k, k, k), PLAYER_COLORS[i]);
         }
     }
     for (int i = 0; i < s_nfans; i++) {
@@ -3285,6 +3307,7 @@ static void draw_world(void) {
     }
     // the throwers stand on mats 3.5 cm proud of the boards: the contact shadow lies on the mat top
     for (int i = 0; i < s_n; i++) gfx_shadow_blob(v3_add(L2W(s_pl[i].at), V(0, 0.037f, 0)), 0.4f, 0.45f);
+    for (int i = 0; i < s_n; i++) gfx_shadow_blob(L2W(V(s_pl[i].at.x - 0.62f, COUNTER_H - 0.02f, COUNTER_Z)), 0.3f, 0.6f);
     for (int i = 0; i < MAX_COCO; i++) {
         Coco* c = &s_coco[i];
         if (!c->used || c->pos.z > BOARD_Z || fabsf(c->pos.x) > BOOTH_HW) continue;
