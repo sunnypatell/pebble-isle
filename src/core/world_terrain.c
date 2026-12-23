@@ -158,12 +158,12 @@ static float mountain(float x, float z) {
     return MT_H * base + mid * (spur * spur * 7 + rn * rn * 5 + rn2 * rn2 * 2 - 6);
 }
 
-typedef struct { V3 c; float flat, blend; } Flat;
+typedef struct { V3 c; float flat, blend; bool roll; } Flat;   // roll: the edge turns over slowly before it drops
 static const Flat FLATS[] = {
     {{2.0f, 0.55f, 24.0f}, 12.0f + 2.6f, 6.0f},
     {{-38.0f, 3.32f, 6.0f}, PLAZA_PAVE_R + 1.6f, 10.0f},
     {{56.0f, 11.92f, -42.0f}, LH_TERRACE_R + 1.0f + 2.6f, 6.0f},
-    {{-52.0f, 20.0f, -30.0f}, 6.0f + 2.6f, 6.0f},
+    {{-52.0f, 20.0f, -30.0f}, 6.0f + 2.6f, 8.0f, true},   // a sharp rim shows the grid as teeth against the sea
     {{55.0f, 0.55f, 40.0f}, 2.5f, 5.0f},
     {{-62.0f, 2.9f, 8.0f}, 8.8f, 5.0f},
     {{-46.0f, 3.1f, 30.0f}, 7.6f, 5.0f},
@@ -195,7 +195,7 @@ float wt_shape(float x, float z) {
     }
     for (int s = 0; s < ARRAY_LEN(FLATS); s++) {
         float fd = v3_dist_xz(v3(x, 0, z), FLATS[s].c);
-        float w = 1 - smoothstep(FLATS[s].flat, FLATS[s].flat + FLATS[s].blend, fd);
+        float e = saturate((fd - FLATS[s].flat) / FLATS[s].blend), w = 1 - e * e * (FLATS[s].roll ? e * (4 - 3 * e) : 3 - 2 * e);
         h = lerpf(h, FLATS[s].c.y, w);
     }
     // the bay: a sandy lagoon floor that deepens toward its mouth, always below the waves inside

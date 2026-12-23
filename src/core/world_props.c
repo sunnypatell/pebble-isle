@@ -1436,6 +1436,7 @@ static void scatter_3(void) {
         float cl = wt_noise(x * 0.06f - 13, z * 0.06f + 5);
         if (cl < -0.25f && rng_f(r) < 0.8f) continue;
         if (!ok_ground(x, z, 4.0f, 34, 1.25f, 2.0f) || !off_buildings(x, z)) continue;
+        if (v3_dist_xz(v3(x, 0, z), g_spot[SPOT_HILLTOP]) < 12.5f) continue;   // the lookout keeps its view
         if (!spaced(x, z, 2.7f, (1u << P_PINE) | (1u << P_TREE) | (1u << P_PALM) | (1u << P_BUSH)) || !off_rocks(x, z, 0.5f)) continue;
         bool pine = h > 11 || rng_f(r) < 0.3f;
         add_prop(pine ? P_PINE : P_TREE, x, z, rng_range(r, 0, TAU_F), rng_range(r, 0.85f, 1.35f), rng_u32(r), 0);
