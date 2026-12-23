@@ -216,6 +216,8 @@ static V3 bank_pos(int i, int side, int k) {
         float hn = rn_fbm2(s * 0.55f + side * 13.0f, h * 0.45f, 2, 37);
         jit = (n * 0.6f + hn * 0.55f) * st + hn * 0.25f * (1 - st);
     }
+    // a raft leaning on the wall must not sink into its foot
+    if (e > -0.5f) jit = maxf(jit, 0.35f * st * (1.0f - smoothstep(0.5f, 2.1f, e)));
     float dd = sg * (c->hw + e + jit);
     return v3(c->x + c->tz * dd, c->y + h, c->z - c->tx * dd);
 }
@@ -545,7 +547,8 @@ static void build_bed(Chunk* ch) {
             float q = d / hw;
             float depth = fabsf(q) < 1 ? c->depth * (1.0f - 0.82f * q * q) : 0.25f;
             V3 p = crs_point(i * CDS, d);
-            p = v3(p.x + c->tx * back, p.y - depth - 0.05f, p.z + c->tz * back);
+            float along = back + lip_bend(i * CDS, d);   // or a ledge of it stands out of the falling water
+            p = v3(p.x + c->tx * along, p.y - depth - 0.05f, p.z + c->tz * along);
             float vis = terrain_sun_vis(v3(p.x, c->y, p.z), &hint) * (1 - c->cave * 0.85f);
             GXColor col = color_scale(bed_color(i), 1.0f - 0.32f * saturate(depth / 2.4f));
             col = rgb((u8)(col.r * 0.78f), (u8)(col.g * 0.9f), (u8)(col.b * 0.88f));

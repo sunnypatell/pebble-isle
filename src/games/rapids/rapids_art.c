@@ -241,7 +241,7 @@ static void make_textures(void) {
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 32; x++) {
             float u = (x - 15.5f) / 15.5f, v = y / 63.0f;
-            float a = expf(-u * u * 3.0f) * (0.35f + 0.65f * (1 - v)) * smoothstep(0.0f, 0.12f, v);
+            float a = expf(-u * u * 3.0f) * (0.35f + 0.65f * (1 - v)) * smoothstep(0.0f, 0.12f, v) * smoothstep(0.0f, 0.2f, 1 - v);
             a *= 0.8f + 0.2f * rn_noise2(x * 0.5f, y * 0.15f, 113);
             put(32, x, y, 1, 0.97f, 0.88f, a);
         }
@@ -530,8 +530,8 @@ static void build_raft(void) {
     // a curtain of leaves hanging along the reach
     mb_begin(0);
     for (int k = 0; k < 36; k++) {
-        float t = 0.32f + 0.68f * k / 35.0f;
-        V3 c = v3(t * 6.0f + hf(k, 1, 307) * 0.4f, 0.4f + 2.6f * sinf(t * PI_F * 0.6f) - 0.6f * t * t - 0.3f, hf(k, 2, 307) * 0.4f);
+        float t = 0.32f + 0.62f * k / 35.0f;
+        V3 c = v3(t * 6.0f + hf(k, 1, 307) * 0.4f, 0.4f + 2.6f * sinf(t * PI_F * 0.6f) - 0.6f * t * t - 0.08f, hf(k, 2, 307) * 0.12f);
         float yaw = hf(k, 3, 307) * PI_F, w = 0.24f + 0.08f * hf(k, 4, 307), h = 1.35f + 0.6f * hf(k, 5, 307);
         V3 ax = v3(cosf(yaw) * w, 0, sinf(yaw) * w);
         u16 b = mb_count();
@@ -677,8 +677,10 @@ static void place_scenery(void) {
         int side = k & 1;
         int i = clampi(fi - 5 + (k >> 1) * 3, 0, C->n - 1);
         Fan* f = &s_fan[s_nfan++];
-        f->p = terrain_bank_point(i, side, 1.3f + (k % 3) * 0.6f);
         const CSample* c = &C->smp[i];
+        // a sheer wall has no footing below its rim
+        bool sheer = c->theme != TH_FOREST && c->theme != TH_ESTUARY;
+        f->p = terrain_bank_point(i, side, (sheer ? 3.3f : 1.3f) + (k % 3) * 0.6f);
         V3 to = v3(c->x - f->p.x, 0, c->z - f->p.z);
         f->yaw = atan2f(to.x, to.z);
         f->g = k;
@@ -723,6 +725,11 @@ void art_set_crew(int i, const Peb* stern, const Peb* bow) {
     s_crew[i][1] = bow;
     pose_reset(&s_pose[i][0]);
     pose_reset(&s_pose[i][1]);
+}
+static bool in_a_raft(const Peb* p) {
+    for (int i = 0; i < g_nraft * 2; i++)
+        if (s_crew[i / 2][i & 1] && !strcmp(s_crew[i / 2][i & 1]->name, p->name)) return true;
+    return false;
 }
 void art_ghost(bool on, float x, float z, float y, float yaw) {
     s_ghost_on = on;
@@ -1210,7 +1217,9 @@ static void draw_fans(void) {
         if (!fr_visible(f->p, 2) || v3_dist(f->p, g_fr.eye) > 70) continue;
         int n = peb_guest_count();
         if (n <= 0) break;
-        const Peb* pb = peb_guest((k * 5 + 3 + C->id) % n);
+        int at = (k * 5 + 3 + C->id) % n;
+        for (int t = 0; t < n && in_a_raft(peb_guest(at)); t++) at = (at + 1) % n;
+        const Peb* pb = peb_guest(at);
         PebPose pose;
         pose_reset(&pose);
         pose.anim = finished > 0 ? (k & 1 ? PEB_CHEER : PEB_WAVE) : PEB_IDLE;
@@ -1500,12 +1509,30 @@ static void draw_shafts(void) {
         mtx_trs_local(m, p, v3(0, g_anim * 0.05f + k, 0), v3(sh->r * 0.55f, 6.2f, sh->r * 0.55f));
         gfx_draw_tex(s_beam, m, &g_tx_beam, rgba(150, 140, 110, 255), false);
     }
-    gfx_quads_begin(&g_tx_puff, C->nshaft);
+    // the pool of light drapes over the water, a flat card dives under it upstream
+    foam_begin(&g_tx_puff);
+    gfx_blend(BLEND_ADD);
     for (int k = 0; k < C->nshaft; k++) {
+        enum { N = 5 };
         const Shaft* sh = &C->shaft[k];
-        gfx_quad_ground(v3(sh->x, sh->y + 0.04f, sh->z), sh->r * 1.1f, sh->r * 1.1f, rgba(120, 112, 84, 255));
+        if (!fr_visible(v3(sh->x, sh->y, sh->z), 8)) continue;
+        V3 p[N + 1][N + 1];
+        int hint = -1;
+        for (int i = 0; i <= N; i++)
+            for (int j = 0; j <= N; j++) {
+                float x = sh->x + sh->r * 1.1f * (2.0f * j / N - 1), z = sh->z + sh->r * 1.1f * (2.0f * i / N - 1);
+                Flow f;
+                crs_flow(x, z, &hint, &f);
+                p[i][j] = v3(x, f.y + 0.05f, z);
+            }
+        for (int i = 0; i < N; i++) {
+            GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (N + 1) * 2);
+            for (int j = 0; j <= N; j++)
+                for (int e = 0; e < 2; e++) foam_vert(p[i + e][j], rgb(120, 112, 84), 255, (float)j / N, (float)(i + e) / N);
+            GX_End();
+        }
+        gfx_count(N * N * 2, 0);
     }
-    gfx_quads_end();
     scene_fog();
     gfx_cull(GX_CULL_BACK);
     gfx_depth(true, true);
@@ -1513,13 +1540,17 @@ static void draw_shafts(void) {
 }
 
 // fills after every stroke, gold where the next one bites. the dots count the rhythm built so far
-static void ring_arc(const Raft* r, float y, float a0, float a1, float r0, float r1, GXColor c) {
-    int n = maxf(1, ceilf((a1 - a0) * 6.0f));
+static void ring_arc(const Raft* r, float a0, float a1, float r0, float r1, GXColor c) {
+    int n = maxf(1, ceilf((a1 - a0) * 6.0f)), hint = r->hint;
     float from = atan2f(g_fr.eye.z - r->p.z, g_fr.eye.x - r->p.x);
     gfx_count((u32)(n * 2), 0);
     GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, (u16)((n + 1) * 2));
     for (int k = 0; k <= n; k++) {
-        float a = from - lerpf(a0, a1, (float)k / n), ca = cosf(a), sa = sinf(a);
+        float a = from - lerpf(a0, a1, (float)k / n), ca = cosf(a), sa = sinf(a), rm = (r0 + r1) * 0.5f;
+        // it lies on the water, which is neither level nor flat
+        Flow f;
+        crs_flow(r->p.x + ca * rm, r->p.z + sa * rm, &hint, &f);
+        float y = f.y + 0.07f;
         foam_vert(v3(r->p.x + ca * r0, y, r->p.z + sa * r0), c, c.a, 0.5f, 0.5f);
         foam_vert(v3(r->p.x + ca * r1, y, r->p.z + sa * r1), c, c.a, 0.5f, 0.5f);
     }
@@ -1535,17 +1566,17 @@ static void draw_rhythm(void) {
         const Raft* r = &g_raft[i];
         if (!s_rhythm_on[i] || r->air || r->scoop_t > 0) continue;
         const float from = STROKE_LO / STROKE_HI, gap = 0.62f;       // the ring opens toward the camera, for the dots
-        float k = r->stroke_t / STROKE_HI, y = r->p.y - r->heave + 0.07f, a0 = gap, a1 = TAU_F - gap, am = lerpf(a0, a1, from);
+        float k = r->stroke_t / STROKE_HI, a0 = gap, a1 = TAU_F - gap, am = lerpf(a0, a1, from);
         bool now = k >= from && k < 1.0f;
-        ring_arc(r, y, a0, am, 1.86f, 2.02f, rgba(255, 255, 255, 60));
-        ring_arc(r, y, am, a1, 1.82f, 2.06f, rgba(255, 200, 60, now ? 255 : 130));
-        if (k < 1.0f) ring_arc(r, y, a0, lerpf(a0, a1, k), 1.86f, 2.02f, now ? rgb(255, 226, 120) : rgba(255, 255, 255, 230));
+        ring_arc(r, a0, am, 1.86f, 2.02f, rgba(255, 255, 255, 60));
+        ring_arc(r, am, a1, 1.82f, 2.06f, rgba(255, 200, 60, now ? 255 : 130));
+        if (k < 1.0f) ring_arc(r, a0, lerpf(a0, a1, k), 1.86f, 2.02f, now ? rgb(255, 226, 120) : rgba(255, 255, 255, 230));
         // charge from stroking in slack water, released by paddling back into the current
-        if (r->eddy_charge > 0.05f) ring_arc(r, y, a0, lerpf(a0, a1, r->eddy_charge), 2.12f, 2.2f, r->eddy_charge > 0.45f ? rgb(120, 220, 255) : rgba(120, 220, 255, 140));
+        if (r->eddy_charge > 0.05f) ring_arc(r, a0, lerpf(a0, a1, r->eddy_charge), 2.12f, 2.2f, r->eddy_charge > 0.45f ? rgb(120, 220, 255) : rgba(120, 220, 255, 140));
         for (int p = 0; p < 5; p++) {
             float at = (p - 2) * 0.2f;
             bool on = r->cadence > p * 0.2f + 0.05f;
-            ring_arc(r, y, at - 0.065f + (at < 0 ? TAU_F : 0), at + 0.065f + (at < 0 ? TAU_F : 0), 1.84f, 2.04f, on ? PLAYER_COLORS[i] : rgba(255, 255, 255, 70));
+            ring_arc(r, at - 0.065f + (at < 0 ? TAU_F : 0), at + 0.065f + (at < 0 ? TAU_F : 0), 1.84f, 2.04f, on ? PLAYER_COLORS[i] : rgba(255, 255, 255, 70));
         }
     }
     foam_end();
