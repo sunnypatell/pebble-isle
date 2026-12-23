@@ -19,6 +19,7 @@ static u32 s_frames, s_scene_frames;
 static u32 s_refresh;         // the refresh that game time has reached
 static volatile bool s_power, s_reset;
 static bool s_ready, s_screensaver, s_leaving;
+static bool s_booted, s_back; // past the splash; the switch in progress is a step back
 
 void app_mark_ready(void) { s_ready = true; }
 
@@ -49,6 +50,7 @@ void app_goto_instant(const Scene* s) { s_next = NULL; s_fade_dir = 0; s_fade = 
 
 void app_goto(const Scene* s) {
     if (s_fade_dir == 1 && s_next == s) return;
+    if (s_fade_dir != 1) s_back = input_any_down(BTN_B | BTN_HOME) >= 0;
     s_next = s;
     s_fade_dir = 1;
 }
@@ -84,10 +86,29 @@ static void step(void) {
         if (s_fade >= 1) { s_fade = 1; enter(s_next); s_next = NULL; s_fade_dir = -1; }
     } else if (s_fade_dir == -1) {
         s_fade -= DT / 0.28f;
-        if (s_fade <= 0) { s_fade = 0; s_fade_dir = 0; }
+        if (s_fade <= 0) { s_fade = 0; s_fade_dir = 0; s_booted = true; }
     }
     if (s_cur->update && s_fade_dir != 1) s_cur->update();
     if (s_ready) fx_update();
+}
+
+// an angled panel crosses the picture, over the old scene and off the new one, the other way on a step back.
+// the splash and the way out fade instead
+static void draw_switch(void) {
+    d2_begin();
+    if (!s_booted || s_leaving) {
+        d2_rect(0, 0, UI_W, UI_H, rgba(16, 20, 42, (u8)(ease_in_out(s_fade) * 255)));
+        return;
+    }
+    const float sk = 124, far = 40;
+    bool in = s_fade_dir == 1, left = in != s_back;
+    // across a little early: the last picture before the switch stays up while the next scene loads
+    float e = smoothstep(0, 1, in ? s_fade / 0.86f : 1 - s_fade), x = lerpf(-sk - far, UI_W + far, s_back ? 1 - e : e);
+    GXColor top = rgb(27, 35, 62), low = rgb(14, 18, 36), blue = rgb(41, 182, 236);
+    if (left) d2_skew_rect_grad(-sk - far, 0, x + sk + far, UI_H, sk, top, low);
+    else d2_skew_rect_grad(x, 0, UI_W + far - x, UI_H, sk, top, low);
+    d2_skew_rect(left ? x : x - 12, 0, 12, UI_H, sk, blue);
+    d2_skew_rect(left ? x + 21 : x - 26, 0, 5, UI_H, sk, WHITE);
 }
 
 // the console's burn-in reduction setting: after five quiet minutes the picture dims until
@@ -130,10 +151,7 @@ void app_start(const Scene* first) {
 
         gfx_frame_begin();
         if (s_cur->draw) s_cur->draw();
-        if (s_fade > 0) {
-            d2_begin();
-            d2_rect(0, 0, UI_W, UI_H, rgba(16, 20, 42, (u8)(ease_in_out(s_fade) * 255)));
-        }
+        if (s_fade > 0) draw_switch();
         draw_idle_dim();
         gfx_frame_end();
         test_frame_end();
