@@ -12,8 +12,11 @@ static UiBtn s_sbtn[1];
 static UiNav s_snav;
 static bool s_tick[MAX_PLAYERS], s_reorder_sfx;
 
+// the table before this game goes by the wins before it
+static int wins_at(const int* pts, int i) { return g_flow.wins[i] - (pts == g_flow.prev_points && g_flow.place[i] == 1); }
+
 static bool ahead(const int* pts, int j, int i) {
-    return pts[j] > pts[i] || (pts[j] == pts[i] && g_flow.wins[j] > g_flow.wins[i]);
+    return pts[j] > pts[i] || (pts[j] == pts[i] && wins_at(pts, j) > wins_at(pts, i));
 }
 
 // row order (unique, stable by seat) and the shown rank (ties share it)
