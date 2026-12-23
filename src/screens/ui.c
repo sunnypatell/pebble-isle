@@ -148,11 +148,14 @@ static int hit(UiNav* nav, float px, float py) {
     return -1;
 }
 
+static bool s_aimless;            // the screen on now needs no pointer: an A anywhere moves it on
+
 int ui_nav(UiNav* nav) {
     int clicked = -1;
     int prev = nav->focus;
     bool stepped = false;
     ui_input_tick();
+    s_aimless = nav->fallback >= 0;
     nav->dpad = !s_pointing;
     // a nav that sat idle (say under a dialog) re-hovers without a sound when it resumes
     static u32 last_seen[64];
@@ -619,7 +622,8 @@ void ui_remote_overlays(void) {
     // someone steering with the d-pad has no need to point anywhere
     if (lead->ptr_valid) by_dpad = false;
     else if (lead->held & DPAD) by_dpad = true;
-    lost_t = lead->connected && !lead->ptr_valid && !by_dpad ? lost_t + DT : 0;
+    lost_t = lead->connected && !lead->ptr_valid && !by_dpad && !s_aimless ? lost_t + DT : 0;
+    s_aimless = false;
     none_a = approach(none_a, none_t > 1.0f ? 1 : 0, 12);
     lost_a = approach(lost_a, lost_t > 1.5f && any ? 1 : 0, 12);
     bool was = d2_safe_exempt(false);
