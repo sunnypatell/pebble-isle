@@ -23,6 +23,8 @@ static AudEvent s_ev[MAX_EV];
 static int s_nev;
 static Chord s_ch[MAX_CH];
 static int s_nch;
+static AudChord s_track[256];
+static int s_ntrack;
 static const SongDef* s_def;
 static const SecDef* s_sec;
 static int s_sec_t0;
@@ -634,6 +636,11 @@ static int compile_sec(const SongDef* def, const SecDef* sec, int t) {
     s_sec = sec;
     s_sec_t0 = t;
     parse_chart(sec->chords, t, sec->bars);
+    for (int i = 0; i < s_nch && s_ntrack < (int)(sizeof s_track / sizeof s_track[0]); i++) {
+        AudChord c = {(uint16_t)s_ch[i].t0, (uint16_t)(1u << s_ch[i].bass)};
+        for (int k = 0; k < s_ch[i].n; k++) c.tones |= (uint16_t)(1u << (s_ch[i].root + s_ch[i].tones[k]) % 12);
+        s_track[s_ntrack++] = c;
+    }
     for (int pi = 0; pi < def->nparts; pi++) {
         const char* tr = sec->trk[pi];
         if (!tr || !tr[0]) continue;
@@ -663,6 +670,7 @@ AudSong* aud_compile(const SongDef* def) {
     s_nev = 0;
     s_rng = def->seed ? def->seed : 0x51ed27u;
     memset(s_prev, 0, sizeof s_prev);
+    s_ntrack = 0;
     int t = 0, loop_t0 = 0, nland = 0, land[AUD_MAX_LAND] = {0};
     for (int oi = 0; def->order[oi] >= 0; oi++) {
         const SecDef* sec = &def->secs[def->order[oi]];
@@ -729,6 +737,13 @@ AudSong* aud_compile(const SongDef* def) {
         sg->land[i].t = (uint32_t)land[i];
         sg->land[i].ev = first_event(sg, sg->nev, (uint32_t)land[i]);
     }
+    sg->chord = (AudChord*)aud_alloc((uint32_t)(sizeof(AudChord) * (size_t)s_ntrack));
+    memcpy(sg->chord, s_track, sizeof(AudChord) * (size_t)s_ntrack);
+    sg->nchord = s_ntrack;
+    Chord key;
+    parse_chord(def->key, (int)strlen(def->key), &key);
+    sg->key = (uint8_t)key.root;
+    sg->major = (uint8_t)((key.root + (has_tone(&key, 3) ? 3 : 0)) % 12);
     sg->name = def->name;
     sg->bpm = def->bpm;
     sg->reenter = def->reenter;

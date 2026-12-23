@@ -85,7 +85,7 @@ static const SecDef k_title[] = {
 };
 
 static const SongDef s_title = {
-    "title", 100.0f, 0, 0.12f, 0.234f, 0.75f, 1.15f, 10, {
+    "title", "F", 100.0f, 0, 0.12f, 0.234f, 0.75f, 1.15f, 10, {
         [T_EP]  = PL(P_EPIANO, 0.78f, 0.0f, 0.18f, 0.10f),
         [T_FL]  = PM(P_FLUTE, 0.62f, -0.10f, 0.22f, 0.16f, 0.03f),
         [T_GT]  = PR(P_GUITAR, 0.62f, 0.36f, 0.10f, 0.0f, 52, 74),
@@ -150,7 +150,7 @@ static const SecDef k_menu[] = {
 };
 
 static const SongDef s_menu = {
-    "menu", 92.0f, 0, 0.10f, 0.282f, 0.75f, 1.05f, 8, {
+    "menu", "C", 92.0f, 0, 0.10f, 0.282f, 0.75f, 1.05f, 8, {
         [M_VIB] = PL(P_VIBES, 0.72f, 0.12f, 0.22f, 0.12f),
         [M_FL]  = PM(P_FLUTE, 0.55f, -0.12f, 0.24f, 0.14f, 0.03f),
         [M_NY]  = PR(P_NYLON, 0.62f, -0.30f, 0.12f, 0.0f, 52, 72),
@@ -229,7 +229,7 @@ static const SecDef k_paint[] = {
 };
 
 static const SongDef s_paint = {
-    "paint", 128.0f, 0, 0.08f, 0.260f, 0.75f, 0.95f, 8, {
+    "paint", "Em", 128.0f, 0, 0.08f, 0.260f, 0.75f, 0.95f, 8, {
         [P_LD_]  = PM(P_LEAD, 0.66f, 0.10f, 0.14f, 0.12f, 0.025f),
         [P_BR_]  = PL(P_BRASS, 0.56f, -0.16f, 0.12f, 0.0f),
         [P_EG_]  = PR(P_EGUITAR, 0.70f, 0.42f, 0.06f, 0.0f, 60, 79),
@@ -306,7 +306,7 @@ static const SecDef k_bumper[] = {
 };
 
 static const SongDef s_bumper = {
-    "bumper", 120.0f, 0, 0.42f, 0.307f, 0.75f, 0.95f, 6, {
+    "bumper", "Bb", 120.0f, 0, 0.42f, 0.307f, 0.75f, 0.95f, 6, {
         [U_TU] = PL(P_TUBA, 0.95f, 0.0f, 0.04f, 0.0f),
         [U_TP] = PL(P_BRASS, 0.68f, 0.14f, 0.14f, 0.06f),
         [U_TB] = PR(P_BRASS, 0.48f, -0.24f, 0.14f, 0.0f, 53, 72),
@@ -378,7 +378,7 @@ static const SecDef k_toss[] = {
 };
 
 static const SongDef s_toss = {
-    "toss", 110.0f, 1.0f, 0, 0.257f, 0.75f, 1.05f, 6, {
+    "toss", "G", 110.0f, 1.0f, 0, 0.257f, 0.75f, 1.05f, 6, {
         [S_VIB] = PL(P_VIBES, 0.76f, 0.14f, 0.18f, 0.10f),
         [S_ORG] = PR(P_ORGAN, 0.50f, -0.28f, 0.12f, 0.0f, 55, 74),
         [S_BS]  = PR(P_FINGERBASS, 0.90f, 0.0f, 0.02f, 0.0f, 31, 0),
@@ -462,7 +462,7 @@ static const SecDef k_glide[] = {
 };
 
 static const SongDef s_glide = {
-    "glide", 105.0f, 0, 0.06f, 0.194f, 0.75f, 1.35f, 9, {
+    "glide", "D", 105.0f, 0, 0.06f, 0.194f, 0.75f, 1.35f, 9, {
         [G_LD]  = PM(P_LEAD, 0.60f, 0.0f, 0.30f, 0.22f, 0.07f),
         [G_FL]  = PM(P_FLUTE, 0.50f, -0.20f, 0.30f, 0.16f, 0.05f),
         [G_NY]  = PR(P_NYLON, 0.95f, 0.34f, 0.18f, 0.12f, 59, 79),
@@ -499,7 +499,7 @@ static const SecDef k_results[] = {
 };
 
 static const SongDef s_results = {
-    "results", 116.0f, 0, 0.10f, 0.287f, 0.75f, 1.0f, 7, {
+    "results", "F", 116.0f, 0, 0.10f, 0.287f, 0.75f, 1.0f, 7, {
         [R_BR]  = PL(P_BRASS, 0.66f, 0.0f, 0.16f, 0.08f),
         [R_EP]  = PR(P_EPIANO, 0.50f, -0.30f, 0.16f, 0.0f, 55, 76),
         [R_GT]  = PR(P_GUITAR, 0.56f, 0.36f, 0.10f, 0.0f, 52, 74),
@@ -568,7 +568,7 @@ static const SecDef k_finale[] = {
 };
 
 static const SongDef s_finale = {
-    "finale", 96.0f, 0, 0.06f, 0.266f, 0.75f, 1.25f, 9, {
+    "finale", "Bb", 96.0f, 0, 0.06f, 0.266f, 0.75f, 1.25f, 9, {
         [F_BR]  = PL(P_BRASS, 0.72f, 0.06f, 0.20f, 0.06f),
         [F_BR2] = PR(P_BRASS, 0.48f, -0.24f, 0.18f, 0.0f, 55, 74),
         [F_STR] = PR(P_STRINGS, 0.40f, 0.18f, 0.40f, 0.0f, 55, 79),
@@ -650,7 +650,7 @@ static const SecDef k_spot[] = {
 };
 
 static const SongDef s_spot = {
-    "spot", 112.0f, 0, 0.30f, 0.335f, 0.75f, 0.9f, 10, {
+    "spot", "Dm", 112.0f, 0, 0.30f, 0.335f, 0.75f, 0.9f, 10, {
         [O_VIB] = PL(P_VIBES, 0.70f, 0.15f, 0.22f, 0.10f),
         [O_FL]  = PM(P_FLUTE, 0.52f, -0.15f, 0.22f, 0.12f, 0.02f),
         [O_MAR] = PR(P_MARIMBA, 0.60f, -0.22f, 0.12f, 0.04f, 60, 84),
@@ -733,7 +733,7 @@ static const SecDef k_skiff[] = {
 };
 
 static const SongDef s_skiff = {
-    "skiff", 126.0f, 0, 0.12f, 0.319f, 0.75f, 0.9f, 8, {
+    "skiff", "Gm", 126.0f, 0, 0.12f, 0.319f, 0.75f, 0.9f, 8, {
         [K_TU]  = PR(P_TUBA, 0.95f, 0.0f, 0.04f, 0.0f, 31, 0),
         [K_BR]  = PL(P_BRASS, 0.70f, 0.12f, 0.14f, 0.06f),
         [K_BL]  = PR(P_BRASS, 0.50f, -0.22f, 0.12f, 0.0f, 48, 67),
@@ -814,7 +814,7 @@ static const SecDef k_puck[] = {
 };
 
 static const SongDef s_puck = {
-    "puck", 140.0f, 0, 0.10f, 0.297f, 0.75f, 0.8f, 8, {
+    "puck", "D", 140.0f, 0, 0.10f, 0.297f, 0.75f, 0.8f, 8, {
         [Q_SL]  = PR(P_SLAPBASS, 0.85f, 0.0f, 0.02f, 0.0f, 28, 0),
         [Q_LD]  = PL(P_LEAD, 0.52f, 0.10f, 0.16f, 0.12f),
         [Q_PAN] = PL(P_STEELPAN, 0.62f, -0.18f, 0.16f, 0.08f),
@@ -869,7 +869,7 @@ static const SecDef k_beat1[] = {
     }},
 };
 static const SongDef s_beat1 = {
-    "beat1", 96.0f, 0, 0, 0.482f, 0.75f, 1.1f, 8, {BEAT_PARTS},
+    "beat1", "Am", 96.0f, 0, 0, 0.482f, 0.75f, 1.1f, 8, {BEAT_PARTS},
     k_beat1, 8, {0, 1, 2, 3, 4, 5, 6, 7, -1}, -1, 0xbea1, 0, 1 + BF_LD,
 };
 
@@ -906,7 +906,7 @@ static const SecDef k_beat2[] = {
     }},
 };
 static const SongDef s_beat2 = {
-    "beat2", 120.0f, 0, 0, 0.439f, 0.75f, 1.0f, 8, {BEAT_PARTS},
+    "beat2", "Em", 120.0f, 0, 0, 0.439f, 0.75f, 1.0f, 8, {BEAT_PARTS},
     k_beat2, 10, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1}, -1, 0xbea2, 0, 1 + BF_LD,
 };
 
@@ -946,7 +946,7 @@ static const SecDef k_beat3[] = {
     }},
 };
 static const SongDef s_beat3 = {
-    "beat3", 140.0f, 0, 0, 0.341f, 0.75f, 0.9f, 8, {BEAT_PARTS},
+    "beat3", "Dm", 140.0f, 0, 0, 0.341f, 0.75f, 0.9f, 8, {BEAT_PARTS},
     k_beat3, 11, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, -1}, -1, 0xbea3, 0, 1 + BF_LD,
 };
 
@@ -1008,7 +1008,7 @@ static const SecDef k_bocce[] = {
 };
 
 static const SongDef s_bocce = {
-    "bocce", 84.0f, 0, 0.12f, 0.321f, 0.75f, 1.1f, 9, {
+    "bocce", "D", 84.0f, 0, 0.12f, 0.321f, 0.75f, 1.1f, 9, {
         [BC_VIB] = PL(P_VIBES, 0.70f, 0.12f, 0.24f, 0.14f),
         [BC_FL]  = PM(P_FLUTE, 0.50f, -0.14f, 0.26f, 0.14f, 0.03f),
         [BC_NY]  = PR(P_NYLON, 0.60f, -0.30f, 0.12f, 0.0f, 52, 72),
@@ -1093,7 +1093,7 @@ static const SecDef k_rapids[] = {
 };
 
 static const SongDef s_rapids = {
-    "rapids", 132.0f, 0, 0.06f, 0.330f, 0.75f, 0.8f, 8, {
+    "rapids", "A", 132.0f, 0, 0.06f, 0.330f, 0.75f, 0.8f, 8, {
         [RV_BS]  = PR(P_FINGERBASS, 0.85f, 0.0f, 0.02f, 0.0f, 28, 0),
         [RV_GT]  = PR(P_EGUITAR, 0.46f, -0.32f, 0.06f, 0.0f, 57, 76),
         [RV_LD]  = PL(P_LEAD, 0.50f, 0.10f, 0.16f, 0.12f),
@@ -1187,7 +1187,7 @@ static const SecDef k_reel[] = {
 };
 
 static const SongDef s_reel = {
-    "reel", 86.0f, 0, 0.12f, 0.280f, 0.75f, 1.1f, 10, {
+    "reel", "D", 86.0f, 0, 0.12f, 0.280f, 0.75f, 1.1f, 10, {
         [FS_FL]  = PM(P_FLUTE, 0.55f, -0.12f, 0.26f, 0.14f, 0.03f),
         [FS_VIB] = PL(P_VIBES, 0.70f, 0.14f, 0.24f, 0.12f),
         [FS_NY]  = PR(P_NYLON, 0.62f, -0.28f, 0.14f, 0.0f, 50, 72),

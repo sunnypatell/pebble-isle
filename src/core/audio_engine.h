@@ -101,9 +101,14 @@ typedef struct {
     uint8_t layer;     // 0 always on, 1 fades in with music_set_layer, 2 fades out with it
 } AudPart;
 
+typedef struct { uint16_t t, tones; } AudChord;   // tones: bit n = pitch class n, the bass included
+
 typedef struct {
     const char* name;
     AudEvent* ev;
+    AudChord* chord;              // every chord of the song in order, for the sounds that follow it
+    int nchord;
+    uint8_t key, major;           // pitch class of the tonic, and of the major key around it
     uint32_t nev, loop_ev;
     uint32_t loop_t0, loop_t1;    // loop region in ticks; intro is [0, loop_t0)
     // the count-in and the ending, past the loop on ticks of their own
@@ -119,6 +124,10 @@ typedef struct {
 
 // ---- sfx table ----
 #define AUD_SFX_VARS 3
+// how a pitched sound finds its place in the song that is playing: its root goes to the nearest of
+// KEY the tonic or fifth, TONIC, FIFTH, or MAJOR the tonic of the major key; SCALE takes the 1, 4 or 5
+// of that key, and CHORD any shift, whichever sits best on the chord of the moment
+enum { TUNE_NONE, TUNE_KEY, TUNE_TONIC, TUNE_FIFTH, TUNE_MAJOR, TUNE_SCALE, TUNE_CHORD };
 typedef struct {
     AudSample s;                    // variant 0
     AudSample var[AUD_SFX_VARS];    // round-robin variants (var[0] == s)
@@ -128,6 +137,8 @@ typedef struct {
     float rev;         // reverb send
     float duck;        // music duck depth 0..1 while it plays
     uint8_t max_inst;  // concurrent instances kept per id
+    uint8_t tune, root;   // TUNE_*, the pitch class it is built on
+    uint16_t notes;       // the pitch classes in it at pitch 1
 } AudSfx;
 
 // ---- platform hooks: memory comes from the platform layer (audio.c on the wii,

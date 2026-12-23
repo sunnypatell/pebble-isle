@@ -53,7 +53,7 @@ def main():
     score = SCORE.read_text(encoding="utf-8")
     for m in rep["music"]:
         delta = MUSIC_LUFS - m["lufs"]
-        pat = re.compile(r'(\{\s*\n?\s*"%s", [\d.]+f, [\d.]+f?, [\d.]+f?, )([\d.]+)f' % m["name"])
+        pat = re.compile(r'(\{\s*\n?\s*"%s", "\w+", [\d.]+f, [\d.]+f?, [\d.]+f?, )([\d.]+)f' % m["name"])
         hit = pat.search(score)
         if not hit:
             print(f"music {m['name']}: gain not found")

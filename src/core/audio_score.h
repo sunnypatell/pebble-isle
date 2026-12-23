@@ -40,6 +40,7 @@ typedef struct {
 
 typedef struct {
     const char* name;
+    const char* key;         // the tonic, as a chord: "Em", "Bb"
     float bpm;
     float swing8, swing16;   // 0 straight .. 1 full triplet
     float gain;

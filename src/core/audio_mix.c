@@ -647,6 +647,53 @@ static void mus_land(int off) {
 
 // ---------------------------------------------------------------- sfx
 
+static int wrap12(int n) { n %= 12; return n < 0 ? n + 12 : n; }
+
+static uint16_t chord_now(const Player* p, int delay) {
+    const AudSong* sg = p->song;
+    double t = p->tick - p->base + delay * (double)p->tps * s_tempo, len = (double)(sg->loop_t1 - sg->loop_t0);
+    // the player steps over the loop point as soon as the last note is out
+    if (p->mode == PL_SONG && p->base > 0 && t < sg->loop_t0) t += len;
+    if (p->mode == PL_SONG && len > 0 && t >= sg->loop_t1) t -= len;
+    int i = 0;
+    while (i + 1 < sg->nchord && sg->chord[i + 1].t <= t) i++;
+    return sg->chord[i].tones;
+}
+
+// how a note sits on a chord: in it, a colour, a leading note, or grinding a semitone above one of its own
+static float note_cost(uint16_t tones, int n) {
+    if (tones >> n & 1) return 0;
+    if (tones >> wrap12(n - 1) & 1) return 3;
+    return tones >> wrap12(n + 1) & 1 ? 2 : 1;
+}
+
+// a pitched sound moves to where it fits the music: to the allowed step of the song's key, or the
+// shift, that costs least against the chord and stays closest to the pitch asked for
+static float tuned(const AudSfx* fx, float pitch, int delay, int* var) {
+    static const uint16_t steps[] = {
+        [TUNE_KEY] = 1 << 0 | 1 << 7, [TUNE_TONIC] = 1 << 0, [TUNE_FIFTH] = 1 << 7,
+        [TUNE_MAJOR] = 1 << 0, [TUNE_SCALE] = 1 << 0 | 1 << 5 | 1 << 7, [TUNE_CHORD] = 0xfff,
+    };
+    int pi = cur_player();
+    if (pi < 0) return pitch;
+    const Player* p = &s_pl[pi];
+    const AudSong* sg = p->song;
+    int key = (fx->tune == TUNE_MAJOR || fx->tune == TUNE_SCALE ? sg->major : sg->key);
+    uint16_t tones = chord_now(p, delay);
+    float want = 12.0f * log2f(pitch), best = 1e9f;
+    int mid = (int)floorf(want + 0.5f), shift = mid, reach = fx->tune == TUNE_CHORD ? 3 : 6;
+    for (int v = 0; v < fx->nvar; v++) {
+        for (int k = mid - reach; k <= mid + reach; k++) {
+            if (!(steps[fx->tune] >> wrap12(fx->root + 6 * v + k - key) & 1)) continue;
+            float c = 0.22f * fabsf((float)k - want);
+            for (int n = 0; n < 12; n++)
+                if (fx->notes >> n & 1) c += note_cost(tones, wrap12(n + k)) * (n == fx->root ? 1.0f : 0.6f);
+            if (c < best) { best = c; shift = k; *var = v; }
+        }
+    }
+    return powf(2.0f, (float)shift / 12.0f);
+}
+
 static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle, int loop, int delay) {
     const AudSfx* fx = aud_sfx_get(id);
     if (!fx || !aud_sfx_ready(id) || !fx->s.data) return;
@@ -678,14 +725,17 @@ static void sfx_start(int id, float vol, float pitch, float pan, int32_t handle,
     if (!v) return;
     const AudSample* smp = &fx->s;
     int var = 0;
-    if (fx->nvar > 1) {
+    float p = pitch, g = fx->gain;
+    if (fx->tune && !loop) {
+        p = tuned(fx, pitch, delay, &var);
+        smp = &fx->var[var];
+    } else if (fx->nvar > 1) {
         // round robin without immediate repeats
         var = (int)(xr() % (uint32_t)fx->nvar);
         if (var == fx->last_var) var = (var + 1) % fx->nvar;
         ((AudSfx*)fx)->last_var = (uint8_t)var;
         smp = &fx->var[var];
     }
-    float p = pitch, g = fx->gain;
     if (fx->vary > 0 && !loop) {
         p *= 1.0f + fx->vary * (xr01() * 2.0f - 1.0f);
         g *= 1.0f + 0.12f * (xr01() * 2.0f - 1.0f);

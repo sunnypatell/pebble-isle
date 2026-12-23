@@ -229,8 +229,9 @@ static int s_count_beep(float* o, float sr) {
 
 static int s_count_go(float* o, float sr) {
     int n = (int)(0.55f * sr);
-    const float fr[3] = {1760.0f, 2217.5f, 2637.0f};
-    const float am[3] = {1.0f, 0.3f, 0.35f};
+    // no third: it has to sit on a minor song as well as a major one
+    const float fr[3] = {1760.0f, 2637.0f, 3520.0f};
+    const float am[3] = {1.0f, 0.42f, 0.2f};
     float t = -1.0f / sr;
     for (int i = 0; i < n; i++) {
         t += 1.0f / sr;
@@ -337,18 +338,20 @@ static void add_brass(float* o, int n, float sr, float t0, float dur, float f, f
 
 static int s_fanfare(float* o, float sr) {
     int n = (int)(1.6f * sr);
-    // pickup triplet into a bright f6/9 hit, top voice resolving a 9th to the 3rd
-    add_brass(o, n, sr, 0.000f, 0.06f, 523.25f, 0.5f);
-    add_brass(o, n, sr, 0.085f, 0.06f, 587.33f, 0.5f);
-    add_brass(o, n, sr, 0.170f, 0.06f, 659.26f, 0.55f);
+    // pickup triplet into a bright f6/9 hit, top voice resolving a 9th to the 3rd. the second take is
+    // the same a tritone up, so no key is more than three semitones from one of them
+    const float x = s_var ? 1.41421f : 1.0f;
+    add_brass(o, n, sr, 0.000f, 0.06f, 523.25f * x, 0.5f);
+    add_brass(o, n, sr, 0.085f, 0.06f, 587.33f * x, 0.5f);
+    add_brass(o, n, sr, 0.170f, 0.06f, 659.26f * x, 0.55f);
     const float ch[5] = {174.61f, 349.23f, 440.0f, 587.33f, 783.99f};
-    for (int k = 0; k < 5; k++) add_brass(o, n, sr, 0.26f, 0.85f, ch[k], k == 0 ? 0.45f : 0.36f);
-    add_brass(o, n, sr, 0.26f, 0.26f, 1174.66f, 0.42f);
-    add_brass(o, n, sr, 0.56f, 0.55f, 880.0f, 0.42f);
-    add_bell(o, n, sr, 0.26f, 1396.9f, 0.22f, 0.45f, 0.4f);
-    add_bell(o, n, sr, 0.31f, 1760.0f, 0.2f, 0.45f, 0.4f);
-    add_bell(o, n, sr, 0.36f, 2349.3f, 0.16f, 0.5f, 0.4f);
-    add_chirp(o, n, sr, 0.26f, 0.6f, 87.3f, 82.0f, 0.55f, 0.002f, 0.22f, 0);
+    for (int k = 0; k < 5; k++) add_brass(o, n, sr, 0.26f, 0.85f, ch[k] * x, k == 0 ? 0.45f : 0.36f);
+    add_brass(o, n, sr, 0.26f, 0.26f, 1174.66f * x, 0.42f);
+    add_brass(o, n, sr, 0.56f, 0.55f, 880.0f * x, 0.42f);
+    add_bell(o, n, sr, 0.26f, 1396.9f * x, 0.22f, 0.45f, 0.4f);
+    add_bell(o, n, sr, 0.31f, 1760.0f * x, 0.2f, 0.45f, 0.4f);
+    add_bell(o, n, sr, 0.36f, 2349.3f * x, 0.16f, 0.5f, 0.4f);
+    add_chirp(o, n, sr, 0.26f, 0.6f, 87.3f * x, 82.0f * x, 0.55f, 0.002f, 0.22f, 0);
     add_noise(o, n, sr, 0.26f, 0.12f, 0.002f, 0.35f, 5500.0f, 0.7f, 1, SEED(66));
     dsp_room(o, n, sr, 1.0f, 0.16f);
     dsp_fade(o, n, 0, (int)(0.12f * sr));
@@ -615,9 +618,11 @@ static int s_bump(float* o, float sr) {
 
 static int s_coin(float* o, float sr) {
     int n = (int)(0.48f * sr);
-    add_bell(o, n, sr, 0.0f, 1975.5f, 0.6f, 0.05f, 0.4f);
-    add_bell(o, n, sr, 0.055f, 2637.0f, 1.0f, 0.22f, 0.45f);
-    add_bell(o, n, sr, 0.055f, 2642.0f, 0.3f, 0.18f, 0.0f);
+    // a shell tapped twice: a click, then an open fifth that rings
+    add_noise(o, n, sr, 0.0f, 0.5f, 0.0004f, 0.004f, 3600.0f, 1.4f, 1, SEED(0x2c));
+    add_bell(o, n, sr, 0.0f, 1760.0f, 0.55f, 0.07f, 0.5f);
+    add_bell(o, n, sr, 0.04f, 2637.0f, 1.0f, 0.22f, 0.45f);
+    add_bell(o, n, sr, 0.04f, 2642.0f, 0.3f, 0.18f, 0.0f);
     dsp_fade(o, n, 0, (int)(0.06f * sr));
     return n;
 }
@@ -2086,12 +2091,12 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_UI_ERROR]   = {s_ui_error,   32000, 0.188f, 0.04f, 0,     2, 0, 1, 0.00f},
     [SFX_UI_TOGGLE]  = {s_ui_toggle,  48000, 0.610f, 0.04f, 0,     2, 0, 1, 0.02f},
     [SFX_COUNT_BEEP] = {s_count_beep, 32000, 0.151f, 0.10f, 0.15f, 2, 0, 1, 0.00f},
-    [SFX_COUNT_GO]   = {s_count_go,   32000, 0.152f, 0.15f, 0.35f, 2, 0, 1, 0.00f},
+    [SFX_COUNT_GO]   = {s_count_go,   32000, 0.142f, 0.15f, 0.35f, 2, 0, 1, 0.00f},
     [SFX_WHISTLE]    = {s_whistle,    24000, 0.131f, 0.14f, 0.30f, 2, 0, 1, 0.00f},
     [SFX_TICK]       = {s_tick,       48000, 0.783f, 0.06f, 0,     2, 0, 2, 0.00f},
     [SFX_TIMEUP]     = {s_timeup,     24000, 0.383f, 0.14f, 0.50f, 1, 0, 1, 0.00f},
-    [SFX_FANFARE]    = {s_fanfare,    20000, 0.349f, 0.18f, 0.55f, 1, 0, 1, 0.00f},
-    [SFX_SPARKLE]    = {s_sparkle,    32000, 0.097f, 0.28f, 0,     3, 0, 1, 0.03f},
+    [SFX_FANFARE]    = {s_fanfare,    20000, 0.349f, 0.18f, 0.55f, 1, 0, 2, 0.00f},
+    [SFX_SPARKLE]    = {s_sparkle,    32000, 0.097f, 0.28f, 0,     3, 0, 1, 0.00f},
     [SFX_CHEER]      = {s_cheer,      16000, 0.315f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
     [SFX_AWW]        = {s_aww,        16000, 0.276f, 0.10f, 0.30f, 2, 0, 1, 0.00f},
     [SFX_POP]        = {s_pop,        32000, 0.388f, 0.08f, 0,     4, 0, 3, 0.05f},
@@ -2102,7 +2107,7 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_SPLASH]     = {s_splash,     24000, 0.467f, 0.12f, 0,     3, 0, 1, 0.05f},
     [SFX_DASH]       = {s_dash,       32000, 0.484f, 0.05f, 0,     4, 0, 2, 0.04f},
     [SFX_BUMP]       = {s_bump,       24000, 0.534f, 0.06f, 0,     4, 0, 3, 0.05f},
-    [SFX_COIN]       = {s_coin,       32000, 0.178f, 0.12f, 0,     3, 0, 1, 0.01f},
+    [SFX_COIN]       = {s_coin,       32000, 0.190f, 0.12f, 0,     3, 0, 1, 0.00f},
     [SFX_COMBO]      = {s_combo,      24000, 0.170f, 0.18f, 0,     2, 0, 1, 0.00f},
     [SFX_RING]       = {s_ring,       24000, 0.214f, 0.28f, 0,     3, 0, 1, 0.00f},
     [SFX_BOOST]      = {s_boost,      24000, 0.261f, 0.10f, 0,     3, 0, 1, 0.00f},
@@ -2179,6 +2184,23 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [AMBX_CRACKLE]     = {s_crackle,      32000, 1.670f, 0.04f, 0,     4, 0, 3, 0.10f},
 };
 
+#define PC(n) (1u << (n))
+enum { PC_C, PC_CS, PC_D, PC_EB, PC_E, PC_F, PC_FS, PC_G, PC_AB, PC_A, PC_BB, PC_B };
+static const struct { uint8_t id, tune, root; uint16_t notes; } k_tuned[] = {
+    {SFX_COUNT_BEEP, TUNE_FIFTH, PC_A, 0},
+    {SFX_COUNT_GO, TUNE_TONIC, PC_A, 0},
+    {SFX_TIMEUP, TUNE_KEY, PC_BB, 0},
+    {SFX_GOAL_HORN, TUNE_KEY, PC_D, 0},
+    {SFX_BELL, TUNE_KEY, PC_C, 0},
+    {SFX_FANFARE, TUNE_MAJOR, PC_F, 0},
+    {SFX_SPARKLE, TUNE_SCALE, PC_C, PC(PC_C) | PC(PC_D) | PC(PC_E) | PC(PC_G) | PC(PC_A)},
+    {SFX_COIN, TUNE_CHORD, PC_E, PC(PC_A) | PC(PC_E)},
+    {SFX_COMBO, TUNE_CHORD, PC_E, PC(PC_E) | PC(PC_G) | PC(PC_B)},
+    {SFX_RING, TUNE_CHORD, PC_E, PC(PC_E) | PC(PC_B)},
+    {SFX_GATE_CHIME, TUNE_CHORD, PC_CS, PC(PC_CS) | PC(PC_E)},
+    {SFX_UI_TOAST, TUNE_CHORD, PC_C, PC(PC_C) | PC(PC_G)},
+};
+
 static AudSfx s_sfx[AUD_SFX_TOTAL];
 
 void aud_sfx_reset_round_robin(void) {
@@ -2224,6 +2246,12 @@ void aud_sfx_build(int i, float* scratch, int scratch_len) {
         s_sfx[i].rev = d->rev;
         s_sfx[i].duck = d->duck;
         s_sfx[i].max_inst = d->max_inst;
+        for (unsigned k = 0; k < sizeof k_tuned / sizeof k_tuned[0]; k++) {
+            if (k_tuned[k].id != i) continue;
+            s_sfx[i].tune = k_tuned[k].tune;
+            s_sfx[i].root = k_tuned[k].root;
+            s_sfx[i].notes = k_tuned[k].notes;
+        }
         __sync_synchronize();
         s_ready[i] = 1;
         if (g_aud_prof) { char nm[8] = {'s', 'f', 'x', (char)('0' + i / 10), (char)('0' + i % 10), 0}; g_aud_prof(nm); }
