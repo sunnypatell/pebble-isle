@@ -228,6 +228,8 @@ static void draw_lane(int i) {
         float x, y;
         lane_pt(&L, u0, &x, &y);
         spr(SPR_DISC, x, y, w * lerpf(0.7f, 1, u0) + 1, c);
+        lane_pt(&L, u1, &x, &y);
+        if (live) spr(SPR_DISC, x, y, w + 1, c);
         // the stripes of a roll scroll toward the drum
         for (float s = ceilf(now * 4) / 4; s <= n->end; s += 0.25f) {
             if (s < n->beat) continue;
@@ -436,25 +438,28 @@ static void draw_song_card(void) {
     snprintf(bpm, sizeof bpm, "%.0f BPM", B.bpm * B.tempo);
     text_font(FONT_DISPLAY);
     float tw = text_width(song_title(B.song), 32);
-    d2_skew_shadow(x - 8, y - 17, tw + 40, 43, 10, 0, 12, rgba(0, 0, 0, (u8)(90 * a)));
-    d2_skew_rect(x - 8, y - 21, tw + 40, 42, 10, rgba(20, 14, 12, (u8)(200 * a)));
-    d2_skew_rect(x - 8, y + 21, tw + 40, 3, 1, rgba(240, 130, 52, (u8)(230 * a)));
+    d2_skew_shadow(x - 8, y - 17, tw + 44, 61, 14, 0, 12, rgba(0, 0, 0, (u8)(90 * a)));
+    d2_skew_rect(x - 8, y - 21, tw + 44, 60, 14, rgba(20, 14, 12, (u8)(200 * a)));
+    d2_skew_rect(x - 8, y + 39, tw + 44, 3, 1, rgba(240, 130, 52, (u8)(230 * a)));
     text_draw(song_title(B.song), x + 6, y, 32, ALIGN_LEFT, rgba(255, 240, 222, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(bpm, x + 6, y + 37, 14, ALIGN_LEFT, rgba(250, 230, 208, (u8)(240 * a)), rgba(16, 10, 6, (u8)(190 * a)));
+    text_draw(bpm, x + 6, y + 25, 14, ALIGN_LEFT, rgba(250, 214, 178, (u8)(240 * a)), NO_OUTLINE);
 }
 
 // the controls, each beside the note it answers
 static void draw_legend(float a) {
     if (a <= 0.01f) return;
-    static const char* const LINE = "       [A] Center         [B] Rim     [1] Timing setup";
+    static const char* const LINE = "      [A] Center          [B] Rim     [1] Timing setup";
     hud_hint(LINE, a);
     float x = UI_W * 0.5f - hud_glyph_text_width(LINE, 18) * 0.5f, y = HUD_CHIPS_TOP - 28;
-    float lead = hud_glyph_text_width("       [A] Center         ", 18);
+    float at[2] = {x + hud_glyph_text_width("      ", 18) - 14, x + hud_glyph_text_width("      [A] Center          ", 18) - 14};
     Note n = {.type = HIT_CENTER, .uni = -1};
-    draw_note(&n, x + 13, y, 9.5f, a);
-    n.type = HIT_RIM;
-    draw_note(&n, x + lead - 17, y, 9.5f, a);
+    for (int k = 0; k < 2; k++) {
+        // on the dark of a lane, the way they come up it
+        spr(SPR_DISC, at[k], y, 10.5f, rgba(30, 20, 16, (u8)(255 * a)));
+        draw_note(&n, at[k], y, 9.5f, a);
+        n.type = HIT_RIM;
+    }
 }
 
 // ---------------------------------------------------------------- ladder and calibration cards
