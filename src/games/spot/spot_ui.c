@@ -142,7 +142,20 @@ static void portrait_frame(float x, float y, float w, float h, float t, PebFace 
     d2_shadow(x, y + 2, w, h, 4, 8, rgba(0, 14, 40, (u8)(50 * a)));
     d2_rrect(x - 2, y - 2, w + 4, h + 4, 5, with_alpha(WHITE, a));
     d2_rrect_grad(x, y, w, h, 4, with_alpha(rgb(208, 226, 240), a), with_alpha(rgb(160, 188, 214), a));
-    if (w > 12 && h > 12 && a > 0.5f) peb_portrait(&spot_g.r.poster, face, x, y, w, h, t);
+    if (w <= 12 || h <= 12 || a <= 0.5f) return;
+    if (spot_g.r.rule == R_LOST) {
+        // the hat itself, on its stand
+        gfx_inset_begin(x, y, w, h);
+        Camera c = {{0, 0.62f, 1.5f}, {0, 0.37f, 0}, {0, 1, 0}, 21, 0.05f, 20};
+        gfx_camera(&c);
+        gfx_fog_off();
+        Mtx m;
+        mtx_trs(m, v3(0, 0, 0), 0.6f * sinf(t * 0.9f) + 0.25f, v3(1, 1, 1));
+        spot_scene_draw_hat(m);
+        gfx_inset_end();
+        return;
+    }
+    peb_portrait(&spot_g.r.poster, face, x, y, w, h, t);
 }
 
 static void fit_text(const char* s, float x, float y, float size, float min_size, float max_w, int align, GXColor c) {
@@ -223,7 +236,7 @@ static void card(float t) {
     if (port) {
         float pw = 132, ph = 132, px = x0 + W - pw - 28, py = by + 14;
         portrait_frame(px, py, pw, ph, spot_g.t, r->rule == R_SHADOW ? FACE_AUTO : FACE_HAPPY, ta);
-        display_text(r->poster.name[0] ? r->poster.name : "LOST HAT", px + pw * 0.5f, py + ph + 22, 22, ALIGN_CENTER, with_alpha(INK, ta));
+        display_text(r->rule == R_LOST ? (r->lost_look.hat == 2 ? "Lost beanie" : "Lost cap") : r->poster.name, px + pw * 0.5f, py + ph + 22, 22, ALIGN_CENTER, with_alpha(INK, ta));
     }
     if (sw) swatch(x0 + W - 70, by + H * 0.5f, 34, ta);
     if (!spot_g.solo) {
@@ -247,7 +260,7 @@ void spot_ui_reminder(float a) {
     float size = 21;
     float tw = text_width(r->ask, size);
     float w = 58 + tw + 22 + (port ? 52 : sw ? 36 : 0), h = 40;
-    float left = spot_g.solo ? 196 : 0;
+    float left = spot_g.solo ? 214 : 0;
     float cx = (left + UI_W) * 0.5f;
     float x = cx - w * 0.5f, y = 24 - 6 * (1 - ease_out_cubic(a));
     GXColor col = spot_rule_color(r->rule);
@@ -268,7 +281,7 @@ void spot_ui_bank(void) {
     float flash = saturate(spot_g.bank_flash);
     float shake = spot_g.bank_shake > 0 ? sinf(spot_g.t * 70) * 5 * spot_g.bank_shake : 0;
     float beat = low && spot_g.phase == PH_HUNT ? 1 - (b - floorf(b)) : 0;
-    float w = 166, h = 50, x = 18 + shake, y = 14;
+    float w = 166, h = 50, x = UI_SAFE_X + 6 + shake, y = UI_SAFE_Y;
     panel(x, y, w, h, 1);
     if (low) d2_rrect(x, y, w, h, 5, rgba(214, 52, 52, (u8)(215 + 40 * beat)));
     if (spot_g.bank_delta > 0) d2_rrect(x, y, w, h, 5, rgba(46, 176, 96, (u8)(200 * flash)));
@@ -295,7 +308,7 @@ void spot_ui_bank(void) {
         snprintf(d, sizeof d, "%+.0fs", spot_g.bank_delta);
         float age = 1.0f - spot_g.bank_flash;
         text_font(FONT_DISPLAY);
-        hud_popup(x + w + 34, y + h * 0.5f + 18, d, spot_g.bank_delta > 0 ? rgb(120, 230, 150) : rgb(255, 110, 100), age);
+        hud_popup(x + w + 32, y + h + 24, d, spot_g.bank_delta > 0 ? rgb(120, 230, 150) : rgb(255, 110, 100), age);
         text_font(FONT_UI);
     }
 }
@@ -473,12 +486,13 @@ void spot_ui_pips(void) {
     float gap = 12, ch = 50;
     float cw = minf(184, (UI_W - 2 * UI_SAFE_X - gap * (n - 1)) / n);
     float total = n * cw + (n - 1) * gap;
-    float x0 = UI_W * 0.5f - total * 0.5f, y = UI_H - ch - 16;
+    float x0 = UI_W * 0.5f - total * 0.5f, y = HUD_CHIPS_TOP;
+    (void)ch;
     for (int i = 0; i < n; i++) {
-        float cx = x0 + i * (cw + gap) + cw * 0.5f + 12;
-        d2_skew_rect(cx - 44, y - 20, 88, 14, 5, rgba(255, 255, 255, 215));
+        // right half of the chip, on the score's line
+        float cx = x0 + i * (cw + gap) + cw - 52;
         for (int k = 0; k < SPOT_WIN_POINTS; k++) {
-            float px = cx - 32 + k * 15, py = y - 13;
+            float px = cx - 24 + k * 14, py = y + 34;
             bool on = k < spot_g.pl[i].points;
             d2_skew_rect(px - 5, py - 4, 10, 8, 3, on ? PLAYER_COLORS_DARK[i] : rgba(20, 30, 50, 45));
         }
