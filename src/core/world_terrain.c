@@ -376,14 +376,19 @@ static u32 pack(GXColor c, float ao) { return ((u32)c.r << 24) | ((u32)c.g << 16
 #define NSK (4 * CHUNK_CELLS)          // skirt vertices, one below each border vertex
 #define NVA (NV + NSK)
 
+// what a triangle's blend needs: most of the island is one plain ground, which takes 3 stages instead of 13
+enum { N_GRASS = 1, N_SAND = 2, N_ROCK = 4, N_STEEP = 8, N_TROD = 16, N_WATER = 32, N_ALL = 64 };
+typedef struct { void* dl; u32 size; u16 nt; u8 need; } Part;
+
 typedef struct {
     f32* pos;                 // gpu: position
     u8* clr;                  // gpu: lit color, alpha = rock weight
     u8* mat;                  // gpu: alpha = sand weight
     f32* nrm;                 // cpu only, for baking
     u32* base;                // color + ao
-    void* dl[4];
-    u32 dl_size[4], nt[4];
+    Part* part[4];            // per lod, by what they need
+    u8 np[4];
+    u32 nt[4];
     WBox box;
 } TChunk;
 
@@ -532,13 +537,14 @@ typedef struct { float h, col, nrm; } LodTol;           // what may be off: metr
 static const LodTol TOL[4] = {{0.004f, 0.012f, 0.05f}, {0.15f, 0.07f, 0.22f}, {0.5f, 0.16f, 0.5f}, {1.3f, 0.3f, 0.9f}};
 static RTri* s_rt;
 static float* s_err;
-static u16* s_idx;
+static u16 *s_idx, *s_pick;
 static int s_nidx;
 
 static void rt_begin(void) {
     s_rt = pi_alloc(sizeof(RTri) * RT_ALL, 8, "terrain");
     s_err = pi_alloc((GV * GV) * sizeof(float), 8, "terrain");
     s_idx = pi_alloc((CHUNK_CELLS * CHUNK_CELLS * 2 + NSK * 2) * 3 * sizeof(u16), 8, "terrain");
+    s_pick = pi_alloc((CHUNK_CELLS * CHUNK_CELLS * 2 + NSK * 2) * 3 * sizeof(u16), 8, "terrain");
     for (int i = 0; i < RT_ALL; i++) {
         int id = i + 2, ax = 0, ay = 0, bx = 0, by = 0, cx = 0, cy = 0;
         if (id & 1) bx = by = cx = CHUNK_CELLS;
@@ -631,6 +637,35 @@ static void rt_cut(const TChunk* c, const float* e, bool skirt, int ax, int ay, 
     rt_skirt(c, cx, cy, ax, ay);
 }
 
+static u8 tri_blend(const TChunk* c, const u16* t) {
+    int rock0 = 255, rock1 = 0, sand0 = 255, sand1 = 0, steep = 0, trod = 0;
+    float y = 1e9f;
+    for (int k = 0; k < 3; k++) {
+        const u8* m = &c->mat[t[k] * 4];
+        int rock = c->clr[t[k] * 4 + 3];
+        rock0 = imin(rock0, rock); rock1 = imax(rock1, rock);
+        sand0 = imin(sand0, m[3]); sand1 = imax(sand1, m[3]);
+        steep = imax(steep, m[0]); trod = imax(trod, m[2]);
+        y = minf(y, c->pos[t[k] * 3 + 1]);
+    }
+    // a weight of 2 in 255 cannot be seen
+    u8 n = y < 0.9f ? N_WATER : 0;
+    if (rock1 > 2) n |= N_ROCK;
+    if (rock0 > 252) return n;
+    if (sand0 < 253) n |= N_GRASS | (steep > 2 ? N_STEEP : 0);
+    if (sand1 > 2) n |= N_SAND | (trod > 2 ? N_TROD : 0);
+    return n;
+}
+
+// a few rare mixes ride along with a richer one: fewer changes of state, same picture
+static u8 tri_need(const TChunk* c, const u16* t) {
+    u8 n = tri_blend(c, t), dry = n & ~N_WATER;
+    if (dry == N_SAND || n == (N_GRASS | N_WATER)) n |= N_WATER | (dry & N_GRASS ? N_SAND : 0);
+    else if ((dry & N_GRASS) && (n & N_WATER) && (n & (N_ROCK | N_STEEP))) n = N_ALL - 1;
+    else if ((dry & (N_SAND | N_GRASS)) == (N_SAND | N_GRASS) && (n & (N_ROCK | N_STEEP))) n = N_ALL - 1 - N_WATER;
+    return n;
+}
+
 static void rt_chunk(int k, int lod) {
     TChunk* c = &s_tc[k];
     const float* e = &s_err[(k / CHUNKS) * CHUNK_CELLS * GV + (k % CHUNKS) * CHUNK_CELLS];
@@ -638,8 +673,18 @@ static void rt_chunk(int k, int lod) {
     s_nidx = 0;
     rt_cut(c, e, lod > 0, 0, 0, E, E, E, 0);
     rt_cut(c, e, lod > 0, E, E, 0, 0, 0, E);
-    c->nt[lod] = s_nidx / 3;
-    if (s_nidx) c->dl[lod] = strip_dl(s_idx, s_nidx / 3, NVA, 3, GX_VTXFMT2, &c->dl_size[lod]);
+    int n = c->nt[lod] = s_nidx / 3, of[N_ALL] = {0};
+    for (int t = 0; t < n; t++) c->np[lod] += !of[tri_need(c, &s_idx[t * 3])]++;
+    Part* p = c->part[lod] = pi_alloc(sizeof(Part) * c->np[lod], 4, "terrain");
+    for (int need = 0; need < N_ALL; need++) {
+        if (!of[need]) continue;
+        int m = 0;
+        for (int t = 0; t < n; t++)
+            if (tri_need(c, &s_idx[t * 3]) == need) memcpy(&s_pick[3 * m++], &s_idx[t * 3], 6);
+        *p = (Part){NULL, 0, (u16)m, (u8)need};
+        p->dl = strip_dl(s_pick, m, NVA, 3, GX_VTXFMT2, &p->size);
+        p++;
+    }
 }
 
 static int s_lod, s_lodi;
@@ -656,8 +701,8 @@ static bool build_lods_step(u64 t0) {
         s_lodi = RT_ALL - 1;
         s_lod++;
     }
-    free(s_rt); free(s_err); free(s_idx);
-    s_rt = NULL; s_err = NULL; s_idx = NULL;
+    free(s_rt); free(s_err); free(s_idx); free(s_pick);
+    s_rt = NULL; s_err = NULL; s_idx = s_pick = NULL;
     return true;
 }
 
@@ -1149,9 +1194,6 @@ static void ground_begin(void) {
         static const u8 CH[4] = {GX_COLOR0, GX_ALPHA0, GX_COLOR1, GX_ALPHA1};
         GX_SetChanCtrl(CH[c], GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
     }
-    static const u8 MT[7] = {GX_TEXMTX0, GX_TEXMTX1, GX_TEXMTX2, GX_TEXMTX3, GX_TEXMTX4, GX_TEXMTX5, GX_TEXMTX6};
-    for (int k = 0; k < 7; k++) GX_SetTexCoordGen(GX_TEXCOORD0 + k, GX_TG_MTX2x4, GX_TG_POS, MT[k]);
-    GX_SetNumTexGens(7);
     wsm_bind(GX_TEXMAP4, GX_TEXCOORD4, GX_TEXMTX4);
     tex_bind(&s_tex_grass, GX_TEXMAP0);
     tex_bind(&s_tex_sand, GX_TEXMAP1);
@@ -1168,29 +1210,50 @@ static void ground_begin(void) {
 #define SW_R GX_TEV_SWAP1
 #define SW_G GX_TEV_SWAP2
 #define SW_B GX_TEV_SWAP3
-// near: everything. far: one sand and grass from above only, which is all that is left to see
-static void ground_tev(bool near) {
-    const u8 NT = GX_TEXCOORDNULL, NM = GX_TEXMAP_NULL, NC = GX_COLORNULL, S0 = GX_TEV_SWAP0, Z = GX_CC_ZERO, X1 = GX_CS_SCALE_1, P = GX_TEVPREV;
-    u8 st = GX_TEVSTAGE0;
-    // rock, from the side the face looks to
-    tev(st++, GX_TEXCOORD2, GX_TEXMAP2, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG0);
-    tev(st++, GX_TEXCOORD5, GX_TEXMAP2, GX_COLOR1A1, SW_G, GX_CC_TEXC, GX_CC_C0, GX_CC_RASC, Z, X1, GX_TEVREG0);
-    if (near) {
-        tev(st++, GX_TEXCOORD2, GX_TEXMAP0, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG1);
-        tev(st++, GX_TEXCOORD5, GX_TEXMAP0, GX_COLOR1A1, SW_G, GX_CC_TEXC, GX_CC_C1, GX_CC_RASC, Z, X1, GX_TEVREG1);
-        tev(st++, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR1A1, SW_R, GX_CC_TEXC, GX_CC_C1, GX_CC_RASC, Z, X1, P);
-        tev(st++, GX_TEXCOORD1, GX_TEXMAP1, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG1);
-        tev(st++, GX_TEXCOORD6, GX_TEXMAP5, GX_COLOR1A1, SW_B, GX_CC_C1, GX_CC_TEXC, GX_CC_RASC, Z, X1, GX_TEVREG1);
-        tev(st++, NT, NM, GX_COLOR1A1, S0, GX_CC_CPREV, GX_CC_C1, GX_CC_RASA, Z, X1, P);
-    } else {
-        tev(st++, GX_TEXCOORD0, GX_TEXMAP0, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, P);
-        tev(st++, GX_TEXCOORD1, GX_TEXMAP1, GX_COLOR1A1, S0, GX_CC_CPREV, GX_CC_TEXC, GX_CC_RASA, Z, X1, P);
+enum { TC_TOP, TC_SAND, TC_X, TC_WATER, TC_SHADE, TC_Z, TC_TROD, TC_N };   // in the order of ground_begin's matrices
+static u8 s_tcg[TC_N], s_ntcg;
+// a texture coordinate is only made for who reads it
+static u8 coord(int k) {
+    if (s_tcg[k] == 0xff) {
+        s_tcg[k] = GX_TEXCOORD0 + s_ntcg++;
+        GX_SetTexCoordGen(s_tcg[k], GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX0 + 3 * k);
     }
-    tev(st++, NT, NM, GX_COLOR0A0, S0, GX_CC_CPREV, GX_CC_C0, GX_CC_RASA, Z, X1, P);
+    return s_tcg[k];
+}
+
+static void ground_tev(u8 need) {
+    const u8 NT = GX_TEXCOORDNULL, NM = GX_TEXMAP_NULL, NC = GX_COLORNULL, S0 = GX_TEV_SWAP0, Z = GX_CC_ZERO, X1 = GX_CS_SCALE_1, X2 = GX_CS_SCALE_2, P = GX_TEVPREV;
+    bool grass = need & N_GRASS, sand = need & N_SAND, rock = need & N_ROCK, mixed = (grass + sand + rock) > 1, lit = false;
+    u8 st = GX_TEVSTAGE0;
+    memset(s_tcg, 0xff, sizeof s_tcg);
+    s_ntcg = 0;
+    // rock, from the side the face looks to
+    if (rock) {
+        tev(st++, coord(TC_X), GX_TEXMAP2, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG0);
+        tev(st++, coord(TC_Z), GX_TEXMAP2, GX_COLOR1A1, SW_G, GX_CC_TEXC, GX_CC_C0, GX_CC_RASC, Z, X1, mixed ? GX_TEVREG0 : P);
+    }
+    if (grass && (need & N_STEEP)) {
+        tev(st++, coord(TC_X), GX_TEXMAP0, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG1);
+        tev(st++, coord(TC_Z), GX_TEXMAP0, GX_COLOR1A1, SW_G, GX_CC_TEXC, GX_CC_C1, GX_CC_RASC, Z, X1, GX_TEVREG1);
+        tev(st++, coord(TC_TOP), GX_TEXMAP0, GX_COLOR1A1, SW_R, GX_CC_TEXC, GX_CC_C1, GX_CC_RASC, Z, X1, P);
+    } else if (grass && mixed) tev(st++, coord(TC_TOP), GX_TEXMAP0, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, P);
+    if (sand && (need & N_TROD)) {
+        tev(st++, coord(TC_SAND), GX_TEXMAP1, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, GX_TEVREG1);
+        tev(st++, coord(TC_TROD), GX_TEXMAP5, GX_COLOR1A1, SW_B, GX_CC_C1, GX_CC_TEXC, GX_CC_RASC, Z, X1, grass ? GX_TEVREG1 : P);
+        if (grass) tev(st++, NT, NM, GX_COLOR1A1, S0, GX_CC_CPREV, GX_CC_C1, GX_CC_RASA, Z, X1, P);
+    } else if (sand && grass) tev(st++, coord(TC_SAND), GX_TEXMAP1, GX_COLOR1A1, S0, GX_CC_CPREV, GX_CC_TEXC, GX_CC_RASA, Z, X1, P);
+    else if (sand && rock) tev(st++, coord(TC_SAND), GX_TEXMAP1, NC, S0, Z, Z, Z, GX_CC_TEXC, X1, P);
+    // one plain texture meets the baked light in its own stage
+    if (!mixed && !rock && !(need & (N_STEEP | N_TROD))) {
+        tev(st++, coord(sand ? TC_SAND : TC_TOP), sand ? GX_TEXMAP1 : GX_TEXMAP0, GX_COLOR0A0, S0, Z, GX_CC_TEXC, GX_CC_RASC, Z, X2, P);
+        lit = true;
+    }
+    if (rock && mixed) tev(st++, NT, NM, GX_COLOR0A0, S0, GX_CC_CPREV, GX_CC_C0, GX_CC_RASA, Z, X1, P);
     // times the baked light and the water ramp, both x2 (textures and ramp are stored halved)
-    tev(st++, NT, NM, GX_COLOR0A0, S0, Z, GX_CC_CPREV, GX_CC_RASC, Z, GX_CS_SCALE_2, P);
-    tev(st++, GX_TEXCOORD3, GX_TEXMAP3, NC, S0, Z, GX_CC_CPREV, GX_CC_TEXC, Z, GX_CS_SCALE_2, P);
-    shadow_stages(st, GX_TEXCOORD4, GX_TEXMAP4);
+    if (!lit) tev(st++, NT, NM, GX_COLOR0A0, S0, Z, GX_CC_CPREV, GX_CC_RASC, Z, X2, P);
+    if (need & N_WATER) tev(st++, coord(TC_WATER), GX_TEXMAP3, NC, S0, Z, GX_CC_CPREV, GX_CC_TEXC, Z, X2, P);
+    shadow_stages(st, coord(TC_SHADE), GX_TEXMAP4);
+    GX_SetNumTexGens(s_ntcg);
     GX_SetNumTevStages(st - GX_TEVSTAGE0 + 2);
 }
 
@@ -1219,26 +1282,39 @@ void wt_draw(void) {
     GX_SetTevSwapModeTable(SW_R, GX_CH_RED, GX_CH_RED, GX_CH_RED, GX_CH_ALPHA);
     GX_SetTevSwapModeTable(SW_G, GX_CH_GREEN, GX_CH_GREEN, GX_CH_GREEN, GX_CH_ALPHA);
     GX_SetTevSwapModeTable(SW_B, GX_CH_BLUE, GX_CH_BLUE, GX_CH_BLUE, GX_CH_ALPHA);
-    for (int far = 0; far < 2; far++) {
-        ground_tev(!far);
-        for (int i = 0; i < CHUNKS * CHUNKS; i++) {
-            TChunk* c = &s_tc[i];
-            if (!c->nt[0]) continue;
-            float d = wr_box_dist(&c->box);
-            if ((d > 34 * wr_lod()) != far || !wr_box_visible(&c->box)) continue;
-            static const float FROM[3][4] = {{0, 22, 56, 130}, {0, 13, 33, 75}, {0, 5, 18, 42}};
-            int dt = wr_detail(), l = 3;
-            while (l > 0 && d < FROM[dt][l]) l--;
-            GX_SetArray(GX_VA_POS, c->pos, 12);
-            GX_SetArray(GX_VA_CLR0, c->clr, 4);
-            GX_SetArray(GX_VA_CLR1, c->mat, 4);
-            GX_CallDispList(c->dl[l], c->dl_size[l]);
-            wr_count_tris(c->nt[l]);
-            Mesh fake = {0};
-            fake.ntris = c->nt[l];
-            wr_stat(WS_TERRAIN, &fake);
-        }
+    // whoever is in front goes first
+    struct { TChunk* c; float d; const Part *p, *end; } see[CHUNKS * CHUNKS];
+    int ns = 0;
+    for (int i = 0; i < CHUNKS * CHUNKS; i++) {
+        TChunk* c = &s_tc[i];
+        if (!c->nt[0] || !wr_box_visible(&c->box)) continue;
+        static const float FROM[3][4] = {{0, 22, 56, 130}, {0, 13, 33, 75}, {0, 5, 18, 42}};
+        float d = wr_box_dist(&c->box);
+        int dt = wr_detail(), l = 3, k = ns++;
+        while (l > 0 && d < FROM[dt][l]) l--;
+        for (; k > 0 && see[k - 1].d > d; k--) see[k] = see[k - 1];
+        see[k].c = c; see[k].d = d; see[k].p = c->part[l]; see[k].end = see[k].p + c->np[l];
     }
+    for (int far = 0; far < 2; far++)
+        for (int need = 0; need < N_ALL; need++) {
+            bool set = false;
+            for (int i = 0; i < ns; i++) {
+                if ((see[i].d > 34 * wr_lod()) != far || see[i].p == see[i].end || see[i].p->need != need) continue;
+                // from afar one sand and one grass are all that is left to see
+                if (!set) ground_tev(far ? need & ~(N_STEEP | N_TROD) : need);
+                set = true;
+                const TChunk* c = see[i].c;
+                const Part* p = see[i].p++;
+                GX_SetArray(GX_VA_POS, c->pos, 12);
+                GX_SetArray(GX_VA_CLR0, c->clr, 4);
+                GX_SetArray(GX_VA_CLR1, c->mat, 4);
+                GX_CallDispList(p->dl, p->size);
+                wr_count_tris(p->nt);
+                Mesh fake = {0};
+                fake.ntris = p->nt;
+                wr_stat(WS_TERRAIN, &fake);
+            }
+        }
     // text reads fill coverage through table 1
     GX_SetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_RED);
     draw_bed();
