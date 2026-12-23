@@ -1320,7 +1320,7 @@ static void draw_scorebug(void) {
         float w = minf(cnt == 1 ? 200.0f : 160.0f, (avail - gap * (cnt - 1)) / cnt);
         float x = left ? UI_W * 0.5f - inner - (cnt - k) * w - (cnt - 1 - k) * gap : UI_W * 0.5f + inner + k * (w + gap);
         d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 12, 30, 60));
-        d2_skew_rect_grad(x, y, w, h, 10, rgba(252, 252, 250, 240), rgba(236, 239, 243, 240));
+        d2_skew_rect_grad(x, y, w, h, 10, rgb(252, 252, 250), rgb(236, 239, 243));
         float bx = left ? x : x + w - 8;
         if (g_mode == MODE_TEAMS) {
             d2_skew_rect(bx + 5, y, 8, h * 0.5f, 5, PLAYER_COLORS[s]);
@@ -1358,7 +1358,7 @@ static void draw_announce(void) {
     float size = 19, w = text_width(s_ann, size) + 56, h = 34;
     float x = UI_W * 0.5f - w * 0.5f, y = 72;
     d2_skew_shadow(x, y + 3, w, h, 8, 0, 10, rgba(0, 10, 30, (u8)(70 * a)));
-    d2_skew_rect(x, y, w, h, 8, rgba(18, 24, 40, (u8)(215 * a)));
+    d2_skew_rect(x, y, w, h, 8, with_alpha(rgb(28, 36, 56), a));
     d2_skew_rect(x - 2, y, 7, h, 8, with_alpha(C_ACCENT, a));
     text_draw(s_ann, x + w * 0.5f + 3, y + h * 0.5f, size, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
 }
@@ -1407,7 +1407,7 @@ static void draw_tally(void) {
         if (a <= 0) continue;
         float x = UI_W * 0.5f - row * 0.5f + s * (w + gap), y = UI_H * 0.5f - 30 + (1 - a) * 12;
         d2_shadow(x, y + 4, w, h, 6, 14, rgba(0, 12, 30, (u8)(90 * a)));
-        d2_rrect(x, y, w, h, 6, rgba(250, 250, 248, (u8)(246 * a)));
+        d2_rrect(x, y, w, h, 6, with_alpha(rgb(250, 250, 248), a));
         d2_skew_rect(x, y, w * 0.45f, 26, 7, with_alpha(place[s] == 1 ? s_side_col[s] : rgb(96, 102, 118), a));
         text_font(FONT_DISPLAY);
         text_draw(ORD[clampi(place[s], 1, 4)], x + 12, y + 13, 18, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
@@ -1424,7 +1424,7 @@ static void draw_tally(void) {
 
 static void panel(float x, float y, float w, float h, float a) {
     d2_shadow(x, y + 4, w, h, 6, 12, rgba(0, 12, 30, (u8)(80 * a)));
-    d2_rrect(x, y, w, h, 6, rgba(250, 250, 248, (u8)(246 * a)));
+    d2_rrect(x, y, w, h, 6, with_alpha(rgb(250, 250, 248), a));
 }
 
 static void draw_stage_hud(void) {
@@ -1448,16 +1448,16 @@ static void draw_stage_hud(void) {
         return;
     }
     // a small plate in the free corner beside the score: where you are on the ladder
-    float w = 106, h = 46, x = UI_SAFE_X, y = 14;
-    d2_shadow(x, y + 3, w, h, 4, 10, rgba(0, 12, 30, 60));
-    d2_rrect(x, y, w, h, 4, rgba(250, 250, 248, 240));
+    float w = 112, h = 46, x = UI_SAFE_X, y = 14;
+    d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 12, 30, 60));
+    d2_skew_rect_grad(x, y, w, h, 10, rgb(252, 252, 250), rgb(236, 239, 243));
     text_font(FONT_DISPLAY);
     char buf[24];
     snprintf(buf, sizeof buf, "STAGE %d/%d", s_stage + 1, (int)N_STAGES);
-    text_draw(buf, x + 10, y + 15, 18, ALIGN_LEFT, C_INK, NO_OUTLINE);
+    text_draw(buf, x + 16, y + 15, 18, ALIGN_LEFT, C_INK, NO_OUTLINE);
     text_font(FONT_UI);
-    float ns = 12 * minf(1, (w - 20) / text_width(st->name, 12));
-    text_draw(st->name, x + 10, y + 34, ns, ALIGN_LEFT, rgb(80, 88, 108), NO_OUTLINE);
+    float ns = 12 * minf(1, (w - 28) / text_width(st->name, 12));
+    text_draw(st->name, x + 13, y + 34, ns, ALIGN_LEFT, rgb(80, 88, 108), NO_OUTLINE);
 }
 
 static void draw_ladder_tally(void) {
