@@ -216,15 +216,19 @@ static bool cam_counts(const Raft* r) {
 }
 
 // the band of the screen a raft must stay in to be readable (clear of the clock, the hint and the chips)
+static bool cam_frames(const Camera* c, const Raft* r) {
+    V3 f, s, u;
+    cam_basis(c, &f, &s, &u);
+    V3 a = v3_sub(v3_add(r->p, v3(0, 1.9f, 0)), c->eye), b = v3_sub(v3_add(r->p, v3(0, -0.2f, 0)), c->eye);
+    float za = v3_dot(a, f), zb = v3_dot(b, f), k = UI_H * 0.5f / tanf(c->fovy * PI_F / 360.0f);
+    if (za < 0.05f || zb < 0.05f) return false;
+    float x = v3_dot(a, s) / za * k, top = UI_H * 0.5f - v3_dot(a, u) / za * k, foot = UI_H * 0.5f - v3_dot(b, u) / zb * k;
+    float bot = (s_solo ? UI_H - UI_SAFE_Y - 40 : HUD_CHIPS_TOP - 16) - (hint_alpha() > 0 ? 44.0f : 0);
+    return fabsf(x) < UI_W * 0.5f - UI_SAFE_X - 40 && top > UI_SAFE_Y + 92 && foot > UI_SAFE_Y + 122 && foot < bot;
+}
+
 static bool cam_fits(const Camera* c) {
-    for (int i = 0; i < g_nraft; i++) {
-        const Raft* r = &g_raft[i];
-        if (!cam_counts(r)) continue;
-        float x0, y0, x1, y1;
-        bool a = proj_with(c, v3_add(r->p, v3(0, 1.9f, 0)), &x0, &y0), b = proj_with(c, v3_add(r->p, v3(0, -0.2f, 0)), &x1, &y1);
-        float bot = (s_solo ? UI_H - UI_SAFE_Y - 40 : HUD_CHIPS_TOP - 16) - (hint_alpha() > 0 ? 44.0f : 0);
-        if (!a || !b || x0 < UI_SAFE_X + 40 || x0 > UI_W - UI_SAFE_X - 40 || y0 < UI_SAFE_Y + 92 || y1 > bot) return false;
-    }
+    for (int i = 0; i < g_nraft; i++) if (cam_counts(&g_raft[i]) && !cam_frames(c, &g_raft[i])) return false;
     return true;
 }
 
@@ -234,31 +238,47 @@ static float land_height(float x, float z, int* hint) {
     return crs_water_y(s) + maxf(crs_wall_height(s, d), 0.0f);
 }
 
-#define LIP_NEAR  1.0f               // the closest under a ledge a crew has to be in sight
-#define LIP_AHEAD 0.4f               // seconds before a crew goes over that the camera starts to swing up
-// no wall between the eye and any crew, and no ledge above one now or where it is about to land
-static bool cam_sees(const Camera* c) {
-    int eh = (int)(s_cam_s / CDS);
-    float es, ed;
-    crs_project(c->eye.x, c->eye.z, &eh, &es, &ed);
+#define LIP_NEAR  1.5f               // the closest under a ledge a crew has to be in sight
+#define CAM_HIGH  1.5f               // the widest framing from above, where 1 is the widest from behind
+#define CAM_STAY  0.3f               // what leaving the present framing costs
+#define CAVE_CLEAR 4.2f              // how high over the water a cave can be seen through
+#define MISS_LEAD 6.0f
+#define MISS_HUD  4.0f
+#define MISS_LAND 3.0f
+#define LIP_AHEAD 0.9f               // seconds before a crew goes over that the camera starts to swing up
+// no wall or cave roof between the eye and a crew, and no ledge above it now or where it is about to land
+static bool cam_sees(const Camera* c, const Raft* r, float es) {
+    for (int k = 0; k < g_crs.ndrop; k++) {
+        float lip = g_crs.drop[k].s, ahead = r->s + r->speed * LIP_AHEAD;
+        if (es > lip || ahead < lip || r->s > lip + 16.0f) continue;
+        float foot = maxf(r->s < lip || r->air ? ahead : r->s, lip + LIP_NEAR);
+        float y = lerpf(crs_water_y(foot) + 0.7f, c->eye.y, (foot - lip) / (foot - es));
+        if (y < crs_water_y(lip - 0.6f) + 0.1f) return false;
+    }
+    int hint = (int)(r->s / CDS);
+    V3 a = v3_add(r->p, v3(0, 0.7f, 0));
+    for (int k = 1; k < 9; k++) {
+        V3 p = v3_lerp(a, c->eye, k / 9.0f);
+        if (p.y < land_height(p.x, p.z, &hint)) return false;
+        CSample m;
+        crs_sample(hint * CDS, &m);
+        if (m.cave > 0.5f && p.y > m.y + CAVE_CLEAR) return false;
+    }
+    return true;
+}
+
+// what a framing loses: a leader behind the hud weighs most, then anyone there, then a crew behind land
+static float cam_misses(const Camera* c, float lead) {
+    int hint = (int)(s_cam_s / CDS);
+    float es, ed, miss = 0;
+    crs_project(c->eye.x, c->eye.z, &hint, &es, &ed);
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
         if (!cam_counts(r)) continue;
-        for (int k = 0; k < g_crs.ndrop; k++) {
-            float lip = g_crs.drop[k].s, ahead = r->s + r->speed * LIP_AHEAD;
-            if (es > lip || ahead < lip || r->s > lip + 16.0f) continue;
-            float foot = maxf(r->s < lip || r->air ? ahead : r->s, lip + LIP_NEAR);
-            float y = lerpf(crs_water_y(foot) + 0.7f, c->eye.y, (foot - lip) / (foot - es));
-            if (y < crs_water_y(lip - 0.6f) + 0.1f) return false;
-        }
-        int hint = (int)(r->s / CDS);
-        V3 a = v3_add(r->p, v3(0, 0.7f, 0));
-        for (int k = 1; k < 9; k++) {
-            V3 p = v3_lerp(a, c->eye, k / 9.0f);
-            if (p.y < land_height(p.x, p.z, &hint)) return false;
-        }
+        if (!cam_frames(c, r)) miss += r->s >= lead ? MISS_LEAD : MISS_HUD;
+        else if (!cam_sees(c, r, es)) miss += MISS_LAND;
     }
-    return true;
+    return miss;
 }
 
 static V3 river_at(float s, float d, float y) {
@@ -270,7 +290,7 @@ static V3 river_at(float s, float d, float y) {
 // the eye hangs over the river upstream, so a bend puts no wall in between. steep swings it up over the crews
 static void cam_place(Camera* c, float tail, float lead, float d, float zoom, float steep, float cave) {
     float back = hint_alpha() > 0 ? 2.0f * zoom - 1.2f : 3.9f * zoom - 0.1f;
-    float at = minf((tail + lead) * 0.5f, tail + lerpf(back, -0.1f, cave));
+    float mid = (tail + lead) * 0.5f, at = lerpf(minf(mid, tail + lerpf(back, -0.1f, cave)), mid, steep);
     float dist = lerpf(8.0f, 23.0f, zoom) * lerpf(1.0f, 0.45f, steep), h = lerpf(5.2f, 16.5f, zoom) * lerpf(1.0f, 1.5f, steep);
     dist = lerpf(dist, minf(dist, 9.0f), cave);
     h = lerpf(h, minf(h, 3.5f), cave);
@@ -278,12 +298,29 @@ static void cam_place(Camera* c, float tail, float lead, float d, float zoom, fl
     crs_sample(at, &m);
     d = clampf(d, -m.hw * 0.4f, m.hw * 0.4f);
     c->eye = river_at(at - dist, d, m.y + h);
-    c->target = river_at(at + (3.5f + 5.0f * zoom) * lerpf(1.0f, 0.35f, steep), d, m.y + 0.6f);
+    c->target = river_at(at + lerpf(3.5f + 5.0f * zoom, -1.4f - 0.2f * zoom, steep), d, m.y + 0.6f);
     c->up = v3(0, 1, 0);
     c->fovy = 50.0f;
     c->znear = 0.3f;
     c->zfar = 400.0f;
     s_cam_s = at;
+}
+
+static float cam_widest(float steep) { return lerpf(1.0f, CAM_HIGH, saturate(steep * 4)); }
+
+// the tightest zoom at this steepness that keeps every crew in the readable band
+static float cam_zoom(float tail, float lead, float d, float steep, float cave) {
+    float lo = 0, hi = cam_widest(steep);
+    Camera t;
+    cam_place(&t, tail, lead, d, 0, steep, cave);
+    if (cam_fits(&t)) return 0;
+    for (int k = 0; k < 5; k++) {
+        float z = (lo + hi) * 0.5f;
+        cam_place(&t, tail, lead, d, z, steep, cave);
+        if (cam_fits(&t)) hi = z;
+        else lo = z;
+    }
+    return hi;
 }
 
 static void update_camera(bool snap) {
@@ -308,30 +345,31 @@ static void update_camera(bool snap) {
         crs_sample(from - 4.0f + k * 1.5f, &cc);
         cave = maxf(cave, cc.cave);
     }
-    // the tightest framing that keeps every crew in the readable band, steeper or wider where land would hide one
+    // from above, a roof would hide the leader: be low again by the time it gets there
+    CSample front;
+    crs_sample(lead + 5.0f, &front);
+    bool low = cave > 0.05f || front.cave > 0.3f;
+    // of the tightest framings from behind to from above, the one that loses the least
     float want = 1.0f, steep = 0, best = 1e9f;
-    int tries = cave > 0.05f ? 1 : 5;
     Camera t;
-    for (int j = 0; j < tries && best > j * 0.125f; j++) {
-        float st = j / 4.0f;
-        int fit = 0;
-        for (; fit < 20; fit++) {
-            cam_place(&t, s_tail, lead, d, fit / 20.0f, st, cave);
-            if (cam_fits(&t)) break;
-        }
-        if (best > 1e8f) { want = fit / 20.0f; steep = st; }
-        for (int k = fit; k <= 20 && tries > 1 && k / 20.0f + st * 0.5f < best; k++) {
-            cam_place(&t, s_tail, lead, d, k / 20.0f, st, cave);
-            if (!cam_sees(&t)) continue;
-            want = k / 20.0f;
+    for (int j = 0; j < (low ? 1 : 5) && best > 0.25f; j++) {
+        float st = j / 4.0f, z = cam_zoom(s_tail, lead, d, st, cave), miss = 1;
+        // where the tightest one loses a crew, a wider one may look over the ledge
+        for (int k = 0; k < 3 && miss > 0; k++, z = lerpf(z, cam_widest(st), 0.5f)) {
+            cam_place(&t, s_tail, lead, d, z, st, cave);
+            miss = cam_misses(&t, lead);
+            float cost = miss + z + st * 0.5f + CAM_STAY * (fabsf(z - s_zoom) + fabsf(st - s_steep));
+            if (cost >= best) continue;
+            want = z;
             steep = st;
-            best = want + st * 0.5f;
-            if (!j && k == fit) tries = 1;
+            best = cost;
         }
     }
+    s_steep = snap ? steep : approach(s_steep, steep, steep > s_steep || low ? 2.5f : 1.5f);
+    // on its way up or down it frames them from where it is
+    if (fabsf(s_steep - steep) > 0.02f) want = cam_zoom(s_tail, lead, d, s_steep, cave);
     if (s_solo) want = minf(want, 0.12f);
     s_zoom = snap ? want : approach(s_zoom, want, want > s_zoom + 0.05f ? 4.0f : 1.2f);
-    s_steep = snap ? steep : approach(s_steep, steep, steep > s_steep ? 4.0f : 0.8f);
     cam_place(&t, s_tail, lead, d, s_zoom, s_steep, cave);
     // never inside a wall, and under the roof of a cave
     int hint = (int)(s_cam_s / CDS);
@@ -1237,10 +1275,13 @@ static const char* ghost_name(void) {
 static void draw_tags(void) {
     draw_edge_markers();
     labels_begin();
+    // seen from above, a tag right over the crew would cover it
+    V3 ahead = v3_sub(g_cam.target, g_cam.eye);
+    V3 over = v3_add(v3(0, 1.75f, 0), v3_scale(v3_norm(v3(ahead.x, 0, ahead.z)), 1.4f * s_steep));
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
         float x, y;
-        if (r->scoop_t > 0.15f || tag_alpha(i) <= 0 || !cam_project(v3_add(r->p, v3(0, 1.75f, 0)), &x, &y)) continue;
+        if (r->scoop_t > 0.15f || tag_alpha(i) <= 0 || !cam_project(v3_add(r->p, over), &x, &y)) continue;
         if (x < 0 || x > UI_W || y < 0 || y > UI_H) continue;
         // the countdown has the middle of the screen
         if (s_phase == PH_COUNT && fabsf(x - UI_W * 0.5f) < 150 && fabsf(y - UI_H * 0.42f) < 70) continue;
