@@ -2505,7 +2505,8 @@ static void player_update(int i) {
     bool up = !held && P->held, down = held && !P->held;
     P->held = held;
     P->press_t += DT;
-    if (down && s_phase == PH_PLAY && P->ptr_ok) {
+    bool live = s_phase == PH_PLAY && s_clock < s_len;
+    if (down && live && P->ptr_ok) {
         // the press answers at once: wind-up pose, a grip tick and a cursor pulse
         P->press_t = 0;
         sfx_play(SFX_UI_SLIDE, 0.32f, 1.25f, P->x / UI_W * 2 - 1);
@@ -2514,7 +2515,7 @@ static void player_update(int i) {
     P->mult_pop = approach(P->mult_pop, 0, 6.0f);
     P->break_t += DT;
     if (P->streak > P->stage_best) P->stage_best = P->streak;
-    if (s_phase != PH_PLAY) {
+    if (!live) {
         P->hold_t = P->charge = 0;
         P->buffered = false;
         return;
@@ -3148,7 +3149,7 @@ static bool update(void) {
             }
             break;
         case PH_PLAY:
-            s_clock += DT;
+            s_clock = minf(s_clock + DT, s_len);
             s_play_frames++;
             // the match clock lifts the music tempo for the final ten seconds itself
             if (!s_ladder) {
@@ -3164,7 +3165,8 @@ static bool update(void) {
             if (s_ladder && (stage_goal_met() || s_stage_failed)) end_play(!s_stage_failed);
             else if (s_clock >= s_len - 1e-4f) {
                 s_clock = s_len;
-                end_play(false);
+                // on the ladder a coconut already in the air can still meet the goal
+                if (!s_ladder || count_alive_cocos() == 0) end_play(false);
             }
             break;
         case PH_MISS:
