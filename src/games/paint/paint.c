@@ -1786,11 +1786,13 @@ static void draw_hints(void) {
     draw_hint(HINT[k][0], HINT[k][1], smoothstep(0, 0.25f, u) * smoothstep(len, len - 0.25f, u));
 }
 
-// tags above top-center pebs slide sideways off the match clock instead of hiding under it
-static float tag_clear_of_clock(float ax, float ay, const char* text) {
-    float hw = (text_width(text, 15) + 18) * 0.5f, cx = UI_W * 0.5f, cw = 86;
-    if (ay - 30 > 74 || ax + hw < cx - cw || ax - hw > cx + cw) return ax;
-    return ax < cx ? cx - cw - hw : cx + cw + hw;
+// a tag that would hide under the match clock sits right below it, beside the head if it would cover the face
+static void tag_spot(float* x, float* y, const char* text) {
+    float hw = (text_width(text, 15) + 18) * 0.5f, off = *x - UI_W * 0.5f, in = 86 + hw - fabsf(off), low = 107 - *y;
+    if (in <= 0 || low <= 0) return;
+    float k = saturate(in / 14);
+    *x += (off < 0 ? -1 : 1) * (hw + 16) * smoothstep(4, 12, low) * k;
+    *y += low * k;
 }
 
 // a small arrowhead over a head, rimmed in white so it holds on any paint
@@ -1818,7 +1820,9 @@ static void draw_hud(void) {
             else snprintf(tag, sizeof tag, "%s", G.setup.peb[i].name);
             float a = is_human(i) ? 1 : intro;
             if (a < 1) marker(ux, uy - 3, PLAYER_COLORS[i], 1 - a);
-            labels_add(i, tag_clear_of_clock(ux, uy, tag), uy + 8, tag, PLAYER_COLORS_DARK[i], WHITE, is_human(i) ? 3 : 2, 0.95f * a);
+            uy += 8;
+            tag_spot(&ux, &uy, tag);
+            labels_add(i, ux, uy, tag, PLAYER_COLORS_DARK[i], WHITE, is_human(i) ? 3 : 2, 0.95f * a);
         }
         for (int i = 0; i < G.n; i++)
             for (int k = 0; k < 2; k++) {
