@@ -648,7 +648,7 @@ static void handle_events(void) {
                 break;
             case EV_ROCK:
                 sfx_play(SFX_RAFT_ROCK, clampf(0.25f + e->power * 0.2f, 0.25f, 0.9f) * maxf(vol, me ? 0.5f : 0), 0.9f + 0.1f * (e->raft & 1), pan);
-                fx_burst(FX_SPLASH, e->at, 8 + (int)(e->power * 3), 1.6f + e->power * 0.3f, rgba(236, 246, 250, 230), 0.16f);
+                fx_burst(FX_SPLASH, e->at, 14 + (int)(e->power * 4), 1.6f + e->power * 0.3f, rgba(236, 246, 250, 230), 0.09f);
                 rumble(e->raft, 6);
                 if (e->power > 2.2f && me) { g_shake = maxf(g_shake, 0.5f); s_hitpause = 3; }
                 if (me && e->power > 1.6f) sfx_play(SFX_VOICE_OOF, 0.4f, 0.95f + 0.1f * (e->raft & 1), pan);
@@ -658,12 +658,12 @@ static void handle_events(void) {
                 break;
             case EV_LOG:
                 sfx_play(SFX_THUNK, 0.5f * maxf(vol, 0.3f), 0.8f, pan);
-                fx_burst(FX_SPLASH, e->at, 6, 1.2f, rgba(236, 246, 250, 220), 0.14f);
+                fx_burst(FX_SPLASH, e->at, 10, 1.2f, rgba(236, 246, 250, 220), 0.08f);
                 rumble(e->raft, 5);
                 break;
             case EV_RAFT:
                 sfx_play(SFX_BUMP, clampf(0.3f + e->power * 0.15f, 0.3f, 0.8f) * maxf(vol, 0.3f), 0.95f, pan);
-                fx_burst(FX_SPLASH, e->at, 6, 1.2f, rgba(236, 246, 250, 220), 0.14f);
+                fx_burst(FX_SPLASH, e->at, 10, 1.2f, rgba(236, 246, 250, 220), 0.08f);
                 rumble(e->raft, 4);
                 rumble(e->other, 4);
                 break;
@@ -675,7 +675,7 @@ static void handle_events(void) {
             case EV_SPLASHDOWN:
                 r->splash_t = 0;
                 sfx_play(SFX_SPLASH, clampf(0.35f + e->power * 0.06f, 0.35f, 0.9f) * maxf(vol, 0.3f), 1.0f, pan);
-                fx_burst(FX_SPLASH, e->at, 16, 2.6f, rgba(240, 248, 252, 235), 0.2f);
+                fx_burst(FX_SPLASH, e->at, 26, 2.6f, rgba(240, 248, 252, 235), 0.11f);
                 fx_burst(FX_PUFF, e->at, 4, 0.8f, rgba(240, 246, 250, 120), 0.6f);
                 g_shake = maxf(g_shake, 0.25f + e->power * 0.03f);
                 rumble(e->raft, 8);
@@ -690,7 +690,7 @@ static void handle_events(void) {
             case EV_PEEL:
                 sfx_play(SFX_BOOST, 0.45f * maxf(vol, me ? 0.6f : 0.2f), 1.1f, pan);
                 popup(e->raft, "SLINGSHOT!", rgb(120, 220, 255));
-                fx_burst(FX_SPLASH, e->at, 10, 2.0f, rgba(236, 246, 250, 230), 0.15f);
+                fx_burst(FX_SPLASH, e->at, 16, 2.0f, rgba(236, 246, 250, 230), 0.09f);
                 break;
             case EV_BRANCH:
                 sfx_play(SFX_RUSTLE, 0.6f * maxf(vol, 0.3f), 1.0f, pan);
@@ -699,7 +699,7 @@ static void handle_events(void) {
                 break;
             case EV_WAVE:
                 if (vol > 0.15f) sfx_play(SFX_SPLASH_SMALL, 0.4f * vol, 0.9f, pan);
-                fx_burst(FX_SPLASH, e->at, 5, 1.4f, rgba(236, 246, 250, 220), 0.14f);
+                fx_burst(FX_SPLASH, e->at, 8, 1.4f, rgba(236, 246, 250, 220), 0.08f);
                 break;
         }
     }
@@ -751,7 +751,7 @@ static void race_rules(void) {
             r->scoop_t -= DT;
             if (r->scoop_t <= 0) {
                 r->scoop_t = 0;
-                fx_burst(FX_SPLASH, r->p, 14, 2.2f, rgba(240, 248, 252, 230), 0.2f);
+                fx_burst(FX_SPLASH, r->p, 24, 2.2f, rgba(240, 248, 252, 230), 0.11f);
                 sfx_play(SFX_SPLASH, 0.5f, 1.1f, pan_of(r->p));
             }
             continue;

@@ -1190,12 +1190,15 @@ static void draw_fans(void) {
 
 // ---------------------------------------------------------------- effects
 
+// drops off both shoulders of the bow. they keep the raft's pace, or they would rain back into it
 static void bow_spray(const Raft* r, float rough) {
     float fx = sinf(r->yaw), fz = cosf(r->yaw);
-    V3 bow = v3(r->p.x + fx * 1.15f, r->p.y + 0.1f, r->p.z + fz * 1.15f);
-    for (int k = -1; k <= 1; k += 2) {
-        V3 v = v3(fx * 1.2f + fz * k * 1.1f, 1.6f + rough, fz * 1.2f - fx * k * 1.1f);
-        fx_spawn(FX_SPLASH, bow, v, rgba(236, 246, 250, 210), 0.11f + 0.06f * rough, 0.5f);
+    int t = (int)(g_anim * 60.0f);
+    for (int k = 0; k < 4; k++) {
+        float side = k & 1 ? -1 : 1, a = 0.5f + 0.5f * hf(t, k, 613), b = 0.5f + 0.5f * hf(t, k, 617);
+        V3 at = v3(r->p.x + fx * 0.95f + fz * side * 0.5f, r->p.y + 0.05f, r->p.z + fz * 0.95f - fx * side * 0.5f);
+        V3 v = v3(r->vx * 0.9f + fz * side * (0.7f + a), 1.1f + 0.4f * a + rough * b, r->vz * 0.9f - fx * side * (0.7f + a));
+        fx_spawn(FX_SPLASH, at, v, rgba(240, 248, 252, 215), 0.045f + 0.045f * a * b, 0.42f);
     }
 }
 
@@ -1207,7 +1210,7 @@ static void blade_splash(const Raft* r, float flow, float th) {
         V3 p = v3(r->p.x + x * cy + z * sy, r->p.y - r->heave + 0.04f, r->p.z - x * sy + z * cy);
         for (int k = 0; k < 3; k++) {
             float side = 0.5f + 0.3f * k;
-            fx_spawn(FX_SPLASH, p, v3(r->vx * 0.6f + x * cy * side, 1.1f + 0.35f * k, r->vz * 0.6f - x * sy * side), rgba(236, 246, 250, 220), 0.09f, 0.4f);
+            fx_spawn(FX_SPLASH, p, v3(r->vx * 0.6f + x * cy * side, 1.1f + 0.35f * k, r->vz * 0.6f - x * sy * side), rgba(236, 246, 250, 220), 0.07f, 0.4f);
         }
         // heading and river tangent give the blade's place on the river
         s_swirl[s_swirl_next] = (Swirl){r->s + z * cosf(rel) - x * sinf(rel), r->d + x * cosf(rel) + z * sinf(rel), flow, 0};
