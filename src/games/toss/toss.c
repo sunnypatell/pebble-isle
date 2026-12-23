@@ -278,6 +278,16 @@ static const Skill SKILLS[3] = {
     {0.36f, 11.5f, 0.61f, 8.0f, 0.085f, 0.88f, 0.12f, 0.18f, 0.45f, 0.8f, 0.03f, 1.6f, 1350.0f, 0.78f, 1.8f, 0.45f},
 };
 
+// personalities change how they play, not just how well: how tight they aim before letting go, how
+// far off they are, how long they take over the next throw. set so each wins its share at each level
+typedef struct { float tol, err, think; } StyleK;
+static const StyleK STYLE_K[ST_COUNT][3] = {
+    [ST_SHARP] = {{0.67f, 0.5f, 0.68f}, {0.63f, 0.45f, 0.59f}, {0.52f, 0.28f, 0.33f}},
+    [ST_RAPID] = {{1.42f, 1.48f, 0.81f}, {1.28f, 1.15f, 0.6f}, {1.4f, 1.41f, 0.77f}},
+    [ST_GOLD] = {{1.01f, 1.2f, 1.18f}, {1.08f, 1.38f, 1.4f}, {1.14f, 1.58f, 1.66f}},
+    [ST_STEADY] = {{0.95f, 0.84f, 0.98f}, {1.04f, 1.04f, 1.29f}, {1.09f, 1.17f, 1.49f}},
+};
+
 typedef struct {
     Rng rng;
     const Skill* k;
@@ -1870,6 +1880,8 @@ static bool coco_collide(Coco* c, V3 p) {
     for (int i = 0; i < MAX_TGT; i++) {
         Target* t = &s_tgt[i];
         if (!tgt_hittable(t)) continue;
+        // no penalty for a pufferfish that only happened to be on the way to something else
+        if (t->kind == TK_PUFFER && !c->ballistic && c->t < c->dur * 0.8f && c->aim_id != t->id) continue;
         if (v3_dist(p, t->pos) < t->r + COCO_R * 0.7f) {
             coco_hit_target(c, t, p);
             return true;
@@ -1932,6 +1944,9 @@ static void update_cocos(void) {
             }
         } else {
             float g = 8 * c->arc / (c->dur * c->dur);
+            // a miss falls away along the middle seat's line. keeping the thrower's sideways speed let
+            // the outer seats sweep a wider strip behind the target and win more often
+            c->vel.x = approach(c->vel.x, c->p.x / c->dur, 30.0f);
             for (int s = 0; s < 2 && !done; s++) {
                 c->vel.y -= g * DT * 0.5f;
                 c->pos = v3_add(c->pos, v3_scale(c->vel, DT * 0.5f));
@@ -2191,7 +2206,9 @@ static float br(Brain* b, float lo, float hi) { return rng_range(&b->rng, lo, hi
 static void brain_init(int i, int skill, int style, u32 seed) {
     Brain* b = &s_ai[i];
     memset(b, 0, sizeof *b);
-    b->rng.s = seed * 2654435761u + 977u * (u32)(i + 1) + 1;
+    // neighbouring seeds give an xorshift the same first moves: scramble them apart
+    b->rng.s = (seed * 2654435761u + 1) ^ ((u32)(i + 1) * 3266489917u);
+    for (int k = 0; k < 8; k++) rng_u32(&b->rng);
     b->k = &SKILLS[clampi(skill, 0, 2)];
     b->style = style;
     b->x = b->ox = b->gx = b->pgx = s_pl[i].x;
@@ -2201,16 +2218,12 @@ static void brain_init(int i, int skill, int style, u32 seed) {
     b->ph = br(b, 0, 50);
     b->wait = br(b, 0.15f, 0.5f);
     b->react = b->k->react + br(b, 0, 0.18f);
-    // personalities change how they play, not just how well
     b->tol_k = b->err_k = b->think_k = 1;
-    if (s_pl[i].human) style = -1;
-    switch (style) {
-        case ST_SHARP: b->tol_k = 0.7f; b->err_k = 0.62f; b->think_k = 0.9f; break;
-        case ST_RAPID: b->tol_k = 1.2f; b->err_k = 0.92f; b->think_k = 0.55f; break;
-        case ST_GOLD: b->think_k = 1.1f; b->err_k = 1.25f; break;
-        case ST_STEADY: b->err_k = 0.95f; b->think_k = 1.15f; break;
-        default: break;
-    }
+    if (s_pl[i].human) return;
+    const StyleK* sk = &STYLE_K[style][clampi(skill, 0, 2)];
+    b->tol_k = sk->tol;
+    b->err_k = sk->err;
+    b->think_k = sk->think;
 }
 
 // where the tracked target is now, after dt, and how it is moving
@@ -2235,7 +2248,7 @@ static bool brain_track(Brain* b, float dt, V3* now, V3* fut, V3* vel) {
 static float style_value(const Brain* b, const Player* P, float value, bool gold, bool mover, bool stone) {
     switch (b->style) {
         case ST_SHARP: return powf(value, 1.2f) * 0.6f * (mover ? 1.1f : 1.0f);
-        case ST_RAPID: return sqrtf(value) * 3.2f;
+        case ST_RAPID: return powf(value, 0.85f) * 1.5f;
         case ST_GOLD: return value * (gold ? 1.6f : stone ? 1.2f : 1.0f);
         default: return value * (P->mult >= 2 && mover ? 0.4f : 1.0f);
     }
@@ -2283,7 +2296,7 @@ static void brain_choose(int i) {
         for (int c = 0; c < MAX_COCO; c++)
             if (s_coco[c].used && s_coco[c].aim_tgt == j && s_coco[c].aim_id == t->id && !s_coco[c].ballistic) contested++;
         float score = value * b->greed * goal_weight(t, -1) / (t_aim + base_t);
-        if (contested && b->style != ST_RAPID) score *= k->contest;
+        if (contested) score *= b->style == ST_RAPID ? 0.5f + 0.5f * k->contest : k->contest;
         score *= br(b, 0.75f, 1.25f);
         if (score > best) {
             best = score;
@@ -2397,7 +2410,8 @@ static void brain_update(int i) {
             b->wait = br(b, k->think_lo, k->think_hi) * b->think_k;
         }
     } else if (b->tgt != -1) {
-        bool ready = P->cd <= (b->power ? 0.3f : 0.03f);
+        // rapid fire has the next one in the air the moment the arm is back
+        bool ready = P->cd <= (b->power ? 0.3f : b->style == ST_RAPID ? 0.12f : 0.03f);
         if (ready && b->power) {
             b->press = true;
             b->held_t = 0;
