@@ -186,10 +186,10 @@ static void lathe(Mtx xf, const float* r, const float* y, const GXColor* col, in
 
 // a hand-carved goblet drum: foot, slim waist, flared bowl, rope rings and diagonal lacing
 static void build_drum(void) {
-    static const float R[] = {0.118f, 0.124f, 0.118f, 0.086f, 0.066f, 0.064f, 0.078f, 0.112f, 0.138f, 0.150f, 0.153f, 0.150f};
-    static const float Y[] = {0.000f, 0.016f, 0.034f, 0.080f, 0.140f, 0.170f, 0.205f, 0.262f, 0.318f, 0.356f, 0.372f, DRUM_H - 0.004f};
+    static const float R[] = {0.118f, 0.124f, 0.118f, 0.086f, 0.066f, 0.064f, 0.078f, 0.112f, 0.138f, 0.150f, 0.153f, 0.151f, 0.138f};
+    static const float Y[] = {0.000f, 0.016f, 0.034f, 0.080f, 0.140f, 0.170f, 0.205f, 0.262f, 0.318f, 0.356f, 0.372f, DRUM_H + 0.003f, DRUM_H - 0.006f};
     GXColor wood = rgb(118, 66, 38), dark = rgb(84, 46, 28), band = rgb(140, 84, 48);
-    GXColor col[] = {dark, dark, wood, wood, band, wood, wood, wood, wood, dark, rgb(222, 204, 168), rgb(222, 204, 168)};
+    GXColor col[] = {dark, dark, wood, wood, band, wood, wood, wood, wood, dark, rgb(222, 204, 168), rgb(222, 204, 168), rgb(222, 204, 168)};
     mb_begin(0);
     lathe(NULL, R, Y, col, ARRAY_LEN(R), 22);
     // rope: a ring under the head and one round the waist, joined by crossing cords
@@ -229,11 +229,13 @@ static void build_drum(void) {
     // the skin, separate so it can flash and ripple on a hit
     mb_begin(0);
     const int S = 28;
-    u16 cen = mb_vert_uv(v3(0, DRUM_H, 0), v3(0, 1, 0), WHITE, 0.5f, 0.5f);
+    // it glows through from the fire's side, so it is lit as if it leaned that way
+    V3 up = v3_norm(v3(0, 1, 0.5f));
+    u16 cen = mb_vert_uv(v3(0, DRUM_H, 0), up, WHITE, 0.5f, 0.5f);
     u16 ring[28];
     for (int i = 0; i < S; i++) {
         float a = i * TAU_F / S;
-        ring[i] = mb_vert_uv(v3(cosf(a) * HEAD_R, DRUM_H, -sinf(a) * HEAD_R), v3(0, 1, 0), WHITE, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
+        ring[i] = mb_vert_uv(v3(cosf(a) * HEAD_R, DRUM_H, -sinf(a) * HEAD_R), up, WHITE, 0.5f + 0.5f * cosf(a), 0.5f + 0.5f * sinf(a));
     }
     for (int i = 0; i < S; i++) mb_tri(cen, ring[i], ring[(i + 1) % S]);
     s_m_head = mb_end(0);
