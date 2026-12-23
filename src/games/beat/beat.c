@@ -265,7 +265,7 @@ static void judge(int i, int k, int grade, float err) {
         P->solo_notes++;
         if (grade == G_PERFECT) P->solo_perfect++;
     }
-    if (n->uni >= 0) unison_note(n->uni, grade != G_MISS);
+    if (n->uni >= 0 && P->scoring) unison_note(n->uni, grade != G_MISS);
     if (!P->scoring) {
         if (grade == G_MISS) brain_missed(&P->brain);
         return;
@@ -300,7 +300,7 @@ static void skip_until(float to) {
         for (int k = P->next; k < B.nn[i] && B.note[i][k].beat < to + w; k++) {
             if (P->judged[k]) continue;
             P->judged[k] = 2;
-            if (B.note[i][k].uni >= 0) unison_note(B.note[i][k].uni, true);
+            if (B.note[i][k].uni >= 0 && P->scoring) unison_note(B.note[i][k].uni, true);
             s_skipped++;
         }
         P->rolling = false;
@@ -840,8 +840,10 @@ static void calib_finish(bool keep) {
 }
 
 static int calib_pad(void) {
+    const Player* who = &B.pl[B.cal_seat];
+    if (who->human && !who->autop) return who->pad;
     for (int i = 0; i < B.n; i++)
-        if (B.pl[i].human) return B.pl[i].pad;
+        if (B.pl[i].human && !B.pl[i].autop) return B.pl[i].pad;
     return -1;
 }
 
@@ -905,7 +907,7 @@ static void calib_update(void) {
 static bool calib_requested(void) {
     if (B.phase == PH_WAIT || B.phase == PH_STAGE || (B.phase == PH_PLAY && B.beat < B.ch.lead_in * 4 - beat_approach() - 1)) {
         for (int i = 0; i < B.n; i++)
-            if (B.pl[i].human && !B.pl[i].autop && (g_pad[B.pl[i].pad].down & BTN_1)) return true;
+            if (B.pl[i].human && !B.pl[i].autop && (g_pad[B.pl[i].pad].down & BTN_1)) { B.cal_seat = i; return true; }
     }
     return false;
 }

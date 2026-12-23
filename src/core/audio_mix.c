@@ -66,6 +66,7 @@ typedef struct {
 typedef struct {
     const AudSong* song;
     int id, active;
+    int32_t run;               // which music_play started it
     double tick, base;
     uint32_t ev;
     float gain, gain_target, gain_step;
@@ -94,7 +95,7 @@ static uint32_t s_rng = 0x2545f491u;
 // each aud_render call publishes one beat anchor (frame span -> beat span of the current track).
 // the main thread reads them without locks; a per-slot sequence count rejects torn reads
 #define NANCH 16
-typedef struct { volatile uint32_t seq; uint32_t f0, f1; float b0, b1; int32_t id; } Anchor;
+typedef struct { volatile uint32_t seq; uint32_t f0, f1; float b0, b1; int32_t run; } Anchor;
 static Anchor s_anch[NANCH];
 static volatile uint32_t s_anch_n;
 static volatile uint32_t s_frames;
@@ -106,8 +107,10 @@ static volatile float s_level;
 // producer-side state (main thread only)
 static int32_t s_next_handle = 1;
 static int s_cur_music = MUS_NONE;
+static int32_t s_cur_run;
 static volatile int s_music_ready, s_init_done;
 static int s_pend_mus = -1;               // a music_play that arrived before the songs existed
+static int32_t s_pend_run;
 static float* s_scratch;
 static volatile uint32_t s_render_count;
 static uint32_t s_burst_mark[SFX_COUNT];
@@ -539,16 +542,17 @@ static void player_fade(int pi, float secs) {
     p->gain_step = secs > 0.02f ? (float)BLK / (secs * AUD_RATE) * (p->gain > 0 ? p->gain : 1.0f) : 0.25f;
 }
 
-static void mus_play(int id) {
+static void mus_play(int id, int32_t run) {
     int cur = -1;
     for (int i = 0; i < 2; i++) if (s_pl[i].active && s_pl[i].gain_target > 0) cur = i;
-    if (cur >= 0 && s_pl[cur].id == id) return;
+    if (cur >= 0 && s_pl[cur].id == id) { s_pl[cur].run = run; return; }
     // reuse an idle slot, else the quieter fading one
     int slot = -1;
     for (int i = 0; i < 2 && slot < 0; i++) if (!s_pl[i].active) slot = i;
     if (slot < 0) slot = cur >= 0 ? 1 - cur : (s_pl[0].gain < s_pl[1].gain ? 0 : 1);
     if (cur >= 0) player_fade(cur, 0.8f);
     player_start(slot, id, cur >= 0 ? 0.15f : 0);
+    s_pl[slot].run = run;
     // a new track starts at its written tempo (a match-end speed-up must not leak into results)
     s_tempo = s_tempo_target = 1.0f;
     s_layer_t = 0;
@@ -703,8 +707,8 @@ static void process_commands(void) {
                 break;
             }
             case C_MUS_PLAY:
-                if (!s_music_ready) s_pend_mus = c.id;
-                else mus_play(c.id);
+                if (!s_music_ready) { s_pend_mus = c.id; s_pend_run = c.h; }
+                else mus_play(c.id, c.h);
                 break;
             case C_MUS_STOP:
                 s_pend_mus = -1;
@@ -939,14 +943,14 @@ void aud_render(int16_t* out, int frames) {
     s_prev_render_us = s_render_us;
     s_render_us = aud_platform_now_us();
     process_commands();
-    if (s_pend_mus >= 0 && s_music_ready) { mus_play(s_pend_mus); s_pend_mus = -1; }
+    if (s_pend_mus >= 0 && s_music_ready) { mus_play(s_pend_mus, s_pend_run); s_pend_mus = -1; }
     // commands only land here, so a new track always starts on an anchor boundary at beat 0
     int cp = cur_player();
     Anchor* a = &s_anch[s_anch_n % NANCH];
     a->seq++;
     __sync_synchronize();
     a->f0 = s_frames;
-    a->id = cp >= 0 ? s_pl[cp].id : -1;
+    a->run = cp >= 0 ? s_pl[cp].run : -1;
     a->b0 = cp >= 0 ? (float)(s_pl[cp].tick / AUD_PPQ) : 0;
     int done = 0;
     while (done + BLK <= frames) {
@@ -1092,8 +1096,8 @@ void aud_music_play(int id) {
     if (!s_inited) return;
     if (id < 0 || id >= MUS_COUNT) { aud_music_stop(0.5f); return; }
     if (id == s_cur_music) return;
-    Cmd c = {C_MUS_PLAY, (uint8_t)id, 0, 0, 0, 0, 0};
-    if (push(&c)) s_cur_music = id;
+    Cmd c = {C_MUS_PLAY, (uint8_t)id, 0, s_cur_run + 1, 0, 0, 0};
+    if (push(&c)) { s_cur_music = id; s_cur_run++; }
 }
 
 void aud_music_stop(float fade_seconds) {
@@ -1125,23 +1129,22 @@ int aud_music_current(void) { return s_cur_music; }
 uint32_t aud_frames_rendered(void) { return s_frames; }
 
 float aud_music_beats_at(uint32_t frame) {
-    int cur = s_cur_music;
-    if (!s_inited || cur < 0) return 0;
+    if (!s_inited || s_cur_music < 0) return 0;
     uint32_t n = s_anch_n;
     for (uint32_t k = 1; k < NANCH && k <= n; k++) {
         const Anchor* a = &s_anch[(n - k) % NANCH];
         uint32_t s0, f0, f1;
         float b0, b1;
-        int32_t id;
+        int32_t run;
         do {
             s0 = a->seq;
             __sync_synchronize();
-            f0 = a->f0; f1 = a->f1; b0 = a->b0; b1 = a->b1; id = a->id;
+            f0 = a->f0; f1 = a->f1; b0 = a->b0; b1 = a->b1; run = a->run;
             __sync_synchronize();
         } while ((s0 & 1) || s0 != a->seq);
         if ((int32_t)(frame - f0) < 0) continue;
-        // the frame belongs to the old track (or silence): the new one hasn't been heard yet
-        if (id != cur) return 0;
+        // the frame belongs to the old track, an earlier run of this one or silence: the new one hasn't been heard yet
+        if (run != s_cur_run) return 0;
         float b = b0 + (b1 - b0) * (float)(int32_t)(frame - f0) / (float)(f1 != f0 ? f1 - f0 : 1);
         return b > 0 ? b : 0;
     }

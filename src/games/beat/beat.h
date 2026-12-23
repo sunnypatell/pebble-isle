@@ -221,7 +221,7 @@ typedef struct {
     float cal_err[32];
     float cal_result;
     int cal_state;
-    int cal_runs;
+    int cal_runs, cal_seat;        // cal_seat: who asked for the timing setup
     // back from a pause: the song waits for three clicks
     bool count_in;
     float count_t;
