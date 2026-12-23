@@ -386,6 +386,22 @@ static void drops(int i, Raft* r, float dt) {
     }
 }
 
+// behind the falling water is rock: a crew the hole pulls back stays clear of it
+#define LEDGE_R 1.3f
+static void ledges(Raft* r, float dt) {
+    for (int k = 0; k < g_crs.ndrop; k++) {
+        float in = g_crs.drop[k].s + LEDGE_R - r->s;
+        if (in <= 0 || in > LEDGE_R) continue;
+        CSample c;
+        crs_sample(r->s, &c);
+        float up = minf(r->vx * c.tx + r->vz * c.tz, 0.0f), push = in * 10.0f * dt;
+        r->vx -= c.tx * up;
+        r->vz -= c.tz * up;
+        r->p.x += c.tx * push;
+        r->p.z += c.tz * push;
+    }
+}
+
 static void raft_step(int i, Raft* r, float dt) {
     r->bump_t += dt;
     r->scrape_t += dt;
@@ -434,6 +450,7 @@ static void raft_step(int i, Raft* r, float dt) {
         hit_rocks(i, r);
         hit_logs(i, r);
         hit_banks(i, r);
+        ledges(r, dt);
         gates(i, r);
         branches(i, r);
     }

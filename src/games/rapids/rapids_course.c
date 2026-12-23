@@ -69,7 +69,7 @@ static const CourseDef COURSES[N_COURSES] = {
       S(SEG_NARROWS, TH_CANYON, -1, 44, 0, 1), S(SEG_RUN, TH_CANYON, 1, 36, 0, 1), S(SEG_FINISH, TH_CANYON, 1, 34, 0, 0), END}},
     {"Thunder Steps", "Big drops, a dark cave and a wave train.", TIME_SUNSET, 68, 61, 55,
      {S(SEG_START, TH_FALLS, -1, 30, 0, 1), S(SEG_STAIRS, TH_STAIRS, 1, 66, 1.6f, 1), S(SEG_CAVE, TH_CAVE, -1, 56, 0, 0),
-      S(SEG_DROP, TH_STAIRS, 1, 34, 2.8f, 0), S(SEG_WAVES, TH_STAIRS, -1, 38, 0, 1), S(SEG_GARDEN, TH_STAIRS, 1, 40, 0, 1),
+      S(SEG_WAVES, TH_STAIRS, -1, 38, 0, 1), S(SEG_DROP, TH_STAIRS, 1, 34, 2.8f, 0), S(SEG_GARDEN, TH_STAIRS, 1, 40, 0, 1),
       S(SEG_DROP, TH_STAIRS, -1, 32, 2.0f, 1), S(SEG_FINISH, TH_STAIRS, 1, 34, 0, 0), END}},
     {"Lagoon Run", "Through the forest and out to the open lagoon.", TIME_GOLDEN, 76, 67, 62,
      {S(SEG_START, TH_FALLS, 1, 30, 0, 0), S(SEG_BEND, TH_FOREST, -1, 40, 70, 0), S(SEG_LOGS, TH_FOREST, 1, 46, 0, 0),
@@ -77,7 +77,7 @@ static const CourseDef COURSES[N_COURSES] = {
       S(SEG_GARDEN, TH_FOREST, -1, 40, 0, 2), S(SEG_POOL, TH_ESTUARY, 1, 30, 0, 1), S(SEG_ESTUARY, TH_ESTUARY, 1, 50, 0, 0), END}},
     {"Source to Sea", "The whole river, from the falls to the lagoon.", TIME_GOLDEN, 85, 76, 72,
      {S(SEG_START, TH_FALLS, 1, 30, 0, 0), S(SEG_NARROWS, TH_CANYON, -1, 40, 0, 0), S(SEG_DROP, TH_CANYON, 1, 32, 1.9f, 0),
-      S(SEG_CAVE, TH_CAVE, 1, 54, 0, 1), S(SEG_STAIRS, TH_STAIRS, -1, 66, 1.3f, 0), S(SEG_LOGS, TH_FOREST, 1, 44, 0, 1),
+      S(SEG_CAVE, TH_CAVE, 1, 54, 0, 1), S(SEG_LOGS, TH_FOREST, 1, 44, 0, 1), S(SEG_STAIRS, TH_STAIRS, -1, 66, 1.3f, 0),
       S(SEG_SPLIT, TH_FOREST, 1, 66, 0, 1), S(SEG_WAVES, TH_FOREST, -1, 32, 0, 0), S(SEG_BEND, TH_FOREST, 1, 42, 70, 0),
       S(SEG_ESTUARY, TH_ESTUARY, 1, 50, 0, 0), END}},
 };
