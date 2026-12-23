@@ -27,7 +27,7 @@ static bool over_head(int i, float half, bool hint, float* x, float* y) {
     float h = p->state == PS_DECK ? BB_RIDER_TOP + bb_deck_rise(p->pos) : 1.0f;
     if (!bb_project(v3(p->pos.x, maxf(p->pos.y, 0) + h, p->pos.z), x, y)) return false;
     *x = clampf(*x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
-    *y = clampf(*y, hint ? 140 : UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
+    *y = clampf(*y, hint ? 147 : UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);
     return true;
 }
 

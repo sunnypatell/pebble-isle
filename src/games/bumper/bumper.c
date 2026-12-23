@@ -865,7 +865,7 @@ static void draw(void) {
         float t = s_phase == PH_COUNT ? s_pt : 3.0f + s_go_t;
         int k = ((int)(t / 2.4f)) % 4;
         float a = smoothstep(0, 0.2f, fmodf(t, 2.4f)) * (1 - smoothstep(2.15f, 2.4f, fmodf(t, 2.4f)));
-        hud_hint_at(lines[k], a, 72);
+        hud_hint_at(lines[k], a, 80);
     }
 
     char buf[40], name[16];
