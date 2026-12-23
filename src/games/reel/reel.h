@@ -265,7 +265,7 @@ void hud_draw_play(void);
 void hud_draw_icon(float cx, float cy, float size, float t);
 
 // ---- reel.c (match flow helpers used across files)
-enum { PH_INTRO, PH_PLAY, PH_CLEAR, PH_FINISH, PH_TALLY, PH_DONE, PH_RETRY };
+enum { PH_INTRO, PH_PLAY, PH_CLEAR, PH_FINISH, PH_TALLY, PH_RETRY };
 #define LADDER_TRIES 3
 extern int g_phase;
 extern float g_pt;

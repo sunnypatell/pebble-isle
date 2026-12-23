@@ -864,7 +864,6 @@ static bool update(void) {
         }
         case PH_TALLY:
             if (g_pt >= TALLY_TIME) {
-                g_phase = PH_DONE;
                 if (test_active()) log_summary();
                 return true;
             }
