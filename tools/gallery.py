@@ -29,14 +29,14 @@ NO_DIGEST = "811c9dc5"                   # what a run of the menus logs
 # recording: (title, what to play, digest of the match the moments were chosen from, empty = not chosen yet)
 MATCHES = {
     "paint": ("Paint Panic", f"{FOUR} game=paint seed=12", "c81ac9c9"),
-    "bumper": ("Bumper Bay", f"{FOUR} game=bumper seed=1 botskill=2", "5cf4c9dc"),
-    "glide": ("Sky Hoops", f"{FOUR} game=glide seed=12", "3428487d"),
-    "rapids": ("River Run", f"{FOUR} game=rapids seed=12 variant=9 bot_skill=2", "5d75c2ad"),
-    "beat": ("Bonfire Beat", f"{FOUR} game=beat seed=12 variant=3", "b22cefbe"),
-    "toss": ("Tiki Toss", f"{FOUR} game=toss seed=12 bot_skill=2", "3eeb2844"),
+    "bumper": ("Bumper Bay", f"{FOUR} game=bumper seed=1 botskill=2", "81b96039"),
+    "glide": ("Sky Hoops", f"{FOUR} game=glide seed=12", "c1bd1c66"),
+    "rapids": ("River Run", f"{FOUR} game=rapids seed=12 variant=9 bot_skill=2", "2ef65bad"),
+    "beat": ("Bonfire Beat", f"{FOUR} game=beat seed=12 variant=3", "53921e48"),
+    "toss": ("Tiki Toss", f"{FOUR} game=toss seed=12 bot_skill=2", "f048fb28"),
     "puck": ("Pier Puck", f"{FOUR} game=puck seed=12 bot_skill=2", "b2e6c6d3"),
     "skiff": ("Harbor Havoc", f"{TWO} game=skiff seed=3 bot_skill=2", "feec6ca0"),
-    "bocce": ("Beach Bocce", f"{TWO} game=bocce seed=12 variant=1 bot_skill=2", "edcd9541"),
+    "bocce": ("Beach Bocce", f"{TWO} game=bocce seed=12 variant=1 bot_skill=2", "df54e8e2"),
     "reel": ("Reel Deal", f"{FOUR} game=reel seed=12 variant=1 bot_skill=2", "16e11674"),
     "spot": ("Spot On!", f"{FOUR} game=spot seed=12 bot_skill=1", "10a88f46"),
     "studio": ("Peb Studio", "mode=studio studio_demo=1", NO_DIGEST),
@@ -49,8 +49,8 @@ MATCHES = {
 
 # picture: the second to cut
 SHOTS = {
-    "paint": 72.3, "bumper": 66.6, "glide": 68.8, "rapids": 15.45, "beat": 54.2, "toss": 57.2,
-    "puck": 42.2, "skiff": 27.0, "bocce": 43.9, "reel": 45.2, "spot": 94.6, "studio": 34.6,
+    "paint": 74.1, "bumper": 95.1, "glide": 55.8, "rapids": 22.6, "beat": 35.3, "toss": 57.3,
+    "puck": 42.2, "skiff": 27.0, "bocce": 36.0, "reel": 45.2, "spot": 94.6, "studio": 34.6,
 }
 
 
