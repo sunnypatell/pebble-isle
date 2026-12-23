@@ -6,6 +6,7 @@
 // own test bot; this one stays hands-off until the results screen.
 #include "flow.h"
 #include "studio_ui.h"
+#include "../core/storage.h"
 
 #include <stdio.h>
 #include <stdlib.h>

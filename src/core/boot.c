@@ -10,6 +10,7 @@
 #include "mem.h"
 #include "pebs.h"
 #include "save.h"
+#include "storage.h"
 #include "test.h"
 #include "version.h"
 #include "world.h"

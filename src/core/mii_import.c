@@ -13,6 +13,7 @@
 #include "mii_import.h"
 #include "mem.h"
 #include "progress.h"
+#include "storage.h"
 #include "test.h"
 
 #include <stddef.h>

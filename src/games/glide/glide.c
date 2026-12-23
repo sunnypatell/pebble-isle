@@ -11,6 +11,7 @@
 #include "../../core/input.h"
 #include "../../core/mem.h"
 #include "../../core/progress.h"
+#include "../../core/storage.h"
 #include "../../core/test.h"
 
 #include <stdio.h>

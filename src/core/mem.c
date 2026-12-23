@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "mem.h"
 #include "common.h"
+#include "storage.h"
 #include "test.h"
 
 #include <malloc.h>

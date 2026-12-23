@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "save.h"
 #include "app.h"
+#include "storage.h"
 #include "test.h"
 
 #include <stddef.h>

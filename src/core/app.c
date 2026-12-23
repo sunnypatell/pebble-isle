@@ -5,6 +5,7 @@
 #include "draw2d.h"
 #include "fx.h"
 #include "input.h"
+#include "storage.h"
 #include "test.h"
 #include "world.h"
 
