@@ -169,7 +169,7 @@ static void draw(void) {
         ui_panel(x, yy, w, h, UI_R, a);
         d2_rect(x, yy, 5, h, ui_fade(UI_ACCENT, a));
         d2_rrect_grad(x + 26, yy + 26, 150, h - 52, 4, ui_fade(UI_ACCENT_LT, a), ui_fade(UI_ACCENT_DK, a));
-        if (e > 0.9f) ui_portrait(peb_owner(), FACE_HAPPY, x + 27, yy + h - 26 - 164, 148, 164, app_time());
+        if (e > 0.9f) peb_portrait(peb_owner(), FACE_HAPPY, x + 27, yy + h - 26 - 164, 148, 164, app_time());
         float tx = x + 200;
         ui_display("Welcome to Pebble Isle", tx, yy + 44, 30, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
         ui_wrap("Create your own Peb to play as, or jump straight in with the guest cast. You can make Pebs any time in Peb Studio.", tx, yy + 80, 16,

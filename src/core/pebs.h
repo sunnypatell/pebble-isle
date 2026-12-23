@@ -86,8 +86,11 @@ float peb_hip_height(const Peb* p);   // the origin of PebPose.hand_at, above th
 // for props held in it; near is where the character was drawn. false if it has not been drawn
 bool peb_hand_world(const Peb* p, V3 near, int hand, V3* out);
 GXColor peb_favorite_color(const Peb* p);
-// head-and-shoulders portrait in a ui rect (uses gfx_inset; call during 2d drawing)
+float peb_crown(const Peb* p);        // how far hair or hat reaches above the middle of the head, for framing
+// head and shoulders in a ui rect or a circle, with room for tall hair and hats. call during 2d
+// drawing; the 3d camera stays as it was
 void peb_portrait(const Peb* p, PebFace face, float x, float y, float w, float h, float t);
+void peb_portrait_round(const Peb* p, PebFace face, float cx, float cy, float r, float t);
 
 // random cpu names
 const char* peb_random_name(u32 seed);

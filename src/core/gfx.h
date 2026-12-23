@@ -161,6 +161,7 @@ void gfx_post(void);   // engine hook: d2_begin and gfx_frame_end call it
 // 3d inside a ui rectangle (portraits, previews). clears depth there, sets the
 // viewport; set a camera, draw, then call gfx_inset_end to go back to 2d
 void gfx_inset_begin(float x, float y, float w, float h);
+void gfx_inset_round(float cx, float cy, float r);   // the same, nothing shows outside the circle
 void gfx_inset_end(void);
 
 // ---- textures ----

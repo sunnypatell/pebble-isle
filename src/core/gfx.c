@@ -1591,29 +1591,46 @@ void gfx_post(void) {
 
 void d2_begin(void);
 
-void gfx_inset_begin(float x, float y, float w, float h) {
+static void inset_open(float x, float y, float w, float h, bool round) {
     gfx_viewport(x, y, w, h);
     float sx = g_rmode->fbWidth / UI_W, sy = g_rmode->efbHeight / UI_H;
-    // depth range pinned to 1 so a quad resets z to far in this rect only
-    GX_SetViewport(x * sx, y * sy, w * sx, h * sy, 1.0f, 1.0f);
     Mtx44 ortho;
     guOrtho(ortho, 0, 1, 0, 1, 0, 1);
     GX_LoadProjectionMtx(ortho, GX_ORTHOGRAPHIC);
     setup_direct_tex(&g_tex_white);
     GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
     GX_SetColorUpdate(GX_FALSE);
-    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
-    vtx(v3(0, 0, -0.5f), WHITE, 0, 0);
-    vtx(v3(1, 0, -0.5f), WHITE, 1, 0);
-    vtx(v3(1, 1, -0.5f), WHITE, 1, 1);
-    vtx(v3(0, 1, -0.5f), WHITE, 0, 1);
-    GX_End();
+    // a pinned depth range resets z in this rect only: a round one goes near first, then its disc far
+    if (round) GX_SetViewport(x * sx, y * sy, w * sx, h * sy, 0.0f, 0.0f);
+    for (int k = round ? 0 : 1; k < 2; k++) {
+        if (k) GX_SetViewport(x * sx, y * sy, w * sx, h * sy, 1.0f, 1.0f);
+        if (k && round) {
+            enum { SEG = 32 };
+            GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT1, SEG + 2);
+            vtx(v3(0.5f, 0.5f, -0.5f), WHITE, 0, 0);
+            for (int i = 0; i <= SEG; i++) {
+                float a = TAU_F * (i % SEG) / SEG;
+                vtx(v3(0.5f + 0.5f * sinf(a), 0.5f + 0.5f * cosf(a), -0.5f), WHITE, 0, 0);
+            }
+            GX_End();
+            break;
+        }
+        GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+        vtx(v3(0, 0, -0.5f), WHITE, 0, 0);
+        vtx(v3(1, 0, -0.5f), WHITE, 1, 0);
+        vtx(v3(1, 1, -0.5f), WHITE, 1, 1);
+        vtx(v3(0, 1, -0.5f), WHITE, 0, 1);
+        GX_End();
+    }
     GX_SetColorUpdate(GX_TRUE);
     gfx_viewport(x, y, w, h);
     gfx_depth(true, true);
     gfx_cull(GX_CULL_BACK);
     gfx_blend(BLEND_OFF);
 }
+
+void gfx_inset_begin(float x, float y, float w, float h) { inset_open(x, y, w, h, false); }
+void gfx_inset_round(float cx, float cy, float r) { inset_open(cx - r, cy - r, r * 2, r * 2, true); }
 
 void gfx_inset_end(void) {
     gfx_viewport_full();

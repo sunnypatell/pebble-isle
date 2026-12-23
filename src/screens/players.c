@@ -427,7 +427,7 @@ static void draw_slot(int i, float name_size) {
             PebFace face = (human && (jt < 1.0f || ct < 0.8f)) ? FACE_HAPPY : FACE_AUTO;
             // the portrait is square: as big as the stage allows, centered in it
             float sq = minf(pw, ph);
-            ui_portrait(p, face, px + (pw - sq) * 0.5f + slide, py + (ph - sq), sq, sq, app_time() + i * 1.7f);
+            peb_portrait(p, face, px + (pw - sq) * 0.5f + slide, py + (ph - sq), sq, sq, app_time() + i * 1.7f);
         }
     }
     // name plate

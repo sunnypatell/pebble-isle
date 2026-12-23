@@ -216,7 +216,7 @@ static void full_body(const Peb* p, float x, float y, float w, float h, float ya
     gfx_inset_begin(x, y, w, h);
     Build b;
     peb_build(p, &b);
-    float top = b.head_y + ui_crown(p) * b.head_s, half = maxf(top * 0.5f + 0.055f, 0.27f * h / maxf(w, 1)), mid = top * 0.5f;
+    float top = b.head_y + peb_crown(p) * b.head_s, half = maxf(top * 0.5f + 0.055f, 0.27f * h / maxf(w, 1)), mid = top * 0.5f;
     Camera c = {{0, mid + 0.14f, half / tanf(13 * PI_F / 180.0f)}, {0, mid, 0}, {0, 1, 0}, 26, 0.1f, 30};
     gfx_camera(&c);
     light();
@@ -829,7 +829,7 @@ static bool person(int id, const Grid* g, int k, const Peb* p, const char* name,
     float foot = line ? 44 : 28, pw = w - 8, ph = h - foot - 4;
     GXColor fav = peb_favorite_color(p);
     d2_rrect_grad(x + 4, y + 4, pw, ph, 3, color_lerp(ui_lighten(fav, 0.35f), rgb(170, 184, 204), 0.15f), color_lerp(ui_darken(fav, 0.12f), rgb(120, 136, 160), 0.2f));
-    ui_portrait(p, st.hot > 0.5f ? FACE_HAPPY : FACE_AUTO, x + 4, y + 4, pw, ph, s_t + k * 0.7f);
+    peb_portrait(p, st.hot > 0.5f ? FACE_HAPPY : FACE_AUTO, x + 4, y + 4, pw, ph, s_t + k * 0.7f);
     ui_display(name, x + w * 0.5f, y + h - (line ? 31 : 14), size, ALIGN_CENTER, UI_INK, NO_OUTLINE);
     if (line) text_draw(line, x + w * 0.5f, y + h - 13, 13, ALIGN_CENTER, UI_INK_SOFT, NO_OUTLINE);
     su_tile_end(x, y, w, h, &st, chosen, 0);
