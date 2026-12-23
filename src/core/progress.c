@@ -71,6 +71,12 @@ int progress_target(const char* id, Medal m) {
 }
 
 void progress_catch_up(void) {
+    // v1.0.0 also kept the points of a won match here: a solo run is always whole stages of 200
+    for (int i = 0; i < RECORD_MAX; i++)
+        if (!strcmp(g_save.record_id[i], "bumper") && g_save.record[i] % 200 > 0) {
+            test_log("progress: bumper record %d was no solo run", (int)g_save.record[i]);
+            g_save.record[i] = -1;
+        }
     for (int i = 0; i < ARRAY_LEN(TARGETS); i++) {
         int rec = save_record(TARGETS[i].id), m = 3;
         while (m >= 0 && (TARGETS[i].target[m] < 0 || rec < TARGETS[i].target[m])) m--;
