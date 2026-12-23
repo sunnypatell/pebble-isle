@@ -70,6 +70,17 @@ int progress_target(const char* id, Medal m) {
     return (t && m >= MEDAL_BRONZE) ? t->target[m - 1] : -1;
 }
 
+void progress_catch_up(void) {
+    for (int i = 0; i < ARRAY_LEN(TARGETS); i++) {
+        int rec = save_record(TARGETS[i].id), m = 3;
+        while (m >= 0 && (TARGETS[i].target[m] < 0 || rec < TARGETS[i].target[m])) m--;
+        int slot = m < 0 ? -1 : medal_slot(TARGETS[i].id, true);
+        if (slot < 0 || g_save.medal[slot] > m) continue;
+        test_log("progress: %s record %d now earns medal %d", TARGETS[i].id, rec, m + 1);
+        g_save.medal[slot] = (u8)(m + 1);
+    }
+}
+
 static const u8* cost_table(UnlockKind k, int* n) {
     switch (k) {
         case UNLOCK_HAT: *n = PEB_HATS; return HAT_COST;

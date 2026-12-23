@@ -23,6 +23,9 @@ int   progress_target(const char* game_id, Medal m);
 // once per finished match, before the save: updates the medals, returns the best new human one or MEDAL_NONE
 Medal progress_report(const GameDef* g, const MatchSetup* s, const MatchResult* r);
 
+// after a load: a target may have moved since the save was written, and a record that reaches it now counts
+void  progress_catch_up(void);
+
 // studio unlocks. kind is one of the categories below; locked items show a lock and their star cost
 typedef enum { UNLOCK_HAT, UNLOCK_HAIR, UNLOCK_OUTFIT, UNLOCK_EYES, UNLOCK_MOUTH, UNLOCK_KIND_COUNT } UnlockKind;
 int  progress_unlock_cost(UnlockKind kind, int index);   // stars needed, 0 = always available

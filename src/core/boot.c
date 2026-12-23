@@ -9,6 +9,7 @@
 #include "input.h"
 #include "mem.h"
 #include "pebs.h"
+#include "progress.h"
 #include "save.h"
 #include "storage.h"
 #include "test.h"
@@ -23,6 +24,7 @@ typedef struct { const char* name; void (*fn)(void); bool (*step)(void); int ms;
 
 static void load_save(void) {
     save_load();
+    progress_catch_up();
     input_rumble_enable(g_save.rumble);
     audio_set_volume(g_save.music_vol / 10.0f, g_save.sfx_vol / 10.0f);
 }
