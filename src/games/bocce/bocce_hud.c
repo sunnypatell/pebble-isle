@@ -75,6 +75,14 @@ static void dots(float x, float y, float t, GXColor c) {
     }
 }
 
+// a panel fades while the ring is set down behind it
+static float step_back(float x, float y, float w, float h) {
+    const Player* P = cur();
+    float rx, ry;
+    if (G.phase != PH_AIM || !gfx_project(cw(v3(P->aim.x, court_h(P->aim.x, P->aim.z), P->aim.z)), &rx, &ry)) return 1;
+    return lerpf(0.45f, 1, smoothstep(0, 34, maxf(maxf(x - rx, rx - (x + w)), maxf(y - ry, ry - (y + h)))));
+}
+
 static void draw_shot_panel(void) {
     if (G.phase != PH_AIM && G.phase != PH_WALK) return;
     Player* P = cur();
@@ -82,12 +90,7 @@ static void draw_shot_panel(void) {
     bool cpu = !P->human || P->autop;
     // a human's card sits above the line of controls
     float x = UI_SAFE_X + 6, w = 246, h = cpu ? 112 : 88, y = HUD_CHIPS_TOP - h - (cpu ? 14 : 56);
-    // it steps back for a ring set down behind it
-    float rx, ry;
-    if (G.phase == PH_AIM && gfx_project(cw(v3(P->aim.x, court_h(P->aim.x, P->aim.z), P->aim.z)), &rx, &ry)) {
-        float out = maxf(rx - (x + w), maxf(y - ry, ry - (y + h)));
-        a *= lerpf(0.45f, 1, smoothstep(0, 34, out));
-    }
+    a *= step_back(x, y, w, h);
     panel(x, y, w, h, a);
     // who is throwing, in their colour
     d2_skew_rect(x, y, 128, 22, 6, with_alpha(PLAYER_COLORS_DARK[G.turn], a));
@@ -399,7 +402,8 @@ void hud_draw_all(void) {
                         : cur()->swinging ? "Swing through, let go of [B]"
                         : G.jack_turn     ? "[PTR] Place the jack   [A] Hold to throw   [1] View"
                                           : "[PTR] Ring   [A] Hold to throw   [DPAD] Shot, curl   [1] View";
-        hud_hint(h, saturate(G.pt / 0.3f));
+        float w = hud_glyph_text_width(h, 18) + 44;
+        hud_hint(h, saturate(G.pt / 0.3f) * step_back(UI_W * 0.5f - w * 0.5f, HUD_CHIPS_TOP - 44, w, 34));
     }
     if (G.phase == PH_ROLL && G.pt > 0.4f && !G.ff) {
         bool any = false;

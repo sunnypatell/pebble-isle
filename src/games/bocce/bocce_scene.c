@@ -84,8 +84,8 @@ void aim_view_of(const Player* P, int view, View* v) {
     V3 spot = thrower_spot(P->aim.x);
     if (view == 1) {
         float bx = h.x * 0.85f + spot.x * 0.15f;
-        // a stage's nearer balls stay clear of the hint along the bottom
-        float d = G.ladder ? ladder_depth() : 0;
+        // nearer balls stay clear of the score chips, and so does the ring: the wetter the sand, the shorter it is laid
+        float d = maxf(G.ladder ? ladder_depth() : 0, lerpf(0.9f, 1.7f, smoothstep(0.4f, 1.2f, -h.x)));
         view_make(v, cw(v3(bx + 0.25f, 3.3f, h.z - 5.0f - 0.5f * d)), cw(v3(h.x, -0.05f, h.z + 0.6f - 0.8f * d)), 36);
         return;
     }
