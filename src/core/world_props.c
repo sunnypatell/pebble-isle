@@ -218,19 +218,7 @@ static void site_assign(const Mesh* m, u16 site) {
             for (int v = 0; v < m->nverts; v++) s_baked[i].site[v] = site;
 }
 
-// relight state for one pass over every baked mesh
-static struct {
-    V3 L;
-    float tr, tg, tb, lr, lg, lb;
-    float tab[33][3];   // shadow multipliers in 33 steps, so the per-vertex work is a lookup
-} s_bk;
-
-static void bake_begin(void) {
-    s_bk.L = v3_scale(v3_norm(g_wp.sun_dir), -1);
-    s_bk.tr = g_wp.terr_shadow.r / 255.0f; s_bk.tg = g_wp.terr_shadow.g / 255.0f; s_bk.tb = g_wp.terr_shadow.b / 255.0f;
-    s_bk.lr = g_wp.terr_lit.r / 255.0f; s_bk.lg = g_wp.terr_lit.g / 255.0f; s_bk.lb = g_wp.terr_lit.b / 255.0f;
-    for (int q = 0; q <= 32; q++) wsm_shade_rgb(q / 32.0f, s_bk.tab[q]);
-}
+static WLight s_light;   // for one pass over every baked mesh
 
 static void bake_range(Baked* b, int v0, int v1) {
     Mesh* m = b->m;
@@ -245,31 +233,27 @@ static void bake_range(Baked* b, int v0, int v1) {
         free(b->ref);
         b->ref = NULL;
     }
-    V3 L = s_bk.L;
     for (int v = v0; v < v1; v++) {
         const f32* n = &m->nrm[v * 3];
-        float ndl = n[0] * L.x + n[1] * L.y + n[2] * L.z;
         u16 st = b->site[v];
         float sh = st == 0xffff ? wsm_ground(m->pos[v * 3], m->pos[v * 3 + 2]) :
                    st & SITE_TOP ? lerpf(0.5f, 1, wsm_site_shade(st & ~SITE_TOP, 1e9f)) : wsm_site_shade(st, m->pos[v * 3 + 1]);
-        float k = smoothstep(-0.3f, 0.6f, ndl);
-        const float* sm = s_bk.tab[(int)(sh * 32 + 0.5f)];
-        float hi = (0.96f + 0.06f * k) * b->ao[v] * (1.0f / 255);
+        float l[3], ao = b->ao[v] * (1.0f / 255);
+        wsm_lit(&s_light, v3(n[0], n[1], n[2]), sh, l);
         u32 c = b->base[v];
         u8* p = &m->clr[v * 4];
-        p[0] = (u8)minf(((c >> 24) & 255) * lerpf(s_bk.tr, s_bk.lr, k) * hi * sm[0], 255);
-        p[1] = (u8)minf(((c >> 16) & 255) * lerpf(s_bk.tg, s_bk.lg, k) * hi * sm[1], 255);
-        p[2] = (u8)minf(((c >> 8) & 255) * lerpf(s_bk.tb, s_bk.lb, k) * hi * sm[2], 255);
+        p[0] = (u8)minf(((c >> 24) & 255) * l[0] * ao, 255);
+        p[1] = (u8)minf(((c >> 16) & 255) * l[1] * ao, 255);
+        p[2] = (u8)minf(((c >> 8) & 255) * l[2] * ao, 255);
     }
 }
 
 // tint for instanced foliage: how an upward-facing leaf is lit, dimmed by shadow at the crown
 static GXColor foliage_tint(int site) {
-    V3 L = v3_scale(v3_norm(g_wp.sun_dir), -1);
-    float k = smoothstep(-0.3f, 0.6f, L.y * 0.7f + 0.3f), sm[3] = {1, 1, 1};
-    if (site >= 0 && site != 0xffff) wsm_shade_rgb(wsm_site_shade(site, 1e9f), sm);
-    GXColor c = color_lerp(g_wp.terr_shadow, g_wp.terr_lit, k);
-    return rgb((u8)(c.r * sm[0]), (u8)(c.g * sm[1]), (u8)(c.b * sm[2]));
+    WLight w = wsm_light();
+    float l[3];
+    wsm_lit_k(&w, smoothstep(-0.3f, 0.6f, w.to_sun.y * 0.7f + 0.3f), 1, site >= 0 && site != 0xffff ? wsm_site_shade(site, 1e9f) : 1, l);
+    return rgb((u8)minf(l[0] * 255, 255), (u8)minf(l[1] * 255, 255), (u8)minf(l[2] * 255, 255));
 }
 
 // ---------------------------------------------------------------- registries
@@ -2119,7 +2103,7 @@ void wp_build(void) {
 static int s_bake_i, s_bake_v;
 bool wp_bake_step(void) {
     u64 t0 = gettime();
-    if (s_bake_i == 0 && s_bake_v == 0) bake_begin();
+    if (s_bake_i == 0 && s_bake_v == 0) s_light = wsm_light();
     while (s_bake_i < s_nbaked) {
         Baked* b = &s_baked[s_bake_i];
         int n = b->m->nverts, v1 = n < s_bake_v + 96 ? n : s_bake_v + 96;

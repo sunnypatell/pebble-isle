@@ -605,6 +605,15 @@ void wsm_shade_rgb(float sh, float* out) {
     for (int c = 0; c < 3; c++) out[c] = lerpf(k[c], 1, sh);
 }
 
+WLight wsm_light(void) {
+    WLight w = {.to_sun = v3_scale(v3_norm(g_wp.sun_dir), -1),
+                .lit = {g_wp.terr_lit.r / 255.0f, g_wp.terr_lit.g / 255.0f, g_wp.terr_lit.b / 255.0f},
+                .away = {g_wp.terr_shadow.r / 255.0f, g_wp.terr_shadow.g / 255.0f, g_wp.terr_shadow.b / 255.0f}};
+    shade_ratio(w.shade);
+    for (int c = 0; c < 3; c++) w.shade[c] *= w.lit[c];
+    return w;
+}
+
 void wsm_bake_reset(void) {
     free(s_bk.buf);
     s_bk.buf = NULL;

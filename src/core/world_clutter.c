@@ -1936,14 +1936,8 @@ static bool step_cells(void) {
 
 // ---------------------------------------------------------------- relight
 
-static float shadow_at(float x, float z) { return world_shade(x, z); }
-
-// same model as the baked props (world_props.c bake_mesh): wrapped sun term, cast shadow, palette tints
 static void relight(Cell* c) {
-    V3 L = v3_scale(nrm(g_wp.sun_dir), -1);
-    float tr = g_wp.terr_shadow.r / 255.0f, tg = g_wp.terr_shadow.g / 255.0f, tb = g_wp.terr_shadow.b / 255.0f;
-    float lr = g_wp.terr_lit.r / 255.0f, lg = g_wp.terr_lit.g / 255.0f, lb = g_wp.terr_lit.b / 255.0f;
-    float sk = g_wp.shadow_k;
+    WLight w = wsm_light();
     const float iq = 1.0f / (1 << POS_FRAC);
     float last_x = 1e9f, last_z = 1e9f, sh = 1;
     for (int v = 0; v < c->nv; v++) {
@@ -1955,15 +1949,13 @@ static void relight(Cell* c) {
         o[3] = (p[5] & F_CARD) ? 0 : 255;
         float x = c->org.x + c->pos[v * 3] * iq, z = c->org.z + c->pos[v * 3 + 2] * iq;
         // neighbouring vertices of one item share a shadow sample
-        if (fabsf(x - last_x) > 0.25f || fabsf(z - last_z) > 0.25f) { sh = shadow_at(x, z); last_x = x; last_z = z; }
+        if (fabsf(x - last_x) > 0.25f || fabsf(z - last_z) > 0.25f) { sh = world_shade(x, z); last_x = x; last_z = z; }
         float nx = (s8)p[0] * (1.0f / 127), nz = (s8)p[1] * (1.0f / 127), ny = fsqrt(maxf(0, 1 - nx * nx - nz * nz));
-        if (p[5] & 0x80) ny = -ny;
-        float ndl = nx * L.x + ny * L.y + nz * L.z;
-        float k = smoothstep(-0.3f, 0.6f, ndl) * (1 - sk * (1 - sh));
-        float ao = p[2] * (1.0f / 255), hi = (0.96f + 0.06f * k) * ao;
-        o[0] = (u8)clampf(br * lerpf(tr, lr, k) * hi, 0, 255);
-        o[1] = (u8)clampf(bg * lerpf(tg, lg, k) * hi, 0, 255);
-        o[2] = (u8)clampf(bb * lerpf(tb, lb, k) * hi, 0, 255);
+        float l[3], ao = p[2] * (1.0f / 255);
+        wsm_lit(&w, v3(nx, p[5] & 0x80 ? -ny : ny, nz), sh, l);
+        o[0] = (u8)minf(br * l[0] * ao, 255);
+        o[1] = (u8)minf(bg * l[1] * ao, 255);
+        o[2] = (u8)minf(bb * l[2] * ao, 255);
     }
     DCFlushRange(c->clr, c->nv * 4);
     c->lit = (s8)world_time();
