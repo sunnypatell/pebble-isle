@@ -32,7 +32,7 @@ Point to steer. Hold **A** to charge and release to dash, press **B** to brace, 
 
 ### Sky Hoops
 
-A hang glider race round the island. Fly through every hoop.
+A hang glider race around the island. Fly through every hoop.
 
 <img src="./assets/clips/glide.webp" alt="Sunny's red glider chases Rosa past the mountain and over the village, takes first place above the beach, and Rosa catches up again past the pier." width="720" height="405">
 
@@ -52,7 +52,7 @@ Point where the raft should head and stroke with **A** in a steady rhythm. **B**
 
 ### Bonfire Beat
 
-Drum round the fire and keep it burning.
+Drum around the fire and keep it burning.
 
 <img src="./assets/clips/beat.webp" alt="Four drummers stand round a bonfire at night. Sunny plays a solo in the spotlight, then the solo passes round the circle." width="720" height="405">
 
@@ -128,7 +128,7 @@ Everyone in the game is a Peb, and this is where you make yours.
 
 <img src="./assets/clips/studio.webp" alt="A Peb with short red hair gets a new haircut, black hair, a goatee and earrings, one click at a time." width="720" height="405">
 
-Pick a body, a face, hair and a name with the pointer and **A**. Drag the Peb to turn it round.
+Pick a body, a face, hair and a name with the pointer and **A**. Drag the Peb to turn it around.
 
 [Peb Studio, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/studio.mp4)
 

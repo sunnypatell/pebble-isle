@@ -52,7 +52,7 @@ Real matches, captured in Dolphin at three times a Wii's resolution. Player one 
 against CPU rivals. Each picture leads to a clip on the [gameplay page](docs/GAMEPLAY.md).
 
 <table>
-<tr><td width="50%"><a href="docs/GAMEPLAY.md#paint-panic"><img src="./docs/assets/shots/paint.jpg" alt="Paint Panic: four players splat the plaza red, blue, yellow and green, with Sunny in the lead on 33 percent." width="1280" height="720"></a><br><sub><b>Paint Panic</b></sub></td><td width="50%"><a href="docs/GAMEPLAY.md#bumper-bay"><img src="./docs/assets/shots/bumper.jpg" alt="Bumper Bay: a wave breaks right across the crumbling pontoon with Sunny, Rosa and Aiko still on it and Abe in the water." width="1280" height="720"></a><br><sub><b>Bumper Bay</b></sub></td></tr>
+<tr><td width="50%"><a href="docs/GAMEPLAY.md#paint-panic"><img src="./docs/assets/shots/paint.jpg" alt="Paint Panic: four players splat the plaza red, blue, yellow and green, with Sunny in the lead on 33 percent." width="1280" height="720"></a><br><sub><b>Paint Panic</b></sub></td><td width="50%"><a href="docs/GAMEPLAY.md#bumper-bay"><img src="./docs/assets/shots/bumper.jpg" alt="Bumper Bay: a wave breaks right across the crumbling raft with Sunny, Rosa and Aiko still on it and Abe in the water." width="1280" height="720"></a><br><sub><b>Bumper Bay</b></sub></td></tr>
 <tr><td width="50%"><a href="docs/GAMEPLAY.md#sky-hoops"><img src="./docs/assets/shots/glide.jpg" alt="Sky Hoops: Sunny's red glider and Rosa's blue one fly through the same golden hoop above the beach, with Sunny in first." width="1280" height="720"></a><br><sub><b>Sky Hoops</b></sub></td><td width="50%"><a href="docs/GAMEPLAY.md#river-run"><img src="./docs/assets/shots/rapids.jpg" alt="River Run: four inflatable rafts race down a red rock canyon, with Sunny leading the pack toward the next gate." width="1280" height="720"></a><br><sub><b>River Run</b></sub></td></tr>
 <tr><td width="50%"><a href="docs/GAMEPLAY.md#bonfire-beat"><img src="./docs/assets/shots/beat.jpg" alt="Bonfire Beat: four drummers ring a roaring bonfire at night while Sunny takes the solo." width="1280" height="720"></a><br><sub><b>Bonfire Beat</b></sub></td><td width="50%"><a href="docs/GAMEPLAY.md#tiki-toss"><img src="./docs/assets/shots/toss.jpg" alt="Tiki Toss: a golden jackpot tiki rises in the boardwalk gallery, with Sunny in the lead and four players aiming at once." width="1280" height="720"></a><br><sub><b>Tiki Toss</b></sub></td></tr>
 <tr><td width="50%"><a href="docs/GAMEPLAY.md#pier-puck"><img src="./docs/assets/shots/puck.jpg" alt="Pier Puck: a two-on-two game on a lacquered table at the end of the pier, watched by a crowd." width="1280" height="720"></a><br><sub><b>Pier Puck</b></sub></td><td width="50%"><a href="docs/GAMEPLAY.md#harbor-havoc"><img src="./docs/assets/shots/skiff.jpg" alt="Harbor Havoc: two motor skiffs duel with deck cannons inside a walled harbor at dusk." width="1280" height="720"></a><br><sub><b>Harbor Havoc</b></sub></td></tr>
@@ -98,24 +98,26 @@ ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock 
   Mii database you exported to an SD card or USB drive, or the console's own copy if the system allows it.
   Kana and hangul names are romanized. See [compatibility](docs/COMPATIBILITY.md) for every console,
   video mode and region the game supports.
-- **Party mode.** Three games or all eleven in a shuffled order, with placement points, standings between rounds
-  and a trophy ceremony.
+- **Party mode.** Three, six or all eleven games in a shuffled order, with standings that say who took the lead, a last
+  game that counts double and a champion nobody knows before the ceremony. Whoever turns up late takes over a CPU
+  between two games.
 - **A living island.** Strollers, swimmers, anglers and a market by a daily rhythm, boats and gulls, and a
-  crowd that gathers round your game to cheer, gasp and applaud. Your own Miis walk the island too.
-- **Made for the couch.** Pointer and A/B controls that also work with Dolphin's default mouse mapping,
-  16:9 and 4:3, 480p, and labels that never overlap when characters bunch up.
+  crowd that gathers around your game to cheer, gasp and applaud. Your own Miis walk the island too.
+- **Made for the couch.** A pointer that rests when your hand does, A/B controls that also work with Dolphin's
+  default mouse mapping, 16:9 and 4:3, 480p, and labels that never overlap when characters bunch up.
 - **Lit like a real place.** Characters and props throw their true outline onto the ground along the sun
   ray, glossy materials catch a sun-colored highlight, and bright sky, water and firelight glow, all
   within the console's fixed-function pipeline.
-- **Never silent.** A synthesized soundtrack, ambience beds for every part of the island by day and night,
-  surface-correct footsteps and a cue on every interaction.
+- **Never silent.** A synthesized soundtrack that counts you in, tightens with the match and ends on its own last
+  chord, with bells and coins in tune with it. Ambience for every part of the island by day and night, and a cue on
+  every interaction.
 - **Real hardware first.** Every automated test fails if a frame would exceed a conservative Wii budget
   for triangles, draw calls, CPU time or memory, and the game keeps full speed on 50 Hz PAL displays. What
   every scene should cost a console is [worked out below](#on-a-real-wii).
 - **A credits page worth visiting.** The end of the pier at night, reached from the main menu, with five secrets to
   find by pointing at things.
-- **Saves that survive.** Checksummed, written beside the old file and swapped in only when complete, with
-  an automatic backup that takes over when the save is damaged.
+- **Saves that survive.** Checksummed, written beside the old file and swapped in only when complete, with an
+  automatic backup that takes over when the save is damaged. One that can't be read is set aside, never overwritten.
 
 ## Play it
 
@@ -160,7 +162,7 @@ bash tools/play.sh                               # launch the build in your inst
 ```
 
 `play.sh` and the tests look for Dolphin in `%LOCALAPPDATA%\Programs\Dolphin-x64`. If yours is elsewhere, set
-`DOLPHIN` for `play.sh` and pass `--dolphin` to `dtest.py`, each with the full path of `Dolphin.exe`.
+`DOLPHIN` to the full path of `Dolphin.exe`.
 
 ## How it's tested
 

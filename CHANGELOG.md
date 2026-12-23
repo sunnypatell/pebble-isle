@@ -17,7 +17,11 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - peb studio: importing your miis, starting from one of the island's guests and deleting a peb can be reached from the
   menu, the import list pages through every mii instead of the first twelve, and all 13 outfits can be picked
 - when a remote drops out the others can play on with a cpu in that seat, and a spare remote can take it over
-- a solo run's card shows your best so far and what the next medal takes
+- a new player can join between two games: a remote without a seat takes over a cpu with [A], and keeps its character
+  and its party points
+- a party of six games, between three and all eleven, with the playing time next to the choice
+- every game says how it is won before it starts, with its own line for a solo run
+- a solo run is measured against your best and the next medal, before it and after it
 - docs/GAMEPLAY.md: every game in motion, with a short clip and a longer cut to watch
 - the readme says what every game should cost on a real console, and which of those numbers are measured
 
@@ -28,38 +32,51 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - the title beach is a group of friends spending the day instead of a row of people standing about
 - menus: one grid, one text size per row, titles that are sharp at any size, and [A] only ever acts on what is lit
 - medals are struck metal on ribbons, and every solo ladder words its result the same way
-- party: standings show game wins as well as points, and the ceremony has a new podium with a champion's cup and can be
-  hurried along
+- party: the last game counts double, the standings show game wins and say who took the lead, and the champion stays a
+  secret until the ceremony, which has a new podium with a cup and can be hurried along
+- everybody keeps their seat and their peb between games, parties and trips to the menu, and a peb just made is the one
+  its maker plays as
+- [A] plays a game again and [B] goes back to the others
+- the pointer: a third steadier when it rests, half the delay when it moves, and still there at the edge of the screen.
+  one shake counts once, and a soft one counts too
+- music: songs count the players in, tighten when a match does, turn up for the last stretch and end on their own last
+  chord. bells, coins and fanfares play in tune with them, and the sounds that repeat the most got more takes
 - rivals: the cpu personalities in each game win about as often as each other, no seat has an edge, and normal is a
-  fair fight
+  fair fight. they start on easy until you have a first medal
+- wording: every line in the game was read again; stages say what to do, and a match is made of rounds everywhere
 - a new launcher icon
 
 ### game by game
 
 - paint panic: the winner is whoever holds the most floor, the solo stages climb steadily, and the controls are taught
   beside the clock. paint runs right up to the stone, and rollers and bombs are held in the hands
-- bumper bay: a round nobody wins is played again, and fewer rounds reach sudden death. a raft of trimmed planks, spray
-  and foam that behave like water, and riders who hold on
+- bumper bay: a round nobody wins is played again, and fewer rounds reach sudden death. rivals on the
+  ring raft no longer walk into its hole, and the best is counted in stages. a raft of trimmed planks, spray and foam
+  that behave like water, and riders who hold on
 - tiki toss: a coconut in the air at the bell still counts, and failing a stage no longer pays better than clearing it.
-  a finished booth, coconuts that leave from the hand, and stages that run into each other without a cut
+  the flying fish stage asks for three. a finished booth, coconuts that leave from the hand, and stages that run into
+  each other without a cut
 - sky hoops: matches are four laps, rivals can be beaten, medal times are worth flying for, and stars stay collected.
   houses, the lighthouse and the rock arch are solid, the camera never loses a glider behind them, a bump right at a
   hoop is no longer a miss, and pilots fly in a harness with both hands on the bar
-- spot on: every question has one answer you can see, and a head count ends once everybody has guessed. people sit, ride
-  and dance on things that are really there, and the close-up always shows the guest who was found
+- spot on: every question has one answer you can see, a head count ends once everybody has guessed, and four players
+  race to four points, so a match always has a winner. people sit, ride and dance on things that are really there, and
+  the close-up always shows the guest who was found
 - harbor havoc: twenty missions that climb steadily, skippers who find their way round the harbor and use their mines,
   and a fitted stone quay
 - pier puck: every match goes to seven, rivals stop scoring own goals, each goal counts for whoever shot it, and the
   winning one is seen again. players hold the cue that moves their mallet, and a chalkboard keeps the score by name
-- beach bocce: a match takes a little over two minutes with no dead time between throws, and a tap calls a throw off
-  instead of dribbling the ball. the ring stays in sight wherever it is laid, and the score board clear of the balls
+- beach bocce: a match takes a little over two minutes with no dead time between throws, a tap calls a throw off
+  instead of dribbling the ball, and letting go counts where the picture showed the needle. the ring stays in sight
+  wherever it is laid, and the score board clear of the balls
 - reel deal: a gauge that says what to do, a lost fish that says why, and twelve requests that never hang on luck. a
   strike always answers the fish that bit, a catch hooked far off to the side always comes in, fish read as fish, and
   rods bend with the line
 - river run: a new stretch every time a group plays, gates that tell each crew whether they took them, and a ghost you
   can see. one river from near to far, wet stone, real ferns, and a camera that rises at a drop to keep crews in sight
-- bonfire beat: grades stand beside their drum and say what went wrong, a pause holds the song and counts back in, a
-  song restarted halfway begins at its first note, and guest drummers no longer decide the together bonus
+- bonfire beat: the drums learn how late each player's tv and hands are, and the ladder gives three tries. grades stand
+  beside their drum and say what went wrong, a pause holds the song and counts back in, a song restarted halfway begins
+  at its first note, and guest drummers no longer decide the together bonus
 
 ### fixed
 
@@ -69,6 +86,10 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - every power-on deals its own matches, guests and party order, where each evening used to repeat the last
 - saving never freezes a frame, the game says so when a card did not take the save, and the quit prompt says whether
   your progress is safe
+- a save that was cut off halfway is finished at the next start, one that can't be read is kept as `save.old` instead of
+  being replaced, and a file marked read-only can be saved over
+- sky hoops stages flown without a card count until you quit, and erasing all save data erases them too
+- a record that already reaches a target lowered since 1.0.0 gets its medal
 - quitting, reset, the power button, running out of memory and even a crash all lead back to the loader
 - usb drives that need a moment to start, or keep their fat32 partition behind another one, are found
 - the tv stays black until the game's first picture, where it used to show the last program's
@@ -101,7 +122,9 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 ### packaging and tools
 
 - the third-party notices now credit exactly what is linked: devkitPro's libdvm with fatfs, where 1.0.0 named libfat
+- the licence texts of every linked library are complete, and match the release that is linked
 - the launcher entry no longer asks for full hardware access
+- the same commit builds the same file on any day and any machine
 - `tools/gallery.py` and `tools/clips.py` play, record and cut every picture and clip in the readme and gameplay page
 
 ## [1.0.0] - 2026-12-04

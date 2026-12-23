@@ -53,9 +53,11 @@ hardware read are aligned to 32 bytes and may live in either memory region.
 
 Saves live in a `pebble` folder on the SD card, or on a USB drive when there is no card. A save
 is checksummed, written beside the old file and swapped in only once complete, and the previous
-file is kept as a backup. Writing happens in the background, so it never holds up a frame.
+file is kept as a backup. A swap cut off halfway is finished at the next start, and a save the game
+can't read is renamed to `save.old` instead of being replaced. Writing happens in the background, so
+it never holds up a frame.
 
-Without any storage the game still runs; progress is simply not kept, and the menu says so once.
+Without any storage the game still runs; progress counts until you quit, and the menu says so once.
 A card that is full, locked or pulled out is noticed too, and put to use again once it is back. A
 card that already holds somebody else's progress is left alone.
 
@@ -70,6 +72,9 @@ way. A Nunchuk is optional: in Harbor Havoc its stick steers and Z drops a mine.
 always a second way to do something the pointer and buttons can also do. A remote that drops
 mid-match pauses the game with a reconnect prompt, and a spare one can take over its seat. One that
 was never calibrated reads as being at rest instead of sending the game impossible values.
+
+The pointer is steadied by speed: it rests when the hand does and keeps up when it moves. It holds its
+place through moments when the remote can't see the sensor bar, and during a shake.
 
 ## Leaving the game
 
@@ -108,7 +113,8 @@ Dolphin is more permissive than a console, so these need one pass on real hardwa
 
 - reading the console's own Mii database from a Homebrew Channel app (if it is refused, the
   card path is the answer)
-- pointer feel, rumble strength and motion gestures with a real remote
+- pointer feel, rumble strength and motion gestures with a real remote (the suite plays with simulated
+  hands, steady to shaky, through the same decoder a real remote uses)
 - frame rate under load (the suite enforces a conservative budget instead, and the readme
   [estimates every scene](../README.md#on-a-real-wii))
 - picture on a real interlaced television, and overscan on an older set
