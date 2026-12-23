@@ -981,7 +981,7 @@ static void draw_tally(void) {
         d2_skew_rect(x, y, 190, 30, 8, with_alpha(all ? rgb(36, 116, 118) : rgb(30, 46, 78), a));
         text_font(FONT_DISPLAY);
         text_draw(all ? "HARBOR CLEARED" : "MISSIONS", x + 97, y + 15, 21, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
-        snprintf(buf, sizeof buf, "%d / %d", s_cleared, (int)N_MISSIONS);
+        snprintf(buf, sizeof buf, "%d of %d", s_cleared, (int)N_MISSIONS);
         text_draw(buf, x + w * 0.5f, y + 66, 46, ALIGN_CENTER, with_alpha(rgb(28, 32, 44), a), NO_OUTLINE);
         text_font(FONT_UI);
         for (int k = 0; k < (int)N_MISSIONS; k++)
@@ -1243,7 +1243,7 @@ static void icon(float cx, float cy, float size, float t) {
     d2_circle(cx + 30 * s, cy - 26 * s + bob, 6 * s, rgb(44, 44, 48));
 }
 
-static void format_missions(int score, char* out, int out_size) { snprintf(out, out_size, score == 1 ? "%d mission" : "%d missions", score); }
+static void format_missions(int score, char* out, int out_size) { snprintf(out, out_size, "%d of %d", score, (int)N_MISSIONS); }
 
 const GameDef game_skiff = {
     "skiff",
