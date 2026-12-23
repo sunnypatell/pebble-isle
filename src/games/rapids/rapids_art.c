@@ -850,8 +850,15 @@ void art_raft_pose(int i, int crew, PebPose* p) {
 static void raft_mtx(const Raft* r, Mtx m) {
     float flex = r->bump_t < 0.35f ? 0.07f * sinf(r->bump_t * 40.0f) * (1 - r->bump_t / 0.35f) : 0;
     if (r->splash_t < 0.4f) flex += 0.08f * sinf(r->splash_t * 30.0f) * (1 - r->splash_t / 0.4f);
+    // leans half way with the water and rises just enough that no crest cuts through the hull
+    CSample c;
+    crs_sample(r->s, &c);
+    float ds = sinf(r->yaw) * c.tx + cosf(r->yaw) * c.tz, dd = sinf(r->yaw) * c.tz - cosf(r->yaw) * c.tx;
+    float bow = crs_surface(r->s + ds, r->d + dd).y - r->p.y, stern = crs_surface(r->s - ds, r->d - dd).y - r->p.y;
+    float pitch = r->air ? 0 : clampf((stern - bow) * 0.25f, -0.25f, 0.25f);
+    float lift = r->air ? 0 : clampf(maxf(bow + pitch, stern - pitch) - 0.16f, 0, 0.5f);
     Mtx a, b;
-    mtx_trs_euler(a, v3(r->p.x, r->p.y - DRAFT, r->p.z), v3(r->pitch, r->yaw, r->roll), v3(1, 1, 1));
+    mtx_trs_euler(a, v3(r->p.x, r->p.y + lift - DRAFT, r->p.z), v3(pitch, r->yaw, 0), v3(1, 1, 1));
     mtx_trs_local(b, v3(0, 0, 0), v3(0, 0, 0), v3(1 + flex, 1 - flex * 0.6f, 1 - flex));
     mtx_mul(m, a, b);
 }

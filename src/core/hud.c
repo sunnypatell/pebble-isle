@@ -113,7 +113,7 @@ bool hud_countdown(float t) {
 // the clock carries the last ten seconds: it turns red, kicks on every second, the music speeds up,
 // a big number pops under it for the last five with a tick that climbs in pitch, and it shakes
 // for the final three
-void hud_timer(float sec) {
+static void timer(float sec, bool aside) {
     labels_roof(UI_W * 0.5f - 82, UI_W * 0.5f + 82, 70);
     if (sec < 0) sec = 0;
     int whole = (int)ceilf(sec);
@@ -155,11 +155,14 @@ void hud_timer(float sec) {
         float age = 1 - frac, pop = ease_out_back(saturate(age / 0.18f)), fadeo = (1 - smoothstep(0.55f, 0.95f, age)) * live;
         char n[4];
         snprintf(n, sizeof n, "%d", whole);
-        float ds = 78 * (0.7f + 0.3f * pop);
-        hud_digits(n, UI_W * 0.5f + 3, y + h + 56 + 3, ds, ALIGN_CENTER, rgba(0, 10, 30, (u8)(90 * fadeo)));
-        hud_digits(n, UI_W * 0.5f, y + h + 56, ds, ALIGN_CENTER, fade(whole <= 3 ? rgb(255, 96, 86) : WHITE, 0.92f * fadeo));
+        float nx = UI_W * 0.5f - (aside ? 105 : 0), ny = aside ? 56 : y + h + 56, ds = (aside ? 56 : 78) * (0.7f + 0.3f * pop);
+        hud_digits(n, nx + 3, ny + 3, ds, ALIGN_CENTER, rgba(0, 10, 30, (u8)((aside ? 190 : 90) * fadeo)));
+        hud_digits(n, nx, ny, ds, ALIGN_CENTER, fade(whole <= 3 ? rgb(255, 96, 86) : WHITE, 0.92f * fadeo));
     }
 }
+
+void hud_timer(float sec) { timer(sec, false); }
+void hud_timer_aside(float sec) { timer(sec, true); }
 
 // per-slot label kick + leader state
 static char s_label_last[MAX_PLAYERS][24];

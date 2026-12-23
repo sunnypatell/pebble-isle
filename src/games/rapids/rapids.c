@@ -1240,6 +1240,7 @@ static void draw_course_card(float a) {
 
 // a crew the camera cannot frame (round a bend, far behind) gets a marker at the screen edge
 static void draw_edge_markers(void) {
+    if (s_phase == PH_COUNT) return;   // the opening sweep passes over the crews
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];
         if (r->scoop_t > 0.15f || r->finished) continue;
@@ -1296,8 +1297,11 @@ static void draw_tags(void) {
         labels_add(i, x, maxf(y, UI_SAFE_Y + 104), buf, PLAYER_COLORS[i], WHITE, s_pl[i].human ? 2 : 1, tag_alpha(i));
     }
     float x, y, a;
-    if (s_solo && s_phase == PH_RACE && art_ghost_tag(&x, &y, &a))
-        labels_add(MAX_RAFTS, x, maxf(y, UI_SAFE_Y + 104), ghost_name(), rgb(92, 112, 138), WHITE, 0, 0.9f * a);
+    if (s_solo && s_phase == PH_RACE && art_ghost_tag(&x, &y, &a)) {
+        y = maxf(y, UI_SAFE_Y + 104);
+        if (y < UI_SAFE_Y + 222) x = minf(x, UI_W - UI_SAFE_X - 250);   // left of the medal panel
+        labels_add(MAX_RAFTS, x, y, ghost_name(), rgb(92, 112, 138), WHITE, 0, 0.9f * a);
+    }
     labels_draw();
     for (int i = 0; i < g_nraft; i++) {
         const Raft* r = &g_raft[i];

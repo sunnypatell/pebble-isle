@@ -839,7 +839,7 @@ static void draw(void) {
     bool hints = first && any_human && (s_phase == PH_COUNT || (s_phase == PH_PLAY && s_go_t < 9.0f));
 
     labels_begin();
-    if (s_phase != PH_VICTORY && s_phase != PH_FINISH && s_phase != PH_CARD) bb_draw_tags(cpu_tag, human_tag, hints);
+    if (s_phase != PH_VICTORY && s_phase != PH_FINISH && s_phase != PH_CARD) bb_draw_tags(cpu_tag, human_tag, hints, s_phase == PH_COUNT);
     bb_draw_callouts(hints);
     labels_draw();
     if (s_phase == PH_PLAY) bb_draw_wave_warning();
@@ -849,7 +849,7 @@ static void draw(void) {
         bb_hud_round_box(s_round, s_target, bb.sudden);
         if (bb.mode == MODE_LADDER) bb_hud_ladder_bar();
         if (s_phase == PH_PLAY && bb.sudden) bb_hud_sudden(bb.sudden_t);
-        else if (s_phase == PH_PLAY || s_phase == PH_COUNT) hud_timer(bb.round_len - bb.round_t);
+        else if (s_phase == PH_PLAY || s_phase == PH_COUNT) hud_timer_aside(bb.round_len - bb.round_t);
     }
 
     // score chips: wins in versus; who is still dry in the ladder

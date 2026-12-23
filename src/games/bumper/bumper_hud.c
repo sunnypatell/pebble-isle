@@ -38,11 +38,11 @@ void bb_draw_callouts(bool hint) {
         float x, y;
         if (!c->live || !over_head(i, text_width(c->text, 15) * 0.5f + 14, hint, &x, &y)) continue;
         float a = saturate(c->age / 0.08f) * (1 - smoothstep(0.85f, 1.2f, c->age));
-        labels_add(i, x, y - 10 * ease_out_cubic(saturate(c->age / 0.4f)), c->text, PLAYER_COLORS_DARK[i], WHITE, 3, a);
+        labels_add(i, x, maxf(y - 10 * ease_out_cubic(saturate(c->age / 0.4f)), hint ? 147 : 0), c->text, PLAYER_COLORS_DARK[i], WHITE, 3, a);
     }
 }
 
-void bb_draw_tags(float alpha_cpu, float alpha_human, bool hint) {
+void bb_draw_tags(float alpha_cpu, float alpha_human, bool hint, bool count) {
     for (int i = 0; i < bb.n; i++) {
         BbPlayer* p = &bb.pl[i];
         if (p->state == PS_UNDER || p->state == PS_FALL || bb.call[i].live) continue;
@@ -55,7 +55,10 @@ void bb_draw_tags(float alpha_cpu, float alpha_human, bool hint) {
         else if (human) snprintf(buf, sizeof buf, "P%d", i + 1);
         else snprintf(buf, sizeof buf, "%s", bb.setup.peb[i].name);
         float x, y;
-        if (over_head(i, text_width(buf, 15) * 0.5f + 14, hint, &x, &y)) labels_add(i, x, y, buf, PLAYER_COLORS[i], WHITE, human ? 2 : 1, a);
+        if (!over_head(i, text_width(buf, 15) * 0.5f + 14, hint, &x, &y)) continue;
+        // the countdown has the middle of the screen
+        if (count && x > UI_W * 0.5f - 125 && x < UI_W * 0.5f + 165 && fabsf(y - 15 - UI_H * 0.42f) < 78) continue;
+        labels_add(i, x, y, buf, PLAYER_COLORS[i], WHITE, human ? 2 : 1, a);
     }
 }
 
@@ -106,12 +109,12 @@ void bb_hud_round_box(int round, int target, bool sudden) {
 void bb_hud_sudden(float t) {
     float in = saturate(t / 0.12f), k = 1 + 0.45f * (1 - ease_out_cubic(saturate((t - 0.35f) / 0.35f)));
     float pulse = 0.5f + 0.5f * sinf(t * 8);
-    float w = 250 * k, h = 42 * k, x = UI_W * 0.5f - w * 0.5f - 5, y = 18;
+    float w = 250 * k, h = 42 * k, x = maxf(UI_W * 0.5f - w * 0.5f - 5, 198), y = 18;   // right of the round box
     d2_skew_shadow(x, y + 3, w, h, 10 * k, 0, 10, rgba(40, 0, 10, (u8)(70 * in)));
     d2_skew_rect(x, y, w, h, 10 * k, with_alpha(color_lerp(rgb(206, 44, 52), rgb(236, 72, 66), pulse), in));
     if (t < 0.5f) d2_skew_rect(x, y, w, h, 10 * k, with_alpha(WHITE, in * (1 - smoothstep(0.1f, 0.5f, t))));
     text_font(FONT_DISPLAY);
-    text_draw("SUDDEN DEATH", UI_W * 0.5f, y + h * 0.5f + 1, 29 * k, ALIGN_CENTER, with_alpha(WHITE, in), NO_OUTLINE);
+    text_draw("SUDDEN DEATH", x + w * 0.5f + 5, y + h * 0.5f + 1, 29 * k, ALIGN_CENTER, with_alpha(WHITE, in), NO_OUTLINE);
     text_font(FONT_UI);
 }
 

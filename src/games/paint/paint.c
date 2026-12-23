@@ -1853,7 +1853,7 @@ static void draw_hud(void) {
             if (best >= 0.5f && G.pct[i] >= best - (G.phase == PH_PLAY ? 0.05f : 0.001f)) mask |= 1 << i;
         }
         hud_scores(&G.setup, labels, mask);
-        hud_timer(G.phase == PH_COUNT ? G.match_time : G.time_left);
+        hud_timer_aside(G.phase == PH_COUNT ? G.match_time : G.time_left);
         if (G.ladder) draw_ladder_hud();
         if (G.count_t < 4.2f) hud_countdown(G.count_t);
         bool any_human = false;

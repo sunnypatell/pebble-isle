@@ -16,6 +16,7 @@ void hud_reset(void);                   // a new match: forget the last countdow
 bool hud_countdown(float t);
 // clock pill at the top center; pulses red and ticks in the last seconds, stands still while the time does
 void hud_timer(float seconds_left);
+void hud_timer_aside(float seconds_left);   // the last five seconds count beside the clock, off the callouts
 // the chips' band: keep characters and callouts above HUD_CHIPS_TOP so the chips never hide them
 #define HUD_CHIPS_H 50.0f
 #define HUD_CHIPS_TOP (UI_H - UI_SAFE_Y - 6.0f - HUD_CHIPS_H)
