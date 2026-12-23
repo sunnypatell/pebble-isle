@@ -24,7 +24,7 @@ static void upper(char* dst, int n, const char* s) {
 // ui position just over a player's head, kept where the score chips and the tv edge cannot hide it
 static bool over_head(int i, float half, float* x, float* y) {
     const BbPlayer* p = &bb.pl[i];
-    float h = p->state == PS_DECK ? BB_RIDER_TOP : 1.0f;
+    float h = p->state == PS_DECK ? BB_RIDER_TOP + bb_deck_rise(p->pos) : 1.0f;
     if (!bb_project(v3(p->pos.x, maxf(p->pos.y, 0) + h, p->pos.z), x, y)) return false;
     *x = clampf(*x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half);
     *y = clampf(*y, UI_SAFE_Y + 52, HUD_CHIPS_TOP - 6);

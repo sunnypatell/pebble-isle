@@ -237,6 +237,7 @@ void bb_camera_update(float dt, int focus_slot, int mode);
 bool bb_pick(float ux, float uy, float plane_y, V3* out);
 bool bb_project(V3 bay_pos, float* ux, float* uy);
 V3 bb_world(V3 bay);
+float bb_deck_rise(V3 at);     // how far the deck stands above its rest height there
 
 // hud (bumper_hud.c)
 void bb_draw_callouts(void);

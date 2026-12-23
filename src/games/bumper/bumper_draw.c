@@ -34,7 +34,7 @@ static const GXColor TEAK_DK = {120, 92, 66, 255};
 static const GXColor SEAM = {62, 48, 38, 255};
 static const GXColor BEAM = {140, 108, 78, 255};
 static const GXColor FLOAT_HI = {236, 238, 240, 255};
-static const GXColor FLOAT_LO = {176, 186, 196, 255};
+static const GXColor FLOAT_LO = {52, 84, 100, 255};
 static const GXColor RUBBER = {46, 50, 56, 255};
 static const GXColor ACCENT = {41, 182, 236, 255};
 static const GXColor NAVY = {28, 44, 78, 255};
@@ -719,9 +719,12 @@ static void raft_matrix(void) {
     } else {
         mtx_identity(r);
     }
-    mtx_trs(t, v3(bb.C.x, bb.C.y + bb.bob * 0.4f, bb.C.z), 0, v3(1, 1, 1));
+    // the low side stays on the water: a hard lean lifts the raft instead of drowning its rim
+    mtx_trs(t, v3(bb.C.x, bb.C.y + bb.bob * 0.4f + maxf(0, BB_RAFT_R * ang - 0.2f), bb.C.z), 0, v3(1, 1, 1));
     mtx_mul(s_raft, t, r);
 }
+
+float bb_deck_rise(V3 at) { return mtx_apply(s_raft, v3(at.x, BB_DECK_Y, at.z)).y - bb.C.y - BB_DECK_Y; }
 
 static void raft_local(Mtx out, V3 pos, float yaw, V3 scale) {
     Mtx l;

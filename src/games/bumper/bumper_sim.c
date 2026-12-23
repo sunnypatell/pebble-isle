@@ -1226,11 +1226,11 @@ void bb_hazards_update(float dt, bool live) {
 
     V3 w = v3(0, 0, 0);
     for (int i = 0; i < bb.n; i++)
-        if (bb.pl[i].state == PS_DECK) w = v3_add(w, v3_scale(flat(bb.pl[i].pos), mass_of(&bb.pl[i]) * 0.006f));
+        if (bb.pl[i].state == PS_DECK) w = v3_add(w, v3_scale(flat(bb.pl[i].pos), mass_of(&bb.pl[i]) * 0.004f));
     if (bb.ball.state == 2) w = v3_add(w, v3_scale(flat(bb.ball.pos), 0.003f));
-    w = clamp_len(w, 0.07f);
+    w = clamp_len(w, 0.045f);
     bb.tilt_v = v3_add(bb.tilt_v, v3_scale(v3_sub(v3_scale(v3_sub(w, bb.tilt), 26.0f), v3_scale(bb.tilt_v, 3.2f)), dt));
-    bb.tilt = clamp_len(v3_add(bb.tilt, v3_scale(bb.tilt_v, dt)), 0.16f);
+    bb.tilt = clamp_len(v3_add(bb.tilt, v3_scale(bb.tilt_v, dt)), 0.07f);
     bb.bob_v += (-bb.bob * 30.0f - bb.bob_v * 3.5f) * dt;
     bb.bob += bb.bob_v * dt;
 }
