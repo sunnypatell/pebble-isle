@@ -18,28 +18,43 @@ jobs:
   build:
     name: build
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     container:
       image: devkitpro/devkitppc@sha256:04bab308c032848c1ca5a09c02b4aaa4d505efd7996aab05b9a4eb15231b2868
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: the tag, the game, the changelog and the notes name one version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(sed -n 's/^#define PI_VERSION *"\(.*\)"$/\1/p' src/core/version.h)"
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$TAG" = "v$version" ] || fail "the tag is $TAG, src/core/version.h says $version"
+          grep -qF "## [$version]" CHANGELOG.md || fail "CHANGELOG.md has no section for $version"
+          grep -qF "$version" .github/release-notes.md || fail ".github/release-notes.md never mentions $version"
       - name: date the build by its commit, so anyone can build the same file
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           date="$(git log -1 --format=%ct)"
           echo "SOURCE_DATE_EPOCH=$date" >> "$GITHUB_ENV"
-      - run: make -j"$(nproc)" PI_GIT="${GITHUB_SHA::7}"
+      - name: build pebble-isle.dol (warnings are errors)
+        run: make -j"$(nproc)" WERROR=1 PI_GIT="${GITHUB_SHA::7}"
+      - name: package the homebrew channel app
+        run: python3 tools/package.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dol
-          path: build/pebble-isle.dol
+          name: package
+          path: build/dist/pebble-isle.zip
           if-no-files-found: error
 
+  # the only job that may write to the repository: it builds nothing and only calls gh
   publish:
-    name: package and publish
+    name: publish
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -48,13 +63,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dol
-          path: build
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: package the homebrew channel app
-        run: python tools/package.py
+          name: package
+          path: build/dist
       - name: publish the release
         env:
           GH_TOKEN: ${{ github.token }}
