@@ -21,7 +21,7 @@ the game itself runs identically. The colors of the original model are cosmetic.
 The game uses whatever mode the console reports and lays its interface out in a fixed virtual
 space, so every mode shows the same picture.
 
-| Mode | Handling | Automated |
+| Mode | Handling | Tested |
 | :--- | :--- | :---: |
 | 480i (composite, the default) | native | yes |
 | 480p (component) | native | yes |
@@ -35,7 +35,7 @@ fails the suite.
 
 ## Regions
 
-| Region | Notes | Automated |
+| Region | Notes | Tested |
 | :--- | :--- | :---: |
 | North America, Europe | no special handling | yes |
 | Japan | Mii names in kana are shown in romaji, because the game's typefaces are Latin | yes |
