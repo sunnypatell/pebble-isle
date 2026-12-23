@@ -922,6 +922,8 @@ static void camera_for_frame(Camera* c) {
         for (int i = 0; i < g_nang; i++) if (reel_place(i) == 1) w = w < 0 ? i : g_nang;
         if (!g_ladder && g_nang > 1 && w < g_nang) {
             float in = ease_in_out(saturate((g_pt - 1.5f) / 1.2f)), x = g_ang[w].at.x, lean = x < PIER_CX ? 0.7f : -0.7f;
+            // from the middle, a lamp of the far rail would grow out of the head of whoever stands at the end
+            if (fabsf(x - PIER_CX) > 3.5f) lean *= -0.45f;
             eye = v3_lerp(eye, v3(x + lean, 3.0f, 47.7f), in);
             tgt = v3_lerp(tgt, v3(x, 2.25f, 44.0f), in);
         }

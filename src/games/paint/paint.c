@@ -1321,7 +1321,7 @@ static void end_of_play(void) {
 
 static bool update(void) {
     G.flash_t = maxf(0, G.flash_t - DT);
-    if (G.hitpause > 0) { G.hitpause--; catch_presses(); return false; }
+    if (G.hitpause > 0) { G.hitpause--; catch_presses(); grid_upload(); return false; }
     G.phase_t += DT;
     G.banner_t += DT;
     G.burst_hint = maxf(0, G.burst_hint - DT);

@@ -557,7 +557,6 @@ void gl_draw_icon(float cx, float cy, float size, float t) {
     float s = size * 0.5f;
     float bob = sinf(t * 2.0f) * s * 0.04f;
     d2_rrect_grad(cx - s, cy - s, s * 2, s * 2, s * 0.18f, rgb(92, 176, 236), rgb(30, 110, 190));
-    d2_rect_grad(cx - s * 0.9f, cy + s * 0.45f, s * 1.8f, s * 0.42f, rgba(255, 255, 255, 0), rgba(255, 255, 255, 50));
     float rx = cx + s * 0.18f, ry = cy - s * 0.04f;
     d2_ring(rx, ry, s * 0.56f, s * 0.07f, 0, TAU_F, rgb(255, 204, 80));
     d2_ring(rx, ry, s * 0.62f, s * 0.03f, 0, TAU_F, rgba(255, 220, 140, 120));

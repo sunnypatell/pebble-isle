@@ -1110,6 +1110,7 @@ static void draw_ground_marks(void) {
     for (int i = 0; i < bb.n; i++) {
         BbPlayer* p = &bb.pl[i];
         if (p->state != PS_DECK) continue;
+        if (i == bb.cele_slot && p->edge_d < 1.1f) continue;   // no deck under the whole ring
         GXColor col = PLAYER_COLORS[i];
         V3 at = v3(p->pos.x, BB_DECK_Y + 0.02f, p->pos.z);
         bool win = bb_in_power_window(p), late = p->held_t > BB_CHARGE_T + BB_POWER_WIN;
