@@ -217,7 +217,7 @@ static void draw_tension(int i, float cx, float cy, float a) {
     d2_circle(cx, cy - 2, r + 9 * sc, rgba(14, 20, 34, (u8)(165 * a)));
     d2_ring(cx, cy - 2, r + 9 * sc, 2, -PI_F * 0.5f, PI_F * 0.5f, with_alpha(PLAYER_COLORS[i], a));
     // zones: slack, the working band, strain, and red where the line goes
-    float flash = A->tension > 0.85f ? 0.6f + 0.4f * sinf(g_time * 30) : 1;
+    float flash = A->tension > 0.85f ? 0.6f + 0.4f * sinf(g_time * 15) : 1;
     gauge_arc(cx, cy, r, th, 0, 0.09f, rgba(120, 150, 190, (u8)(170 * a)));
     gauge_arc(cx, cy, r, th, 0.09f, 0.55f, rgba(96, 196, 120, (u8)(200 * a)));
     gauge_arc(cx, cy, r, th, 0.55f, 0.75f, rgba(236, 196, 74, (u8)(210 * a)));

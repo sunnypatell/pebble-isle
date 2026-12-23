@@ -1503,7 +1503,7 @@ static void draw_decals(void) {
     for (int k = 0; k < MAX_PICKUPS; k++) {
         const Pickup* pk = &G.pk[k];
         if (!pk->alive) continue;
-        float a = saturate(pk->t / 0.42f) * (pk->life - pk->t < 2 ? 0.5f + 0.5f * sinf(pk->t * 20) : 1);
+        float a = saturate(pk->t / 0.42f) * (pk->life - pk->t < 2 ? 0.5f + 0.5f * sinf(pk->t * 14) : 1);
         art_ground_disc(W(pk->x, 0.03f, pk->z), 1.0f, rgba(255, 250, 220, (u8)(120 * a)));
         art_ground_ring(W(pk->x, 0.03f, pk->z), 0.8f, 0.88f, 0, TAU_F, rgba(255, 255, 255, (u8)(200 * a)));
     }
@@ -1523,7 +1523,7 @@ static void draw_decals(void) {
             bool low = p->ink < BOMB_COST;
             float r = p->mega ? 0.75f : 0.5f;
             GXColor col = low ? rgba(255, 255, 255, 110) : with_alpha(PLAYER_COLORS[i], 0.95f);
-            if (p->empty_t > 0) col = rgba(255, 70, 70, (u8)(255 * (0.4f + 0.6f * sinf(p->empty_t * 40) * sinf(p->empty_t * 40))));
+            if (p->empty_t > 0) col = rgba(255, 70, 70, (u8)(255 * minf(1, 0.4f + 2 * p->empty_t)));
             art_ground_ring(c, r * 1.05f, r * 1.3f, 0, TAU_F, rgba(255, 255, 255, 110));
             art_ground_ring(c, r * 1.05f, r * 1.3f, 0, p->ink * TAU_F, col);
             for (int k = 0; k < 3; k++) {
