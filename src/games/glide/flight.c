@@ -769,7 +769,7 @@ static void collide(GlRacer* r, int i) {
 }
 
 static void fly(GlRacer* r, int i) {
-    if (r->freeze_t > 0) { r->freeze_t -= DT; r->prev = r->pos; return; }
+    if (r->freeze_t > 0) { r->freeze_t -= DT; return; }
     GlCtl* c = &r->ctl;
     bool want = c->boost && !r->finished && !g.no_boost;
     if (want && !r->boosting && r->boost_meter >= 0.1f) {
@@ -820,7 +820,6 @@ static void fly(GlRacer* r, int i) {
     V3 f = gl_racer_fwd(r);
     r->knock = v3_scale(r->knock, expf(-5.0f * DT));
     r->vel = v3_add(v3_add(v3_scale(f, r->speed), v3(0, r->vz, 0)), r->knock);
-    r->prev = r->pos;
     r->pos = v3_add(r->pos, v3_scale(r->vel, DT));
 
     // gentle magnet toward the next ring's axis on the final approach
@@ -939,7 +938,7 @@ void gl_update_places(void) {
     int n = g.n;
     for (int i = 0; i < n; i++) {
         GlRacer* r = &g.r[i];
-        if (r->finished) { r->progress = 1e6f - r->finish_time; continue; }
+        if (r->finished) { r->progress = 1e6f - r->finish_place; continue; }
         const GlRing* k = &gC.ring[r->next_ring];
         const GlRing* pk = &gC.ring[(r->next_ring + gC.nrings - 1) % gC.nrings];
         float seg = gl_wrap_s(k->s - pk->s);
@@ -1104,6 +1103,7 @@ void gl_race_step(void) {
         }
         fly(r, i);
         check_rings(r, i);
+        r->prev = r->pos;   // before the gliders push each other apart, so a push through a hoop counts
         stars_step(r, i);
         // wrong way: heading away from the next ring for a while
         if (!r->finished) {

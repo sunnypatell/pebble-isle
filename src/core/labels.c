@@ -105,7 +105,8 @@ void labels_draw(void) {
             }
         }
         float target = y - y0;
-        if (s_seen[l->id] + 1 != s_frame) { s_off[l->id] = target; s_side[l->id] = x1 - x; }   // first frame: no slide-in
+        // new on screen: no slide-in. in a split screen each view counts as a frame here
+        if (s_frame - s_seen[l->id] > MAX_PLAYERS) { s_off[l->id] = target; s_side[l->id] = x1 - x; }
         s_side[l->id] = approach(s_side[l->id], x1 - x, 16.0f);
         s_off[l->id] = approach(s_off[l->id], target, 16.0f);
         s_seen[l->id] = s_frame;

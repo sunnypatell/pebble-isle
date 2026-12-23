@@ -286,7 +286,7 @@ void gl_hud_view(int vi) {
             if (x < v->x + 36 || x > v->x + v->w - 36 || y < v->y + 34 || y > sb) a = 0;
             // the spectator's standings column owns the left edge
             if (g.nhumans == 0 && x < UI_SAFE_X + 196 * 0.85f + 36 && y > 136 && y < 150 + g.n * 26 + 20) a = 0;
-            if (a > 0.02f) labels_add(i, x, y, g.peb[i].name, with_alpha(PLAYER_COLORS_DARK[i], 0.9f), WHITE, g.setup.human[i] ? 2 : 1, a);
+            if (a > 0.02f) labels_add(vi * MAX_PLAYERS + i, x, y, g.peb[i].name, with_alpha(PLAYER_COLORS_DARK[i], 0.9f), WHITE, g.setup.human[i] ? 2 : 1, a);
         }
     labels_draw();
 
