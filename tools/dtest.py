@@ -24,7 +24,8 @@ try:
 except ImportError:
     Image = None
 
-DEFAULT_DOLPHIN = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Dolphin-x64/Dolphin.exe"
+DEFAULT_DOLPHIN = os.environ.get("DOLPHIN") or (
+    Path(os.environ["LOCALAPPDATA"]) / "Programs/Dolphin-x64/Dolphin.exe" if os.name == "nt" else "dolphin-emu")
 
 # machine-wide cap on concurrent dolphins: many parallel runs oversubscribe the cpu, emulation
 # slows below real time and runs time out for reasons unrelated to the code under test
@@ -210,7 +211,7 @@ def repeat_runs(a, name):
     digests, ok = [], True
     for k in range(1, a.repeat + 1):
         args = [sys.executable, __file__, a.dol, *a.script, "--name", f"{name}_r{k}", "--timeout", str(a.timeout),
-                "--aspect", a.aspect, "--out-root", a.out_root, *[x for c in a.config for x in ("--config", c)],
+                "--aspect", a.aspect, "--out-root", a.out_root, "--dolphin", a.dolphin, *[x for c in a.config for x in ("--config", c)],
                 *(["--mii-db", a.mii_db] if a.mii_db else []), *(["--mii-card", a.mii_card] if a.mii_card else [])]
         r = subprocess.run(args, capture_output=True, text=True)
         log = (Path(a.out_root) / f"{name}_r{k}" / "log.txt")
@@ -454,7 +455,7 @@ def main():
     ap.add_argument("--audio-dump", action="store_true", help="dump dsp audio to <out>/audio.wav")
     ap.add_argument("--video", type=int, default=0, metavar="N",
                     help="record the run as <out>/video.mp4 at N x internal resolution with its audio (footage)")
-    ap.add_argument("--dolphin", default=str(DEFAULT_DOLPHIN))
+    ap.add_argument("--dolphin", default=str(DEFAULT_DOLPHIN), help="its program file; DOLPHIN in the environment works too")
     ap.add_argument("--out-root", default="build/test")
     ap.add_argument("--visible", action="store_true", help="show the dolphin window instead of the hidden desktop")
     ap.add_argument("--keep-profile", action="store_true", help="keep the throwaway dolphin profile and raw sd folder")
@@ -472,6 +473,8 @@ def main():
     ap.add_argument("--hires-every", type=int, default=0, metavar="K",
                     help="with --hires: also keep every Kth dumped frame as hires/f<index>.png (filmstrips)")
     a = ap.parse_args()
+    if not shutil.which(a.dolphin):
+        ap.error(f"no dolphin at {a.dolphin}: set DOLPHIN or pass --dolphin with its program file")
     if a.hires and (a.repeat > 1 or Image is None):
         ap.error("--hires needs pillow and cannot be combined with --repeat")
 
