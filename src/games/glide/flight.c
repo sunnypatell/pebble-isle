@@ -932,6 +932,8 @@ static void drafting(void) {
 }
 
 void gl_update_places(void) {
+    // the order at the flag stands, whoever is still in the air
+    if (g.phase == PH_END) return;
     int n = g.n;
     for (int i = 0; i < n; i++) {
         GlRacer* r = &g.r[i];
