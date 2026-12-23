@@ -29,7 +29,7 @@ typedef struct {
     u8 ord[SCV * SCV], n[3];
     int done, tinted;                 // points moved for this tick, points with a recent colour
     u32 tick, tint_tick;
-    bool live;
+    bool live, clear;                 // clear = the bed shows through somewhere
 } SeaChunk;
 static SeaChunk s_ch[SCH * SCH];
 static u32 s_tick;                    // one per update of the sea
@@ -830,6 +830,7 @@ void ws_bake(void) {
     GXColor sh = g_wp.sea_shallow, dp = g_wp.sea_deep;
     for (int c = 0; c < SCH * SCH; c++) {
         SeaChunk* ch = &s_ch[c];
+        ch->clear = false;
         for (int j = 0; j < SCV; j++)
             for (int i = 0; i < SCV; i++) {
                 float d = ch->depth[j * SCV + i], rim = maxf(fabsf(grid_x(ch->i0 + i)), fabsf(grid_x(ch->j0 + j)));
@@ -848,6 +849,7 @@ void ws_bake(void) {
                 // the bed's colour goes into the water too, or it turns neon where a flat view hides the bed
                 GXColor bed = wt_floor_color(-maxf(d, 0));
                 bed.a = col.a;
+                ch->clear |= col.a < 255;
                 col = color_lerp(col, bed, (1 - col.a / 255.0f) * 0.5f);
                 // leaves room for a wave to brighten it
                 u32 base = ((u32)minf(col.r, 230) << 24) | ((u32)minf(col.g, 230) << 16) | ((u32)minf(col.b, 230) << 8) | col.a;
@@ -1057,6 +1059,7 @@ static float ripple_reach(float height) { return clampf(80 + height * 2.4f, 80, 
 #define GLINT_K 0.41f                 // ripple height (0..1) above which a facet catches the sun
 static GXColor s_glint;
 static float s_glint_k;
+static V3 s_sun_az;                   // where the sun stands, along the water
 
 // texture matrices every sea draw shares: two ripple layers, view depth and the direction to the sun
 static void sea_coords(float level) {
@@ -1079,6 +1082,7 @@ static void sea_coords(float level) {
     Mtx g = {{-mv[2][0] * C, -mv[2][1] * C, -mv[2][2] * C, -mv[2][3] * C}, {0, 0, 0, 0.5f}, {0, 0, 0, 1}};
     GX_LoadTexMtxImm(g, GX_TEXMTX4, GX_MTX2x4);
     V3 az = v3_norm(v3(-g_wp.sun_dir.x, 0, -g_wp.sun_dir.z)), sd = v3(-az.z, 0, az.x), e = cam->eye;
+    s_sun_az = az;
     float fe = -(e.x * az.x + e.z * az.z), le = -(e.x * sd.x + e.z * sd.z), S = 0.5f / SUN_S;
     Mtx sun = {{sd.x * S + az.x * 0.5f, 0, sd.z * S + az.z * 0.5f, le * S + fe * 0.5f},
                {az.x * SUN_T0, -1.0f / SUN_T, az.z * SUN_T0, h / SUN_T + fe * SUN_T0},
@@ -1112,55 +1116,87 @@ static void sky_stage(u8 st, u8 tc, u8 map, bool cover) {
     tev_alpha(st, cover ? GX_CA_TEXA : GX_CA_ZERO, GX_CA_KONST, GX_CA_APREV);
 }
 
-// vertex colour x two sliding ripple layers, the sky's reflection, then sun glints off the crests
-static void sea_material(void) {
+// does any of the box lie in the wedge the sun's path takes, before or behind the eye
+static bool in_sun_path(const WBox* b) {
+    if (!(s_glint.r | s_glint.g | s_glint.b)) return false;
+    V3 e = wr_eye();
+    int left = 0, right = 0;
+    for (int k = 0; k < 4; k++) {
+        float x = (k & 1 ? b->hi.x : b->lo.x) - e.x, z = (k & 2 ? b->hi.z : b->lo.z) - e.z;
+        float side = z * s_sun_az.x - x * s_sun_az.z, reach = SUN_S * fabsf(x * s_sun_az.x + z * s_sun_az.z);
+        left += side < -reach;
+        right += side > reach;
+    }
+    return left < 4 && right < 4;
+}
+
+// vertex colour x two sliding ripple layers, the sky's reflection, then sun glints off the crests.
+// clear water and the sun's path cost passes of their own, so only the parts that have them pay
+static void sea_material(bool clear, bool sun) {
+    u8 n = 3, st = GX_TEVSTAGE0;
     chan_vertex();
-    GX_SetNumTexGens(5);
     GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX0);
     GX_SetTexCoordGen(GX_TEXCOORD1, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX1);
     GX_SetTexCoordGen(GX_TEXCOORD2, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX2);
-    GX_SetTexCoordGen(GX_TEXCOORD3, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX3);
-    GX_SetTexCoordGen(GX_TEXCOORD4, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX4);
     tex_bind(&s_ripple, GX_TEXMAP0);
     tex_bind(&s_depth_tex, GX_TEXMAP1);
-    tex_bind(&s_sunpath, GX_TEXMAP2);
-    tex_bind(&s_cover_tex, GX_TEXMAP3);
-    GX_SetNumTevStages(8);
-    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
-    tev_in(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
-    tev_out(GX_TEVSTAGE0, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVREG2);
-    tev_alpha(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
-    GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD1, GX_TEXMAP0, GX_COLORNULL);
-    tev_in(GX_TEVSTAGE1, GX_CC_C2, GX_CC_TEXC, GX_CC_HALF, GX_CC_ZERO);
-    tev_out(GX_TEVSTAGE1, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVREG2);
-    tev_alpha(GX_TEVSTAGE1, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
-    // the clearer the water, the calmer it lies
-    GX_SetTevOrder(GX_TEVSTAGE2, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    tev_in(GX_TEVSTAGE2, GX_CC_HALF, GX_CC_C2, GX_CC_RASA, GX_CC_ZERO);
-    tev_out(GX_TEVSTAGE2, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVREG2);
-    tev_alpha(GX_TEVSTAGE2, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
-    GX_SetTevOrder(GX_TEVSTAGE3, GX_TEXCOORD2, GX_TEXMAP1, GX_COLORNULL);
-    tev_in(GX_TEVSTAGE3, GX_CC_HALF, GX_CC_C2, GX_CC_TEXA, GX_CC_ZERO);
-    tev_out(GX_TEVSTAGE3, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVREG2);
-    tev_alpha(GX_TEVSTAGE3, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
-    GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORD4, GX_TEXMAP3, GX_COLOR0A0);
-    tev_in(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_RASC, GX_CC_C2, GX_CC_ZERO);
-    tev_out(GX_TEVSTAGE4, GX_TB_ZERO, GX_CS_SCALE_2, true, GX_TEVPREV);
-    GX_SetTevKAlphaSel(GX_TEVSTAGE4, GX_TEV_KASEL_1);
-    tev_alpha(GX_TEVSTAGE4, GX_CA_TEXA, GX_CA_KONST, GX_CA_RASA);
-    sky_stage(GX_TEVSTAGE5, GX_TEXCOORD2, GX_TEXMAP1, true);
-    // (ripple - threshold) x 4 in the sun's colour: the threshold rides in as a negative constant
-    GX_SetTevKColor(GX_KCOLOR1, s_glint);
-    GX_SetTevColorS10(GX_TEVREG0, (GXColorS10){(s16)(-GLINT_K * s_glint.r), (s16)(-GLINT_K * s_glint.g), (s16)(-GLINT_K * s_glint.b), 0});
-    GX_SetTevKColorSel(GX_TEVSTAGE6, GX_TEV_KCSEL_K1);
-    GX_SetTevOrder(GX_TEVSTAGE6, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
-    tev_in(GX_TEVSTAGE6, GX_CC_ZERO, GX_CC_KONST, GX_CC_C2, GX_CC_C0);
-    tev_out(GX_TEVSTAGE6, GX_TB_ZERO, GX_CS_SCALE_4, true, GX_TEVREG1);
-    tev_alpha(GX_TEVSTAGE6, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
-    GX_SetTevOrder(GX_TEVSTAGE7, GX_TEXCOORD3, GX_TEXMAP2, GX_COLORNULL);
-    tev_in(GX_TEVSTAGE7, GX_CC_ZERO, GX_CC_C1, GX_CC_TEXC, GX_CC_CPREV);
-    tev_out(GX_TEVSTAGE7, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVPREV);
-    tev_alpha(GX_TEVSTAGE7, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+    GX_SetTevOrder(st, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
+    tev_in(st, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+    tev_out(st, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVREG2);
+    tev_alpha(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+    st++;
+    GX_SetTevOrder(st, GX_TEXCOORD1, GX_TEXMAP0, GX_COLORNULL);
+    tev_in(st, GX_CC_C2, GX_CC_TEXC, GX_CC_HALF, GX_CC_ZERO);
+    tev_out(st, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVREG2);
+    tev_alpha(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+    st++;
+    if (clear) {
+        // the clearer the water, the calmer it lies
+        GX_SetTevOrder(st, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+        tev_in(st, GX_CC_HALF, GX_CC_C2, GX_CC_RASA, GX_CC_ZERO);
+        tev_out(st, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVREG2);
+        tev_alpha(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+        st++;
+    }
+    GX_SetTevOrder(st, GX_TEXCOORD2, GX_TEXMAP1, GX_COLORNULL);
+    tev_in(st, GX_CC_HALF, GX_CC_C2, GX_CC_TEXA, GX_CC_ZERO);
+    tev_out(st, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVREG2);
+    tev_alpha(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO);
+    st++;
+    tev_in(st, GX_CC_ZERO, GX_CC_RASC, GX_CC_C2, GX_CC_ZERO);
+    tev_out(st, GX_TB_ZERO, GX_CS_SCALE_2, true, GX_TEVPREV);
+    if (clear) {
+        GX_SetTexCoordGen(GX_TEXCOORD0 + n, GX_TG_MTX2x4, GX_TG_POS, GX_TEXMTX4);
+        tex_bind(&s_cover_tex, GX_TEXMAP3);
+        GX_SetTevOrder(st, GX_TEXCOORD0 + n++, GX_TEXMAP3, GX_COLOR0A0);
+        GX_SetTevKAlphaSel(st, GX_TEV_KASEL_1);
+        tev_alpha(st, GX_CA_TEXA, GX_CA_KONST, GX_CA_RASA);
+    } else {
+        GX_SetTevOrder(st, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+        tev_alpha(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    }
+    st++;
+    sky_stage(st++, GX_TEXCOORD2, GX_TEXMAP1, true);
+    if (sun) {
+        // (ripple - threshold) x 4 in the sun's colour: the threshold rides in as a negative constant
+        GX_SetTexCoordGen(GX_TEXCOORD0 + n, GX_TG_MTX3x4, GX_TG_POS, GX_TEXMTX3);
+        tex_bind(&s_sunpath, GX_TEXMAP2);
+        GX_SetTevKColor(GX_KCOLOR1, s_glint);
+        GX_SetTevColorS10(GX_TEVREG0, (GXColorS10){(s16)(-GLINT_K * s_glint.r), (s16)(-GLINT_K * s_glint.g), (s16)(-GLINT_K * s_glint.b), 0});
+        GX_SetTevKColorSel(st, GX_TEV_KCSEL_K1);
+        GX_SetTevOrder(st, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+        tev_in(st, GX_CC_ZERO, GX_CC_KONST, GX_CC_C2, GX_CC_C0);
+        tev_out(st, GX_TB_ZERO, GX_CS_SCALE_4, true, GX_TEVREG1);
+        tev_alpha(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+        st++;
+        GX_SetTevOrder(st, GX_TEXCOORD0 + n++, GX_TEXMAP2, GX_COLORNULL);
+        tev_in(st, GX_CC_ZERO, GX_CC_C1, GX_CC_TEXC, GX_CC_CPREV);
+        tev_out(st, GX_TB_ZERO, GX_CS_SCALE_1, true, GX_TEVPREV);
+        tev_alpha(st, GX_CA_ZERO, GX_CA_ZERO, GX_CA_APREV);
+        st++;
+    }
+    GX_SetNumTexGens(n);
+    GX_SetNumTevStages(st - GX_TEVSTAGE0);
 }
 
 // the same surface where no ripple is left to see: colour, sky and the sun path at its average
@@ -1341,7 +1377,7 @@ void ws_draw(float level) {
     sea_coords(level);
     // where ripples can still be seen past the detailed patch, the far band wears them too
     bool near_edge = SEA_EXT - maxf(fabsf(eye.x), fabsf(eye.z)) < ripple_reach(eye.y - level);
-    if (near_edge) sea_material();
+    if (near_edge) sea_material(false, true);
     else sea_material_far();
     wr_load_model(model);
     for (int side = 0; side < 4; side++) {
@@ -1354,23 +1390,34 @@ void ws_draw(float level) {
         wr_count_tris(fr->ntris);
         wr_stat(WS_SEA, fr);
     }
-    if (!near_edge) sea_material();
     gfx_blend(BLEND_ALPHA);
-    wr_load_model(model);
+    u8 kind[SCH * SCH];
     for (int c = 0; c < SCH * SCH; c++) {
-        SeaChunk* ch = &s_ch[c];
-        WBox b = at_level(ch->box, level);
-        if (!ch->live || !wr_box_visible(&b)) continue;
-        float cd = wr_box_dist(&b);
-        static const float S1[3] = {36, 22, 8}, S2[3] = {110, 70, 26};
-        int dt = wr_detail(), l = cd > S2[dt] ? 2 : cd > S1[dt] ? 1 : 0;
-        Mesh* m = l ? ch->lod[l - 1] : ch->m;
-        move_chunk(ch, c, l);
-        wr_bind(m, m->pos, m->clr);
-        GX_CallDispList(m->dl, m->dl_size);
-        wr_count_tris(m->ntris);
-        wr_stat(WS_SEA, m);
+        WBox b = at_level(s_ch[c].box, level);
+        kind[c] = !s_ch[c].live || !wr_box_visible(&b) ? 0xff : s_ch[c].clear | (in_sun_path(&b) ? 2 : 0);
     }
+    for (int k = 0; k < 4; k++) {
+        bool set = false;
+        for (int c = 0; c < SCH * SCH; c++) {
+            if (kind[c] != k) continue;
+            if (!set) { sea_material(k & 1, k & 2); wr_load_model(model); }
+            set = true;
+            SeaChunk* ch = &s_ch[c];
+            WBox b = at_level(ch->box, level);
+            float cd = wr_box_dist(&b);
+            static const float S1[3] = {36, 22, 8}, S2[3] = {110, 70, 26};
+            int dt = wr_detail(), l = cd > S2[dt] ? 2 : cd > S1[dt] ? 1 : 0;
+            Mesh* m = l ? ch->lod[l - 1] : ch->m;
+            move_chunk(ch, c, l);
+            wr_bind(m, m->pos, m->clr);
+            GX_CallDispList(m->dl, m->dl_size);
+            wr_count_tris(m->ntris);
+            wr_stat(WS_SEA, m);
+        }
+    }
+    // the sky passes read another channel: nobody after the sea expects that
+    static const u8 SKY[3] = {GX_TEVSTAGE1, GX_TEVSTAGE4, GX_TEVSTAGE5};
+    for (int k = 0; k < 3; k++) GX_SetTevSwapMode(SKY[k], GX_TEV_SWAP0, GX_TEV_SWAP0);
     draw_river();
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
