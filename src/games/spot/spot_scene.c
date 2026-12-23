@@ -605,7 +605,7 @@ static void draw_deco(const Deco* d, float t) {
             gfx_draw_unlit(s_bulb, m, d->c);
             break;
         case DECO_BUOY:
-            mtx_trs(m, v3(d->pos.x, -0.1f + 0.08f * sinf(t * 1.7f + d->yaw), d->pos.z), d->yaw, v3(0.8f, 0.8f, 0.8f));
+            mtx_trs(m, v3(d->pos.x, -0.08f + spot_swell(d->pos.x, d->pos.z), d->pos.z), d->yaw, v3(0.5f, 0.5f, 0.5f));
             world_draw_buoy(m, t + d->yaw);
             break;
         case DECO_FLOWER:
@@ -779,14 +779,15 @@ void spot_scene_draw_crowd(void) {
         int h = spot_g.pl[p].hover;
         if (h < 0 || spot_g.phase != PH_HUNT || spot_g.pl[p].frozen > 0) continue;
         const Member* mb = &spot_g.m[h];
-        float y = (mb->beh == B_SWIM || mb->beh == B_TUBE) ? r->sea_y + 0.05f : mb->beh == B_RIDE ? r->ground + CAROUSEL_TOP : mb->pos.y;
+        float y = (mb->beh == B_SWIM || mb->beh == B_TUBE) ? r->sea_y + 0.05f + spot_swell(mb->pos.x, mb->pos.z)
+                  : mb->beh == B_RIDE ? r->ground + CAROUSEL_TOP : mb->pos.y;
         draw_ground_ring(v3(mb->pos.x, y, mb->pos.z), 0.36f + 0.02f * sinf(spot_g.t * 8) + 0.06f * p, PLAYER_COLORS[p]);
     }
     for (int i = 0; i < r->n; i++) {
         const Member* mb = &spot_g.m[i];
         if (mb->beh != B_TUBE) continue;
         static const u32 tube_cols[] = {0xe2725b, 0xf0c05a, 0x5aa9d6, 0x6dbb8a, 0xf4f0e6, 0x2f6f8f};
-        mtx_trs(m, v3(mb->pos.x, r->sea_y + 0.02f + (mb->pos.y - (r->sea_y - 0.06f)), mb->pos.z), mb->yaw, v3(0.72f, 0.72f, 0.72f));
+        mtx_trs(m, v3(mb->pos.x, mb->pos.y + 0.08f, mb->pos.z), mb->yaw, v3(0.72f, 0.72f, 0.72f));
         GXColor c = hexc(tube_cols[i % ARRAY_LEN(tube_cols)]);
         gfx_draw_soft(s_tube, m, c);
     }

@@ -3,6 +3,7 @@
 // crowd building (looks, decoys, stages, formations), crowd motion, projection and picking
 #include "spot_internal.h"
 #include "../../core/test.h"
+#include "../../core/world_internal.h"
 
 #include <ogc/lwp_watchdog.h>
 #include <stdio.h>
@@ -816,6 +817,7 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
     r->sea_dir = v3(sinf(facing), 0, cosf(facing));
     r->has_sea = r->venue == V_BEACH;
     if (r->venue == V_BAY) { r->c.y = 0; r->ground = 0; }
+    r->swell = r->venue == V_BAY ? smoothstep(0.5f, 5.0f, -world_island_height(r->c.x, r->c.z)) : 0;
     s_nb = 0;
     s_ntaken = 0;
     s_nlanes = 0;
@@ -1377,6 +1379,7 @@ void spot_crowd_update(float dt) {
                 mb->tread = approach(mb->tread, reacting && (mb->react == REACT_WIN || mb->react == REACT_SHRUG) ? 1.0f : 0.0f, 7);
                 float sink = lerpf(0.2f, spot_member_height(mb) * 0.6f, mb->tread);
                 mb->pos = v3(mb->home.x + cosf(mb->ang) * mb->rad, r->sea_y - sink + 0.04f * sinf(t * 2.4f + mb->phase), mb->home.z + sinf(mb->ang) * mb->rad);
+                mb->pos.y += spot_swell(mb->pos.x, mb->pos.z);
                 V3 tan = v3(-sinf(mb->ang) * mb->angv, 0, cosf(mb->ang) * mb->angv);
                 mb->yaw = approach_angle(mb->yaw, atan2f(tan.x, tan.z), 4.0f);
                 anim = PEB_SWIM;
@@ -1385,7 +1388,8 @@ void spot_crowd_update(float dt) {
             }
             case B_TUBE: {
                 if (!frozen_world) mb->ang += mb->angv * dt * 0.25f;
-                mb->pos = v3(mb->home.x + cosf(mb->ang) * mb->rad, r->sea_y - 0.06f + 0.05f * sinf(t * 1.9f + mb->phase), mb->home.z + sinf(mb->ang) * mb->rad);
+                mb->pos = v3(mb->home.x + cosf(mb->ang) * mb->rad, r->sea_y - 0.04f + 0.03f * sinf(t * 1.9f + mb->phase), mb->home.z + sinf(mb->ang) * mb->rad);
+                mb->pos.y += spot_swell(mb->pos.x, mb->pos.z);
                 mb->yaw = approach_angle(mb->yaw, r->cam_yaw + 0.6f * sinf(t * 0.3f + mb->phase), 1.0f);
                 mb->fidget -= dt;
                 if (mb->fidget <= 0) { mb->wait = 1.4f; mb->fidget = rng_range(rng, 3, 8); }
@@ -1567,6 +1571,9 @@ void spot_crowd_update(float dt) {
 }
 
 // ---------------------------------------------------------------- projection + picking
+
+// how far the sea stands above or below its level here
+float spot_swell(float x, float z) { return spot_g.r.swell > 0 ? spot_g.r.swell * ws_wave(x, z) : 0; }
 
 void spot_crowd_project(const Camera* cam) {
     Round* r = &spot_g.r;

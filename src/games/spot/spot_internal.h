@@ -78,7 +78,7 @@ typedef struct {
     float R, ground;
     V3 sea_dir;
     bool has_sea;
-    float sea_y;
+    float sea_y, swell;      // water level, and how much of the open sea's swell reaches the bay
     // camera
     Camera cam;
     float cam_yaw, cam_pitch, cam_dist;
@@ -234,6 +234,7 @@ bool  spot_is_answer(int idx);
 void  spot_fit_camera(Round* r);
 V3    spot_track_point(const Round* r, float s, float lane, float* yaw);
 void  spot_horse(const Round* r, int k, float ang, V3* pos, float* yaw);
+float spot_swell(float x, float z);
 
 // scene: props, venue dressing, camera helpers (spot_scene.c)
 void spot_scene_init(void);
