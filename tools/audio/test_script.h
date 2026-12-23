@@ -60,7 +60,7 @@ static void script_init(void) {
     // ambience tour: every location by day for 4 s, three by night, footsteps on each surface
     ts_amb_at = ts_buf(t + 4.6f);
     ts_amb_end = ts_buf(t + 4.6f + 4.0f * 13);
-    float tb = t + 4.6f + 4.0f * 11 + 0.6f;
+    float tb = t + 4.6f + 4.0f * 13 + 0.6f;
     ts_busy_at = ts_buf(tb);
     ts_busy_end = ts_buf(tb + 6.0f);
     ts_end_at = ts_buf(tb + 8.5f);
