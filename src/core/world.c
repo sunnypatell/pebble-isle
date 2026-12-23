@@ -11,6 +11,7 @@
 
 WorldPalette g_wp;
 float g_wt;
+static u32 s_steps;
 static TimeOfDay s_time = TIME_DAY;
 static bool s_ready;
 
@@ -147,7 +148,7 @@ static int s_rebake;
 static void rebake_step(float budget_ms);
 
 void world_update(void) {
-    g_wt += DT;
+    g_wt = ++s_steps * DT;   // counted: a float sum runs slow after hours and stops after days
     if (!s_ready) return;
     // a time change in progress finishes a little at a time
     if (s_rebake) rebake_step(1.5f);

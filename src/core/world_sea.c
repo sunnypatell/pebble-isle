@@ -1064,10 +1064,10 @@ static V3 s_sun_az;                   // where the sun stands, along the water
 // texture matrices every sea draw shares: two ripple layers, view depth and the direction to the sun
 static void sea_coords(float level) {
     const Camera* cam = gfx_current_camera();
-    float t = g_wt, h = maxf(cam->eye.y - level, 0.05f);
-    Mtx a = {{1.0f / RIP_M, 0, 0, t * 0.019f}, {0, 0, 1.0f / RIP_M, t * 0.028f}, {0, 0, 0, 1}};
+    float h = maxf(cam->eye.y - level, 0.05f);
+    Mtx a = {{1.0f / RIP_M, 0, 0, wr_scroll(0.019f)}, {0, 0, 1.0f / RIP_M, wr_scroll(0.028f)}, {0, 0, 0, 1}};
     // the second layer at another scale and heading, so the pair never lines up into a pattern
-    Mtx b = {{0.809f / 4.7f, 0, 0.588f / 4.7f, -t * 0.055f}, {-0.588f / 4.7f, 0, 0.809f / 4.7f, t * 0.071f}, {0, 0, 0, 1}};
+    Mtx b = {{0.809f / 4.7f, 0, 0.588f / 4.7f, -wr_scroll(0.055f)}, {-0.588f / 4.7f, 0, 0.809f / 4.7f, wr_scroll(0.071f)}, {0, 0, 0, 1}};
     GX_LoadTexMtxImm(a, GX_TEXMTX0, GX_MTX2x4);
     GX_LoadTexMtxImm(b, GX_TEXMTX1, GX_MTX2x4);
     Mtx view, model, mv;
@@ -1224,7 +1224,7 @@ static void sea_material_far(void) {
 // falling water: vertex color (whitewater) + tint, with the streak texture scrolling along v
 static void draw_flow(const Mesh* m, GXColor tint, float speed, float stretch, GXColor spec, const Texture* tex, float uscale) {
     if (!m || !m->dl_size) return;
-    Mtx id, tm = {{uscale, 0, 0, 0}, {0, 1.0f / stretch, 0, -g_wt * speed}, {0, 0, 1, 0}};
+    Mtx id, tm = {{uscale, 0, 0, 0}, {0, 1.0f / stretch, 0, -wr_scroll(speed)}, {0, 0, 1, 0}};
     mtx_identity(id);
     wr_load_model(id);
     wr_bind(m, m->pos, m->clr);
@@ -1259,8 +1259,8 @@ static void draw_stream(GXColor head, GXColor mouth, GXColor foam) {
     const Mesh* m = s_river;
     if (!m || !m->dl_size) return;
     const float W = 7.0f, L = s_river_len * RV_MAX;
-    Mtx id, a = {{W / 3.4f, 0, 0, 0}, {0, L / 9.0f, 0, -g_wt * 0.16f}, {0, 0, 1, 0}};
-    Mtx b = {{W / 5.3f, 0, 0, 0.31f}, {0, L / 6.1f, 0, -g_wt * 0.33f}, {0, 0, 1, 0}};
+    Mtx id, a = {{W / 3.4f, 0, 0, 0}, {0, L / 9.0f, 0, -wr_scroll(0.16f)}, {0, 0, 1, 0}};
+    Mtx b = {{W / 5.3f, 0, 0, 0.31f}, {0, L / 6.1f, 0, -wr_scroll(0.33f)}, {0, 0, 1, 0}};
     mtx_identity(id);
     wr_load_model(id);
     wr_bind(m, m->pos, m->clr);

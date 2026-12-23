@@ -50,6 +50,8 @@ extern WorldPalette g_wp;
 const WorldPalette* world_palette(int t);
 float world_debug_update_ms(void);      // average world_update cost, for the showcase log
 extern float g_wt;                      // world animation clock (s)
+// how far a repeating texture has scrolled; kept under one repeat, large coordinates lose their texels
+static inline float wr_scroll(float speed) { return fmodf(g_wt * speed, 1.0f); }
 
 // ---- init slicing ----
 float wr_ms_since(u64 t);               // milliseconds since a gettime() stamp

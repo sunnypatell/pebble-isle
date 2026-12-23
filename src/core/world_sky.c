@@ -387,7 +387,7 @@ static void build_cirrus(void) {
 static void draw_cirrus(V3 eye, float R) {
     GXColor c = color_lerp(g_wp.cloud_lit, g_wp.sky_horizon, 0.25f);
     c.a = g_wp.stars > 0.5f ? 90 : 255;
-    Mtx m, tm = {{1, 0, 0, g_wt * 0.004f}, {0, 1, 0, g_wt * 0.0015f}, {0, 0, 1, 0}};
+    Mtx m, tm = {{1, 0, 0, wr_scroll(0.004f)}, {0, 1, 0, wr_scroll(0.0015f)}, {0, 0, 1, 0}};
     mtx_trs(m, v3(eye.x, eye.y + R * 0.24f, eye.z), 0.4f, v3(R, 1, R));
     wr_load_model(m);
     wr_bind(s_cirrus, s_cirrus->pos, s_cirrus->clr);
