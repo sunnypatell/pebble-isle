@@ -36,20 +36,20 @@ static void prof_add(int slot, u64 t0) { s_prof_acc[slot] += ticks_to_microsecs(
 // paces are units/s with penalties in: a first-timer's good run, a decent player's usual one, then practice
 static const GlStage STAGES[GL_STAGES] = {
     {"First Flight", "Fly one clean lap.", ST_TIME, 1, 0, 0, 0, 0, 1.25f, 0, 0, 0, 0, {15.0f, 22.0f, 27.0f}},
-    {"Ring Rhythm", "Off-center rings cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {12.0f, 15.5f, 18.5f}},
+    {"Hoop Rhythm", "Off-center hoops cost 1.5 s.", ST_CHAIN, 1, 0, 0, 0, 0, 1.0f, 0, 0, 1.5f, 0, {12.0f, 15.5f, 18.5f}},
     {"Island Lap", "Two laps against the clock.", ST_TIME, 2, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.5f}},
     {"Thermal Rider", "Boost is off. Ride the thermals.", ST_TIME, 1, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {16.0f, 19.5f, 22.5f}},
     {"Duel: The Ace", "Beat a line-perfect rival.", ST_DUEL, 2, 1, 1, STYLE_ACE, 0, 1.0f, 0, 0, 0, 0, {17.0f, 22.5f, 26.0f}},
     {"Star Hunt", "Each missed star costs 5 s.", ST_STARS, 1, 0, 0, 0, 0, 1.0f, 0, 0, 0, 5.0f, {10.0f, 13.5f, 16.5f}},
-    {"Narrow Gates", "Small rings. A miss costs 4 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.65f, 0, 4.0f, 0, 0, {11.5f, 16.5f, 21.0f}},
-    {"Slalom", "Weave through offset gates.", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {17.0f, 22.0f, 25.5f}},
+    {"Narrow Hoops", "Small hoops. A miss costs 4 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.65f, 0, 4.0f, 0, 0, {11.5f, 16.5f, 21.0f}},
+    {"Slalom", "Weave through offset hoops.", ST_TIME, 1, 0, 0, 0, 0, 0.9f, 4.0f, 0, 0, 0, {17.0f, 22.0f, 25.5f}},
     {"Pure Lines", "Two laps, no boost.", ST_TIME, 2, 0, 0, 0, 1, 1.0f, 0, 0, 0, 0, {16.0f, 19.0f, 22.0f}},
-    {"Golden Chain", "Two laps. Off-center rings cost 2 s.", ST_CHAIN, 2, 0, 0, 0, 0, 1.0f, 0, 0, 2.0f, 0, {11.5f, 14.0f, 16.8f}},
+    {"Golden Chain", "Two laps. Off-center hoops cost 2 s.", ST_CHAIN, 2, 0, 0, 0, 0, 1.0f, 0, 0, 2.0f, 0, {11.5f, 14.0f, 16.8f}},
     {"Duel: The Booster", "Outrun an aggressive booster.", ST_DUEL, 2, 1, 2, STYLE_BOOSTER, 0, 1.0f, 0, 0, 0, 0, {18.0f, 23.0f, 26.5f}},
-    {"Needle", "Tiny rings. A miss costs 5 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.5f, 0, 5.0f, 0, 0, {10.0f, 14.0f, 18.0f}},
+    {"Needle", "Tiny hoops. A miss costs 5 s.", ST_PRECISION, 1, 0, 0, 0, 0, 0.5f, 0, 5.0f, 0, 0, {10.0f, 14.0f, 18.0f}},
     {"Grand Tour", "Three laps against the clock.", ST_TIME, 3, 0, 0, 0, 0, 1.0f, 0, 0, 0, 0, {17.5f, 22.5f, 26.5f}},
     {"Pack Race", "Win against three hard rivals.", ST_PACK, 0, 3, 2, 0, 0, 1.0f, 0, 0, 0, 0, {18.0f, 23.0f, 26.5f}},
-    {"Sky Master", "Small rings, no boost. Miss 5 s, off-center 0.5 s.", ST_PRECISION, 3, 0, 0, 0, 1, 0.6f, 0, 5.0f, 0.5f, 0, {11.0f, 15.5f, 18.3f}},
+    {"Sky Master", "Small hoops, no boost. Miss 5 s, off-center 0.5 s.", ST_PRECISION, 3, 0, 0, 0, 1, 0.6f, 0, 5.0f, 0.5f, 0, {11.0f, 15.5f, 18.3f}},
 };
 static const float GP_PACE[3] = {17.0f, 22.0f, 26.0f};
 
@@ -776,7 +776,7 @@ const GameDef game_glide = {
     "glide",
     "Sky Hoops",
     "Ride the sea breeze and thread every hoop around the isle.",
-    {"[PTR] Point to steer", "[A] Boost", "[B] Air brake", "Fly through every ring"},
+    {"[PTR] Point to steer", "[A] Boost", "[B] Air brake", "Fly through every hoop"},
     {58, 209, 128, 255},
     MUS_GLIDE,
     1,

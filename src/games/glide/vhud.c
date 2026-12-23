@@ -391,7 +391,7 @@ void gl_hud_view(int vi) {
                 d2_rect(x + 31 * k, y2 + h2 * 0.5f - 3 * k * pp, 6 * k * pp, 6 * k * pp, GOLDC);
             }
             text_font(FONT_UI);
-            text_draw("RINGS", x + 48 * k, y2 + h2 * 0.5f, cap(13, k), ALIGN_LEFT, CAPTION, NO_OUTLINE);
+            text_draw("HOOPS", x + 48 * k, y2 + h2 * 0.5f, cap(13, k), ALIGN_LEFT, CAPTION, NO_OUTLINE);
             text_font(FONT_DISPLAY);
             text_draw(rb, x + w - 6 * k, y2 + h2 * 0.52f, 20 * k * pp, ALIGN_RIGHT, INK, NO_OUTLINE);
             if (r->perfect_chain >= 2) {
@@ -545,7 +545,7 @@ void gl_hud_global(void) {
         char sub[96];
         if (g.stage >= 1) snprintf(sub, sizeof sub, "Stage %d  \xb7  %s", g.stage, g.stage_goal);
         else if (g.stage == 0) snprintf(sub, sizeof sub, "%s", g.stage_goal);
-        else snprintf(sub, sizeof sub, "Pebble Isle circuit  \xb7  %d laps  \xb7  %d rings", gC.laps, gC.nrings);
+        else snprintf(sub, sizeof sub, "Pebble Isle circuit  \xb7  %d laps  \xb7  %d hoops", gC.laps, gC.nrings);
         text_draw(sub, x + 22, y + 44, 14, ALIGN_LEFT, with_alpha(rgb(200, 214, 232), a), NO_OUTLINE);
     }
     if (g.leader_done && g.phase == PH_RACE && g.finished_count < g.n) hud_timer(20.0f - (g.race_t - g.leader_done_t));
