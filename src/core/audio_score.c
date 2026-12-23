@@ -486,7 +486,7 @@ static const SongDef s_glide = {
     k_glide, 7, {0, 1, 2, 3, 4, -1}, 1, 0x611de, .count = 6, .end = 7,
 };
 
-// ============================================================ RESULTS (f major, 116 bpm, short loop)
+// ============================================================ RESULTS (f major, 116 bpm)
 enum { R_BR, R_EP, R_GT, R_BS, R_DR, R_BEL, R_LD };
 
 static const SecDef k_results[] = {
@@ -506,10 +506,20 @@ static const SecDef k_results[] = {
         [R_DR]  = "d:@16 ^y:X k:x.....x.x.....x. s:....X..,.,..X.., c:....x.......x... h:x,o,x,o,x,o,x,o, !H:..............x.",
         [R_BEL] = "m:o6 l8 v50 r2 r f a >c< | r1 | r1 | r1 | r2 r f a >d< | r1 | r1 | r1 |",
     }},
+    {"b", 8, "Dm9 | G13 | C^9 | Am7 | Bb^9 | C/Bb | Am7 D7b9 | Gm9 C9sus4", {
+        [R_LD]  = "m:o5 l8 v104 q7 r a >c d f4 e d< | >e4. d< b4 g4 | r g b >d e4 d< b | a2. r4 |"
+                  " r f a >c d4 c< a | g4. a >c4 e4< | e4 g4 f+4 a4 | b-4. a g4 f4 |",
+        [R_BR]  = "p:v78 @8 ......X.|....x.X.|......X.|........|......X.|....x.X.|........|X...X.x.",
+        [R_EP]  = "p:v68 @8 X-.X----",
+        [R_GT]  = "s:v72 @16 d-x.x-u-d-x.x-u-",
+        [R_BS]  = "b:@16 1..1..8.5..1.5.b",
+        [R_DR]  = "d:@16 k:x.....x.x....... s:....X..,.,..X..o e:x.x.x.x.x.x.x.x. !t:........x.x..... !T:............x.x.",
+        [R_BEL] = "m:o6 l8 v46 r1 | r1 | r1 | r2 r c e g | r1 | r1 | r1 | r1 |",
+    }},
 };
 
 static const SongDef s_results = {
-    "results", "F", 116.0f, 0, 0.10f, 0.287f, 0.75f, 1.0f, 7, {
+    "results", "F", 116.0f, 0, 0.10f, 0.299f, 0.75f, 1.0f, 7, {
         [R_BR]  = PL(P_BRASS, 0.66f, 0.0f, 0.16f, 0.08f),
         [R_EP]  = PR(P_EPIANO, 0.50f, -0.30f, 0.16f, 0.0f, 55, 76),
         [R_GT]  = PR(P_GUITAR, 0.56f, 0.36f, 0.10f, 0.0f, 52, 74),
@@ -518,7 +528,7 @@ static const SongDef s_results = {
         [R_BEL] = PL(P_BELL, 0.28f, 0.30f, 0.32f, 0.20f),
         [R_LD]  = PM(P_LEAD, 0.34f, 0.18f, 0.18f, 0.14f, 0.03f),
     },
-    k_results, 2, {0, 1, -1}, 1, 0x5e5,
+    k_results, 3, {0, 1, 2, -1}, 1, 0x5e5,
 };
 
 // ============================================================ FINALE (bb major, 96 bpm)
