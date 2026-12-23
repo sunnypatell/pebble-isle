@@ -576,7 +576,7 @@ void ui_wordmark(float cx, float cy, float size, float appear, bool on_photo) {
     float tag = saturate((appear - 0.35f) * 2.5f);
     text_font(FONT_DISPLAY);
     float ww = text_width(PI_TITLE, size);
-    d2_skew_rect(cx - ww * 0.5f - size * 0.077f, cy + size * 0.4f, ww * 0.62f * bar, size * 0.067f, -size * 0.058f, ui_fade(UI_ACCENT, e));
+    d2_skew_rect(cx - ww * 0.5f - size * 0.077f, cy + size * 0.4f, ww * 0.62f * bar, size * 0.067f, size * 0.058f, ui_fade(UI_ACCENT, e));
     float ty = cy - size * 0.077f + (1 - e) * size * 0.13f;
     if (on_photo) text_draw_shadowed(PI_TITLE, cx, ty, size, ALIGN_CENTER, ui_fade(ink, e), NO_OUTLINE);
     else text_draw(PI_TITLE, cx, ty, size, ALIGN_CENTER, ui_fade(ink, e), NO_OUTLINE);
