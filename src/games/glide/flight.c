@@ -69,7 +69,7 @@ void gl_mtx_euler(Mtx out, V3 pos, V3 rot) {
 
 void gl_glider_mtx(const GlRacer* r, Mtx out) {
     float spd = saturate((r->speed - 16.0f) / 20.0f);
-    float jitter = sinf(r->flutter * 23.0f) * 0.012f * spd + sinf(r->flutter * 9.0f) * 0.008f;
+    float jitter = sinf(r->flutter * 23.0f) * 0.012f * spd + sinf(r->flutter * 9.0f) * 0.008f + sinf(r->flutter * 17.0f) * 0.3f * r->reel;
     gl_mtx_euler(out, r->pos, v3(-r->pitch, r->yaw, r->bank + jitter));
 }
 
@@ -262,6 +262,36 @@ static V3 aim_offset(const GlRacer* r, int ring, int salt) {
     return v3_add(v3_scale(k->a, cosf(a) * rr), v3_scale(k->b, sinf(a) * rr * 0.8f));
 }
 
+// how far along the way from a to b a glider would come too near something solid, or -1
+static float blocked_at(V3 a, V3 b) {
+    V3 d = v3_sub(b, a);
+    float l = v3_len(d), reach = minf(l, 30.0f), last = world_solid_dist(a, NULL);
+    for (float s = 2.4f; s < reach + 2.4f; s += 2.4f) {
+        float at = minf(s, reach), gap = world_solid_dist(v3_add(a, v3_scale(d, at / maxf(l, 0.1f))), NULL);
+        if (gap < 2.6f && gap < last) return at;
+        last = gap;
+    }
+    return -1;
+}
+
+// a target behind a house or a rock moves to the side of it or over it, whichever opens the way first
+static V3 steer_clear(GlRacer* r, V3 to) {
+    static const float TRY[][2] = {{0, 5}, {6, 1}, {-6, 1}, {0, 10}, {11, 1}, {-11, 1}};   // sideways, up
+    float at = blocked_at(r->pos, to);
+    if (at < 0) { r->ai_dodge = 0; return to; }
+    V3 d = v3_norm(v3_sub(to, r->pos)), mid = v3_add(r->pos, v3_scale(d, at)), side = v3_norm(v3(d.z, 0, -d.x));
+    if (v3_dot(v3_sub(gl_line_at(r->ai_s + at), mid), side) < 0) side = v3_scale(side, -1);
+    // the last choice goes first, so a pilot does not waver in front of a wall
+    for (int k = r->ai_dodge ? -1 : 0; k < ARRAY_LEN(TRY); k++) {
+        int c = k < 0 ? r->ai_dodge - 1 : k;
+        V3 q = v3_add(mid, v3_add(v3_scale(side, TRY[c][0]), v3(0, TRY[c][1], 0)));
+        if (blocked_at(r->pos, q) >= 0) continue;
+        r->ai_dodge = c + 1;
+        return q;
+    }
+    return v3_add(mid, v3(0, 12, 0));
+}
+
 // glide_traj=1 logs racer trajectories for offline course plots
 static int s_dbg_traj = -1;
 void gl_ai_control(int i, GlCtl* out) {
@@ -353,6 +383,7 @@ void gl_ai_control(int i, GlCtl* out) {
     }
     if (s_dbg_traj && (gfx_frame_count() % 6) == 0)
         test_log("trj %d %.1f %.1f %.1f %d %d %.1f %.1f %.1f %.1f", i, r->pos.x, r->pos.y, r->pos.z, r->next_ring, recover, target.x, target.y, target.z, r->speed);
+    target = steer_clear(r, target);
     V3 d = v3_sub(target, r->pos);
     float hd = sqrtf(d.x * d.x + d.z * d.z);
     float yerr = wrap_pi(atan2f(d.x, d.z) - r->yaw);
@@ -621,28 +652,93 @@ static void check_rings(GlRacer* r, int i) {
     if (ring_ahead(r, k) < -10.0f && s1 > 2.0f && v3_dist(body, k->pos) < 45.0f) miss_ring(r, i);
 }
 
-static void bump(GlRacer* r, int i, bool water, V3 at, float hard) {
+enum { HIT_LAND, HIT_SEA, HIT_WALL };
+static void bump(GlRacer* r, int i, int what, V3 at, float hard) {
     if (r->bump_t > 0) return;
     r->bump_t = 0.8f;
     r->bumps++;
     r->streak = 0;
     r->perfect_chain = 0;
-    r->speed = maxf(GL_SPD_MIN, r->speed * (water ? 0.8f : 0.72f));
+    r->speed = maxf(GL_SPD_MIN, r->speed * (what == HIT_SEA ? 0.8f : what == HIT_WALL ? 0.95f - 0.4f * hard : 0.72f));
     if (hard > 0.5f) r->freeze_t = 4 * DT;
     r->face = hard > 0.5f ? FACE_DIZZY : FACE_SURPRISED;
     r->face_t = 1.0f;
     r->squash = -0.3f;
-    if (water) {
+    if (what == HIT_SEA) {
         fx_burst(FX_SPLASH, at, gl_fxn(26), 7.5f, rgb(225, 245, 255), 0.55f);
         if (audible(i)) sfx_play(SFX_SPLASH, 0.9f, 1, pan_for(i));
     } else {
-        GXColor dust = at.y < 1.4f ? rgb(244, 226, 180) : rgb(170, 210, 140);
+        GXColor dust = what == HIT_WALL ? rgb(232, 224, 210) : at.y < 1.4f ? rgb(244, 226, 180) : rgb(170, 210, 140);
         fx_burst(FX_PUFF, at, gl_fxn(14), 4.0f, dust, 1.3f);
-        if (audible(i)) sfx_play(SFX_BUMP, 0.9f, 1, pan_for(i));
+        if (audible(i)) sfx_play(SFX_BUMP, 0.9f, what == HIT_WALL ? 0.85f : 1, pan_for(i));
     }
     if (audible(i)) sfx_play(SFX_VOICE_OOF, 0.8f, 1, pan_for(i));
     shake_views(i, 0.35f + hard * 0.3f);
     rumble(i, 12);
+}
+
+// the pilot, both wings and the nose are balls; whichever is deepest in something moves the glider out of it
+static bool push_out(GlRacer* r, V3* n, V3* at) {
+    static const float RAD[4] = {0.85f, 0.4f, 0.4f, 0.35f};
+    float flat = cosf(r->bank) * 1.5f;
+    V3 wing = v3(cosf(r->yaw) * flat, sinf(r->bank) * 1.5f, -sinf(r->yaw) * flat);
+    V3 off[4] = {v3(0, -0.35f, 0), wing, v3_scale(wing, -1), v3(sinf(r->yaw) * 0.8f, 0, cosf(r->yaw) * 0.8f)};
+    bool hit = false;
+    float room = v3_len(r->vel) * DT + 0.4f;   // more than it flew in, but never a visible leap
+    for (int pass = 0; pass < 4 && room > 0; pass++) {
+        float deep = 0;
+        for (int k = 0; k < 4; k++) {
+            V3 p = v3_add(r->pos, off[k]), m;
+            float in = RAD[k] - world_solid_dist(p, &m);
+            if (in <= deep) continue;
+            deep = in;
+            *n = m;
+            *at = v3_sub(p, v3_scale(m, RAD[k] - in - 0.5f));   // a little off the wall, so the dust is not cut by it
+        }
+        if (deep <= 0) break;
+        r->pos = v3_add(r->pos, v3_scale(*n, minf(deep + 0.01f, room)));
+        room -= deep;
+        hit = true;
+    }
+    return hit;
+}
+
+// houses, the tower and big rocks: a glancing touch slides along, a square one knocks the glider back and
+// turns it along the wall, so it always flies on
+static void hit_solids(GlRacer* r, int i) {
+    V3 n = v3(0, 1, 0), at = r->pos;
+    if (r->rub_t > 0) r->rub_t -= DT;
+    if (world_solid_dist(r->pos, NULL) > 2.4f || !push_out(r, &n, &at)) { r->pin_t = maxf(r->pin_t - DT * 0.5f, 0); return; }
+    r->pin_t += DT;
+    float in = -v3_dot(r->vel, n), hard = saturate((in - 2.0f) / 16.0f);
+    if (in > 5.0f) bump(r, i, HIT_WALL, at, hard);
+    else if (r->rub_t <= 0) {
+        r->rub_t = 0.3f;
+        fx_burst(FX_PUFF, at, gl_fxn(4), 1.6f, rgb(232, 224, 210), 0.8f);
+        if (audible(i)) sfx_play(SFX_HULL_SCRAPE, 0.3f, 1.3f, pan_for(i));
+        rumble(i, 3);
+    }
+    if (n.y > 0.6f) {   // on a roof, as on the ground
+        r->vz = maxf(r->vz, in > 5.0f ? 3.5f : 1.0f);
+        r->flare_t = 0.3f;
+        return;
+    }
+    if (n.y < -0.6f) {
+        r->vz = minf(r->vz, -1.5f);
+        r->pitch = minf(r->pitch, -0.12f);
+        return;
+    }
+    if (r->pin_t > 0.7f) { r->vz = maxf(r->vz, 7.0f); r->flare_t = 0.3f; }   // wedged in a corner: up and over
+    V3 f = v3(sinf(r->yaw), 0, cosf(r->yaw)), out = v3_norm(v3(n.x, 0, n.z)), side = v3(out.z, 0, -out.x);
+    float square = -v3_dot(f, out), along = v3_dot(f, side);
+    if (r->veer_t > 0 || square < 0.02f) return;
+    if (fabsf(along) < 0.3f) along = v3_dot(v3_sub(gC.ring[r->next_ring].pos, r->pos), side);
+    V3 turn = v3_add(v3_scale(side, along < 0 ? -1.0f : 1.0f), v3_scale(out, 0.1f + 0.3f * square));
+    r->veer_yaw = atan2f(turn.x, turn.z);
+    r->veer_t = 0.3f;
+    r->knock = v3_scale(out, in * 0.45f);
+    r->reel = maxf(r->reel, hard);
+    r->jolt += (v3_dot(turn, v3(f.z, 0, -f.x)) > 0 ? -0.6f : 0.6f) * hard;
 }
 
 static void collide(GlRacer* r, int i) {
@@ -654,7 +750,7 @@ static void collide(GlRacer* r, int i) {
         V3 at = v3(r->pos.x, gnd + 0.2f, r->pos.z);
         r->pos.y = gnd + GL_HANG + 0.12f;
         if (r->bump_t <= 0) {
-            bump(r, i, water, at, hard);
+            bump(r, i, water ? HIT_SEA : HIT_LAND, at, hard);
             r->vz = 3.5f;
         } else {
             r->vz = maxf(r->vz, 1.0f);
@@ -666,19 +762,8 @@ static void collide(GlRacer* r, int i) {
         if (r->vz > 0) r->vz = 0;
         r->pitch = minf(r->pitch, 0.0f);
     }
-    V3 lh = gC.lighthouse;
-    float dx = r->pos.x - lh.x, dz = r->pos.z - lh.z, d = sqrtf(dx * dx + dz * dz);
-    float rad = GL_LH_R + 1.0f;
-    if (d < rad && r->pos.y < lh.y + GL_LH_H) {
-        V3 o = d > 0.01f ? v3(dx / d, 0, dz / d) : v3(1, 0, 0);
-        r->pos.x = lh.x + o.x * (rad + 0.05f);
-        r->pos.z = lh.z + o.z * (rad + 0.05f);
-        // glance off the tower: steer the heading along its surface
-        V3 f = gl_racer_fwd(r);
-        V3 tang = v3_sub(f, v3_scale(o, v3_dot(f, o)));
-        if (v3_len(tang) > 0.1f) r->yaw = wrap_pi(r->yaw + wrap_pi(atan2f(tang.x, tang.z) - r->yaw) * 0.3f);
-        bump(r, i, false, v3_add(lh, v3(o.x * GL_LH_R, r->pos.y - lh.y, o.z * GL_LH_R)), 0.6f);
-    }
+    hit_solids(r, i);
+    r->pos.y = maxf(r->pos.y, gl_ground(r->pos.x, r->pos.z) + GL_HANG);
 }
 
 static void fly(GlRacer* r, int i) {
@@ -707,6 +792,7 @@ static void fly(GlRacer* r, int i) {
     float turn = (r->bank / 0.86f) * 1.3f * (1.0f + 0.55f * brake);
     turn *= lerpf(1.08f, 0.84f, saturate((r->speed - 16.0f) / 20.0f));
     r->yaw = wrap_pi(r->yaw - turn * DT);
+    if (r->veer_t > 0) { r->veer_t -= DT; r->yaw = wrap_pi(approach_angle(r->yaw, r->veer_yaw, 9.0f)); }
 
     float stall = saturate((r->speed - GL_SPD_MIN) / 6.0f);
     float climb_max = lerpf(0.1f, GL_CLIMB_MAX, stall);
@@ -730,7 +816,8 @@ static void fly(GlRacer* r, int i) {
     float lift = gl_updraft_lift(r->pos);
     r->vz = approach(r->vz, lift - GL_SINK, lift > r->vz ? 2.6f : 4.0f);
     V3 f = gl_racer_fwd(r);
-    r->vel = v3_add(v3_scale(f, r->speed), v3(0, r->vz, 0));
+    r->knock = v3_scale(r->knock, expf(-5.0f * DT));
+    r->vel = v3_add(v3_add(v3_scale(f, r->speed), v3(0, r->vz, 0)), r->knock);
     r->prev = r->pos;
     r->pos = v3_add(r->pos, v3_scale(r->vel, DT));
 
@@ -903,6 +990,7 @@ void gl_racer_visuals(GlRacer* r, float dt) {
     r->pose.look_x = clampf(-r->ctl.sx * 0.7f, -1, 1);
     r->pose.look_y = clampf(r->ctl.sy * 0.4f, -1, 1);
     r->squash = approach(r->squash, 0, 6.0f);
+    r->reel = approach(r->reel, 0, 3.0f);
     r->pose.squash = r->squash;
     for (int k = 0; k < GL_POPS; k++) r->pop[k].age += dt;
     r->pass_t += dt;

@@ -290,14 +290,10 @@ void gl_cam_update(GlView* v, float intro_k, bool snap) {
     if (od < keep_d) c->eye = v3_add(r->pos, od > 0.01f ? v3_scale(off, keep_d / od) : v3(0, keep_d, 0));
     float gy = gl_ground(c->eye.x, c->eye.z) + 1.4f;
     if (c->eye.y < gy) c->eye.y = gy;
-    // never let the chase camera sit inside the lighthouse tower
-    V3 lh = gC.lighthouse;
-    float dx = c->eye.x - lh.x, dz = c->eye.z - lh.z, dl = sqrtf(dx * dx + dz * dz), keep = GL_LH_R + 1.8f;
-    if (dl < keep && c->eye.y < lh.y + GL_LH_H + 1.0f) {
-        float s = dl > 0.01f ? keep / dl : 1.0f;
-        c->eye.x = lh.x + dx * s;
-        c->eye.z = lh.z + (dl > 0.01f ? dz * s : keep);
-    }
+    // nor inside a wall or a rock
+    V3 way;
+    float gap = world_solid_dist(c->eye, &way);
+    if (gap < 1.2f) c->eye = v3_add(c->eye, v3_scale(way, 1.2f - gap));
 
     float aspect = v->w / v->h;
     float base = 2.0f * atanf(tanf(29.5f * PI_F / 180.0f) * (16.0f / 9.0f) / aspect) * 180.0f / PI_F;

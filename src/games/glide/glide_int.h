@@ -139,11 +139,15 @@ typedef struct {
     bool pass_perfect, film_aim;
     int misses, bumps, stars;
     float below_t;
+    // solid things
+    V3 knock;                 // speed thrown back by a wall, dies away
+    float veer_yaw, veer_t;   // heading a wall turns the glider to
+    float rub_t, pin_t, reel; // since the last scrape, time held against something, wobble left over from a hit
     // ai
     bool cpu;
     GlAiParams ai;
     float ai_s, ai_seed, ai_boost_cd, ai_hold, ai_cruise0;
-    int ai_thermal;
+    int ai_thermal, ai_dodge;
     bool ai_sling, autopilot, disconnected;
     u32 star_mask;
     int fuzz_mode, ring_seq;

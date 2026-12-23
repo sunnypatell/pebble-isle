@@ -741,14 +741,16 @@ void gl_course_build(u32 seed, float ring_scale, float slalom) {
     }
     for (int i = 0; i < gC.nup && traj; i++) test_log("upd %.1f %.1f %.1f %.1f", gC.up[i].base.x, gC.up[i].base.z, gC.up[i].radius, gC.up[i].top);
     for (int i = 0; i < gC.nline && traj; i += 4) test_log("lin %.1f %.1f %.1f", gC.line[i].x, gC.line[i].y, gC.line[i].z);
-    float line_min = 1e9f;
+    float line_min = 1e9f, solid_min = WORLD_SOLID_REACH;
     for (int i = 0; i < gC.nline; i++) {
         V3 q = gC.line[i];
         line_min = minf(line_min, q.y - gl_ground(q.x, q.z));
+        solid_min = minf(solid_min, world_solid_dist(q, NULL));
     }
-    test_log("glide: min ring bottom clearance %.2f, min racing line clearance %.2f", min_clear, line_min);
+    test_log("glide: min ring bottom clearance %.2f, min racing line clearance %.2f, %.2f to the nearest solid", min_clear, line_min, solid_min);
     test_expect(min_clear > 0.3f, "ring clips terrain (clearance %.2f)", min_clear);
     test_expect(line_min > 2.0f, "racing line too close to terrain (%.2f)", line_min);
+    test_expect(solid_min > 2.6f, "racing line too close to something solid (%.2f)", solid_min);
     test_expect(gC.nrings >= 6, "course too short (%d rings)", gC.nrings);
 }
 
