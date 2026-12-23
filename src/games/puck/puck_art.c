@@ -108,7 +108,7 @@ static float vnoise(float x, float y, int px, int py) {
     return lerpf(lerpf(hash2(xa, ya), hash2(xb, ya), fx), lerpf(hash2(xa, yb), hash2(xb, yb), fx), fy);
 }
 
-static Texture s_tx_deck, s_tx_walnut, s_tx_detail;
+static Texture s_tx_deck, s_tx_walnut, s_tx_detail, s_tx_line;
 #define DECK_TX 256
 #define DECK_BOARDS 4
 
@@ -169,6 +169,28 @@ static void make_detail_tex(u8* px, int n) {
             u8* p = px + (y * n + x) * 4;
             // the engine's i8 encoder takes the intensity from the alpha byte
             p[0] = p[1] = p[2] = p[3] = (u8)clampf(l * 255, 0, 255);
+        }
+}
+
+#define C_WALNUT  rgb(255, 255, 255)
+#define C_BRASS   rgb(222, 172, 84)
+#define C_MAHOG   rgb(120, 52, 32)
+#define C_EBONY   rgb(34, 26, 24)
+#define C_IVORY   rgb(236, 226, 204)
+#define C_CHUTE   rgb(46, 34, 28)
+
+// brass lines are the opaque middle of a wider strip: below a pixel they fade instead of breaking into dots
+#define LINE_PAD 4.0f
+#define LINE_TX 128
+#define LINE_V 0.25f    // one strip across, of the four the texture holds
+static void make_line_tex(u8* px) {
+    int per = (int)(LINE_TX * LINE_V), half = (int)(per / LINE_PAD) / 2;
+    for (int y = 0; y < LINE_TX; y++)
+        for (int x = 0; x < LINE_TX; x++) {
+            u8* p = px + (y * LINE_TX + x) * 4;
+            int d = y % per - per / 2;
+            p[0] = p[1] = p[2] = 255;
+            p[3] = d >= -half && d < half ? 255 : 0;
         }
 }
 
@@ -242,28 +264,32 @@ void art_lathe(V3 base, const float* r, const float* y, const GXColor* col, int 
 
 static void ring_flat(V3 c, float r0, float r1, float y, int seg, GXColor col) {
     V3 up = v3(0, 1, 0);
+    const float v = LINE_V * 0.5f;
     for (int j = 0; j < seg; j++) {
         float a0 = j * TAU_F / seg, a1 = (j + 1) * TAU_F / seg;
         V3 p0 = v3(c.x + cosf(a0) * r0, y, c.z + sinf(a0) * r0), p1 = v3(c.x + cosf(a1) * r0, y, c.z + sinf(a1) * r0);
         V3 p2 = v3(c.x + cosf(a1) * r1, y, c.z + sinf(a1) * r1), p3 = v3(c.x + cosf(a0) * r1, y, c.z + sinf(a0) * r1);
-        oquad(vx(p0, up, col, 0, 0), vx(p1, up, col, 0, 0), vx(p2, up, col, 0, 0), vx(p3, up, col, 0, 0));
+        oquad(vx(p0, up, col, 0, v), vx(p1, up, col, 0, v), vx(p2, up, col, 0, v), vx(p3, up, col, 0, v));
     }
 }
 
-// arc band in the surface plane, angles a0..a1 around c
-static void arc_flat(V2 c, float r0, float r1, float a0, float a1, float y, int seg, GXColor col) {
+// brass line in the surface plane along radius r, w to each side, angles a0..a1 around c
+static void arc_line(V2 c, float r, float w, float a0, float a1, float y, int seg) {
     V3 up = v3(0, 1, 0);
+    float r0 = r - w * LINE_PAD, r1 = r + w * LINE_PAD;
     for (int j = 0; j < seg; j++) {
         float b0 = lerpf(a0, a1, (float)j / seg), b1 = lerpf(a0, a1, (float)(j + 1) / seg);
         V3 p0 = v3(c.x + cosf(b0) * r0, y, c.z + sinf(b0) * r0), p1 = v3(c.x + cosf(b1) * r0, y, c.z + sinf(b1) * r0);
         V3 p2 = v3(c.x + cosf(b1) * r1, y, c.z + sinf(b1) * r1), p3 = v3(c.x + cosf(b0) * r1, y, c.z + sinf(b0) * r1);
-        oquad(vx(p0, up, col, 0, 0), vx(p1, up, col, 0, 0), vx(p2, up, col, 0, 0), vx(p3, up, col, 0, 0));
+        oquad(vx(p0, up, C_BRASS, 0, 0), vx(p1, up, C_BRASS, 0, 0), vx(p2, up, C_BRASS, 0, LINE_V), vx(p3, up, C_BRASS, 0, LINE_V));
     }
 }
 
-static void rect_flat(float x0, float z0, float x1, float z1, float y, GXColor col) {
+static void line_flat(V2 a, V2 b, float w, float y) {
+    V2 n = v2_scale(v2_norm(v2_perp(v2_sub(b, a))), w * LINE_PAD);
     V3 up = v3(0, 1, 0);
-    oquad(vx(v3(x0, y, z0), up, col, 0, 0), vx(v3(x1, y, z0), up, col, 0, 0), vx(v3(x1, y, z1), up, col, 0, 0), vx(v3(x0, y, z1), up, col, 0, 0));
+    oquad(vx(v3(a.x - n.x, y, a.z - n.z), up, C_BRASS, 0, 0), vx(v3(b.x - n.x, y, b.z - n.z), up, C_BRASS, 0, 0),
+          vx(v3(b.x + n.x, y, b.z + n.z), up, C_BRASS, 0, LINE_V), vx(v3(a.x + n.x, y, a.z + n.z), up, C_BRASS, 0, LINE_V));
 }
 
 // ---------------------------------------------------------------- rails
@@ -337,14 +363,7 @@ static void extrude_cap(V2 at, V2 outv, V2 dir, const float* po, const float* py
 
 // ---------------------------------------------------------------- meshes
 
-#define C_WALNUT  rgb(255, 255, 255)
-#define C_BRASS   rgb(222, 172, 84)
-#define C_MAHOG   rgb(120, 52, 32)
-#define C_EBONY   rgb(34, 26, 24)
-#define C_IVORY   rgb(236, 226, 204)
-#define C_CHUTE   rgb(46, 34, 28)
-
-static Mesh *s_m_surface, *s_m_cavity, *s_m_frame, *s_m_lip, *s_m_rod, *s_m_brass, *s_m_inlay, *s_m_shade, *s_m_chute, *s_m_legs;
+static Mesh *s_m_surface, *s_m_cavity, *s_m_frame, *s_m_lip, *s_m_rod, *s_m_brass, *s_m_trim, *s_m_inlay, *s_m_shade, *s_m_chute, *s_m_legs;
 static Mesh *s_m_bumper, *s_m_mirror, *s_m_glint, *s_m_puck, *s_m_puck_inlay, *s_m_collar, *s_m_mallet[MAX_MALLETS], *s_m_deckshade, *s_m_stick;
 static int s_nmal_mesh;
 static GXColor s_mal_col[MAX_MALLETS];
@@ -561,19 +580,15 @@ static void build_frame(void) {
     s_m_rod = mb_end(0);
 }
 
-// a strip round the outside of the apron only, so nothing blocks the view into the mirror
-static void band(float y0, float y1, float out) {
-    float x = XO + out, z = ZO + out;
+// a brass bead round the apron at height y, w to each side; its normal leans up as a round one's would
+static void band(float y, float w) {
+    float x = XO + 0.002f, z = ZO + 0.002f, y0 = y - w * LINE_PAD, y1 = y + w * LINE_PAD;
     V3 cs[5] = {{-x, 0, -z}, {x, 0, -z}, {x, 0, z}, {-x, 0, z}, {-x, 0, -z}};
-    V3 nrm[4] = {{0, 0, -1}, {1, 0, 0}, {0, 0, 1}, {-1, 0, 0}};
+    V3 nrm[4] = {{0, 1, -1}, {1, 1, 0}, {0, 1, 1}, {-1, 1, 0}};
     for (int s = 0; s < 4; s++) {
-        V3 a = cs[s], b = cs[s + 1];
-        oquad(vx(v3(a.x, y0, a.z), nrm[s], C_BRASS, 0, 0), vx(v3(b.x, y0, b.z), nrm[s], C_BRASS, 0, 0), vx(v3(b.x, y1, b.z), nrm[s], C_BRASS, 0, 0),
-              vx(v3(a.x, y1, a.z), nrm[s], C_BRASS, 0, 0));
-        V3 up = v3(0, 1, 0);
-        float dx = (s & 1) ? -out * (a.x > 0 ? 1 : -1) : 0, dz = (s & 1) ? 0 : -out * (a.z > 0 ? 1 : -1);
-        oquad(vx(v3(a.x, y1, a.z), up, C_BRASS, 0, 0), vx(v3(b.x, y1, b.z), up, C_BRASS, 0, 0), vx(v3(b.x + dx, y1, b.z + dz), up, C_BRASS, 0, 0),
-              vx(v3(a.x + dx, y1, a.z + dz), up, C_BRASS, 0, 0));
+        V3 a = cs[s], b = cs[s + 1], n = nrm[s];
+        oquad(vx(v3(a.x, y0, a.z), n, C_BRASS, 0, 0), vx(v3(b.x, y0, b.z), n, C_BRASS, 0, 0), vx(v3(b.x, y1, b.z), n, C_BRASS, 0, LINE_V),
+              vx(v3(a.x, y1, a.z), n, C_BRASS, 0, LINE_V));
     }
 }
 
@@ -585,62 +600,56 @@ static void build_brass(void) {
     static const float py[] = {0.0f, 0.0f, RAIL_H + 0.004f, RAIL_H + 0.014f, RAIL_H + 0.02f, RAIL_H + 0.021f};
     GXColor bc[5] = {C_BRASS, C_BRASS, C_BRASS, C_BRASS, C_BRASS};
     for (int i = 0; i < t->npost; i++) art_lathe(v3(t->post[i].x, 0, t->post[i].z), pr, py, bc, 6, 14);
-    // a brass bead framing the top, no thinner than the console can draw steadily, and a band round the apron
-    float in = 0.03f, y = RAIL_H + 0.0012f;
-    for (int sz = -1; sz <= 1; sz += 2) rect_flat(-XO + in, sz * (ZO - in) - 0.008f, XO - in, sz * (ZO - in) + 0.008f, y, C_BRASS);
-    for (int sx = -1; sx <= 1; sx += 2) rect_flat(sx * (XO - in) - 0.006f, -(ZO - in), sx * (XO - in) + 0.006f, ZO - in, y, C_BRASS);
-    band(-0.045f, -0.03f, 0.005f);
-    band(-APRON, -APRON + 0.012f, 0.004f);
-    // brass lips round each goal slot
+    s_m_brass = mb_end(0);
+
+    // the lines let into the wood: round the top, round the apron and round each goal slot
+    mb_begin(0);
+    float x = XO - 0.03f, z = ZO - 0.03f, y = RAIL_H + 0.0012f, wx = 0.006f, wz = 0.008f;
+    for (int s = -1; s <= 1; s += 2) {
+        line_flat(v2(-x - wx, s * z), v2(x + wx, s * z), wz, y);
+        line_flat(v2(s * x, -z), v2(s * x, z), wx, y);
+    }
+    band(-0.0375f, 0.0075f);
+    band(-APRON + 0.007f, 0.007f);
     for (int g = 0; g < t->ngoal; g++) {
         V2 tt, o;
-        float H, L;
+        float H, L, w = 0.006f, a = GOAL_HW + w;
         table_side(t->goal[g].side, &tt, &o, &H, &L);
-        float yb = RAIL_H + 0.0012f, k = 0.012f;
-        V2 q[3][2] = {{sp(tt, o, -GOAL_HW - k, H + 0.03f), sp(tt, o, -GOAL_HW, H + POCKET_D + k)},
-                      {sp(tt, o, GOAL_HW, H + 0.03f), sp(tt, o, GOAL_HW + k, H + POCKET_D + k)},
-                      {sp(tt, o, -GOAL_HW - k, H + POCKET_D), sp(tt, o, GOAL_HW + k, H + POCKET_D + k)}};
-        for (int i = 0; i < 3; i++)
-            rect_flat(minf(q[i][0].x, q[i][1].x), minf(q[i][0].z, q[i][1].z), maxf(q[i][0].x, q[i][1].x), maxf(q[i][0].z, q[i][1].z), yb, C_BRASS);
+        float b = H + POCKET_D + w;
+        for (int s = -1; s <= 1; s += 2) line_flat(sp(tt, o, s * a, H + 0.03f), sp(tt, o, s * a, b), w, y);
+        line_flat(sp(tt, o, -a - w, b), sp(tt, o, a + w, b), w, y);
     }
-    s_m_brass = mb_end(0);
+    s_m_trim = mb_end(0);
 }
 
-static void line_flat(V2 a, V2 b, float w, float y, GXColor c) {
-    V2 n = v2_scale(v2_norm(v2_perp(v2_sub(b, a))), w);
-    V3 up = v3(0, 1, 0);
-    oquad(vx(v3(a.x - n.x, y, a.z - n.z), up, c, 0, 0), vx(v3(b.x - n.x, y, b.z - n.z), up, c, 0, 0), vx(v3(b.x + n.x, y, b.z + n.z), up, c, 0, 0),
-          vx(v3(a.x + n.x, y, a.z + n.z), up, c, 0, 0));
-}
-
-static void dashed(V2 a, V2 b, float w, float y, GXColor c) {
+static void dashed(V2 a, V2 b, float w, float y) {
     float len = v2_len(v2_sub(b, a)), dash = 0.05f, gap = 0.04f;
-    for (float s = 0; s < len; s += dash + gap) line_flat(v2_lerp(a, b, s / len), v2_lerp(a, b, minf(s + dash, len) / len), w, y, c);
+    for (float s = 0; s < len; s += dash + gap) line_flat(v2_lerp(a, b, s / len), v2_lerp(a, b, minf(s + dash, len) / len), w, y);
 }
 
 static void build_inlay(void) {
     mb_begin(0);
     const Table* T = &g_ph.t;
-    float y = 0.0012f, w = 0.0045f, rr = 0.26f;
-    ring_flat(v3(0, 0, 0), rr, rr + 2 * w, y, 96, C_BRASS);
+    float y = 0.0012f, w = 0.0045f, rr = 0.2645f;
+    arc_line(v2(0, 0), rr, w, 0, TAU_F, y, 96);
     ring_flat(v3(0, 0, 0), 0.0f, 0.022f, y, 24, C_BRASS);
     if (g_mode != MODE_FFA) {
-        line_flat(v2(0, -HW), v2(0, -rr), w, y, C_BRASS);
-        line_flat(v2(0, rr + 2 * w), v2(0, HW), w, y, C_BRASS);
+        line_flat(v2(0, -HW), v2(0, -rr), w, y);
+        line_flat(v2(0, rr), v2(0, HW), w, y);
     }
     // partners' zones and free-for-all quarters are marked so everyone can read their ground
     if (g_mode == MODE_TEAMS)
-        for (int s = -1; s <= 1; s += 2) dashed(v2(s * HL * TEAM_SPLIT, -HW), v2(s * HL * TEAM_SPLIT, HW), w * 0.7f, y, C_BRASS);
+        for (int s = -1; s <= 1; s += 2) dashed(v2(s * HL * TEAM_SPLIT, -HW), v2(s * HL * TEAM_SPLIT, HW), w * 0.7f, y);
     if (g_mode == MODE_FFA)
         for (int sx = -1; sx <= 1; sx += 2)
             for (int sz = -1; sz <= 1; sz += 2) {
                 V2 d = v2_norm(v2((float)sx, (float)sz));
-                dashed(v2_scale(d, rr + 0.04f), v2(sx * (HL - CORNER_R * 0.6f), sz * (HW - CORNER_R * 0.6f)), w * 0.7f, y, C_BRASS);
+                dashed(v2_scale(d, rr + 0.04f), v2(sx * (HL - CORNER_R * 0.6f), sz * (HW - CORNER_R * 0.6f)), w * 0.7f, y);
             }
     for (int g = 0; g < T->ngoal; g++) {
         const Goal* G = &T->goal[g];
         float ain = atan2f(-G->out.z, -G->out.x);
-        arc_flat(G->c, 0.4f, 0.4f + 2 * w, ain - PI_F * 0.5f, ain + PI_F * 0.5f, y, 56, C_BRASS);
+        arc_line(G->c, 0.4f + w, w, ain - PI_F * 0.5f, ain + PI_F * 0.5f, y, 56);
         V2 dot = v2_scale(G->c, 0.5f);
         ring_flat(v3(dot.x, 0, dot.z), 0.0f, 0.015f, y, 18, C_BRASS);
     }
@@ -834,6 +843,9 @@ void art_init(const GXColor* cols, int nmal) {
     tex_create_mip(&s_tx_walnut, 128, 128, px, GX_TF_RGB565, true, 5);
     make_detail_tex(px, 64);
     tex_create_mip(&s_tx_detail, 64, 64, px, GX_TF_I8, true, 4);
+    make_line_tex(px);
+    tex_create_mip(&s_tx_line, LINE_TX, LINE_TX, px, GX_TF_IA8, true, 5);
+    GX_InitTexObjLOD(&s_tx_line.obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, 4, -0.6f, GX_FALSE, GX_TRUE, GX_ANISO_1);
     build_cavity(px);
     pi_free(px);
 
@@ -844,6 +856,7 @@ void art_init(const GXColor* cols, int nmal) {
     art_bake(s_m_rod, MAT_BRASS, NULL);
     build_brass();
     art_bake(s_m_brass, MAT_BRASS, NULL);
+    art_bake(s_m_trim, MAT_BRASS, NULL);
     build_inlay();
     art_bake(s_m_inlay, MAT_BRASS, NULL);
     build_shade();
@@ -854,7 +867,7 @@ void art_init(const GXColor* cols, int nmal) {
 }
 
 void art_free(void) {
-    Mesh** all[] = {&s_m_surface, &s_m_cavity, &s_m_mirror, &s_m_glint, &s_m_bumper, &s_m_frame, &s_m_lip, &s_m_rod, &s_m_brass, &s_m_inlay, &s_m_shade, &s_m_chute,
+    Mesh** all[] = {&s_m_surface, &s_m_cavity, &s_m_mirror, &s_m_glint, &s_m_bumper, &s_m_frame, &s_m_lip, &s_m_rod, &s_m_brass, &s_m_trim, &s_m_inlay, &s_m_shade, &s_m_chute,
                     &s_m_legs, &s_m_puck, &s_m_puck_inlay, &s_m_collar, &s_m_deckshade, &s_m_stick};
     for (int i = 0; i < ARRAY_LEN(all); i++) {
         mesh_free(*all[i]);
@@ -868,6 +881,7 @@ void art_free(void) {
     tex_free(&s_tx_deck);
     tex_free(&s_tx_walnut);
     tex_free(&s_tx_detail);
+    tex_free(&s_tx_line);
     tex_free(&s_tx_mirror);
 }
 
@@ -899,6 +913,12 @@ static void tbl_tex(const Mesh* m, const Texture* t, float detail) {
     Mtx w;
     local_mtx(w, v3(0, 0, 0), 0, v3(1, 1, 1));
     gfx_draw_tex2(m, w, t, &s_tx_detail, detail, WHITE, false);
+}
+
+static void tbl_line(const Mesh* m) {
+    Mtx w;
+    local_mtx(w, v3(0, 0, 0), 0, v3(1, 1, 1));
+    gfx_draw_tex(m, w, &s_tx_line, WHITE, false);
 }
 
 int g_shadow_body[MAX_PUCKS + MAX_MALLETS];
@@ -1006,8 +1026,10 @@ void art_draw_table_body(void) {
     gfx_cull(GX_CULL_BACK);
     tbl_tex(s_m_frame, &s_tx_walnut, 6);
     tbl_tex(s_m_lip, &s_tx_walnut, 6);
-    gfx_gloss(0.9f);
+    // the rod's highlight sits on its rim, under a pixel wide: any stronger and it crawls
+    gfx_gloss(0.25f);
     tbl_draw(s_m_rod, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
+    gfx_gloss(0.9f);
     tbl_draw(s_m_brass, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
     gfx_gloss(0);
     tbl_draw(s_m_chute, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
@@ -1043,10 +1065,11 @@ void art_draw_table(void) {
     gfx_blend(BLEND_ALPHA);
     // no engine gloss here: on a flat plane it lifts every pixel alike; the glint below is placed
     tbl_tex(s_m_surface, &s_tx_deck, 9);
-    gfx_blend(BLEND_OFF);
-    tbl_draw(s_m_inlay, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
-    gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
+    tbl_line(s_m_inlay);
+    gfx_gloss(0.9f);
+    tbl_line(s_m_trim);
+    gfx_gloss(0);
     tbl_draw(s_m_shade, v3(0, 0, 0), 0, v3(1, 1, 1), WHITE);
     for (int i = 0; i < s_nmal_mesh; i++) {
         // a cue's shadow: a soft line on the lacquer from the mallet to the rail
