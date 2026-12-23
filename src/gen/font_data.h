@@ -11,4 +11,7 @@ extern const unsigned char g_font_ui_tex[1376256];
 extern const FontInfo g_font_display_info;
 extern const FontGlyph g_font_display_glyphs[99];
 extern const unsigned char g_font_display_tex[1376256];
+extern const FontInfo g_font_big_info;
+extern const FontGlyph g_font_big_glyphs[99];
+extern const unsigned char g_font_big_tex[688128];
 #endif

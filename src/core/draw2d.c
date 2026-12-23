@@ -377,24 +377,29 @@ typedef struct {
     const FontGlyph* glyphs;
     const unsigned char* tex;
     u32 tex_size;
+    u8 fmt;
     GXTexObj obj;
     bool ready;
 } Font;
 
 static Font s_fonts[FONT_COUNT] = {
-    {&g_font_ui_info, g_font_ui_glyphs, g_font_ui_tex, sizeof(g_font_ui_tex)},
-    {&g_font_display_info, g_font_display_glyphs, g_font_display_tex, sizeof(g_font_display_tex)},
+    {&g_font_ui_info, g_font_ui_glyphs, g_font_ui_tex, sizeof(g_font_ui_tex), GX_TF_IA8},
+    {&g_font_display_info, g_font_display_glyphs, g_font_display_tex, sizeof(g_font_display_tex), GX_TF_IA8},
 };
+static Font s_big = {&g_font_big_info, g_font_big_glyphs, g_font_big_tex, sizeof(g_font_big_tex), GX_TF_I4};
 static Font* s_cur = &s_fonts[FONT_UI];
 
 void text_font(FontId f) { s_cur = &s_fonts[f < FONT_COUNT ? f : FONT_UI]; }
 
-static void font_ready(Font* f) {
-    if (f->ready) return;
-    DCFlushRange((void*)f->tex, f->tex_size);
-    GX_InitTexObj(&f->obj, (void*)f->tex, f->info->tex_w, f->info->tex_h, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_TRUE);
-    GX_InitTexObjLOD(&f->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, f->info->levels - 1, 0, GX_FALSE, GX_TRUE, GX_ANISO_1);
-    f->ready = true;
+static void font_bind(Font* f) {
+    if (!f->ready) {
+        DCFlushRange((void*)f->tex, f->tex_size);
+        GX_InitTexObj(&f->obj, (void*)f->tex, f->info->tex_w, f->info->tex_h, f->fmt, GX_CLAMP, GX_CLAMP, GX_TRUE);
+        GX_InitTexObjLOD(&f->obj, GX_LIN_MIP_LIN, GX_LINEAR, 0, f->info->levels - 1, 0, GX_FALSE, GX_TRUE, GX_ANISO_1);
+        f->ready = true;
+    }
+    GX_LoadTexObj(&f->obj, GX_TEXMAP0);
+    s_bound = NULL;
 }
 
 float text_cap_height(float size) { return s_cur->info->cap_height * size / s_cur->info->em; }
@@ -431,16 +436,16 @@ float text_width(const char* s, float size) {
     return best;
 }
 
-static void text_pass(const char* s, float x, float y, float size, int align, GXColor col) {
-    const FontInfo* fi = s_cur->info;
+static void text_pass(const Font* f, const char* s, float x, float y, float size, int align, GXColor col) {
+    const FontInfo* fi = f->info;
     float k = size / fi->em;
-    float base = y + text_cap_height(size) * 0.5f;
+    float base = y + fi->cap_height * k * 0.5f;
     float lh = fi->line_height * k * 0.92f;
     const float iw = 1.0f / fi->tex_w, ih = 1.0f / fi->tex_h;
     while (*s) {
         float pen = x - line_width(s, size) * (align * 0.5f);
         while (*s && *s != '\n') {
-            const FontGlyph* g = &s_cur->glyphs[next_glyph(&s)];
+            const FontGlyph* g = &f->glyphs[next_glyph(&s)];
             if (g->w) {
                 float x0 = pen + g->ox * k, y0 = base + g->oy * k;
                 GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
@@ -456,6 +461,16 @@ static void text_pass(const char* s, float x, float y, float size, int align, GX
     }
 }
 
+// titles, countdowns and the logo come from a larger atlas, the everyday one would be blown up
+static Font* fill_font(const char* s, float size) {
+    if (s_cur != &s_fonts[FONT_DISPLAY] || size < 44) return s_cur;
+    while (*s) {
+        if (*s == '\n') s++;
+        else if (!s_big.glyphs[next_glyph(&s)].adv) return s_cur;
+    }
+    return &s_big;
+}
+
 void text_draw(const char* s, float x, float y, float size, int align, GXColor fill, GXColor outline) {
     if (!s || !*s) return;
     if (test_active() && fill.a > 48) {
@@ -466,15 +481,15 @@ void text_draw(const char* s, float x, float y, float size, int align, GXColor f
         if (!s_safe_exempt && !offscreen && (x0 < UI_SAFE_X - 1 || x0 + w > UI_W - UI_SAFE_X + 1 || y - h < UI_SAFE_Y - 1 || y + h > UI_H - UI_SAFE_Y + 1))
             test_unsafe_text(s, x0, y, w);
     }
-    font_ready(s_cur);
-    GX_LoadTexObj(&s_cur->obj, GX_TEXMAP0);
-    s_bound = NULL;
     if (outline.a) {
         setup_2d_tev(0);
-        text_pass(s, x, y, size, align, outline);
+        font_bind(s_cur);
+        text_pass(s_cur, s, x, y, size, align, outline);
     }
+    Font* f = fill_font(s, size);
     setup_2d_tev(1);
-    text_pass(s, x, y, size, align, fill);
+    font_bind(f);
+    text_pass(f, s, x, y, size, align, fill);
     setup_2d_tev(-1);
 }
 
@@ -496,11 +511,9 @@ void text_in_world(const char* s, Mtx model, float size, int align, GXColor c) {
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
     gfx_cull(GX_CULL_NONE);
-    font_ready(s_cur);
-    GX_LoadTexObj(&s_cur->obj, GX_TEXMAP0);
-    s_bound = NULL;
     setup_2d_tev(1);
-    text_pass(s, 0, 0, size, align, c);
+    font_bind(s_cur);
+    text_pass(s_cur, s, 0, 0, size, align, c);
     setup_2d_tev(-1);
     gfx_count(2 * (u32)strlen(s), 1);
     gfx_cull(GX_CULL_BACK);
