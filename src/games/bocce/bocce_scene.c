@@ -396,7 +396,8 @@ void scene_camera(void) {
         case PH_BRIEF: {
             // the jack and what is laid round it sit below the stage's card
             eye = cw(v3(hc.x + 1.9f, 2.4f, hc.z - 3.1f));
-            tgt = cw(v3(hc.x - 0.2f, 0, hc.z + 0.05f));
+            float back = ladder_reach();
+            tgt = cw(v3(hc.x - 0.2f, 0, hc.z + 0.05f + (back > 0 ? 0.25f + 0.9f * back : 0)));
             fov = 40;
             rate = 2.5f;
             break;

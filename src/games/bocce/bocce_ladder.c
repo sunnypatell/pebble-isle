@@ -43,6 +43,14 @@ float ladder_depth(void) {
     return d;
 }
 
+// and how far beyond it the furthest one does
+float ladder_reach(void) {
+    const Stage* S = &STAGES[G.stage];
+    float d = 0;
+    for (int k = 0; k < S->nb; k++) d = maxf(d, S->b[k].z - S->jz);
+    return d;
+}
+
 void ladder_setup(int stage) {
     const Stage* S = &STAGES[stage];
     for (int k = 0; k < 6; k++) s_lb[k] = -1;

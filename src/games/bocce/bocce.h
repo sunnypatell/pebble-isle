@@ -289,6 +289,7 @@ int  ladder_check(const Phys* P, bool final_ball);    // 1 cleared, 0 not yet, -
 float ladder_value(const Phys* P, int thrown);       // how good a predicted outcome is for the goal
 int  ladder_ball(int k);                             // ball index of the stage layout's k-th ball
 float ladder_depth(void);                           // how far in front of the jack the nearest thing lies
+float ladder_reach(void);
 void ladder_draw_zones(void);
 
 // bocce_hud.c
