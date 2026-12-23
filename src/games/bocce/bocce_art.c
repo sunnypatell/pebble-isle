@@ -797,8 +797,8 @@ static void groove_upload(void) {
         count = (g_ph.groove_head - s_groove_h + MAX_GROOVE) % MAX_GROOVE;
         if (count == 0 && n != s_groove_n) count = MAX_GROOVE;
     }
-    for (int q = 0; q < count; q++) {
-        int i = (from + q) % MAX_GROOVE;
+    for (int step = 0; step < count; step++) {
+        int i = (from + step) % MAX_GROOVE;
         f32* p = m->pos + i * 12;
         u8* c = m->clr + i * 16;
         if (i >= n) {
