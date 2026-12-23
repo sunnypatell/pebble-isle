@@ -219,13 +219,14 @@ static void s_draw(void) {
     }
     float na = ui_appear(1.0f), ne = ease_out_cubic(na);
     if (na > 0) {
-        float nx = m + 8 - (1 - ne) * 60, nh = UI_BTN_H, ny = UI_BOTTOM - nh, nw = UI_W > 700 ? 330 : 270;
+        float nx = m + 8 - (1 - ne) * 60, nh = UI_BTN_H, ny = UI_BOTTOM - nh;
+        bool final = s_round + 1 == g_flow.length - 1;
+        float nw = UI_W > 700 ? 330 : final ? 306 : 270;
         ui_skew_shadow(nx - 8, ny, nw, nh, 11, na);
         d2_skew_rect_grad(nx - 8, ny, nw, nh, 11, ui_fade(UI_DARK2, na), ui_fade(UI_DARK, na));
         const GameDef* g = g_games[g_flow.order[s_round + 1]];
         d2_rrect(nx + 9, ny + 6, 34, 34, 4, ui_fade(g->color, na));
         if (na > 0.5f) g->draw_icon(nx + 26, ny + nh * 0.5f, 27, app_time());
-        bool final = s_round + 1 == g_flow.length - 1;
         if (final) ui_caps("Final game \xb7 double points", nx + 56, ny + 13, 11, ALIGN_LEFT, ui_fade(rgb(255, 214, 84), na));
         else ui_caps("Next", nx + 56, ny + nh * 0.5f, 12, ALIGN_LEFT, ui_fade(UI_ACCENT_LT, na));
         float tx = final ? 56 : 56 + ui_caps_width("Next", 12) + 14, ts = ui_display_fit(g->title, final ? 22 : 26, nw - tx - 16);

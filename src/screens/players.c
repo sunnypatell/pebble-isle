@@ -454,7 +454,7 @@ static void draw_slot(int i, float name_size) {
         hud_glyph_text("[A] to join", x + w * 0.5f - jw * 0.5f, y + h - 28, 15, ALIGN_LEFT, rgba(255, 255, 255, (u8)(220 * a)), NO_OUTLINE);
         return;
     }
-    ui_panel(x, y, w, h, UI_R, a);
+    ui_panel(x, y + 10, w, h - 10, UI_R, a);   // its corner would show beside the slant of the bar
     // seat bar: color = seat, text says who sits there
     GXColor bar = human ? col : UI_DARK2;
     ui_skew_shadow(bar_x, y - 6, bar_w, 34, sk, a);

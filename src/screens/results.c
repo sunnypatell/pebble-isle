@@ -356,13 +356,19 @@ static void draw_unlocks(void) {
     // as wide as its longest line, which always fits beside the buttons
     float w = 172, h = 46 + s_nunlock * 22;
     for (int i = 0; i < s_nunlock; i++) w = maxf(w, text_width(s_unlock[i], 15) + 32);
-    float x = UI_MX - (1 - e) * 40, y = UI_BOTTOM - h;
+    float x = UI_MX - (1 - e) * 40, y = UI_BOTTOM - h, lh = 22;
+    if (s_solo) {
+        // the one block stands where the card would go: under the board instead
+        if (s_nunlock > 3) { lh = 19; h -= 12; }
+        x = UI_W - UI_MX - board_w() + (1 - e) * 40;
+        y = UI_BOTTOM - UI_BTN_H - 10 - h;
+    }
     d2_safe_exempt(k < 1);   // it slides in from the edge
     ui_panel(x, y, w, h, UI_R, k);
     d2_skew_rect(x - 4, y + 10, 150, 24, 6, ui_fade(UI_ACCENT, k));
     ui_display("New in Peb Studio", x + 11, y + 22, 18, ALIGN_LEFT, ui_fade(WHITE, k), NO_OUTLINE);
     for (int i = 0; i < s_nunlock; i++)
-        text_draw(s_unlock[i], x + 16, y + 51 + i * 22, 15, ALIGN_LEFT, ui_fade(UI_INK, k), NO_OUTLINE);
+        text_draw(s_unlock[i], x + 16, y + 51 + i * lh, 15, ALIGN_LEFT, ui_fade(UI_INK, k), NO_OUTLINE);
     d2_safe_exempt(false);
 }
 

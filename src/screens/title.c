@@ -133,7 +133,10 @@ static void draw(void) {
         if (v > 0) d2_rect(0, 0, UI_W, UI_H, rgba(7, 11, 22, (u8)(255 * v)));
     }
     float appear = saturate((t - 0.25f) / 1.0f);
-    ui_wordmark(UI_W * 0.5f, 120, 96, appear, true);
+    // a card on top would cut through it: the small line steps back for the question, all of it for the welcome
+    float asked = !s_quit.title ? 0 : s_quit.open ? saturate((app_time() - s_quit.t0) / 0.14f) : 1 - saturate((app_time() - s_quit.t1) / 0.14f);
+    float mark = s_nudge ? 1 - saturate((app_time() - s_nudge_t) / 0.15f) : lerpf(1, 0.35f, asked);
+    if (mark > 0) ui_wordmark(UI_W * 0.5f, 120, 96, minf(appear, mark), true);
 
     float pa = saturate((t - 2.0f) / 0.4f);
     if (pa > 0 && !s_nudge) {

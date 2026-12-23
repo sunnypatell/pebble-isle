@@ -308,7 +308,7 @@ static void draw_lineup(float x, float y, float w, float h, float t) {
         ui_avatar(&s->peb[i], s_ready[i] ? FACE_HAPPY : FACE_AUTO, rx + 30, cy, minf(solo ? 22 : 18, rh * 0.38f), PLAYER_COLORS[i], ra);
         text_draw(names[i], nx, cy - 8, size, ALIGN_LEFT, ui_fade(UI_INK, ra), NO_OUTLINE);
         char tag[16];
-        snprintf(tag, sizeof tag, absent(i) ? "P%d \xb7 no remote" : s->human[i] ? "P%d" : "CPU", i + 1);
+        snprintf(tag, sizeof tag, absent(i) ? (w < 240 ? "No remote" : "P%d \xb7 no remote") : s->human[i] ? "P%d" : "CPU", i + 1);
         if (room(i)) hud_glyph_text("[A] to join", nx, cy + 11, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, ra), NO_OUTLINE);
         else ui_caps(tag, nx, cy + 11, 11, ALIGN_LEFT, ui_fade(absent(i) ? UI_RED : s->human[i] ? PLAYER_COLORS_DARK[i] : UI_INK_SOFT, ra));
         float bw = 32, bh = 22, bx = x + w - bw - 18;
