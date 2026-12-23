@@ -73,7 +73,7 @@ typedef struct {
     Mesh* dummy;                           // one degenerate triangle (state priming)
     PartMesh hair[PEB_HAIRS][HAIR_FITS][PL_COUNT]; // [style][loose, under a hat, under a band][lod]
     PartMesh hat[PEB_HATS][2][PL_COUNT];   // [hat][fitted over flattened hair][lod]
-    Mesh* glasses[PEB_GLASSES][PL_COUNT];  // frames in front of the eyes (hero..med)
+    Mesh* glasses[PEB_GLASSES][PL_COUNT];  // frames in front of the eyes
     Mesh* earrings[PL_COUNT];              // a stud on each lobe (hero, full)
 } PebMeshes;
 extern PebMeshes g_pm;
