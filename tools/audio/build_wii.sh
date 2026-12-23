@@ -5,5 +5,6 @@
 # then: python tools/dtest.py build/audio/wii/audiotest.dol --name audio --audio-dump --timeout 180
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && (pwd -W 2>/dev/null || pwd))"
-MSYS_NO_PATHCONV=1 docker run --rm -v "$ROOT:/project" -w /project devkitpro/devkitppc \
+IMAGE="$(sed -n 's/^IMAGE="\(.*\)"$/\1/p' "$ROOT/tools/build.sh")"
+MSYS_NO_PATHCONV=1 docker run --rm -v "$ROOT:/project" -w /project "$IMAGE" \
     make -f tools/audio/Makefile -j"${JOBS:-8}" "$@"

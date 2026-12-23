@@ -96,7 +96,9 @@ PC_RE = re.compile(r"PC = (0x[0-9a-fA-F]{8})")
 def addr2line(elf: Path, pcs):
     if not elf.exists() or not pcs:
         return {}
-    cmd = ["docker", "run", "--rm", "-v", f"{elf.parent}:/e", "devkitpro/devkitppc",
+    # the image the build already uses; a bare name would download a second toolchain
+    image = re.search(r'IMAGE="([^"]+)"', (Path(__file__).parent / "build.sh").read_text()).group(1)
+    cmd = ["docker", "run", "--rm", "-v", f"{elf.parent}:/e", image,
            "/opt/devkitpro/devkitPPC/bin/powerpc-eabi-addr2line", "-f", "-p", "-e", f"/e/{elf.name}", *pcs]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=60,
