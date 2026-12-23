@@ -23,7 +23,7 @@ static const Obstacle* s_obs;
 static int s_nobs;
 
 // rich enamel tones per slot: deeper than the ui colors so they read as paint on stone
-static const u8 PAINT_RGB[MAX_PLAYERS][3] = {{228, 60, 52}, {28, 104, 214}, {242, 164, 12}, {18, 156, 92}};
+static const u8 PAINT_RGB[MAX_PLAYERS][3] = {{200, 32, 32}, {24, 90, 204}, {252, 204, 40}, {62, 176, 126}};
 
 GXColor paint_color(int slot) {
     const u8* c = PAINT_RGB[slot & 3];
