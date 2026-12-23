@@ -283,14 +283,22 @@ static void load_layout(int layout) {
     water_bake_view(s_cam.eye);
 }
 
-// two skippers start on a diagonal, three take turns at the corner in the middle, four move round one a round
-static int start_corner(int i) {
-    static const u8 TWO[4][2] = {{0, 1}, {3, 2}, {1, 0}, {2, 3}}, THREE[4][3] = {{1, 2, 3}, {0, 3, 2}, {3, 0, 1}, {2, 1, 0}};
+// two skippers start on a diagonal, three on an even triangle, four in the corners. everyone trades places each round
+static void start_place(int i, float* x, float* z, float* h) {
+    static const u8 TWO[4][2] = {{0, 1}, {3, 2}, {1, 0}, {2, 3}};
+    static const float THREE[3][2] = {{0, -6.2f}, {7.2f, 6.2f}, {-7.2f, 6.2f}};
     int deal = (int)(s_set.seed * 2654435761u >> 24), r = s_round + deal;
-    if (s_solo) return 3;
-    if (s_n == 2) return TWO[r & 3][i];
-    if (s_n == 3) return THREE[r & 3][(i + r + deal / 4) % 3];
-    return (i + r) & 3;
+    if (!s_solo && s_n == 3) {
+        const float *p = THREE[(i + r + deal / 4) % 3], side = r & 1 ? -1.0f : 1.0f;
+        *x = p[0] * side;
+        *z = p[1] * side;
+        *h = atan2f(-*x, -*z);
+        return;
+    }
+    const float* p = g_arena.spawn[s_solo ? 3 : s_n == 2 ? TWO[r & 3][i] : (i + r) & 3];
+    *x = p[0];
+    *z = p[1];
+    *h = p[2];
 }
 
 static void round_begin(void) {
@@ -315,8 +323,9 @@ static void round_begin(void) {
     }
     s_nboats_total = g_nboats;
     for (int i = 0; i < s_n; i++) {
-        int c = start_corner(i);
-        boat_spawn(i, i, BK_SKIFF, g_arena.spawn[c][0], g_arena.spawn[c][1], g_arena.spawn[c][2]);
+        float x, z, h;
+        start_place(i, &x, &z, &h);
+        boat_spawn(i, i, BK_SKIFF, x, z, h);
         Player* P = &s_pl[i];
         ai_init(i, P->human ? test_get_int("bot_skill", 1) : s_set.cpu_skill, P->style, s_set.seed + 31u * (u32)s_round + 7u);
         float ux, uy;

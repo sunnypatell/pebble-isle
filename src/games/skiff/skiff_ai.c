@@ -46,7 +46,7 @@ void ai_init(int i, int skill, int style, u32 seed) {
     b->k = &SKILLS[clampi(skill, 0, 2)];
     b->style = style;
     b->target = -1;
-    b->orbit = b->side = (i & 1) ? 1.0f : -1.0f;
+    b->orbit = b->side = br(b, 0, 1) < 0.5f ? 1.0f : -1.0f;
     b->think = br(b, 0.1f, 0.4f);
     b->mine_t = br(b, 1.5f, 4.0f);
     b->ax = g_boat[i].aim_x;
@@ -227,6 +227,7 @@ static bool find_bank(float mx, float mz, float tx, float tz, float* ax, float* 
 }
 
 static int pick_target(int i) {
+    Brain* b = &s_br[i];
     Boat* me = &g_boat[i];
     int best = -1;
     float bd = 1e9f;
@@ -234,8 +235,9 @@ static int pick_target(int i) {
         Boat* o = &g_boat[j];
         if (j == i || !o->used || !o->alive || o->team == me->team) continue;
         float d = (o->x - me->x) * (o->x - me->x) + (o->z - me->z) * (o->z - me->z);
-        // hunters stick with their mark; others take whoever is closest
-        if (s_br[i].style == ST_HUNTER && j == s_br[i].target) d *= 0.5f;
+        // whoever is closest, but nobody drops a mark lightly and hunters hardly at all
+        if (j == b->target) d *= b->style == ST_HUNTER ? 0.5f : 0.8f;
+        else if (b->target < 0) d *= br(b, 0.7f, 1.4f);
         if (d < bd) {
             bd = d;
             best = j;
