@@ -85,7 +85,7 @@ static float s_bot_bias;
 static int s_bot_skill;
 static int s_fw_bar = -1;
 static bool s_cal_shot;
-static u32 s_clock_frame, s_step_frame;
+static u32 s_clock_at, s_step_frame;
 static int s_resync;               // steps left that take the song's place straight from the speaker
 static double s_prof[10];
 static int s_prof_n;
@@ -144,11 +144,11 @@ static void skip_until(float to);
 static void clock_update(void) {
     float src = music_current() == B.song ? music_beats() : 0;
     float bps = 1.0f / beat_spb();
-    // real time since the last step: a 50 hz picture runs a second step inside some frames, and
-    // that step happens at the same moment as the first, so it adds no time to the song
-    u32 fr = gfx_frame_count();
-    float dt = clampf((float)(fr - s_clock_frame) / (float)gfx_refresh_hz(), 0, 0.1f);
-    s_clock_frame = fr;
+    // real time since the last step: a late or a 50 hz picture runs a second step at the same
+    // moment as the first, and that one adds no time to the song
+    u32 fr = gfx_refreshes();
+    float dt = clampf((float)(fr - s_clock_at) / (float)gfx_refresh_hz(), 0, 0.1f);
+    s_clock_at = fr;
     if (!B.live) {
         if (src <= 0) return;
         B.live = true;
@@ -1148,7 +1148,8 @@ static void init(const MatchSetup* setup) {
     s_fw_bar = -1;
     s_cal_shot = false;
     s_resync = 0;
-    s_clock_frame = s_step_frame = gfx_frame_count();
+    s_clock_at = gfx_refreshes();
+    s_step_frame = gfx_frame_count();
     s_disc_at = test_get_int("disconnect_at", 0);
     s_disc_len = test_get_int("disconnect_for", 300);
     s_calib_test = test_get_int("calib", 0);
