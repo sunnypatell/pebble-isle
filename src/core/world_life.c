@@ -51,8 +51,8 @@ static const float PEB_MS[3] = {0.085f, 0.06f, 0.034f};
 // cpu per view for re-posing figures (ms): past it, figures that kept their slot keep last frame's pose
 static const float FIG_MS[3] = {0.12f, 0.08f, 0.05f};
 // real character cost per lod without clothes, hair and hat (lab-measured, with a margin)
-static const u16 PEB_BASE_T[3] = {1500, 480, 140};
-static const u8 PEB_BASE_D[3] = {21, 15, 10};
+static const u16 PEB_BASE_T[3] = {1900, 480, 200};
+static const u8 PEB_BASE_D[3] = {14, 12, 10};
 
 #define TM (1 << TIME_MORNING)
 #define TD (1 << TIME_DAY)
@@ -786,7 +786,7 @@ static void peb_cost_var(const Peb* p, int pl, u32* t, int* d) {
     M(g_pm.nose[!hair_covers_ears(hs)][peb_nose_style(p)][pl]);
     if (hs) PM(&g_pm.hair[hs][hat_covers_hair(ht)][pl]);
     if ((p->flags & PEB_FLAG_EARRINGS) && !hair_covers_ears(hs) && pl < PL_MED) M(g_pm.earrings[pl]);
-    if (gl && pl < PL_FAR) M(g_pm.glasses[gl][pl]);
+    if (gl) M(g_pm.glasses[gl][pl]);
     if (ht) PM(&g_pm.hat[ht][hs != 0][pl]);
     #undef M
     #undef PM
