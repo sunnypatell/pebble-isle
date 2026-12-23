@@ -24,7 +24,7 @@
 static Mesh *m_top[BB_RINGS][BB_MAX_SECT], *m_side[BB_RINGS][BB_MAX_SECT], *m_ring_top[BB_RINGS], *m_ring_side[BB_RINGS];
 static Mesh *m_decal, *m_flag, *m_tube[MAX_PLAYERS], *m_tube_far, *m_ball, *m_lane, *m_boat;
 static Mesh *m_arc[CHARGE_SEGS + 1], *m_annulus, *m_arrow, *m_blob, *m_ping;
-static Mesh *m_foam_rim, *m_foam[BB_RINGS], *m_foam_tube, *m_foam_patch, *m_crown, *m_wave, *m_wave_foam;
+static Mesh *m_foam_rim, *m_foam[BB_RINGS], *m_foam_end[BB_RINGS][2], *m_foam_tube, *m_foam_patch, *m_crown, *m_wave, *m_wave_foam;
 static Texture s_deck_tex, s_grain_tex, s_foam_tex, s_water_tex;
 static Mtx s_raft;
 
@@ -458,7 +458,6 @@ static Mesh* build_ping(void) {
 #define FOAM_RIM  0.8f     // how far foam reaches from the rim of the raft
 #define FOAM_HOLE 0.5f     // and into a hole in the deck
 #define FOAM_IN   0.12f    // it starts that far under the planks
-#define FOAM_HUB  0.35f    // and turns its corners about a point that far in
 #define FOAM_TILE 3.2f     // units of edge per texture repeat
 
 // one more step along a foam edge: a point on the wall and how far the foam reaches from it, joined to the step before
@@ -468,28 +467,27 @@ static void foam_step(V3 wall, V3 out, float u, bool join) {
     if (join) mb_quad(i - 2, j - 2, j, i);
 }
 
-static void foam_arc(float r, float w, float a0, float a1, int segs, float u0, float u1, bool join) {
+static void foam_arc(float r, float w, float a0, float a1, int segs, float u0, float u1) {
     for (int i = 0; i <= segs; i++) {
         float t = (float)i / segs, a = lerpf(a0, a1, t);
-        foam_step(polar(r, a, 0), polar(w, a, 0), lerpf(u0, u1, t), join || i > 0);
+        foam_step(polar(r, a, 0), polar(w, a, 0), lerpf(u0, u1, t), i > 0);
     }
 }
 
-// round a corner: a fan about a point so far under the planks that nobody sees the lace pinch together there
+// round a corner in two flat pieces: a fan would pinch the lace into a white shard
 static void foam_corner(V3 at, V3 from, V3 to, float u0, float u1) {
-    V3 up = v3(0, 1, 0), in = v3_sub(at, v3_scale(v3_add(v3_norm(from), v3_norm(to)), FOAM_HUB));
-    float v = -2.8f * FOAM_HUB / (v3_len(from) + v3_len(to));
-    for (int i = 0; i <= 4; i++) {
-        float t = i / 4.0f, a = t * PI_F * 0.5f, u = lerpf(u0, u1, t);
-        u16 q = mb_vert_uv(in, up, WHITE, u, v), o = mb_vert_uv(v3_add(at, v3_add(v3_scale(from, cosf(a)), v3_scale(to, sinf(a)))), up, WHITE, u, 1);
-        mb_quad(q - 2, o - 2, o, q);
-    }
-    foam_step(at, to, u1, true);
+    V3 up = v3(0, 1, 0), mid = v3_add(at, v3_scale(v3_add(from, to), 0.75f));
+    float lf = v3_len(from), lt = v3_len(to), vf = FOAM_IN / (FOAM_IN + lf), vt = FOAM_IN / (FOAM_IN + lt);
+    u16 a = mb_vert_uv(at, up, WHITE, u0, vf), b = mb_vert_uv(v3_add(at, from), up, WHITE, u0, 1);
+    u16 c = mb_vert_uv(mid, up, WHITE, lerpf(u0, u1, lt / (lf + lt)), 1);
+    u16 d = mb_vert_uv(at, up, WHITE, u1, vt), e = mb_vert_uv(v3_add(at, to), up, WHITE, u1, 1);
+    mb_tri(a, b, c);
+    mb_tri(d, c, e);
 }
 
 static Mesh* build_foam_ring(float r, float w, int segs, float tiles) {
     mb_begin(0);
-    foam_arc(r, w, 0, TAU_F, segs, 0, tiles, false);
+    foam_arc(r, w, 0, TAU_F, segs, 0, tiles);
     return mb_end(0);
 }
 
@@ -509,25 +507,29 @@ static Mesh* build_foam_patch(void) {
     return mb_end(0);
 }
 
-// foam all the way round one panel of ring k, in the panel's own frame (+x out from the middle)
-static Mesh* build_foam_panel(int k) {
+// foam round one panel of ring k, +x out from the middle: both arcs, or the side at end = 1 or -1 with its corners
+static Mesh* build_foam_panel(int k, int end) {
     const BbRing* r = &bb.ring[k];
     const bool rim = k == BB_RINGS - 1;
     float h = PI_F / r->n, r0 = r->r0, r1 = r->r1 + (rim ? 0.1f : 0), w = FOAM_HOLE, w1 = rim ? FOAM_RIM : w;
     // whole repeats along both arcs and over the rest of the way round, so the lace has no seam
     float n1 = maxf(1, floorf(2 * h * r1 / FOAM_TILE + 0.5f)), n0 = maxf(1, floorf(2 * h * r0 / FOAM_TILE + 0.5f));
-    float side = (r1 - r0) / FOAM_TILE, cap = (ceilf(2 * side + 0.8f) - 2 * side) * 0.25f, u = n1;
-    int segs = clampi((int)(2 * h * r1 / 0.45f), 3, 10);
-    V3 ccw = v3(-sinf(h) * w, 0, cosf(h) * w), cw = v3(ccw.x, 0, -ccw.z);
+    float side = (r1 - r0) / FOAM_TILE, cap = (ceilf(2 * side + 0.8f) - 2 * side) * 0.25f;
     mb_begin(0);
-    foam_arc(r1, w1, -h, h, segs, 0, u, false);
-    foam_corner(polar(r1, h, 0), polar(w1, h, 0), ccw, u, u + cap); u += cap;
-    foam_step(polar(r0, h, 0), ccw, u + side, true); u += side;
-    foam_corner(polar(r0, h, 0), ccw, polar(-w, h, 0), u, u + cap); u += cap;
-    foam_arc(r0, -w, h, -h, segs, u, u + n0, true); u += n0;
-    foam_corner(polar(r0, -h, 0), polar(-w, -h, 0), cw, u, u + cap); u += cap;
-    foam_step(polar(r1, -h, 0), cw, u + side, true); u += side;
-    foam_corner(polar(r1, -h, 0), cw, polar(w1, -h, 0), u, u + cap);
+    if (!end) {
+        int segs = clampi((int)(2 * h * r1 / 0.45f), 3, 10);
+        float u = n1 + side + 2 * cap;
+        foam_arc(r1, w1, -h, h, segs, 0, n1);
+        foam_arc(r0, -w, h, -h, segs, u, u + n0);
+    } else {
+        float a = end * h, u = end > 0 ? n1 : 0;
+        V3 out = v3(-sinf(h) * w, 0, end * cosf(h) * w);
+        side *= end, cap *= end;
+        foam_corner(polar(r1, a, 0), polar(w1, a, 0), out, u, u + cap); u += cap;
+        foam_step(polar(r1, a, 0), out, u, false); u += side;
+        foam_step(polar(r0, a, 0), out, u, true);
+        foam_corner(polar(r0, a, 0), out, polar(-w, a, 0), u, u + cap);
+    }
     return mb_end(0);
 }
 
@@ -676,7 +678,8 @@ void bb_draw_init(void) {
         }
         m_ring_top[k] = k ? build_ring_top(k) : NULL;
         m_ring_side[k] = k ? build_ring_side(k) : NULL;
-        m_foam[k] = k ? build_foam_panel(k) : build_foam_ring(bb.ring[0].r1, FOAM_HOLE, 28, 3);
+        m_foam[k] = k ? build_foam_panel(k, 0) : build_foam_ring(bb.ring[0].r1, FOAM_HOLE, 28, 3);
+        for (int e = 0; e < 2; e++) m_foam_end[k][e] = k ? build_foam_panel(k, e ? 1 : -1) : NULL;
     }
     m_decal = build_decal();
     m_foam_rim = build_foam_ring(BB_RAFT_R + 0.1f, FOAM_RIM, 98, bb.ring[BB_RINGS - 1].n);
@@ -710,6 +713,7 @@ void bb_draw_free(void) {
             m_top[k][s] = m_side[k][s] = NULL;
         }
         mesh_free(m_foam[k]);
+        for (int e = 0; e < 2; e++) { mesh_free(m_foam_end[k][e]); m_foam_end[k][e] = NULL; }
         mesh_free(m_ring_top[k]);
         mesh_free(m_ring_side[k]);
         m_foam[k] = m_ring_top[k] = m_ring_side[k] = NULL;
@@ -1009,10 +1013,14 @@ static void draw_foam(void) {
     if (whole[rim] && whole[rim - 1]) foam(m_foam_rim, v3(0, 0, 0), -bb.ring[rim].off, lap, wash);
     if (!whole[1] || !whole[0]) foam(m_foam[0], v3(0, 0, 0), 0, bb.core_r / bb.ring[0].r1, wash);
     for (int k = 1; k < BB_RINGS; k++) {
-        // a neighbour that stands hides the foam between them, so each panel wears its whole hem
         if (whole[k] && whole[k - 1] && (k == rim || whole[k + 1])) continue;
-        for (int s = 0; s < bb.ring[k].n; s++)
-            if (bb.ring[k].seg[s].state < SEG_DROP) foam(m_foam[k], v3(0, 0, 0), -bb_sector_angle(k, s), lap, wash);
+        for (int s = 0, n = bb.ring[k].n; s < n; s++) {
+            if (bb.ring[k].seg[s].state >= SEG_DROP) continue;
+            float yaw = -bb_sector_angle(k, s);
+            foam(m_foam[k], v3(0, 0, 0), yaw, lap, wash);
+            for (int e = 0; e < 2; e++)
+                if (bb.ring[k].seg[(s + (e ? 1 : n - 1)) % n].state >= SEG_DROP) foam(m_foam_end[k][e], v3(0, 0, 0), yaw, lap, wash);
+        }
     }
     for (int i = 0; i < bb.n; i++)
         if (bb.pl[i].state == PS_SWIM) foam(m_foam_tube, bb.pl[i].pos, bb.time * 0.3f + i, 1, 0.6f * wash);
