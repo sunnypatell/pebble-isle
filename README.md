@@ -147,7 +147,7 @@ you need is Docker. Containers are removed after every build.
 ```bash
 bash tools/build.sh                              # -> build/pebble-isle.dol
 bash tools/build.sh GAME=paint OUT=build/paint   # one minigame, boots straight into it
-python tools/package.py                          # -> build/dist/apps/pebble-isle (Homebrew Channel layout)
+python tools/package.py                          # -> build/dist, ready for the SD card
 bash tools/play.sh                               # launch the build in your installed Dolphin
 ```
 
@@ -159,13 +159,9 @@ screenshots straight from the GPU's frame buffer, writes a log and powers the co
 
 ```mermaid
 flowchart LR
-    A[tools/build.sh<br/>devkitPPC in Docker] --> B[pebble-isle.dol]
-    B --> C[tools/dtest.py<br/>fresh Dolphin profile<br/>hidden desktop]
-    C --> D[game reads<br/>sd:/pebble/autotest.txt]
-    D --> E[bots play with<br/>synthetic input]
-    E --> F[EFB screenshots,<br/>log, frame budget]
-    F --> G[SD synced back:<br/>PNGs, contact sheet,<br/>PASS / FAIL]
-    C -. CPU faults mapped to<br/>source lines via addr2line .-> G
+    A[tools/build.sh:<br/>devkitPPC in Docker<br/>makes pebble-isle.dol] --> B[tools/dtest.py:<br/>a hidden Dolphin,<br/>script on the SD card]
+    B --> C[bots play through<br/>the same input<br/>as a remote]
+    C --> D[screenshots, log,<br/>frame budget,<br/>PASS / FAIL]
 ```
 
 A run fails on any failed expectation, any CPU fault Dolphin reports (each one is mapped to the faulting
@@ -246,18 +242,14 @@ No console has timed it yet. If you play it on a Wii, an
 
 ```mermaid
 flowchart TB
-    main[main.c] --> app[app: scenes, fixed 60 Hz loop]
-    app --> screens[screens: title, menus, party, results, Peb Studio]
-    app --> games[games: paint, bumper, toss, glide, spot, puck,<br/>skiff, beat, bocce, rapids, reel]
+    main[main.c] --> app[app: scenes,<br/>fixed 60 Hz loop]
+    app --> screens[screens: title, menus,<br/>party, results, Peb Studio]
+    app --> games[games: one folder<br/>for each of the eleven]
     screens & games --> core
     subgraph core [engine]
-        gfx[gfx: GX renderer, toon ramp, mesh builder]
-        d2[draw2d: anti-aliased UI, text]
-        pebs[pebs: characters, faces, animation, LOD]
-        world[world: island, sea, sky, time of day, island life]
-        audio[audio: synthesized music and SFX]
-        input[input: Wii Remote, synthetic bots]
-        misc[fx, hud, labels, progress, save, test]
+        gfx[gfx: GX renderer,<br/>toon ramp, mesh builder] ~~~ d2[draw2d: anti-aliased<br/>UI and text] ~~~ misc[fx, hud, labels]
+        world[world: island, sea,<br/>sky, time of day, crowd] ~~~ audio[audio: synthesized<br/>music and effects] ~~~ save[progress, saves]
+        pebs[pebs: characters,<br/>faces, animation, LOD] ~~~ input[input: Wii Remote,<br/>synthetic bots] ~~~ test[test: scripted runs,<br/>frame budget]
     end
 ```
 
