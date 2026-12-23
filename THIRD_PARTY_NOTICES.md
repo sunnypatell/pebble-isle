@@ -211,8 +211,8 @@ by use of this software.
 
 ### newlib C library and gcc runtime (devkitPPC)
 
-The C standard library (newlib) is a collection of permissively licensed parts. Its complete
-license text is in [assets/licenses/newlib.txt](assets/licenses/newlib.txt) and ships with every
+The C standard library (newlib 4.6.0.20260123, with devkitPro's changes) is a collection of
+permissively licensed parts. The complete license text of that release is in [assets/licenses/newlib.txt](assets/licenses/newlib.txt) and ships with every
 binary release as `COPYING-newlib.txt`. The gcc runtime support library (libgcc) is covered by the
 GCC Runtime Library Exception, which places no conditions on the compiled game.
 
