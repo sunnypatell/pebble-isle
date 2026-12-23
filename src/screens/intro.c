@@ -38,6 +38,12 @@ static void enter(void) {
 // a seat whose remote is gone never holds the others up: the match has a cpu cover for it
 static bool absent(int i) { return g_flow.setup.human[i] && !g_pad[g_flow.setup.pad[i]].connected; }
 
+// a cpu's seat somebody could take: a remote is on and nobody holds it
+static bool room(int i) {
+    for (int k = 0; k < g_flow.setup.count; k++) if (absent(k)) return false;
+    return i == flow_cpu_seat() && flow_spare(0) >= 0 && s_go_t < 0;
+}
+
 static bool all_ready(void) {
     bool someone = false;
     for (int i = 0; i < g_flow.setup.count; i++) {
@@ -114,6 +120,15 @@ static void update(void) {
         break;
     }
     bool open = t > 0.45f / speed();
+    // someone picks up another remote between two games: a cpu makes room
+    int seat = flow_cpu_seat();
+    if (open && flow_spare(BTN_A) >= 0) {
+        if (flow_sit_down(BTN_A)) {
+            set_ready(seat, false, true);
+            sfx_play(SFX_UI_TOGGLE, 0.6f, 1.0f + 0.06f * seat, 0);
+            g_pad[s->pad[seat]].down &= ~BTN_A;
+        } else sfx_play(SFX_UI_ERROR, 0.35f, 1, 0);
+    }
     for (int i = 0; i < s->count; i++) {
         if (!s->human[i]) {
             if (t > s_cpu_at[i]) set_ready(i, true, false);
@@ -293,7 +308,8 @@ static void draw_lineup(float x, float y, float w, float h, float t) {
         text_draw(names[i], nx, cy - 8, size, ALIGN_LEFT, ui_fade(UI_INK, ra), NO_OUTLINE);
         char tag[16];
         snprintf(tag, sizeof tag, absent(i) ? "P%d \xb7 no remote" : s->human[i] ? "P%d" : "CPU", i + 1);
-        ui_caps(tag, nx, cy + 11, 11, ALIGN_LEFT, ui_fade(absent(i) ? UI_RED : s->human[i] ? PLAYER_COLORS_DARK[i] : UI_INK_SOFT, ra));
+        if (room(i)) hud_glyph_text("[A] to join", nx, cy + 11, 13, ALIGN_LEFT, ui_fade(UI_INK_SOFT, ra), NO_OUTLINE);
+        else ui_caps(tag, nx, cy + 11, 11, ALIGN_LEFT, ui_fade(absent(i) ? UI_RED : s->human[i] ? PLAYER_COLORS_DARK[i] : UI_INK_SOFT, ra));
         float bw = 32, bh = 22, bx = x + w - bw - 18;
         if (s_ready[i]) {
             float k = ease_out_cubic(saturate((app_time() - s_ready_t[i]) / 0.2f));
@@ -378,6 +394,8 @@ static void draw(void) {
     ui_remote_overlays();
     for (int i = 0; i < s->count; i++)
         if (s->human[i]) ui_pointer_slot(s->pad[i], i);
+    int spare = flow_cpu_seat() < 0 ? -1 : flow_spare(0);
+    if (spare >= 0 && g_pad[spare].ptr_valid) d2_pointer(g_pad[spare].px, g_pad[spare].py, spare, 0, 0.45f);
 }
 
 const Scene scene_intro = {"intro", enter, update, draw, NULL};

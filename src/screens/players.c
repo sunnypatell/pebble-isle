@@ -234,6 +234,16 @@ static void take_seats(void) {
         s_join_t[i] = -10;
         arrow_nav(i);
     }
+    // whoever sat down between two games has a seat here too, as the peb they took over
+    for (int i = 0; i < g_flow.setup.count; i++) {
+        int c = g_flow.setup.pad[i];
+        if (!(g_flow.sat_down & (1u << i)) || !g_pad[c].connected || seat_of(c) >= 0) continue;
+        join(c);
+        for (int e = g_save.roster_count; e < entry_random(); e++)
+            if (!memcmp(entry_peb(e), &g_flow.setup.peb[i], sizeof(Peb)) && !entry_taken(e, s_nh - 1)) s_pick[s_nh - 1] = e;
+        fix_cpus();
+    }
+    g_flow.sat_down = 0;
     if (g_pad[g_flow.lead_pad].connected && seat_of(g_flow.lead_pad) < 0) join(g_flow.lead_pad);
 }
 

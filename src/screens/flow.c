@@ -103,6 +103,21 @@ bool flow_step_in(int seat, u32 down) {
     return true;
 }
 
+int flow_cpu_seat(void) {
+    for (int i = 0; i < g_flow.setup.count; i++) if (!g_flow.setup.human[i]) return i;
+    return -1;
+}
+
+bool flow_sit_down(u32 down) {
+    int seat = flow_cpu_seat(), c = flow_spare(down);
+    if (seat < 0 || c < 0) return false;
+    g_flow.setup.human[seat] = true;
+    g_flow.setup.pad[seat] = c;
+    g_flow.sat_down |= 1u << seat;
+    test_log("flow: remote %d sits down as P%d", c, seat + 1);
+    return true;
+}
+
 void flow_play(int gi) {
     g_flow.game = clampi(gi, 0, g_game_count - 1);
     g_flow.setup.seed = rng_u32(&g_rng);

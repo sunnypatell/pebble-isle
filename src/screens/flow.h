@@ -35,6 +35,7 @@ typedef struct {
     bool solo;                        // a solo challenge run: setup is P1 alone, lineup saved below
     bool rematch;                     // play again: cpus are ready at once on the intro
     MatchSetup lineup;                // the chosen lineup while a solo run borrows setup
+    u32  sat_down;                    // seats taken between games: the players screen has yet to hear of them
     int  variant[16];                 // last way to play picked per game, for this session
 } Flow;
 
@@ -61,6 +62,8 @@ void flow_play_solo(int game_index); // the game's solo challenge with P1 alone
 void flow_end_solo(void);           // restore the lineup after a solo run
 int  flow_spare(u32 down);          // a remote without a seat that pressed any of these (0: any), or -1
 bool flow_step_in(int seat, u32 down);   // such a remote takes over a seat whose own one is gone
+int  flow_cpu_seat(void);           // the first seat a cpu plays, or -1
+bool flow_sit_down(u32 down);       // such a remote takes that one, with its peb and its points
 // the sd card, for the screens. a save reaches it in the background: flow_saving while it is on its way,
 // then flow_save_failed is true once if it did not go through
 bool flow_card(void);
