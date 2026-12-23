@@ -1466,6 +1466,9 @@ static bool update(void) {
         case PH_LADDER_END:
             if (G.phase_t < DT * 1.5f) {
                 bool all = G.best_stage >= LADDER_LEN;
+                // the card would cut whoever stands behind it: the player in front of it, rivals at the far curb
+                static const float AT[MAX_PLAYERS][2] = {{4.6f, 4.6f}, {-6.8f, -6.8f}, {-4.4f, -7.6f}, {-7.6f, -4.4f}};
+                for (int i = 0; i < G.n; i++) { G.pl[i].x = AT[i][0]; G.pl[i].z = AT[i][1]; G.pl[i].yaw = 0.7f; }
                 sfx_play(all ? SFX_FANFARE : SFX_WHISTLE, 0.8f, 1.0f, 0);
                 if (!all) music_finish();
                 if (all) fxb(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 80, 7.0f, WHITE, 0.3f);
@@ -1582,8 +1585,9 @@ static void draw_world(void) {
         Player* p = &G.pl[i];
         float s = PEB_SCALE;
         if (G.phase == PH_TALLY && G.revealed && ((G.winner_mask >> i) & 1)) s *= 1 + 0.3f * ease_out_cubic((G.phase_t - tally_reveal_time()) * 2.5f);
-        mtx_trs(pm[i], W(p->x, 0, p->z), p->yaw + g_arena_yaw, v3_scale(v3(s, s, s), ARENA_S));
-        sh[i] = gfx_shadow_begin(W(p->x, s * 0.55f, p->z), s * 0.7f * ARENA_S);
+        float k = G.phase == PH_CARD && i == 2 ? 0.68f : 1;   // the near corner is under the screen edge on a stage card
+        mtx_trs(pm[i], W(p->x * k, 0, p->z * k), p->yaw + g_arena_yaw, v3_scale(v3(s, s, s), ARENA_S));
+        sh[i] = gfx_shadow_begin(W(p->x * k, s * 0.55f, p->z * k), s * 0.7f * ARENA_S);
         if (sh[i] >= 0) {
             peb_draw_lod(&G.setup.peb[i], &p->pose, pm[i], 1);
             gfx_shadow_end();
@@ -1603,7 +1607,8 @@ static void draw_world(void) {
     for (int i = 0; i < G.n; i++) {
         // both calls lift the shadow 3 cm themselves; keep it just clear of the paint
         if (sh[i] >= 0) gfx_shadow_cast(sh[i], G.org.y - 0.016f, 0.5f);
-        gfx_shadow_blob(W(G.pl[i].x, -0.028f, G.pl[i].z), 0.3f * PEB_SCALE * ARENA_S, 0.45f);
+        float k = G.phase == PH_CARD && i == 2 ? 0.68f : 1;
+        gfx_shadow_blob(W(G.pl[i].x * k, -0.028f, G.pl[i].z * k), 0.3f * PEB_SCALE * ARENA_S, 0.45f);
     }
     for (int k = 0; k < MAX_BOMBS; k++) {
         const Bomb* b = &G.bombs[k];
@@ -1705,7 +1710,7 @@ static void draw_stage_card(void) {
     for (char* c = buf; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
     text_draw(buf, x + 28, y + 86, 48, ALIGN_LEFT, with_alpha(ink, a), NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(st->brief, x + 28, y + 126, 19, ALIGN_LEFT, rgba(40, 46, 64, (u8)(200 * a)), NO_OUTLINE);
+    text_draw(st->brief, x + 28, y + 126, text_fit(st->brief, 19, w - 56), ALIGN_LEFT, rgba(40, 46, 64, (u8)(200 * a)), NO_OUTLINE);
     d2_rect(x + 28, y + 148, w - 56, 1, rgba(40, 46, 64, (u8)(40 * a)));
     if (st->nrivals == 0) snprintf(buf, sizeof buf, "GOAL  %.0f%% in %.0f s", st->target, st->time);
     else snprintf(buf, sizeof buf, "GOAL  win with %.0f%%+ in %.0f s", st->target, st->time);
@@ -1880,7 +1885,7 @@ static void draw_hud(void) {
                 else if (c->text) snprintf(text, sizeof text, "%s", c->text);
                 else snprintf(text, sizeof text, "+%.1f%%", c->gain);
                 float a = saturate(age / 0.12f) * (1 - smoothstep(0.95f, 1.3f, age));
-                labels_add(10 + i * 2 + k, ux, maxf(uy, 100), text, c->text ? NAVY : PLAYER_COLORS_DARK[i], c->text ? PLAYER_COLORS[i] : WHITE, 1, a);
+                labels_add(10 + i * 2 + k, ux, maxf(uy, 106), text, c->text ? NAVY : PLAYER_COLORS_DARK[i], c->text ? PLAYER_COLORS[i] : WHITE, 1, a);
             }
         labels_draw();
         char lbl[MAX_PLAYERS][12];
