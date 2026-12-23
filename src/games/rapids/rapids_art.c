@@ -4,6 +4,7 @@
 // speed gates, logs and overhanging branches, bank vegetation, spectators at the finish,
 // wakes, mist off the drops and the falls, and light shafts in the caves
 #include "rapids.h"
+#include "../../core/app.h"
 #include "../../core/crowd.h"
 #include "../../core/fx.h"
 #include "../../core/mem.h"
@@ -835,11 +836,17 @@ void art_raft_pose(int i, int crew, PebPose* p) {
     }
     if (r->scoop_t > 0) { anim = PEB_FALL; face = FACE_SURPRISED; }
     if (anim != st->anim) { st->anim = anim; st->t = 0; }
-    st->t += 1.0f / 60.0f;
+    // asked for twice a picture, by the shadow and by the raft: only a new step moves it on
+    static u32 stepped[MAX_RAFTS][2];
+    u32 steps = app_steps() - stepped[i][crew];
+    stepped[i][crew] += steps;
+    st->t += minf(steps * DT, 0.1f);
     st->speed = 0;
     st->face = face;
-    st->lean = approach(st->lean, lean, 14.0f);
-    st->squash = approach(st->squash, squash, 18.0f);
+    if (steps) {
+        st->lean = approach(st->lean, lean, 14.0f);
+        st->squash = approach(st->squash, squash, 18.0f);
+    }
     st->look_x = clampf(-r->w * 0.3f, -0.8f, 0.8f);
     st->look_y = -0.1f;
     *p = *st;
