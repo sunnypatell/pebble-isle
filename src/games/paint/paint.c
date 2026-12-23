@@ -1319,6 +1319,14 @@ static void end_of_play(void) {
     }
 }
 
+static void end_ladder(void) {
+    // the card would cut whoever stands behind it: the player in front of it, rivals at the far curb
+    static const float AT[MAX_PLAYERS][2] = {{4.6f, 4.6f}, {-6.8f, -6.8f}, {-4.4f, -7.6f}, {-7.6f, -4.4f}};
+    for (int i = 0; i < G.n; i++) { G.pl[i].x = AT[i][0]; G.pl[i].z = AT[i][1]; G.pl[i].yaw = 0.7f; }
+    G.phase = PH_LADDER_END;
+    G.phase_t = 0;
+}
+
 static bool update(void) {
     G.flash_t = maxf(0, G.flash_t - DT);
     if (G.hitpause > 0) { G.hitpause--; catch_presses(); grid_upload(); return false; }
@@ -1445,7 +1453,7 @@ static bool update(void) {
                 if (G.curve && !G.stage_won) test_log("ladder: stage %d not cleared in 3 tries, moving on", G.stage + 1);
                 if (G.curve) {
                     G.stage_tries = 0;
-                    if (++G.stage >= LADDER_LEN || --G.stages_left <= 0) { G.phase = PH_LADDER_END; G.phase_t = 0; break; }
+                    if (++G.stage >= LADDER_LEN || --G.stages_left <= 0) { end_ladder(); break; }
                     fx_clear();
                     start_stage();
                     break;
@@ -1453,10 +1461,9 @@ static bool update(void) {
                 if (G.stage_won) {
                     G.stage++;
                     G.stages_left--;
-                    if (G.stage >= LADDER_LEN || G.stages_left <= 0) { G.phase = PH_LADDER_END; G.phase_t = 0; break; }
+                    if (G.stage >= LADDER_LEN || G.stages_left <= 0) { end_ladder(); break; }
                 } else if (--G.lives <= 0) {
-                    G.phase = PH_LADDER_END;
-                    G.phase_t = 0;
+                    end_ladder();
                     break;
                 }
                 fx_clear();
@@ -1466,9 +1473,6 @@ static bool update(void) {
         case PH_LADDER_END:
             if (G.phase_t < DT * 1.5f) {
                 bool all = G.best_stage >= LADDER_LEN;
-                // the card would cut whoever stands behind it: the player in front of it, rivals at the far curb
-                static const float AT[MAX_PLAYERS][2] = {{4.6f, 4.6f}, {-6.8f, -6.8f}, {-4.4f, -7.6f}, {-7.6f, -4.4f}};
-                for (int i = 0; i < G.n; i++) { G.pl[i].x = AT[i][0]; G.pl[i].z = AT[i][1]; G.pl[i].yaw = 0.7f; }
                 sfx_play(all ? SFX_FANFARE : SFX_WHISTLE, 0.8f, 1.0f, 0);
                 if (!all) music_finish();
                 if (all) fxb(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 80, 7.0f, WHITE, 0.3f);
