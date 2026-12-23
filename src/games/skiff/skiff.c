@@ -1036,7 +1036,7 @@ static void draw_chips(void) {
         text_font(FONT_DISPLAY);
         char tag[8];
         snprintf(tag, sizeof tag, "P%d", i + 1);
-        text_draw(s_pl[i].human ? tag : "CPU", x + tab * 0.5f - 3, y + h * 0.5f + 1, s_pl[i].human ? 17 : 12, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        text_draw(s_pl[i].human ? tag : "CPU", x + tab * 0.5f - 3, y + h * 0.5f + 1, s_pl[i].human ? 17 : 12, ALIGN_CENTER, ink_on(c), NO_OUTLINE);
         text_font(FONT_UI);
         float tx = x + tab + 8, room = w - tab - 12;
         const char* nm = s_set.peb[i].name;

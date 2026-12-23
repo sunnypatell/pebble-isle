@@ -44,7 +44,7 @@ void labels_add(int id, float ax, float ay, const char* text, GXColor bg, GXColo
     l->ax = ax; l->ay = ay;
     snprintf(l->text, sizeof l->text, "%s", text);
     l->w = text_width(l->text, TEXT_SIZE) + PAD_X * 2;
-    l->bg = bg; l->fg = fg; l->alpha = saturate(alpha);
+    l->bg = bg; l->fg = fg.r + fg.g + fg.b == 765 ? ink_on(bg) : fg; l->alpha = saturate(alpha);
 }
 
 static bool overlaps(float x, float y, float w, const Label* o) {

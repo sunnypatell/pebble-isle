@@ -1262,7 +1262,7 @@ static void draw_edge_markers(void) {
         if (s_pl[i].human) snprintf(tag, sizeof tag, "P%d", i + 1);
         else snprintf(tag, sizeof tag, "%c", s_set.peb[i].name[0]);
         text_font(FONT_DISPLAY);
-        text_draw(tag, cx, cy + 1, 13, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        text_draw(tag, cx, cy + 1, 13, ALIGN_CENTER, ink_on(PLAYER_COLORS[i]), NO_OUTLINE);
         text_font(FONT_UI);
     }
 }

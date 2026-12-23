@@ -460,7 +460,7 @@ static void draw_slot(int i, float name_size) {
     ui_skew_shadow(bar_x, y - 6, bar_w, 34, sk, a);
     d2_skew_rect_grad(bar_x, y - 6, bar_w, 34, sk, ui_fade(ui_lighten(bar, 0.08f), a), ui_fade(ui_darken(bar, 0.08f), a));
     if (!human) d2_skew_rect(bar_x, y - 6, 12, 34, sk, ui_fade(col, a));
-    ui_display(human ? tag : "CPU", x + (human ? 14 : 20), y + 11, 26, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
+    ui_display(human ? tag : "CPU", x + (human ? 14 : 20), y + 11, 26, ALIGN_LEFT, ui_fade(ink_on(bar), a), NO_OUTLINE);
     if (cpu) ui_caps(LEVEL[s_skill], x + w - 12, y + 11, 12, ALIGN_RIGHT, ui_fade(rgba(255, 255, 255, 220), a));
     if (jt < 0.5f) ui_outline(x - 2, y - 2, w + 4, h + 4, UI_R + 2, 3, with_alpha(col, (1 - jt / 0.5f) * a));
     // portrait stage in the seat color

@@ -202,6 +202,8 @@ static inline GXColor color_scale(GXColor c, float s) {
 }
 #define WHITE rgb(255, 255, 255)
 #define BLACK rgb(0, 0, 0)
+// lettering for a plate of this color: white, or navy where white would wash out
+static inline GXColor ink_on(GXColor bg) { return bg.r * 3 + bg.g * 6 + bg.b > 1500 ? rgb(20, 27, 40) : WHITE; }
 
 // player slot colors: coral, sky, sunflower, mint
 extern const GXColor PLAYER_COLORS[MAX_PLAYERS];

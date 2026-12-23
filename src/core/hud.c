@@ -240,7 +240,7 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
         d2_skew_rect_grad(x, y, tw, ch, sk, lighter(c, 0.08f), darker(c, 0.12f));
         char tag[8];
         snprintf(tag, sizeof tag, "P%d", (i + 1) % 10);
-        display(s->human[i] ? tag : "CPU", x + (tw + sk) * 0.5f, y + ch * 0.5f + 1, s->human[i] ? 24 : 17, ALIGN_CENTER, WHITE, NO_OUTLINE);
+        display(s->human[i] ? tag : "CPU", x + (tw + sk) * 0.5f, y + ch * 0.5f + 1, s->human[i] ? 24 : 17, ALIGN_CENTER, ink_on(c), NO_OUTLINE);
         float tx = x + tw + 9;
         text_draw(s->peb[i].name, tx + 3.5f, y + 14, ns, ALIGN_LEFT, HUD_SOFT, NO_OUTLINE);
         float pt = now - s_label_t[i];

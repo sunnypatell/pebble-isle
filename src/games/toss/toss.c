@@ -3449,7 +3449,7 @@ static void draw_cursors(void) {
                 snprintf(m, sizeof m, "x%d", P->mult);
                 float w = (text_width(m, 17) + 16) * k, h = 20 * k, bx = chip_side(x, w), by = clampf(y + 30 - h * 0.5f, UI_SAFE_Y, UI_H - UI_SAFE_Y - h);
                 d2_skew_rect(bx, by, w, h, 5, with_alpha(P->mult >= MAX_MULT ? C_GOLD : col, alpha));
-                text_draw(m, bx + w * 0.5f + 2, by + h * 0.5f, 17 * k, ALIGN_CENTER, with_alpha(P->mult >= MAX_MULT ? C_INK : WHITE, alpha), NO_OUTLINE);
+                text_draw(m, bx + w * 0.5f + 2, by + h * 0.5f, 17 * k, ALIGN_CENTER, with_alpha(P->mult >= MAX_MULT ? C_INK : ink_on(col), alpha), NO_OUTLINE);
             }
             if (P->break_t < 0.5f && play) {
                 float a = 1 - P->break_t / 0.5f;
