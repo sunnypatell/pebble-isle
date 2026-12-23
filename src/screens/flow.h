@@ -86,6 +86,7 @@ void life_cheer(void);
 void life_menu_camera(Camera* c, float t);
 
 // a game's control lines in one column and one size. t reveals them in turn, still freezes the icons
+void goals_draw(const GameDef* g, float x, float y, float w, float rh, float t, int from);   // solo: the best (0) and the next medal (1)
 void howto_draw(const GameDef* g, float x, float y, float w, float h, float size, float t, float a, bool still);
 
 // about card (options and pause): who made the game, version, build, credits

@@ -15,12 +15,14 @@ static UiNav s_nav;
 static char s_unlock[4][40];
 static int s_nunlock;
 static bool s_shot_medal;
+static bool s_solo, s_proud;    // a solo run is only a feat when it brought a medal or a record
 
 static float seat_height(int place) {
     switch (place) { case 1: return 1.0f; case 2: return 0.72f; case 3: return 0.46f; default: return 0; }
 }
 
 static PebAnim seat_anim(int place, int count) {
+    if (!s_proud) return PEB_WAVE;
     if (place == 1) return PEB_CELEBRATE;
     if (count > 1 && place == count) return PEB_SAD;
     return place == 2 ? PEB_CHEER : PEB_WAVE;
@@ -72,6 +74,9 @@ static void enter(void) {
     static bool demo_done;
     bool demo = bot_on() && test_get_int("medal_demo", 0) && !demo_done && g_flow.medal == MEDAL_NONE;
     if (demo) { demo_done = true; g_flow.medal = MEDAL_GOLD; test_log("results: medal demo (presentation only)"); }
+    s_solo = s_n == 1;
+    s_proud = !s_solo || g_flow.new_record || g_flow.medal != MEDAL_NONE;
+    if (!s_proud) s_seat[0].height = 0;
     s_medal_t = g_flow.medal != MEDAL_NONE ? first + (g_flow.new_record ? 1.5f : 0.9f) : -1;
     UnlockKind kinds[8];
     int idx[8];
@@ -138,10 +143,10 @@ static void update(void) {
             st->landed = true;
             st->squash = -0.32f;
             V3 p = stage_point(st->side, STAGE_FLOOR + st->height, 0);
-            bool human_win = st->place == 1 && s->human[st->slot];
+            bool win = st->place == 1 && s_proud, human_win = win && s->human[st->slot];
             if (human_win) fx_burst(FX_CONFETTI, v3_add(p, v3(0, 2.2f, 0)), 40, 5.0f, WHITE, 0.14f);
             // a skip lands everyone at once: only the winner's cue plays
-            if (st->place == 1) sfx_play(human_win ? SFX_FANFARE : SFX_CHEER, 0.75f, 1, 0);
+            if (win) sfx_play(human_win ? SFX_FANFARE : SFX_CHEER, 0.75f, 1, 0);
             else if (!skipped) {
                 sfx_play(SFX_LAND, 0.7f, 1.0f + 0.05f * k, 0);
                 if (s_n > 1 && st->place == s_n) sfx_play(SFX_AWW, 0.45f, 1, 0);
@@ -185,6 +190,8 @@ static void update(void) {
 static float board_w(void) { return UI_W > 700 ? 324 : 272; }
 static float board_y(void) { return UI_TOP; }
 #define ROW_H 54.0f
+// a solo run is followed by the best and the next medal. a new record says the best on its badge
+static int board_rows(void) { return !s_solo ? s_n : g_flow.new_record ? 2 : 3; }
 
 static void draw_scoreboard(const GameDef* g) {
     const MatchSetup* s = &g_flow.setup;
@@ -195,13 +202,13 @@ static void draw_scoreboard(const GameDef* g) {
     // a score that would squeeze the names below a readable size goes under them instead
     const char *names[MAX_PLAYERS], *labs[MAX_PLAYERS];
     for (int k = 0; k < s_n; k++) { names[k] = s->peb[s_seat[k].slot].name; labs[k] = g_flow.res.label[s_seat[k].slot]; }
-    float room = pw - 96 - 16 - (g_flow.party ? 52 : 0), ns = ui_row_fit(names, s_n, 18, room), nw = 0;
+    float in = s_solo ? 24 : 0, room = pw - 96 + in - 16 - (g_flow.party ? 52 : 0), ns = ui_row_fit(names, s_n, 18, room), nw = 0;
     for (int k = 0; k < s_n; k++) nw = maxf(nw, text_width(names[k], ns));
     float vs = ui_row_display_fit(labs, s_n, 28, maxf(1, room - nw - 14));
     bool under = vs < 19;
     if (under) vs = ui_row_display_fit(labs, s_n, 19, room - 38);
     // header strip
-    d2_shadow(px, py + 4, pw, 38 + s_n * ROW_H, 2, 16, ui_fade(UI_SHADOW, a));
+    d2_shadow(px, py + 4, pw, 38 + board_rows() * ROW_H, 2, 16, ui_fade(UI_SHADOW, a));
     d2_skew_rect_grad(px - 6, py, pw + 6, 36, 8, ui_fade(UI_DARK2, a), ui_fade(UI_DARK, a));
     d2_skew_rect(px + pw - 8, py, 8, 36, 8, ui_fade(g->color, a));
     ui_display("Results", px + 14, py + 18, 22, ALIGN_LEFT, ui_fade(WHITE, a), NO_OUTLINE);
@@ -217,17 +224,16 @@ static void draw_scoreboard(const GameDef* g) {
         // rows slide in from the right, across the edge, for a fifth of a second
         bool was = d2_safe_exempt(true);
         d2_safe_exempt(was || ra < 1 || e < 1);
-        d2_rect(rx, ry, rw, ROW_H - 2, ui_fade(first ? rgb(255, 250, 232) : WHITE, ra * 0.97f));
+        d2_rect(rx, ry, rw, ROW_H - 2, ui_fade(first && s_proud ? rgb(255, 250, 232) : WHITE, ra * 0.97f));
         d2_rect(rx, ry, 5, ROW_H - 2, ui_fade(PLAYER_COLORS[i], ra));
         float cy = ry + ROW_H * 0.5f - 1;
-        int pl = s_n == 1 ? 1 : st->place;
         char pn[4];
-        snprintf(pn, sizeof pn, "%d", pl % 10);
-        ui_display(pn, rx + 28, cy, 34, ALIGN_CENTER, ui_fade(pl == 1 ? UI_GOLD_DARK : UI_INK_SOFT, ra), NO_OUTLINE);
-        ui_avatar(&s->peb[i], FACE_AUTO, rx + 70, cy, 17, PLAYER_COLORS[i], ra);
+        snprintf(pn, sizeof pn, "%d", st->place % 10);
+        if (!s_solo) ui_display(pn, rx + 28, cy, 34, ALIGN_CENTER, ui_fade(first ? UI_GOLD_DARK : UI_INK_SOFT, ra), NO_OUTLINE);
+        ui_avatar(&s->peb[i], FACE_AUTO, rx + (s_solo ? 44 : 70), cy, 17, PLAYER_COLORS[i], ra);
         char tag[8];
         snprintf(tag, sizeof tag, "P%d", (i + 1) % 10);
-        float nx = rx + 96, lx = rx + rw - 14;
+        float nx = rx + 96 - in, lx = rx + rw - 14;
         text_draw(names[k], nx, cy - 9, ns, ALIGN_LEFT, ui_fade(UI_INK, ra), NO_OUTLINE);
         ui_caps(s->human[i] ? tag : "CPU", nx, cy + 11, 11, ALIGN_LEFT, ui_fade(s->human[i] ? PLAYER_COLORS_DARK[i] : UI_INK_SOFT, ra));
         if (g_flow.party) {
@@ -243,6 +249,17 @@ static void draw_scoreboard(const GameDef* g) {
         ui_display(labs[k], lx, under ? cy + 11 : cy, vs, ALIGN_RIGHT, ui_fade(UI_INK, ra), NO_OUTLINE);
         d2_safe_exempt(was);
     }
+    if (!s_solo) return;
+    // the medal keeps its own moment: the row under it stays blank until then
+    int rows = board_rows() - 1;
+    float bt = s_t - s_seat[0].land_t, gt = s_medal_t > 0 ? s_t - s_medal_t - 1.9f : bt;
+    float ga = saturate(bt / 0.22f), gx = px + (1 - ease_out_cubic(ga)) * 40;
+    if (ga <= 0) return;
+    bool was = d2_safe_exempt(true);
+    d2_safe_exempt(was || ga < 1 || e < 1);
+    d2_rect(gx, py + 38 + ROW_H - 2, pw, rows * ROW_H, ui_fade(WHITE, ga * 0.97f));
+    if (gt > 0) goals_draw(g, gx, py + 38 + ROW_H - 2, pw, ROW_H, gt + 0.2f, 2 - rows);
+    d2_safe_exempt(was);
 }
 
 static void draw_record_badge(const GameDef* g) {
@@ -252,7 +269,7 @@ static void draw_record_badge(const GameDef* g) {
     if (UI_W < 700 && s_medal_t >= 0) k *= 1 - saturate((s_t - s_medal_t) / 0.18f) * (1 - saturate((s_t - s_medal_t - 2.0f) / 0.35f));
     char v[24];
     ui_fmt_record(v, sizeof v, g, g_flow.res.record_score);
-    float pw = board_w(), px = UI_W - UI_MX - pw, y = board_y() + 38 + s_n * ROW_H + 10;
+    float pw = board_w(), px = UI_W - UI_MX - pw, y = board_y() + 38 + board_rows() * ROW_H + 10;
     float h = 36;
     float x = px + (1 - e) * 50;
     bool was = d2_safe_exempt(true);
@@ -369,7 +386,7 @@ static void draw(void) {
         } else {
             pose->anim = seat_anim(st->place, s_n);
             pose->t = s_t - st->land_t;
-            if (st->place == 1) {
+            if (st->place == 1 && s_proud) {
                 float since = s_t - st->land_t, ph = fmodf(since, 1.6f);
                 float hop = since < 1.8f ? 0.2f * fabsf(sinf(since * 5.2f)) * (1 - since / 1.8f) : (ph < 0.42f ? 0.13f * sinf(ph / 0.42f * PI_F) : 0);
                 feet[k].y += hop;

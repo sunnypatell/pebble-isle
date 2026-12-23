@@ -267,8 +267,7 @@ static void draw_variant(float a) {
 }
 
 // a solo player sees what there is to beat where the others would stand
-static void draw_goals(float x, float y, float w, float rh, float t) {
-    const GameDef* g = flow_game();
+void goals_draw(const GameDef* g, float x, float y, float w, float rh, float t, int from) {
     Medal md = progress_medal(g->id), next = md >= MEDAL_PLATINUM ? MEDAL_PLATINUM : (Medal)(md + 1);
     // playing alone, the next medal is the first with a target to reach: the others are won in a match
     while (next < MEDAL_PLATINUM && progress_target(g->id, next) < 0) next++;
@@ -280,7 +279,7 @@ static void draw_goals(float x, float y, float w, float rh, float t) {
     snprintf(cap, sizeof cap, md == next ? "Complete" : "Next: %s", progress_medal_name(next));
     const char* text[] = {best, goal};
     float size = ui_row_fit(text, 2, 17, w - 72 - 14);
-    for (int k = 0; k < 2; k++, y += rh) {
+    for (int k = from; k < 2; k++, y += rh) {
         float a = saturate((t - 0.32f - k * 0.07f) / 0.25f), cy = y + rh * 0.5f;
         Medal show = k ? next : md;
         d2_rect(x + 14, y, w - 28, 1, ui_fade(UI_LINE, a));
@@ -300,7 +299,7 @@ static void draw_lineup(float x, float y, float w, float h, float t) {
     const char* names[MAX_PLAYERS] = {NULL};
     for (int i = 0; i < s->count; i++) names[i] = s->peb[i].name;
     float size = ui_row_fit(names, s->count, 17, w - 72 - 50), top = y + 46, rh = solo ? (h - 46 - 8) / 3 : minf(52, (h - 46 - 8) / s->count);
-    if (solo) draw_goals(x, top + rh, w, rh, t);
+    if (solo) goals_draw(flow_game(), x, top + rh, w, rh, t, 0);
     for (int i = 0; i < s->count; i++) {
         float ra = saturate((t - 0.25f - i * 0.07f) / 0.25f), cy = top + (i + 0.5f) * rh, rx = x + 14, nx = rx + 58;
         d2_rect(rx, cy - rh * 0.5f + 5, 4, rh - 10, ui_fade(PLAYER_COLORS[i], ra));
