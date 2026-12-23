@@ -171,20 +171,30 @@ static void setup_direct(const Texture* t) {
     GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 }
 
-void wr_ground_glow(V3 p, float r, GXColor c) {
+void wr_ground_glow(const V3* pt, float r, GXColor c) {
     Mtx view;
     gfx_view_mtx(view);
     setup_direct(&g_tex_dot);
-    V3 q[4] = {{p.x - r, p.y, p.z - r}, {p.x + r, p.y, p.z - r}, {p.x + r, p.y, p.z + r}, {p.x - r, p.y, p.z + r}};
-    GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
-    for (int k = 0; k < 4; k++) {
-        guVector v;
-        guVecMultiply(view, &q[k], &v);
-        GX_Position3f32(v.x, v.y, v.z);
-        GX_Color4u8(c.r, c.g, c.b, c.a);
-        GX_TexCoord2f32((k == 1 || k == 2) ? 1 : 0, k >= 2 ? 1 : 0);
+    guVector v[GLOW_PTS];
+    float uv[GLOW_PTS][2];
+    for (int k = 0; k < GLOW_PTS; k++) {
+        V3 q = pt[k];
+        guVecMultiply(view, &q, &v[k]);
+        // a little nearer along the line of sight: same place on screen, clear of the ground between two points
+        guVecScale(&v[k], &v[k], 0.985f);
+        uv[k][0] = 0.5f + (q.x - pt[0].x) / (2 * r);
+        uv[k][1] = 0.5f + (q.z - pt[0].z) / (2 * r);
     }
+#define PT(k) do { GX_Position3f32(v[k].x, v[k].y, v[k].z); GX_Color4u8(c.r, c.g, c.b, c.a); GX_TexCoord2f32(uv[k][0], uv[k][1]); } while (0)
+    GX_Begin(GX_TRIANGLEFAN, GX_VTXFMT1, GLOW_SEG + 2);
+    PT(0);
+    for (int i = 0; i <= GLOW_SEG; i++) PT(1 + i % GLOW_SEG);
     GX_End();
+    GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT1, 2 * GLOW_SEG + 2);
+    for (int i = 0; i <= GLOW_SEG; i++) { PT(1 + i % GLOW_SEG); PT(1 + GLOW_SEG + i % GLOW_SEG); }
+    GX_End();
+#undef PT
+    wr_count_tris(3 * GLOW_SEG);
 }
 
 // flat textured quad on the ground (or water), e.g. ripples; uses the current blend

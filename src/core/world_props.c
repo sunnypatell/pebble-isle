@@ -261,7 +261,7 @@ static GXColor foliage_tint(int site) {
 
 #define MAX_LAMPS 80
 static V3 s_lamps[MAX_LAMPS];
-static float s_lamp_ground[MAX_LAMPS];
+static V3 s_lamp_pool[MAX_LAMPS][GLOW_PTS];   // the ground each lamp lights
 static bool s_lamp_small[MAX_LAMPS];
 static int s_nlamps;
 typedef struct { V3 c, size; float yaw; bool small; } Box;
@@ -277,11 +277,11 @@ typedef struct { V3 top; float yaw, w, h, ph; GXColor c; } Flag;
 static Flag s_flags[MAX_FLAGS];
 static int s_nflags;
 
-void wp_add_lamp(V3 p, float ground) {
-    if (s_nlamps < MAX_LAMPS) { s_lamps[s_nlamps] = p; s_lamp_small[s_nlamps] = false; s_lamp_ground[s_nlamps++] = ground; }
+void wp_add_lamp(V3 p) {
+    if (s_nlamps < MAX_LAMPS) { s_lamps[s_nlamps] = p; s_lamp_small[s_nlamps++] = false; }
 }
-void wp_add_lamp_small(V3 p, float ground) {
-    if (s_nlamps < MAX_LAMPS) { s_lamps[s_nlamps] = p; s_lamp_small[s_nlamps] = true; s_lamp_ground[s_nlamps++] = ground; }
+void wp_add_lamp_small(V3 p) {
+    if (s_nlamps < MAX_LAMPS) { s_lamps[s_nlamps] = p; s_lamp_small[s_nlamps++] = true; }
 }
 void wp_add_glass(V3 c, V3 size, float yaw) { if (s_nglass < MAX_EMIT) s_glass_q[s_nglass++] = (Box){c, size, yaw, false}; }
 void wp_add_core(V3 c, V3 size, float yaw) { if (s_ncore < MAX_EMIT) s_core_q[s_ncore++] = (Box){c, size, yaw, size.y < 0.2f}; }
@@ -624,7 +624,7 @@ static void lamp_post(V3 base, float yaw) {
     mb_sphere(m, 5, 3, IRON);
     if (s_emit_lod) return;
     wp_add_core(hc, v3(0.21f, 0.41f, 0.21f), yaw);
-    wp_add_lamp(hc, base.y);
+    wp_add_lamp(hc);
 }
 
 static void bench_geo(V3 p, float yaw) {
@@ -1136,7 +1136,7 @@ static void bollard_geo(V3 p) {
     mb_cylinder(m, 6, true, IRON);
     if (s_emit_lod) return;
     wp_add_core(v3_add(p, v3(0, 0.68f, 0)), v3(0.13f, 0.12f, 0.13f), 0);
-    wp_add_lamp_small(v3_add(p, v3(0, 0.7f, 0)), p.y);
+    wp_add_lamp_small(v3_add(p, v3(0, 0.7f, 0)));
 }
 
 static void barrel_geo(V3 p, float yaw) {
@@ -1763,6 +1763,36 @@ static void log_regions(void) {
              (unsigned)s_small_tris, s_ncrowns, s_nlamps);
 }
 
+static float pool_r(int lamp) { return s_lamp_small[lamp] ? 1.7f : 3.4f; }
+
+static V3 pool_pt(V3 p, int spoke, float d) {
+    float a = TAU_F * spoke / GLOW_SEG, x = p.x + cosf(a) * d, z = p.z + sinf(a) * d;
+    return v3(x, world_island_height(x, z) + 0.05f, z);
+}
+
+static void lay_pools(void) {
+    for (int i = 0; i < s_nlamps; i++) {
+        V3 p = s_lamps[i];
+        float r = pool_r(i), len[GLOW_SEG];
+        // the light ends at a lip, at the side of a deck and at a step up
+        for (int s = 0; s < GLOW_SEG; s++) {
+            float y = pool_pt(p, s, 0).y;
+            for (len[s] = 0; len[s] < r; len[s] = minf(len[s] + 0.1f, r)) {
+                float h = pool_pt(p, s, len[s] + 0.1f).y;
+                if (fabsf(h - y) > 0.08f) break;
+                y = h;
+            }
+        }
+        s_lamp_pool[i][0] = pool_pt(p, 0, 0);
+        for (int s = 0; s < GLOW_SEG; s++) {
+            // no spoke pokes out between its neighbours
+            float d = minf(len[s], (len[(s + 1) % GLOW_SEG] + len[(s + GLOW_SEG - 1) % GLOW_SEG]) * 0.5f + 0.2f);
+            s_lamp_pool[i][1 + s] = pool_pt(p, s, d * 0.5f);
+            s_lamp_pool[i][1 + GLOW_SEG + s] = pool_pt(p, s, d);
+        }
+    }
+}
+
 static void build_emissive(void) {
     for (int b = 0, i = 0; b <= s_nbld; b++) {
         mb_begin(0);
@@ -2102,7 +2132,7 @@ static void build_end(void) {
 static int s_bstep, s_breg, s_bgrass;
 bool wp_build_step(void) {
     static void (*const PRE[])(void) = {build_begin, build_foliage_textures, build_bark_texture, build_leaf_texture, build_far_texture, build_standalone, build_landmarks, place_landmark_props, scatter_0, scatter_1, scatter_2, scatter_3, scatter_4, scatter_5, scatter_6, settle_props};
-    static void (*const POST[])(void) = {log_regions, build_grass_card_tex, log_grass, build_emissive, build_flags, build_tile_tex, build_buoyline, build_prints, wx_build, region_boxes, build_end};
+    static void (*const POST[])(void) = {log_regions, build_grass_card_tex, log_grass, lay_pools, build_emissive, build_flags, build_tile_tex, build_buoyline, build_prints, wx_build, region_boxes, build_end};
     int npre = ARRAY_LEN(PRE), npost = ARRAY_LEN(POST);
     s_step_t0 = gettime();
     if (s_bstep < npre) {
@@ -2399,12 +2429,12 @@ void wp_draw_night(void) {
         if (s_lamp_small[i]) {
             if (wr_dist(p) > 50 * wr_lod() || wr_detail() >= 2) continue;
             gfx_billboard(p, 0.9f, 0.9f, 0, with_alpha(c, 0.55f * k), NULL);
-            wr_ground_glow(v3(p.x, s_lamp_ground[i] + 0.05f, p.z), 1.7f, with_alpha(c, 0.28f * k));
+            wr_ground_glow(s_lamp_pool[i], pool_r(i), with_alpha(c, 0.28f * k));
             continue;
         }
         gfx_billboard(p, 2.0f, 2.0f, 0, with_alpha(c, 0.5f * k), NULL);
         gfx_billboard(p, 0.6f, 0.6f, 0, with_alpha(rgb(255, 240, 214), 0.75f * k), NULL);
-        wr_ground_glow(v3(p.x, s_lamp_ground[i] + 0.05f, p.z), 3.4f, with_alpha(c, 0.3f * k));
+        wr_ground_glow(s_lamp_pool[i], pool_r(i), with_alpha(c, 0.3f * k));
     }
     gfx_billboard(s_lh_lamp_pos, 5, 5, 0, with_alpha(rgb(255, 236, 180), 0.55f * k), NULL);
     // the beam only sweeps once it is properly dusk

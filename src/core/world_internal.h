@@ -95,7 +95,9 @@ const u32* wr_stats(void);
 void  wr_additive_begin(void);          // additive blend, no depth write, black fog
 void  wr_additive_end(void);
 void  wr_fog_restore(void);             // re-applies the world fog for the current camera
-void  wr_ground_glow(V3 p, float r, GXColor c);   // flat additive pool on the ground
+#define GLOW_SEG 16
+#define GLOW_PTS (1 + 2 * GLOW_SEG)
+void  wr_ground_glow(const V3* pt, float r, GXColor c);   // additive pool over the ground: the middle, then two rings of points
 void  wr_ground_tex(V3 p, float r, GXColor c, const Texture* t);
 void  wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels);
 // each level keeps this much of the last one's contrast around mid grey
@@ -179,8 +181,8 @@ void  wp_update(void);
 void  wp_draw(void);
 void  wp_draw_night(void);              // additive glows; called after the sea
 void  wp_draw_wake(void);               // boat wake overlay; called after the sea
-void  wp_add_lamp(V3 p, float ground);  // night glow + light pool
-void  wp_add_lamp_small(V3 p, float ground);
+void  wp_add_lamp(V3 p);  // night glow + light pool
+void  wp_add_lamp_small(V3 p);
 void  wp_add_glass(V3 c, V3 size, float yaw);   // window glass, lit at night
 void  wp_add_core(V3 c, V3 size, float yaw);    // lantern glass
 int   wp_props_in_circle(float x, float z, float r);
