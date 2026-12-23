@@ -36,7 +36,7 @@
 #define FINISH_TIME   3.0f
 
 Game G;
-const char* const STYLE_NAME[STYLE_COUNT] = {"Lagger", "Bomber", "Blocker", "Gambler"};
+const char* const STYLE_NAME[STYLE_COUNT] = {"Roller", "Bomber", "Blocker", "Gambler"};
 
 static TimeOfDay s_prev_time;
 static int s_roll_loop = -1;
@@ -1524,9 +1524,9 @@ static const GameVariant VARIANTS[] = {
 const GameDef game_bocce = {
     "bocce",
     "Beach Bocce",
-    "Read the sand, roll it close to the jack, knock your rivals away. Solo, fifteen trick shots.",
-    {"[PTR] Place the ring where the ball should stop", "[A] Hold, release on the mark", "[DPAD] Roll, lob or drive, add curl",
-     "[B] Or swing the remote underarm"},
+    "Read the sand, roll close to the little white jack, knock your rivals away. Solo, fifteen trick shots.",
+    {"[PTR] Place the ring where the ball should stop", "[A] Hold, then release on the mark", "[DPAD] Pick roll, lob or drive, and add curl",
+     "[B] Or hold and swing the remote underarm"},
     {214, 150, 88, 255},
     MUS_BOCCE,
     1,

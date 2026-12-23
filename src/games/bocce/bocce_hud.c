@@ -402,7 +402,7 @@ void hud_draw_all(void) {
         const char* h = cur()->charging   ? "Release [A] on the mark"
                         : cur()->swinging ? "Swing through, let go of [B]"
                         : G.jack_turn     ? "[PTR] Place the jack   [A] Hold to throw   [1] View"
-                                          : "[PTR] Ring   [A] Hold to throw   [DPAD] Shot, curl   [1] View";
+                                          : "[PTR] Ring   [A] Hold to throw   [DPAD] Shot and curl   [1] View";
         float w = hud_glyph_text_width(h, 18) + 44;
         hud_hint(h, saturate(G.pt / 0.3f) * step_back(UI_W * 0.5f - w * 0.5f, HUD_CHIPS_TOP - 44, w, 34));
     }
