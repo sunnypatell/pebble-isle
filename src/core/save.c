@@ -107,7 +107,14 @@ bool save_commit(void) {
 
 void save_reset(void) {
     static const char* const OLDER[] = {SAVE_BACKUP, SAVE_UNREAD, SAVE_STAGES, SAVE_STAGES_UNREAD};
+    // someone who needs a steady camera or no rumble still does with the medals gone
+    static SaveData was;
+    was = g_save;
     defaults();
+    g_save.music_vol = was.music_vol;
+    g_save.sfx_vol = was.sfx_vol;
+    g_save.rumble = was.rumble;
+    g_save.steady = was.steady;
     // first: a card that was out for a moment only answers again after a write
     save_commit();
     for (int i = 0; i < ARRAY_LEN(OLDER); i++) storage_remove(OLDER[i]);

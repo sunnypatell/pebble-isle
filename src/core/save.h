@@ -49,7 +49,7 @@ void save_load(void);
 // writes it back in the background: the old file becomes the backup only after the new one is
 // fully on the card. false when there is nothing to write to
 bool save_commit(void);
-void save_reset(void);               // factory defaults, committed, and no older copy left (options "erase save")
+void save_reset(void);               // all that was earned or made is gone, older copies too. the options stay
 u32  save_erased(void);              // how often that happened: what a game loaded before it is void
 bool save_available(void);           // false without a card, or when it takes no more writes
 bool save_card(void);                // there is a card, whatever became of the last save

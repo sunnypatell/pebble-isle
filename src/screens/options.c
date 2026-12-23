@@ -66,10 +66,6 @@ static void set_vol(int which, int v) {
 static void erase_save(void) {
     save_reset();
     flow_save();
-    apply();
-    // the defaults cover the switches and the lineup too: they live outside the save
-    input_rumble_enable(g_save.rumble);
-    gfx_steady(g_save.steady);
     g_flow.fresh = true;
     g_flow.made = 0;
     g_flow.has_result = false;
@@ -148,7 +144,7 @@ static void update(void) {
         sfx_play(SFX_UI_TOGGLE, 0.7f, g_save.steady ? 1.1f : 0.9f, 0);
         test_log("options: steady camera %s", g_save.steady ? "on" : "off");
     }
-    if (k == O_ERASE) ui_confirm_open(&s_conf, "Erase all save data?", "Your Pebs, medals, records and trophies will be deleted. This can't be undone.", "Erase", "Cancel", true);
+    if (k == O_ERASE) ui_confirm_open(&s_conf, "Erase all save data?", "Your Pebs, medals, records and trophies will be deleted. Your options stay. This can't be undone.", "Erase", "Cancel", true);
     if (k == O_BACK) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); app_goto(&scene_menu); }
 }
 
