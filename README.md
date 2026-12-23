@@ -51,7 +51,7 @@ the whole game ships as a single `boot.dol`.
 | :--- | :--- |
 | **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' color. Own the most floor when the clock runs out. |
 | **Tiki Toss** | Everyone aims at the same golden-hour boardwalk booth. Lead the moving tikis, chain hits, steal the gold. |
-| **Bumper Bay** | Charge-dash bumper tubes on a pontoon that sheds planks every few seconds. Last one dry wins the round. |
+| **Bumper Bay** | Charge-dash bumper tubes on a pontoon that breaks up plank by plank. Last one dry wins the round. |
 | **Sky Hoops** | Hang-glider race through hoops around the island, with updrafts, slipstreams and split screen for humans. |
 | **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. |
 | **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. |
@@ -97,7 +97,8 @@ See every game in motion on the [gameplay page](docs/GAMEPLAY.md).
   Mii database you exported to an SD card or USB drive, or the console's own copy if the system allows it.
   Kana and hangul names are romanized. See [compatibility](docs/COMPATIBILITY.md) for every console,
   video mode and region the game supports.
-- **Party mode.** Every game in a row, placement points, standings between rounds and a trophy ceremony.
+- **Party mode.** Three games or all eleven in a shuffled order, with placement points, standings between rounds
+  and a trophy ceremony.
 - **A living island.** Strollers, swimmers, anglers and a market by a daily rhythm, boats and gulls, and a
   crowd that gathers round your game to cheer, gasp and applaud. Your own Miis walk the island too.
 - **Made for the couch.** Pointer and A/B controls that also work with Dolphin's default mouse mapping,
@@ -113,13 +114,15 @@ See every game in motion on the [gameplay page](docs/GAMEPLAY.md).
 - **A credits page worth visiting.** The end of the pier at night, reached from the main menu, with five secrets to
   find by pointing at things.
 - **Saves that survive.** Checksummed, written beside the old file and swapped in only when complete, with
-  an automatic backup; a corrupt card can never crash the game.
+  an automatic backup that takes over when the save is damaged.
 
 ## Play it
 
 **On a Wii** with the Homebrew Channel: download `pebble-isle.zip` from the
 [latest release](https://github.com/sunnypatell/pebble-isle/releases/latest), copy its `apps` folder to the root
-of your SD card and launch **Pebble Isle** from the Homebrew Channel. Saves go to `sd:/pebble/`.
+of your SD card or USB drive and launch **Pebble Isle** from the Homebrew Channel. Saves go to `sd:/pebble/`, or
+`usb:/pebble/` when there is no card. To update, copy the new `apps` folder over the old one: saves are kept apart
+from it.
 
 **From a USB loader**: WiiFlow and USB Loader GX list homebrew from the same `apps` folder, so the zip
 works there too. Pebble Isle ships as a Homebrew Channel app rather than a disc image: a disc image would need
@@ -134,15 +137,18 @@ backend with a high internal resolution.
 | :--- | :--- | :--- |
 | Aim, steer, pick | Pointer | Mouse |
 | Main action | A | Left click |
-| Secondary action | B | Right click |
+| Secondary action, back in menus | B | Right click |
 | Special move | Shake | Middle click |
-| Pause | + | E |
+| Pause | + or HOME | E or Enter |
+| Quit, from the title or the main menu | HOME | Enter |
 | Menu navigation, skiff steering, bocce shot | D-pad | Arrow keys |
+
+Every game lists its own controls before it starts. In Harbor Havoc a Nunchuk's stick steers too.
 
 ## Build from source
 
-The toolchain runs in the official `devkitpro/devkitppc` Docker image, pinned by digest, so the only thing
-you need is Docker. Containers are removed after every build.
+The toolchain runs in the official `devkitpro/devkitppc` Docker image, pinned by digest, so a build needs only
+Docker and a bash shell (Git Bash on Windows). Containers are removed after every build. Packaging needs Python 3.
 
 ```bash
 bash tools/build.sh                              # -> build/pebble-isle.dol
@@ -150,6 +156,9 @@ bash tools/build.sh GAME=paint OUT=build/paint   # one minigame, boots straight 
 python tools/package.py                          # -> build/dist, ready for the SD card
 bash tools/play.sh                               # launch the build in your installed Dolphin
 ```
+
+`play.sh` and the tests look for Dolphin in `%LOCALAPPDATA%\Programs\Dolphin-x64`. If yours is elsewhere, set
+`DOLPHIN` for `play.sh` and pass `--dolphin` to `dtest.py`, each with the full path of `Dolphin.exe`.
 
 ## How it's tested
 
@@ -166,10 +175,10 @@ flowchart LR
 
 A run fails on any failed expectation, any CPU fault Dolphin reports (each one is mapped to the faulting
 function and line), any frame over the real-hardware budget (60k triangles, 1,200 draws, and a CPU
-estimate of 6 ms average and 12 ms peak), any word outside the TV's title-safe area, or any stretch of
-silence. `tools/regress.py` runs the whole matrix: every game with four players and against hard CPUs, on
-a 4:3 set, twice over for identical results and again for leaks; the full menu flow and party mode; PAL
-50 Hz; and Mii databases from every region, hostile ones included.
+estimate of 6 ms average and 12 ms peak), more than 40 MB of heap, any word outside the TV's title-safe area,
+or more than a second and a half of silence. `tools/regress.py` runs the whole matrix: every game with four
+players and against hard CPUs, on a 4:3 set, twice over for identical results and again for leaks; the full menu
+flow and party mode; PAL 50 Hz; and Mii databases from every region, hostile ones included.
 
 ```bash
 python tools/dtest.py build/pebble-isle.dol mode=game game=paint players=4 skill=2 seed=7
@@ -235,7 +244,7 @@ What keeps it there:
   twelve seconds on a console from launch to title. Nothing streams from the SD card during play.
 - **Memory stays flat.** The largest scene uses 26 MB of the 88, and every game hands all of its share back.
 
-No console has timed it yet. If you play it on a Wii, an
+So far the game has only run in Dolphin, and no console has timed it. If you play it on a Wii, an
 [issue](https://github.com/sunnypatell/pebble-isle/issues) saying which model it was and how it ran is very welcome.
 
 ## Architecture
