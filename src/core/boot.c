@@ -17,7 +17,8 @@
 #include <ogc/lwp_watchdog.h>
 
 // a stage is either one call (fn) or a step function called once per frame until it returns true
-typedef struct { const char* name; void (*fn)(void); bool (*step)(void); } Stage;
+// ms: about what it takes on a console, for the loading line
+typedef struct { const char* name; void (*fn)(void); bool (*step)(void); int ms; } Stage;
 
 static void load_save(void) {
     save_load();
@@ -26,15 +27,16 @@ static void load_save(void) {
 }
 
 static const Stage STAGES[] = {
-    {"effects", fx_init, NULL}, {"characters", NULL, pebs_init_step}, {"island", NULL, world_init_step},
-    {"ground detail", NULL, world_clutter_init_step}, {"island life", world_life_init, NULL}, {"save", load_save, NULL},
+    {"save", load_save, NULL, 5}, {"effects", fx_init, NULL, 3}, {"characters", NULL, pebs_init_step, 1500}, {"island", NULL, world_init_step, 4200},
+    {"ground detail", NULL, world_clutter_init_step, 700}, {"island life", world_life_init, NULL, 50},
 };
 #define NSTAGES ARRAY_LEN(STAGES)
 
 static const Scene* s_next;
 static int s_stage;
 static bool s_fast, s_skip, s_sound_ready;
-static float s_done_t = -1;
+static float s_done_t = -1;     // when the wordmark starts to leave
+static float s_line;             // the loading line as drawn, 0..1
 static u64 s_sound_t0;
 static size_t s_sound_h0;
 
@@ -72,10 +74,21 @@ static bool run_stage(int i) {
     return true;
 }
 
+static float progress(void) {
+    float all = 0, got = 0;
+    for (int i = 0; i < (int)NSTAGES; i++) {
+        all += STAGES[i].ms;
+        if (i < s_stage) got += STAGES[i].ms;
+        else if (i == s_stage && s_stage_calls) got += minf(ticks_to_microsecs(s_stage_ticks) / 1000.0f, STAGES[i].ms);
+    }
+    return got / all;
+}
+
 static void enter(void) {
     s_stage = 0;
     s_skip = false;
     s_done_t = -1;
+    s_line = 0;
     // automated runs skip the animation unless the splash itself is under test
     s_fast = test_active() && strcmp(test_get("mode", ""), "splash");
 }
@@ -99,19 +112,22 @@ static void update(void) {
         do {
             if (run_stage(s_stage)) s_stage++;
         } while (s_stage < (int)NSTAGES && gettime() - t0 < budget);
-        if (s_stage == (int)NSTAGES) { app_mark_ready(); s_done_t = t; }
+        if (s_stage == (int)NSTAGES) app_mark_ready();
     }
     // the logo sting is among the first sounds built, so it is ready as the line draws in
     if (fabsf(t - 0.15f) < DT * 0.5f) sfx_play(SFX_STING, 0.8f, 1.0f, 0);
+    if (t > 2.3f && s_stage > 0) music_play(MUS_TITLE);   // the save is in, so at the player's volume
     bool loaded = s_stage == (int)NSTAGES && s_sound_ready;
+    if (t > 2.45f) s_line = approach(s_line, progress(), loaded ? 9.0f : 5.0f);
+    if (loaded && s_done_t < 0 && t > 3.25f && s_line > 0.995f) s_done_t = t;
     if (loaded && t > 1.2f && input_any_down(BTN_A | BTN_PLUS) >= 0) s_skip = true;
     if (test_active()) {
-        static const float shots[] = {0.45f, 1.0f, 1.6f, 2.6f, 3.3f};
-        static const char* names[] = {"splash_line", "splash_author", "splash_glint", "splash_wordmark", "splash_out"};
+        static const float shots[] = {0.45f, 1.0f, 1.6f, 2.6f, 4.0f, 5.5f};
+        static const char* names[] = {"splash_line", "splash_author", "splash_glint", "splash_wordmark", "splash_half", "splash_late"};
         for (int i = 0; i < ARRAY_LEN(shots); i++)
             if (fabsf(t - shots[i]) < DT * 0.5f) test_shot(names[i]);
     }
-    if (loaded && (t > 3.6f || s_skip)) {
+    if (s_skip || (s_done_t > 0 && t > s_done_t + 0.35f)) {
         if (test_active() && !strcmp(test_get("mode", ""), "splash")) { test_finish(true, NULL); return; }
         app_goto(s_next);
     }
@@ -172,23 +188,21 @@ static void draw(void) {
 
     // phase b: wordmark
     float b_in = ease_out_cubic(saturate((t - 2.3f) / 0.6f));
-    float b_out = 1 - smoothstep(3.25f, 3.6f, t);
+    float b_out = s_done_t > 0 ? 1 - smoothstep(0, 0.35f, t - s_done_t) : 1;
     float b = b_in * (s_skip ? 0 : 1) * b_out;
     if (b > 0) {
         text_font(FONT_DISPLAY);
         float ww = text_width(PI_TITLE, 104);
-        float bar = ease_out_cubic(saturate((t - 2.45f) / 0.5f));
-        d2_skew_rect(cx - ww * 0.5f - 8, cy + 42, (ww * 0.62f) * bar, 7, -6, with_alpha(rgb(41, 182, 236), b));
+        // the line under the name fills as the island loads
+        float lx = cx - ww * 0.5f - 8, lw = ww * 0.62f;
+        d2_skew_rect(lx, cy + 42, lw, 7, 6, with_alpha(WHITE, 0.10f * b));
+        if (s_line > 0.01f) d2_skew_rect(lx, cy + 42, lw * s_line, 7, 6, with_alpha(rgb(41, 182, 236), b));
         text_draw_shadowed(PI_TITLE, cx, cy - 8 + (1 - b_in) * 14, 104, ALIGN_CENTER, with_alpha(WHITE, b), NO_OUTLINE);
         text_font(FONT_UI);
         text_spaced("PARTY GAMES", cx + ww * 0.5f - 70, cy + 46, 15, 5, with_alpha(WHITE, 0.7f * b));
     }
     text_font(FONT_UI);
 
-    // loading arc and footer
-    bool loading = s_stage < (int)NSTAGES;
-    float la = loading ? saturate((t - 0.6f) / 0.4f) : 1 - saturate((t - s_done_t) / 0.4f);
-    if (la > 0) d2_ring(W - 44, H - 40, 9, 2.5f, t * 7, t * 7 + 4.2f, with_alpha(WHITE, 0.55f * la));
     text_draw(PI_COPYRIGHT, cx, UI_H - UI_SAFE_Y - 10, 13, ALIGN_CENTER, with_alpha(WHITE, 0.38f * saturate(t / 0.8f) * b_out), NO_OUTLINE);
 }
 
