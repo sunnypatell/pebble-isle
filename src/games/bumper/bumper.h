@@ -251,7 +251,6 @@ void bb_hud_victory(int slot, float t, int target);
 void bb_hud_stage_card(float t);
 void bb_hud_ladder_bar(void);
 void bb_hud_result_card(const char* title, const char* sub, GXColor accent, float t);
-void bb_hud_hint(const char* line, float alpha, float y);
 
 enum { CAM_PLAY, CAM_WINNER, CAM_VICTORY, CAM_INTRO, CAM_CARD };
 

@@ -821,6 +821,10 @@ static void draw(void) {
     float cpu_tag = counting ? 1.0f : (s_phase == PH_PLAY ? 1 - smoothstep(1.5f, 2.5f, s_go_t) : 0);
     // humans keep their tag a little longer; after that the numbered pointer and floor ring identify them
     float human_tag = counting ? 1.0f : (s_phase == PH_PLAY ? 1 - smoothstep(3.0f, 4.0f, s_go_t) : 0);
+    // the round banner lies across the raft: names wait until it has gone
+    float banner_t = s_phase == PH_COUNT && bb.mode == MODE_VERSUS ? s_pt * 2.2f / count_delay() : 9;
+    cpu_tag *= smoothstep(2.0f, 2.3f, banner_t);
+    human_tag *= smoothstep(2.0f, 2.3f, banner_t);
     labels_begin();
     if (s_phase != PH_VICTORY && s_phase != PH_DONE && s_phase != PH_FINISH && s_phase != PH_CARD) bb_draw_tags(cpu_tag, human_tag);
     bb_draw_callouts();
@@ -861,22 +865,21 @@ static void draw(void) {
         float t = s_phase == PH_COUNT ? s_pt : 3.0f + s_go_t;
         int k = ((int)(t / 2.4f)) % 4;
         float a = smoothstep(0, 0.2f, fmodf(t, 2.4f)) * (1 - smoothstep(2.15f, 2.4f, fmodf(t, 2.4f)));
-        bb_hud_hint(lines[k], a, 70);
+        hud_hint_at(lines[k], a, 72);
     }
 
     char buf[40], name[16];
     if (s_phase == PH_CARD) bb_hud_stage_card(s_pt);
     if (s_phase == PH_COUNT) {
         if (bb.mode == MODE_VERSUS) {
-            float bt = s_pt * 2.2f / count_delay();
             int mp = at_match_point();
             snprintf(buf, sizeof buf, mp >= 2 ? "FINAL ROUND" : "ROUND %d", s_round);
             text_font(FONT_DISPLAY);
-            hud_banner(buf, bt, mp >= 2 ? rgb(206, 44, 52) : rgb(22, 34, 62));
+            hud_banner(buf, banner_t, mp >= 2 ? rgb(206, 44, 52) : rgb(22, 34, 62));
             text_font(FONT_UI);
             for (int i = 0; i < bb.n && mp == 1; i++)
                 if (bb.pl[i].wins == s_target - 1)
-                    bb_hud_match_point(bb.setup.peb[i].name, saturate((bt - 0.2f) / 0.2f) * (1 - smoothstep(1.7f, 2.0f, bt)));
+                    bb_hud_match_point(bb.setup.peb[i].name, saturate((banner_t - 0.2f) / 0.2f) * (1 - smoothstep(1.7f, 2.0f, banner_t)));
             hud_countdown(s_pt - count_delay());
         } else {
             hud_countdown(s_pt);

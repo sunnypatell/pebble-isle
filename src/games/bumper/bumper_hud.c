@@ -189,22 +189,6 @@ void bb_hud_result_card(const char* title, const char* sub, GXColor accent, floa
     }
 }
 
-void bb_hud_hint(const char* line, float alpha, float y) {
-    static const char* names[] = {"[A]", "[B]", "[1]", "[2]", "[+]", "[-]", "[HOME]", "[DPAD]", "[PTR]", "[SHAKE]", "[TILT]"};
-    if (alpha <= 0.01f) return;
-    int g = -1;
-    const char* txt = line;
-    for (int i = 0; i < ARRAY_LEN(names); i++)
-        if (!strncmp(line, names[i], strlen(names[i]))) { g = i; txt = line + strlen(names[i]); break; }
-    while (*txt == ' ') txt++;
-    float tw = text_width(txt, 20) + (g >= 0 ? 34 : 0);
-    float x = UI_W * 0.5f - tw * 0.5f - 16;
-    d2_rect(x, y, tw + 32, 34, rgba(14, 22, 44, (u8)(190 * alpha)));
-    d2_rect(x, y, 4, 34, with_alpha(ACCENT, alpha));
-    if (g >= 0) d2_button_glyph(g, x + 30, y + 17, 24);
-    text_draw(txt, x + 16 + (g >= 0 ? 34 : 0), y + 17, 20, ALIGN_LEFT, with_alpha(WHITE, alpha), NO_OUTLINE);
-}
-
 // ---------------------------------------------------------------- ladder
 
 static void tube_icon(float cx, float cy, float r, GXColor c, float a) {
