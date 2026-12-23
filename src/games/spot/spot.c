@@ -922,8 +922,11 @@ static bool update_inner(void) {
                     if (G.r.target >= 0) spot_react(G.r.target, REACT_SHRUG, 3.0f, 0);
                     if (test_active()) test_log("spot timeup level=%d rule=%s", G.level, spot_rule_name(G.r.rule));
                 }
-            } else if (G.hunt_t > VS_ROUND_LIMIT) {
-                begin_reveal(0, G.r.target);
+            } else {
+                // one guess each in a head count: once everybody has used theirs there is nothing to wait for
+                bool all_out = true;
+                for (int p = 0; p < G.setup.count; p++) all_out &= G.pl[p].out;
+                if (all_out || G.hunt_t > VS_ROUND_LIMIT) begin_reveal(0, G.r.target);
             }
             break;
         case PH_REVEAL: {
@@ -1266,8 +1269,10 @@ static void init(const MatchSetup* s) {
         pl->pad = s->pad[p];
         pl->bot = pl->human && test_active();
         pl->fuzz = pl->bot && test_get_int("fuzz", 0);
-        // cpus get a touch of personality around their skill
-        pl->skill = pl->human ? bot_skill : clampf(s->cpu_skill + (p % 3 - 1) * 0.12f, 0, 2);
+        // cpus get a touch of personality around their skill, dealt by the match and not by the seat
+        Rng lot = {(s->seed ^ 0x9e3779b9u) * 2654435761u + 40503u * (u32)(p + 1)};
+        for (int k = 0; k < 4; k++) rng_u32(&lot);
+        pl->skill = pl->human ? bot_skill : clampf(s->cpu_skill + rng_range(&lot, -0.12f, 0.12f), 0, 2);
         pl->ai.rng.s = (s->seed + 977u * (p + 1)) | 1;
         pl->ai.style = pl->human ? STYLE_NEUTRAL : 1 + (int)((p + s->seed) % 3);
         pl->x = pl->ai.x = UI_W * (0.3f + 0.13f * p);
@@ -1319,7 +1324,7 @@ static void results(MatchResult* out) {
     snprintf(out->stat_name, sizeof out->stat_name, "%s", G.solo ? "Stages" : "Points");
     for (int p = 0; p < G.setup.count; p++) {
         out->score[p] = G.solo ? G.cleared : G.pl[p].points;
-        if (G.solo) snprintf(out->label[p], sizeof out->label[p], "Stage %d", G.cleared);
+        if (G.solo) snprintf(out->label[p], sizeof out->label[p], "%d cleared", G.cleared);
         else snprintf(out->label[p], sizeof out->label[p], "%d %s", G.pl[p].points, G.pl[p].points == 1 ? "pt" : "pts");
     }
     out->record_score = G.solo && G.setup.human[0] ? G.cleared : -1;
@@ -1334,7 +1339,7 @@ static void shutdown(void) {
 
 static void icon(float cx, float cy, float size, float t) { spot_ui_emblem(cx, cy, size, t); }
 
-static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, "Stage %d", score); }
+static void format_score(int score, char* out, int out_size) { snprintf(out, out_size, "%d %s", score, score == 1 ? "stage" : "stages"); }
 
 const GameDef game_spot = {
     "spot", "Spot On!", "Find them in the crowd.",
