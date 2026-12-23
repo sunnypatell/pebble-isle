@@ -34,7 +34,7 @@ Point to steer. Hold **A** to charge and release to dash, press **B** to brace, 
 
 A hang glider race around the island. Fly through every hoop.
 
-<img src="./assets/clips/glide.webp" alt="Sunny's red glider chases Rosa past the mountain and over the village, takes first place above the beach, and Rosa catches up again past the pier." width="720" height="405">
+<img src="./assets/clips/glide.webp" alt="Sunny's red glider chases Rosa past the mountain and over the village and takes first place above the beach." width="720" height="405">
 
 Point to steer. **A** is the boost, **B** the air brake.
 
@@ -94,7 +94,7 @@ Steer the skiff with the D-pad or a Nunchuk's stick and aim the cannon with the 
 
 Roll it close to the jack and knock your rivals away.
 
-<img src="./assets/clips/bocce.webp" alt="The deciding ball. Sunny rolls to rest 18 cm from the jack, Rosa answers at 27, and Sunny takes the match." width="720" height="405">
+<img src="./assets/clips/bocce.webp" alt="The deciding ball. Sunny rolls to rest 18 cm from the jack, and Rosa lines up her answer." width="720" height="405">
 
 Point to place the ring where the ball should stop, hold **A** and release on the mark. The D-pad picks a roll, a lob or a drive and adds curl, and **1** changes the view. Or hold **B** and swing the remote underarm.
 
@@ -114,7 +114,7 @@ Aim, hold **A** and release to cast. Strike with **A** as the float sinks, then 
 
 Find them in the crowd before anyone else does.
 
-<img src="./assets/clips/spot.webp" alt="Four pointers sweep a plaza full of Pebs to count the hats. The answer is six, and Sunny scores." width="720" height="405">
+<img src="./assets/clips/spot.webp" alt="A dance floor on the beach where everyone moves together, except one. Four pointers hunt, and Sunny finds the odd one out." width="720" height="405">
 
 Search the crowd with the pointer and pick with **A**. Wrong picks cost you.
 
@@ -136,7 +136,7 @@ Pick a body, a face, hair and a name with the pointer and **A**. Drag the Peb to
 
 The last entry in the main menu is a night on the pier.
 
-<img src="./assets/clips/credits.webp" alt="The name Sunny Patel lights up letter by letter over a pier at night, then fireworks draw a star, a heart and a smiling face." width="720" height="405">
+<img src="./assets/clips/credits.webp" alt="The name Sunny Patel glows gold over a pier at night while fireworks draw a star, a heart and a smiling face." width="720" height="405">
 
 Press **A** at the sky for a firework, or hold it to write with light. Each letter of the name plays a note, and there are five secrets to find.
 

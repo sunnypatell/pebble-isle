@@ -28,17 +28,17 @@ NO_DIGEST = "811c9dc5"                   # what a run of the menus logs
 
 # recording: (title, what to play, digest of the match the moments were chosen from, empty = not chosen yet)
 MATCHES = {
-    "paint": ("Paint Panic", f"{FOUR} game=paint seed=12", "c81ac9c9"),
+    "paint": ("Paint Panic", f"{FOUR} game=paint seed=12", "8e9cfe2e"),
     "bumper": ("Bumper Bay", f"{FOUR} game=bumper seed=1 botskill=2", "81b96039"),
-    "glide": ("Sky Hoops", f"{FOUR} game=glide seed=12", "c1bd1c66"),
+    "glide": ("Sky Hoops", f"{FOUR} game=glide seed=12", "2fab7bb2"),
     "rapids": ("River Run", f"{FOUR} game=rapids seed=12 variant=9 bot_skill=2", "2ef65bad"),
-    "beat": ("Bonfire Beat", f"{FOUR} game=beat seed=12 variant=3", "53921e48"),
+    "beat": ("Bonfire Beat", f"{FOUR} game=beat seed=12 variant=3", "71b9ea69"),
     "toss": ("Tiki Toss", f"{FOUR} game=toss seed=12 bot_skill=2", "f048fb28"),
     "puck": ("Pier Puck", f"{FOUR} game=puck seed=12 bot_skill=2", "b2e6c6d3"),
-    "skiff": ("Harbor Havoc", f"{TWO} game=skiff seed=3 bot_skill=2", "feec6ca0"),
+    "skiff": ("Harbor Havoc", f"{TWO} game=skiff seed=3 bot_skill=2", "8b08cfe5"),
     "bocce": ("Beach Bocce", f"{TWO} game=bocce seed=12 variant=1 bot_skill=2", "df54e8e2"),
     "reel": ("Reel Deal", f"{FOUR} game=reel seed=12 variant=1 bot_skill=2", "16e11674"),
-    "spot": ("Spot On!", f"{FOUR} game=spot seed=12 bot_skill=1", "10a88f46"),
+    "spot": ("Spot On!", f"{FOUR} game=spot seed=12 bot_skill=1", "eccfd99b"),
     "studio": ("Peb Studio", "mode=studio studio_demo=1", NO_DIGEST),
     "credits": ("Credits", "mode=flow 'do1=scene:title go:credits scene:credits wait:2 aim:600,80 wait:0.3' "
                 "'do2=draw:645,212 draw:526,124 draw:674,124 draw:555,212 draw:600,80 wait:0.4' "
@@ -49,8 +49,8 @@ MATCHES = {
 
 # picture: the second to cut
 SHOTS = {
-    "paint": 74.1, "bumper": 95.1, "glide": 55.8, "rapids": 22.6, "beat": 35.3, "toss": 57.3,
-    "puck": 42.2, "skiff": 27.0, "bocce": 36.0, "reel": 45.2, "spot": 94.6, "studio": 34.6,
+    "paint": 77.9, "bumper": 95.1, "glide": 55.8, "rapids": 22.6, "beat": 35.7, "toss": 57.3,
+    "puck": 42.2, "skiff": 40.0, "bocce": 36.0, "reel": 45.2, "spot": 84.95, "studio": 34.6,
 }
 
 
