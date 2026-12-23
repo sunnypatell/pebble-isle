@@ -248,6 +248,7 @@ static int nav_path_impl(float x0, float z0, float x1, float z1, float* out, int
 #define TILE 8
 #define NT (GRID / TILE)
 static u8 s_dirty[NT * NT];
+static u8 s_owners[NT * NT];             // a bit per slot whose paint can show in the tile
 static int s_scan;
 
 static inline void mark_dirty(int cx, int cz) {
@@ -279,8 +280,9 @@ static void rebuild_tile(int tix, int tiz) {
         const u32* w = (const u32*)(win + j * SPAN);
         mixed = (w[0] ^ one) | (w[1] ^ one) | (w[2] ^ one);
     }
+    u32 seen = 0;
     if (!mixed) {
-        u32 full = LANE[win[0]] * 255, ar = (full >> 16) * 0x00010001u, gb = (full & 0xffff) * 0x00010001u;
+        u32 full = seen = LANE[win[0]] * 255, ar = (full >> 16) * 0x00010001u, gb = (full & 0xffff) * 0x00010001u;
         for (int bz = 0; bz < TILE / 2; bz++) {
             u32* o = (u32*)(data + bz * stride);
             for (int b = 0; b < TILE / 2; b++, o += 16)
@@ -308,12 +310,17 @@ static void rebuild_tile(int tix, int tiz) {
                 // full coverage is 256 and would carry: it reads 255
                 u32 full = a[tx] & b[tx] & c[tx] & d[tx] & 0x10101010u;
                 if (full) v = (full << 4) - (full >> 4);
+                seen |= v;
                 u16* t = o + (tx >> 2) * 32 + (tx & 3);
                 t[0] = (u16)(v >> 16);
                 t[16] = (u16)v;
             }
         }
     }
+    // the contour sits at 64 and a texel next door is at most 64 more, so a tile under 32 stays bare
+    u8 owners = 0;
+    for (int o = 0; o < MAX_PLAYERS; o++) owners |= (seen & LANE[o + 1] * 0xe0) != 0 ? 1 << o : 0;
+    s_owners[tiz * NT + tix] = owners;
     for (int bz = 0; bz < TILE / 2; bz++) DCFlushRange(data + bz * stride, TILE / 2 * 64);
     s_texels_last += TILE * TILE * 4;
 }
@@ -722,7 +729,7 @@ static void upload(int budget) {
 
 void grid_upload(void) { upload(8); }
 
-// one quad per owner: tev sharpens that owner's filtered coverage into a smooth contour (no cell
+// each owner's tiles in turn: tev sharpens that owner's filtered coverage into a smooth contour (no cell
 // staircase), darkens the rim, adds a wet sheen and stays a hair translucent so grout reads through
 void grid_draw(V3 org) {
     Mtx view, id, sc;
@@ -802,23 +809,31 @@ void grid_draw(V3 org) {
     gfx_blend(BLEND_ALPHA);
     gfx_depth(true, false);
     const float H = ARENA_HALF, y = 0.014f;
-    V3 q[4] = {arena_to_world(org, -H, y, -H), arena_to_world(org, H, y, -H), arena_to_world(org, H, y, H), arena_to_world(org, -H, y, H)};
-    guVector v[4];
-    for (int i = 0; i < 4; i++) guVecMultiply(view, &q[i], &v[i]);
-    static const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    V3 q[3] = {arena_to_world(org, -H, y, -H), arena_to_world(org, H, y, -H), arena_to_world(org, -H, y, H)};
+    guVector v[3];
+    for (int i = 0; i < 3; i++) guVecMultiply(view, &q[i], &v[i]);
+    V3 du = v3_scale(v3_sub(v[1], v[0]), 1.0f / NT), dv = v3_scale(v3_sub(v[2], v[0]), 1.0f / NT), at[NT + 1][NT + 1];
+    for (int z = 0; z <= NT; z++)
+        for (int x = 0; x <= NT; x++) at[z][x] = v3_add(v[0], v3_add(v3_scale(du, x), v3_scale(dv, z)));
     for (int o = 0; o < MAX_PLAYERS; o++) {
-        if (!s_count[o + 1]) continue;
+        int tiles = 0;
+        for (int t = 0; t < NT * NT; t++) tiles += s_owners[t] >> o & 1;
+        if (!tiles) continue;
         const u8* c = PAINT_RGB[o];
         // the edge (coverage 0.5) lands at 62% of the base when rim = 0.24 * base
         GX_SetTevKColor(GX_KCOLOR0, rgb(c[0] * 61 / 256, c[1] * 61 / 256, c[2] * 61 / 256));
         GX_SetTevColor(GX_TEVREG0, rgb(c[0], c[1], c[2]));
         GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, SWAP_FOR[o]);
         GX_SetTevSwapMode(GX_TEVSTAGE2, GX_TEV_SWAP0, SWAP_FOR[o]);
-        GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
-        for (int i = 0; i < 4; i++) {
-            GX_Position3f32(v[i].x, v[i].y, v[i].z);
-            GX_Color4u8(248, 245, 238, 255);
-            GX_TexCoord2f32(uv[i][0], uv[i][1]);
+        GX_Begin(GX_QUADS, GX_VTXFMT1, tiles * 4);
+        for (int t = 0; t < NT * NT; t++) {
+            if (!(s_owners[t] >> o & 1)) continue;
+            for (int i = 0; i < 4; i++) {
+                int x = t % NT + (i == 1 || i == 2), z = t / NT + (i > 1);
+                GX_Position3f32(at[z][x].x, at[z][x].y, at[z][x].z);
+                GX_Color4u8(248, 245, 238, 255);
+                GX_TexCoord2f32((float)x / NT, (float)z / NT);
+            }
         }
         GX_End();
     }
