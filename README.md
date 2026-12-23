@@ -201,17 +201,17 @@ The heaviest single picture in each game, worst first, in milliseconds:
 
 | Game, four players | Whole picture on a Wii | Chip speed needed | Graphics chip on a Wii | Processor on a Wii | Processor in Dolphin, avg / max |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Bumper Bay | **14.4** | 65% | 13.5 | 6.2 | 2.3 / 5.0 |
-| Paint Panic | **13.3** | 59% | 12.0 | 7.1 | 2.8 / 5.8 |
-| Bonfire Beat | **13.2** | 59% | 12.3 | 7.3 | 3.2 / 5.8 |
-| Pier Puck | **13.0** | 58% | 12.0 | 5.5 | 1.9 / 4.7 |
-| Spot On! | **13.0** | 58% | 12.0 | 7.7 | 3.1 / 6.5 |
-| Beach Bocce | **12.1** | 54% | 11.1 | 6.9 | 2.7 / 5.4 |
-| Tiki Toss | **11.3** | 50% | 10.3 | 6.9 | 2.6 / 5.8 |
-| River Run | **11.2** | 50% | 10.1 | 7.3 | 3.2 / 6.8 |
-| Reel Deal | **11.1** | 49% | 10.1 | 8.1 | 2.8 / 6.1 |
-| Harbor Havoc | **11.1** | 49% | 9.9 | 6.7 | 2.4 / 5.4 |
-| Sky Hoops | **9.8** | 43% | 8.7 | 7.2 | 2.2 / 5.7 |
+| Paint Panic | **13.3** | 59% | 12.1 | 7.2 | 2.8 / 5.8 |
+| Bonfire Beat | **13.1** | 59% | 12.1 | 7.2 | 3.2 / 5.7 |
+| Spot On! | **12.9** | 58% | 12.0 | 7.4 | 3.0 / 6.3 |
+| Pier Puck | **12.3** | 55% | 11.3 | 5.8 | 1.9 / 4.9 |
+| Bumper Bay | **12.2** | 54% | 11.2 | 6.5 | 2.3 / 5.3 |
+| Beach Bocce | **12.1** | 54% | 11.1 | 7.1 | 2.4 / 5.5 |
+| River Run | **11.8** | 52% | 10.7 | 6.7 | 3.2 / 6.2 |
+| Harbor Havoc | **11.3** | 50% | 10.0 | 6.9 | 2.5 / 5.6 |
+| Tiki Toss | **11.3** | 50% | 10.3 | 7.3 | 2.6 / 6.2 |
+| Reel Deal | **10.4** | 46% | 9.3 | 7.9 | 2.8 / 6.1 |
+| Sky Hoops | **9.6** | 42% | 8.4 | 7.7 | 2.2 / 6.2 |
 
 <details>
 <summary>Menus, Peb Studio and split screen</summary>
@@ -220,15 +220,15 @@ The heaviest single picture in each game, worst first, in milliseconds:
 
 | Scene | Whole picture on a Wii | Chip speed needed | Graphics chip on a Wii | Processor on a Wii | Processor in Dolphin, avg / max |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Main menu | **13.5** | 60% | 12.5 | 7.2 | 3.6 / 5.7 |
-| Title | **13.2** | 59% | 12.3 | 6.3 | 3.0 / 4.9 |
-| Peb Studio | **10.9** | 49% | 10.3 | 6.0 | 2.2 / 4.7 |
-| Sky Hoops, split screen for 2 | **10.0** | 43% | 8.8 | 9.1 | 3.5 / 6.9 |
-| Sky Hoops, split screen for 4 | **9.9** | 43% | 8.7 | 9.9 | 4.3 / 7.7 |
-| Results | **9.3** | 41% | 8.4 | 6.3 | 2.6 / 4.8 |
-| Ceremony | **9.2** | 40% | 8.3 | 5.6 | 2.0 / 4.2 |
-| Standings | **8.8** | 39% | 8.0 | 6.4 | 3.1 / 4.8 |
-| Credits | **8.4** | 37% | 7.5 | 6.1 | 2.9 / 4.7 |
+| Title | **14.1** | 63% | 13.1 | 6.3 | 3.0 / 4.9 |
+| Main menu | **13.4** | 60% | 12.5 | 7.1 | 3.6 / 5.5 |
+| Peb Studio | **10.9** | 49% | 10.3 | 5.9 | 2.2 / 4.5 |
+| Ceremony | **9.9** | 44% | 8.9 | 6.3 | 2.4 / 4.7 |
+| Sky Hoops, split screen for 2 | **9.9** | 43% | 8.8 | 10.0 | 3.5 / 7.7 |
+| Sky Hoops, split screen for 4 | **9.8** | 43% | 8.7 | 11.1 | 4.3 / 8.8 |
+| Results | **9.6** | 42% | 8.7 | 6.9 | 3.0 / 5.2 |
+| Standings | **8.8** | 39% | 8.0 | 6.5 | 3.2 / 4.9 |
+| Credits | **8.4** | 37% | 7.5 | 6.2 | 2.9 / 4.7 |
 
 </details>
 
