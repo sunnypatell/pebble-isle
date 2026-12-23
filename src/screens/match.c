@@ -32,7 +32,7 @@ static void start_game(void) {
     music_pause(false);
     s_g->init(&g_flow.setup);
     s_running = true;
-    music_play(s_g->music);
+    if (!s_g->own_music) music_play(s_g->music);
 }
 static u32 s_through[MAX_PLAYERS];     // buttons down since before the pause
 static bool s_resumed;

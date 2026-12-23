@@ -1338,7 +1338,7 @@ static bool update_inner(void) {
     B.shake = approach(B.shake, 0, 6.0f);
     for (int i = 0; i < B.n; i++) watch_remote(i);
     if (B.phase == PH_WAIT || B.phase == PH_PLAY || B.phase == PH_OUTRO || B.phase == PH_CALIB) {
-        // the song may have been swapped by the caller's own music_play after init
+        // whatever took the music over, the drummers wait for their own song
         if (!B.live && music_current() != B.song && B.pt > 0.05f) {
             music_stop(0);
             music_play(B.song);
@@ -1570,5 +1570,6 @@ const GameDef game_beat = {
     format_score,
     VARIANTS,
     true,
+    .own_music = true,
     .goal = "Strike right on the beat. The closer you are, the more it scores.",
 };

@@ -56,7 +56,7 @@ static void enter(void) {
     s_fast = clampi(test_get_int("fast", 1), 1, 16);
     s_pause_at = test_get_int("pause_at", 0);
     s_pause_for = test_get_int("pause_for", 90);
-    music_play(s_game->music);
+    if (!s_game->own_music) music_play(s_game->music);
 }
 
 static void shutdown_game(void) {
