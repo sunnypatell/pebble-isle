@@ -1801,13 +1801,19 @@ static void build_figure_templates(void) {
 
 static void part_none(PartT* q, V3 at) { part_frame(q, at, v3(1, 0, 0), v3(0, 1, 0), v3(0, 0, 1), 0, 0, 0); }
 
+// both halves of a limb run on past the joint until their outer edges meet: no gap opens where it bends
+static void part_limb(PartT* q0, PartT* q1, V3 a, V3 joint, V3 b, float r0, float r1, V3 right) {
+    V3 d0 = v3_norm(v3_sub(joint, a)), d1 = v3_norm(v3_sub(b, joint));
+    float c = v3_dot(d0, d1), over = r0 * sqrtf(minf((1 - c) / maxf(1 + c, 0.01f), 1));
+    part_seg(q0, a, v3_add(joint, v3_scale(d0, over)), r0, r0, right);
+    part_seg(q1, v3_sub(joint, v3_scale(d1, over)), b, r1, r1, right);
+}
+
 static void fig_parts_A(const Agent* a, const Skel* s, PartT* q) {
     float lw = s->lw, hx = HX * s->hs * s->hsx, hy = HY * s->hs, hz = HZ * s->hs;
     for (int i = 0; i < 2; i++) {
-        part_seg(&q[PA_THIGH0 + i], s->hip[i], s->knee[i], 0.05f * lw, 0.05f * lw, s->right);
-        part_seg(&q[PA_SHIN0 + i], s->knee[i], s->ank[i], 0.042f * lw, 0.042f * lw, s->right);
-        part_seg(&q[PA_UARM0 + i], s->sh[i], s->el[i], 0.037f * lw, 0.037f * lw, s->right);
-        part_seg(&q[PA_FARM0 + i], s->el[i], s->hand[i], 0.034f * lw, 0.034f * lw, s->right);
+        part_limb(&q[PA_THIGH0 + i], &q[PA_SHIN0 + i], s->hip[i], s->knee[i], s->ank[i], 0.05f * lw, 0.042f * lw, s->right);
+        part_limb(&q[PA_UARM0 + i], &q[PA_FARM0 + i], s->sh[i], s->el[i], s->hand[i], 0.037f * lw, 0.034f * lw, s->right);
         V3 fa = v3_norm(v3_sub(s->hand[i], s->el[i]));
         part_seg(&q[PA_HAND0 + i], v3_add(s->hand[i], v3_scale(fa, 0.012f)), v3_add(s->hand[i], v3_scale(fa, 0.066f)), 0.038f, 0.036f, s->right);
         V3 heel = v3_sub(s->ank[i], v3_scale(v3_sub(s->toe[i], s->ank[i]), 0.35f));
