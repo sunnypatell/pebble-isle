@@ -8,8 +8,8 @@
 //   0x01d00 "RNHD" mii parade (not read)
 //   0x1f1de u16 crc-16/xmodem (poly 0x1021, init 0) of bytes 0..0x1f1dd
 //   0x1f1e0 tables outside the crc (not read); a console's own file is 0xbe6c0 bytes in all
-// part numbers were matched to peb parts by rendering every mii part (tools/mii/README note
-// in docs/COMPATIBILITY.md); the tables below only target parts that need no unlock.
+// part numbers were matched to peb parts by rendering every mii part; the tables below only target
+// parts that need no unlock.
 #include "mii_import.h"
 #include "mem.h"
 #include "progress.h"

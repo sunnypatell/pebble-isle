@@ -10,7 +10,7 @@
 //   silver   = win against normal cpus      (or the silver target)
 //   gold     = win against hard cpus        (or the gold target)
 //   platinum = hit the game's pro target with MatchResult.record_score
-// each medal level is worth one star per game, so 5 games x 4 = 20 stars.
+// each medal level is worth one star, so every game holds four.
 
 typedef enum { MEDAL_NONE, MEDAL_BRONZE, MEDAL_SILVER, MEDAL_GOLD, MEDAL_PLATINUM } Medal;
 

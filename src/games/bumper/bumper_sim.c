@@ -971,7 +971,7 @@ static void update_visuals(int i, float dt) {
         p->face = approach_angle(p->face, atan2f(-p->pos.x, -p->pos.z), 2.0f);
     }
 
-    // seated all the time: the state shows in how the rider leans, what the hands do (bb_draw) and the face
+    // seated all the time: the state shows in how the rider leans, what the hands do (bumper_draw.c) and the face
     PebPose* ps = &p->pose;
     PebFace face = FACE_AUTO;
     float lean = 0.12f, squash = 0;

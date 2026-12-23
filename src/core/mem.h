@@ -6,7 +6,7 @@
 #include <stddef.h>
 
 // checked allocation: never returns NULL. on exhaustion it logs what failed and stops cleanly
-// (fails the autotest, or shows an error screen) instead of corrupting memory later.
+// (fails the autotest, or goes back to the loader) instead of corrupting memory later.
 // align must be a power of two; 32 is what gx wants for anything the gpu reads.
 void* pi_alloc(size_t size, size_t align, const char* what);   // zero-filled
 void  pi_free(void* p);

@@ -702,7 +702,7 @@ void spot_scene_draw_props(float t) {
             }
     }
     if (r->rule == R_SPEED) {
-        // mtx_trs maps local x to right and z to fwd, matching track_point
+        // mtx_trs maps local x to right and z to fwd, matching spot_track_point
         mtx_trs(m, v3(r->c.x, r->ground + 0.04f, r->c.z), r->track_yaw, v3(1, 1, 1));
         gfx_draw_tex2(s_track, m, &s_tex_grit, &s_tex_fine, 3.0f, WHITE, true);
     }
