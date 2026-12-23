@@ -1,8 +1,8 @@
 # Compatibility
 
-Pebble Isle targets every Wii, launched from the Homebrew Channel. This page says what differs
-between consoles, how the game handles each difference, what the automated suite covers in
-Dolphin, and what still needs a check on real hardware.
+Pebble Isle targets every Wii, launched from the Homebrew Channel. So far it has only run in
+Dolphin. This page says what differs between consoles, how the game handles each difference, what
+the automated suite covers, and what still needs a check on real hardware.
 
 ## Consoles
 
@@ -66,10 +66,10 @@ progress is touched. Delete the file to play.
 ## Controllers
 
 A Wii Remote is all the game needs: pointer, A, B and the D-pad. A Wii Remote Plus works the same
-way. A Nunchuk is used where a game offers stick steering. Motion gestures are always a second way to
-do something the pointer and buttons can also do. A remote that drops mid-match pauses the game
-with a reconnect prompt, and a spare one can take over its seat. One that was never calibrated
-reads as being at rest instead of sending the game impossible values.
+way. A Nunchuk is optional: in Harbor Havoc its stick steers and Z drops a mine. Motion gestures are
+always a second way to do something the pointer and buttons can also do. A remote that drops
+mid-match pauses the game with a reconnect prompt, and a spare one can take over its seat. One that
+was never calibrated reads as being at rest instead of sending the game impossible values.
 
 ## Leaving the game
 
@@ -87,7 +87,11 @@ Two sources are read, in this order:
 
 1. **A database on the SD card or USB drive**: `pebble/RFL_DB.dat`. This is the dependable path
    on every console. A Wii Mini has no card slot and reads it from the USB drive.
-2. **The console's own Mii database.**
+2. **The console's own Mii database**: `/shared2/menu/FaceLib/RFL_DB.dat` in its system memory. The
+   file for the card is a copy of this one, for example out of a NAND backup.
+
+They are read while the game starts, so your Miis walk the island, and again in Peb Studio, where you
+can turn any of them into a Peb of your own.
 
 Either way the file must be complete, with the right signature and checksum, and every Mii is checked
 field by field before it becomes a character: out-of-range values hide that Mii or are clamped,
