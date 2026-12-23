@@ -484,8 +484,9 @@ static void draw_stage_card(void) {
     float a = saturate(B.pt * 4) * (1 - smoothstep(STAGE_CARD_TIME - 0.35f, STAGE_CARD_TIME, B.pt));
     float cx = UI_W * 0.5f, cy = UI_H * 0.42f;
     panel(cx, cy, 380, 150, a);
-    char top[32];
-    snprintf(top, sizeof top, "STAGE %d / %d", B.stage + 1, beat_stage_count());
+    static const char* LEFT[4] = {"", "last try", "2 tries left", "3 tries for the whole ladder"};
+    char top[64];
+    snprintf(top, sizeof top, "STAGE %d / %d, %s", B.stage + 1, beat_stage_count(), LEFT[clampi(B.tries, 0, 3)]);
     text_draw(top, cx, cy - 50, 14, ALIGN_CENTER, rgba(150, 104, 80, (u8)(255 * a)), NO_OUTLINE);
     text_font(FONT_DISPLAY);
     text_draw(beat_stage_name(), cx, cy - 22, 32, ALIGN_CENTER, rgba(40, 30, 28, (u8)(255 * a)), NO_OUTLINE);
@@ -500,7 +501,7 @@ static void draw_stage_card(void) {
 static void draw_stage_end(void) {
     if (B.phase != PH_STAGE_END) return;
     bool last = B.stage + 1 >= beat_stage_count();
-    const char* t = B.stage_won ? (last ? "LADDER CLEAR" : "STAGE CLEAR") : "LADDER OVER";
+    const char* t = B.stage_won ? (last ? "LADDER CLEAR" : "STAGE CLEAR") : B.tries > 1 ? "2 TRIES LEFT" : B.tries ? "LAST TRY" : "LADDER OVER";
     hud_banner(t, B.pt, B.stage_won ? rgb(232, 120, 48) : rgb(120, 110, 130));
     if (B.pt > 0.8f) {
         char p[48];

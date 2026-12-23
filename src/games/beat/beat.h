@@ -212,7 +212,7 @@ typedef struct {
     bool fireworks;                // the finale is earned
     // ladder
     bool ladder;
-    int stage, stage0, cleared, ladder_total;
+    int stage, stage0, cleared, ladder_total, tries;
     bool stage_won, stage_failed;
     bool over;                     // the match is done; the last card stays up through the fade
     float out_t;                   // seconds since the song let go, for the camera and the fireworks

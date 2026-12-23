@@ -806,6 +806,7 @@ static void end_stage(bool won) {
         sfx_play(SFX_FANFARE, 0.6f, 1.0f, 0);
         world_life_react(LIFE_APPLAUSE);
     } else {
+        B.tries--;
         music_stop(1.2f);
         sfx_play(SFX_AWW, 0.55f, 1.0f, 0);
     }
@@ -1242,6 +1243,7 @@ static void init(const MatchSetup* setup) {
     if (B.ladder) {
         B.stage0 = clampi(test_get_int("stage", 1) - 1, 0, N_STAGES - 1);
         B.cleared = B.stage0;
+        B.tries = 3;
         begin_stage(B.stage0);
         music_stop(0);
     } else {
@@ -1388,6 +1390,8 @@ static bool update_inner(void) {
             if (B.pt >= STAGE_END_TIME || (B.pt > 1.4f && pressed_on())) {
                 if (B.stage_won && B.stage + 1 < (int)N_STAGES) {
                     begin_stage(B.stage + 1);
+                } else if (!B.stage_won && B.tries > 0) {
+                    begin_stage(B.stage);
                 } else {
                     B.over = true;
                     if (B.cleared > save_area()->best_stage) save_store();
