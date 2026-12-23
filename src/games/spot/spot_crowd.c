@@ -29,6 +29,8 @@ static float color_dist(GXColor a, GXColor b) {
     return sqrtf(0.30f * dr * dr + 0.59f * dg * dg + 0.11f * db * db) + 0.25f * (fabsf(dr) + fabsf(db)) * 0.5f;
 }
 
+extern const GXColor PEB_HAIR_RGB[PEB_HAIR_COLORS];   // the characters' own table (pebs.c)
+
 static float outfit_dist(u8 a, u8 b) {
     if (a == b) return 0;
     Peb pa, pb;
@@ -39,20 +41,44 @@ static float outfit_dist(u8 a, u8 b) {
     return color_dist(peb_favorite_color(&pa), peb_favorite_color(&pb));
 }
 
-// how different two pebs look, ~1.0 = one clearly visible difference. the mode says what
-// the player can compare: a head-and-shoulders portrait, a dark shape, or two full bodies
+// hairstyles by what is left of them across a crowd on a tv: short, crew, side part and buzz are
+// one round head of hair, whatever the menus call them
+enum { CUT_NONE, CUT_SHORT, CUT_BOB, CUT_LONG, CUT_CURLS, CUT_AFRO, CUT_BUN, CUT_SPIKES, CUT_MOHAWK, CUT_FLATTOP, CUT_PIGTAILS };
+static const u8 CUT[PEB_HAIRS] = {CUT_NONE, CUT_SHORT, CUT_BOB, CUT_SHORT, CUT_SHORT, CUT_LONG, CUT_BUN, CUT_CURLS, CUT_SPIKES, CUT_MOHAWK,
+                                  CUT_SHORT, CUT_SHORT, CUT_SHORT, CUT_LONG, CUT_SHORT, CUT_AFRO, CUT_SHORT, CUT_SHORT, CUT_CURLS, CUT_BOB,
+                                  CUT_LONG, CUT_FLATTOP, CUT_SHORT, CUT_PIGTAILS};
+static int cut_of(const Peb* p) { return CUT[p->hair % PEB_HAIRS]; }
+static float cut_dist(int a, int b) {
+    if (a == b) return 0;
+    int lo = a < b ? a : b, hi = a < b ? b : a;
+    return (lo == CUT_SHORT && hi == CUT_BOB) || (lo == CUT_CURLS && hi == CUT_AFRO) ? 0.6f : 1.0f;
+}
+
+// a hat presses everything flat but the hair that hangs below it
+static bool hat_covers(int hat) { return hat == 1 || hat == 2 || hat == 3 || hat == 8 || hat == 9; }
+
+// the outline alone: a bald head, a crop and a bob are the same round shape, a headband has none
+static int shape_hair(const Peb* p) {
+    int c = cut_of(p);
+    if (c == CUT_SHORT || c == CUT_BOB) return CUT_NONE;
+    return hat_covers(p->hat) && c != CUT_LONG && c != CUT_PIGTAILS ? CUT_NONE : c;
+}
+static int shape_hat(const Peb* p) { return p->hat == 4 || p->hat == 6 ? 0 : p->hat; }
+bool spot_shape_distinct(const Peb* p) { return shape_hat(p) || shape_hair(p) != CUT_NONE; }
+
+// how different two pebs look, ~1.0 = one clearly visible difference. the mode says what the
+// player can compare: a head-and-shoulders portrait, a head alone (swimmers' clothes are under the
+// water), a dark shape, or two full bodies
 float spot_look_diff(const Peb* a, const Peb* b, DiffMode mode) {
     float d = 0;
-    bool ha = a->hat != 0, hb = b->hat != 0;
+    if (mode == DIFF_SHAPE) return (shape_hat(a) != shape_hat(b) ? 1.0f : 0.0f) + (shape_hair(a) != shape_hair(b) ? 1.0f : 0.0f);
+    bool under = hat_covers(a->hat) && hat_covers(b->hat);
     if (a->hat != b->hat) d += 1.0f;
-    if (a->hair != b->hair) {
-        if (!ha && !hb) d += 1.0f;
-        else if ((a->hair == 0) != (b->hair == 0)) d += 0.6f;
-        else d += 0.3f;
-    }
-    if (mode == DIFF_SHAPE) return d;
-    if (a->hair && b->hair && a->hair_color != b->hair_color) d += (!ha || !hb) ? 0.7f : 0.4f;
-    float od = outfit_dist(a->outfit, b->outfit);
+    int ca = cut_of(a), cb = cut_of(b);
+    if (ca != cb) d += !under ? cut_dist(ca, cb) : (ca == CUT_LONG) != (cb == CUT_LONG) ? 0.6f : (ca == CUT_NONE) != (cb == CUT_NONE) ? 0.4f : 0.2f;
+    else if (a->hair != b->hair) d += 0.2f;
+    if (a->hair && b->hair) d += (under ? 0.4f : 0.8f) * smoothstep(25, 70, color_dist(PEB_HAIR_RGB[a->hair_color % PEB_HAIR_COLORS], PEB_HAIR_RGB[b->hair_color % PEB_HAIR_COLORS]));
+    float od = mode == DIFF_HEAD ? 0 : outfit_dist(a->outfit, b->outfit);
     d += od >= 60 ? 1.0f : od >= 35 ? 0.5f : 0.0f;
     if (abs((int)a->skin - (int)b->skin) >= 3) d += 0.5f;
     if ((a->extra ^ b->extra) & PEB_EXTRA_GLASSES) d += 0.4f;
@@ -73,6 +99,9 @@ float spot_look_diff(const Peb* a, const Peb* b, DiffMode mode) {
 // resort wear only: caps, beanies, sun hats, headbands, headphones. no party hats or crowns
 static const u8 HAT_OK[] = {1, 2, 3, 4, 7};
 static u8 hat_pick(Rng* rng) { return HAT_OK[rng_int(rng, ARRAY_LEN(HAT_OK))]; }
+// a cap, a beanie or a sun hat: what everybody calls a hat. a headband or headphones would make
+// "how many hats?" a matter of opinion
+static u8 real_hat(Rng* rng) { return 1 + rng_int(rng, 3); }
 static bool hat_ok(u8 h) {
     for (int i = 0; i < ARRAY_LEN(HAT_OK); i++)
         if (HAT_OK[i] == h) return true;
@@ -152,14 +181,18 @@ static void mutate(Peb* p, DiffMode mode, Rng* rng) {
             p->hat = h == p->hat ? (p->hat ? 0 : hat_pick(rng)) : h;
             break;
         }
-        case 2:
-            if (p->hat && p->hair) p->hair = 0;
-            else p->hair = (p->hair + 1 + rng_int(rng, PEB_HAIRS - 1)) % PEB_HAIRS;
+        case 2: {
+            // a different cut, not a different name for the same one
+            int was = cut_of(p);
+            for (int k = 0; k < 12 && (cut_of(p) == was || (hat_covers(p->hat) && (cut_of(p) == CUT_LONG) == (was == CUT_LONG))); k++) p->hair = rng_int(rng, PEB_HAIRS);
             break;
-        case 3:
+        }
+        case 3: {
             if (!p->hair) p->hair = 1 + rng_int(rng, PEB_HAIRS - 1);
-            p->hair_color = (p->hair_color + 1 + rng_int(rng, PEB_HAIR_COLORS - 1)) % PEB_HAIR_COLORS;
+            GXColor was = PEB_HAIR_RGB[p->hair_color % PEB_HAIR_COLORS];
+            for (int k = 0; k < 12 && color_dist(was, PEB_HAIR_RGB[p->hair_color % PEB_HAIR_COLORS]) < 70; k++) p->hair_color = rng_int(rng, PEB_HAIR_COLORS);
             break;
+        }
         default: p->skin = (p->skin + 3 + rng_int(rng, 3)) % PEB_SKINS; break;
     }
 }
@@ -173,18 +206,16 @@ static void near_decoy(Peb* out, const Peb* target, DiffMode mode, int muts, Rng
         float d = spot_look_diff(out, target, mode);
         if (d >= 1.0f && d < 2.6f) return;
     }
-    out->hat = target->hat ? 0 : hat_pick(rng);
+    out->hat = shape_hat(target) ? 0 : real_hat(rng);
     out->outfit = far_outfit(target->outfit, rng, 60);
 }
-
-static void look_crowd(Peb* p, Rng* rng, float hat_p);
 
 static void random_decoy(Peb* out, const Peb* target, DiffMode mode, Rng* rng) {
     for (int tries = 0; tries < 30; tries++) {
         look_crowd(out, rng, 0.45f);
         if (!target || spot_look_diff(out, target, mode) >= 1.6f) return;
     }
-    out->hat = target->hat ? 0 : hat_pick(rng);
+    out->hat = shape_hat(target) ? 0 : real_hat(rng);
     out->outfit = far_outfit(target->outfit, rng, 60);
 }
 
@@ -803,8 +834,11 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
         case R_SHADOW: {
             DiffMode mode = rule == R_SHADOW ? DIFF_SHAPE : DIFF_PORTRAIT;
             look_cast(&r->poster, rng);
-            if (rule == R_SHADOW && !r->poster.hat && !r->poster.hair) r->poster.hair = 1 + rng_int(rng, PEB_HAIRS - 1);
-            if (rule == R_SHADOW && !r->poster.hat && rng_f(rng) < 0.5f) r->poster.hat = hat_pick(rng);
+            // a round head is no clue: the one to match always has an outline of its own
+            for (int k = 0; rule == R_SHADOW && k < 24 && !spot_shape_distinct(&r->poster); k++) {
+                if (rng_f(rng) < 0.5f) r->poster.hat = rng_f(rng) < 0.2f ? 7 : real_hat(rng);
+                else r->poster.hair = rng_int(rng, PEB_HAIRS);
+            }
             int near = (int)((n - 1) * r->sim);
             int muts = d > 0.55f ? 1 : 2;
             looks[0] = r->poster;
@@ -834,7 +868,14 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
         }
         case R_OFFBEAT:
         case R_MOOD:
-            for (int i = 0; i < n; i++) look_crowd(&looks[i], rng, 0.35f);
+            for (int i = 0; i < n; i++) {
+                look_crowd(&looks[i], rng, 0.35f);
+                if (rule == R_OFFBEAT) continue;
+                // every face in the photo can be read: no glasses, beards or low brims
+                looks[i].extra &= ~(PEB_EXTRA_GLASSES | PEB_EXTRA_BEARD | PEB_EXTRA_MUSTACHE);
+                looks[i].glasses = looks[i].facial_hair = 0;
+                if (looks[i].hat == 1 || looks[i].hat == 3) looks[i].hat = rng_f(rng) < 0.5f ? 4 : 0;
+            }
             r->target = 0;
             break;
         case R_SNAP: {
@@ -885,8 +926,7 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
             for (int i = 0; i < n; i++) {
                 look_crowd(&looks[i], rng, 0.5f);
                 if (r->count_kind == COUNT_HATS) {
-                    if (i < k) { if (!looks[i].hat) looks[i].hat = hat_pick(rng); }
-                    else looks[i].hat = 0;
+                    looks[i].hat = i < k ? real_hat(rng) : 0;
                 } else {
                     if (i < k) looks[i].outfit = col;
                     else looks[i].outfit = far_outfit(col, rng, 70);
@@ -900,21 +940,14 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
             // hatless candidates; the owner's hat lies in the lost & found crate
             int cand = clampi(2 + (int)(d * 4.5f), 2, 6);
             look_cast(&r->lost_look, rng);
-            // hats whose colour follows the outfit, so the owner can be matched by colour
-            static const u8 TINTED[] = {1, 2, 4};
-            r->lost_look.hat = TINTED[rng_int(rng, ARRAY_LEN(TINTED))];
+            // a cap or a beanie: their colour follows the outfit, so the owner can be matched by it
+            r->lost_look.hat = 1 + rng_int(rng, 2);
             looks[0] = r->lost_look;
             looks[0].hat = 0;
-            // the display head: the owner's hat (tinted by their outfit) on a blank mannequin
-            r->poster = r->lost_look;
-            r->poster.hair = 0;
-            r->poster.eyes = r->poster.brows = r->poster.mouth = 0;
-            r->poster.extra = 0;
-            r->poster.skin = 0;
-            r->poster.name[0] = 0;
             for (int i = 1; i < n; i++) {
                 look_crowd(&looks[i], rng, 1.0f);
-                if (!looks[i].hat) looks[i].hat = hat_pick(rng);
+                // everyone else has a hat of their own, and no mistake about it
+                looks[i].hat = real_hat(rng);
                 if (i < cand) {
                     looks[i].hat = 0;
                     looks[i].outfit = far_outfit(r->lost_look.outfit, rng, 70);
