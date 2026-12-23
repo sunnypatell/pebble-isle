@@ -25,8 +25,7 @@
 #define HORSES 8
 #define CAROUSEL_R 2.35f
 #define CAROUSEL_TOP 0.38f                 // platform height
-#define SPOT_WIN_POINTS 5
-#define SPOT_MAX_ROUNDS 12
+#define SPOT_MAX_ROUNDS 16                 // only reached when nobody finds anything for rounds on end
 
 typedef enum { R_WANTED, R_TWINS, R_OFFBEAT, R_MOOD, R_LIGHTS, R_SHADOW, R_SPEED, R_COUNT, R_LOST, R_SHUFFLE, R_SNAP, R_NUM } RuleId;
 typedef enum { V_BEACH, V_PLAZA, V_PIER, V_HILL, V_BAY, V_NUM } VenueId;
@@ -166,6 +165,7 @@ typedef struct {
     Phase phase;
     float t, pt, hunt_t;
     int round_no, level, cleared;
+    int goal;                // points that win the match
     float bank, bank_flash, bank_shake;
     float bank_delta;
     int dead_btns;

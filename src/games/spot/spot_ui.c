@@ -239,7 +239,7 @@ static void card(float t) {
     if (sw) swatch(x0 + W - 70, by + H * 0.5f, 34, ta);
     if (!spot_g.solo) {
         bool mp = false;
-        for (int p = 0; p < spot_g.setup.count; p++) mp |= spot_g.pl[p].points == SPOT_WIN_POINTS - 1;
+        for (int p = 0; p < spot_g.setup.count; p++) mp |= spot_g.pl[p].points == spot_g.goal - 1;
         if (mp) {
             float mw = display_width("MATCH POINT", 20) + 34;
             d2_skew_rect(cx - mw * 0.5f, by + H + 12, mw, 30, SKEW, with_alpha(rgb(240, 190, 50), ta));
@@ -501,13 +501,13 @@ void spot_ui_pips(void) {
     // from just past the widest score to the panel's slanted edge
     bool tight = cw < SPOT_CHIP_TIGHT;
     float left = (tight ? 45 : 52) + display_width(tight ? "0" : "0 pts", 28) + 7, right = cw - 13;
-    float pitch = minf(14, (right - left + 4) / SPOT_WIN_POINTS), pw = pitch - 4;
+    float pitch = minf(14, (right - left + 4) / spot_g.goal), pw = pitch - 4;
     float x0 = UI_W * 0.5f - total * 0.5f, y = HUD_CHIPS_TOP;
     for (int i = 0; i < n; i++) {
         float end = x0 + i * (cw + gap) + right;
-        for (int k = 0; k < SPOT_WIN_POINTS; k++) {
+        for (int k = 0; k < spot_g.goal; k++) {
             bool on = k < spot_g.pl[i].points;
-            d2_skew_rect(end - pw - (SPOT_WIN_POINTS - 1 - k) * pitch, y + 30, pw, 8, 3, on ? PLAYER_COLORS_DARK[i] : rgba(20, 30, 50, 45));
+            d2_skew_rect(end - pw - (spot_g.goal - 1 - k) * pitch, y + 30, pw, 8, 3, on ? PLAYER_COLORS_DARK[i] : rgba(20, 30, 50, 45));
         }
     }
 }

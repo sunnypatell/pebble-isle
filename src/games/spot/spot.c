@@ -596,7 +596,7 @@ static bool match_over(void) {
     if (G.fuzz) return G.round_no >= R_NUM + 3;
     if (G.solo) return false;
     for (int p = 0; p < G.setup.count; p++)
-        if (G.pl[p].points >= SPOT_WIN_POINTS) return true;
+        if (G.pl[p].points >= G.goal) return true;
     return G.round_no >= SPOT_MAX_ROUNDS;
 }
 
@@ -853,10 +853,9 @@ static bool update_inner(void) {
         music_set_layer(G.phase == PH_HUNT && G.bank < 10 ? 1.0f : saturate((G.level - 12) / 10.0f));
     } else {
         bool mp = false;
-        for (int p = 0; p < G.setup.count; p++) mp |= G.pl[p].points == SPOT_WIN_POINTS - 1;
+        for (int p = 0; p < G.setup.count; p++) mp |= G.pl[p].points == G.goal - 1;
         G.tempo = mp ? 1.07f : 1.0f;
-        // final rounds: match point or the last three rounds bring the intensity layer in
-        music_set_layer(mp || G.round_no >= SPOT_MAX_ROUNDS - 2 ? 1.0f : 0.0f);
+        music_set_layer(mp ? 1.0f : 0.0f);
     }
 
     music_set_tempo(G.tempo);
@@ -1258,6 +1257,8 @@ static void draw_inner(void) {
 static void init(const MatchSetup* s) {
     memset(&G, 0, sizeof G);
     G.setup = *s;
+    // four share the rounds between them: at five each would take seventeen to be sure of a winner
+    G.goal = s->count > 3 ? 4 : 5;
     G.solo = s->count == 1;
     G.rng.s = s->seed ? s->seed : 1;
     spot_scene_init();
