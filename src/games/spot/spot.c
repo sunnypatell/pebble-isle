@@ -968,6 +968,11 @@ static void safe_label(int id, float x, float y, const char* t, GXColor bg, GXCo
     labels_add(id, clampf(x, UI_SAFE_X + half, UI_W - UI_SAFE_X - half), maxf(y, UI_SAFE_Y + 40), t, bg, fg, prio, a);
 }
 
+static void player_tag(int p, char* out, int n) {
+    if (G.setup.human[p]) snprintf(out, n, "P%d", p + 1);
+    else snprintf(out, n, "%s", G.setup.peb[p].name);
+}
+
 static void draw_world_labels(void) {
     const Round* r = &G.r;
     labels_begin();
@@ -975,8 +980,8 @@ static void draw_world_labels(void) {
     for (int p = 0; p < G.setup.count; p++) {
         int i = G.pl[p].twin_pick;
         if (i < 0 || G.phase != PH_HUNT || !G.m[i].vis) continue;
-        char t[8];
-        snprintf(t, sizeof t, G.setup.human[p] ? "P%d" : "CPU", p + 1);
+        char t[16];
+        player_tag(p, t, sizeof t);
         safe_label(p, G.m[i].sx, G.m[i].hy - 4, t, PLAYER_COLORS_DARK[p], WHITE, 5, 1);
     }
     // a puzzled mark over a wrong pick
@@ -1011,8 +1016,8 @@ static void draw_world_labels(void) {
         const Member* mb = &G.m[G.found];
         for (int p = 0; p < G.setup.count; p++) {
             if (!(G.winner_mask & (1 << p))) continue;
-            char t[8];
-            snprintf(t, sizeof t, G.setup.human[p] ? "P%d" : "CPU", p + 1);
+            char t[16];
+            player_tag(p, t, sizeof t);
             safe_label(p, mb->sx, mb->hy - 4, t, PLAYER_COLORS_DARK[p], WHITE, 9, saturate(G.pt / 0.3f));
         }
     }
