@@ -63,7 +63,7 @@ static const Stage STAGES[] = {
 #define C_INK    rgb(28, 32, 44)
 #define C_BRASS2 rgb(230, 184, 96)
 
-enum { PH_INTRO, PH_PLAY, PH_GOAL, PH_SERVE, PH_REPLAY, PH_CLEAR, PH_FINISH, PH_TALLY, PH_DONE };
+enum { PH_INTRO, PH_PLAY, PH_GOAL, PH_SERVE, PH_REPLAY, PH_CLEAR, PH_FINISH, PH_TALLY };
 
 int g_mode;
 float g_cam_k = 1;
@@ -1198,7 +1198,6 @@ static bool update(void) {
             break;
         case PH_TALLY:
             if (s_pt >= TALLY_TIME) {
-                s_phase = PH_DONE;
                 if (test_active()) log_summary();
                 return true;
             }
