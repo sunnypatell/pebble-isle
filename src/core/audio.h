@@ -136,7 +136,8 @@ void audio_set_volume(float music, float sfx);
 
 // ambience: night = true switches to the night variant (crickets, quieter town, foghorn)
 void audio_ambience(AmbienceId id, bool night);
-void audio_ambience_volume(float v);     // 0..1, e.g. duck under a big moment
+void audio_ambience_volume(float v);     // 0..1, a game's own level
+void audio_ambience_duck(float k);       // on top of that level, while the game is paused
 // one footstep on a surface with natural variation; speed 0..1 scales weight
 void sfx_footstep(Surface s, float speed, float pan);
 

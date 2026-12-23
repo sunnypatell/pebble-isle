@@ -50,6 +50,7 @@ void flow_freeplay_range(int* lo, int* hi);
 void flow_party_start(int length);
 void flow_play(int game_index);                 // fresh seed, then the intro card
 void flow_finish_match(const MatchResult* r);   // places, points, records, saves
+void flow_keep_run(const MatchResult* r);      // records and medals of a solo run left early
 int  flow_party_points(int place, int count);
 int  flow_champion(void);           // first champion (lowest seat among the tied)
 int  flow_champions(void);          // bitmask: points, then first places; still tied = shared title

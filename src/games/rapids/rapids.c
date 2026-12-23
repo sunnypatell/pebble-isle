@@ -1411,7 +1411,6 @@ static void draw(void) {
         // a frame without an update: the runner has the match paused
         s_paused_seen = true;
         s_pause_clock = g_time;
-        audio_ambience_volume(s_amb_vol * 0.45f);
         test_log("rapids pause: clock held at %.2f", g_time);
     }
     Camera c = g_cam;

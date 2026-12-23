@@ -161,6 +161,13 @@ void flow_finish_match(const MatchResult* r) {
     test_log("match done: plays=%u new_record=%d medal=%d", (unsigned)g_save.plays, g_flow.new_record, g_flow.medal);
 }
 
+void flow_keep_run(const MatchResult* r) {
+    const GameDef* g = flow_game();
+    bool best = save_submit_record(g->id, r->record_score);
+    if (progress_report(g, &g_flow.setup, r) != MEDAL_NONE || best) flow_save();
+    test_log("run kept: %s record_score=%d best=%d", g->id, r->record_score, best);
+}
+
 int flow_champions(void) {
     int n = g_flow.setup.count, mask = 0, bp = -1, bw = -1;
     for (int i = 0; i < n; i++)

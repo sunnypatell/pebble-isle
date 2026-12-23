@@ -211,5 +211,9 @@ const BeatMap* music_beatmap(MusicId id) { return aud_music_beatmap((int)id); }
 float audio_level(void) { return aud_level(); }
 
 void audio_ambience(AmbienceId id, bool night) { aud_ambience((int)id, night ? 1 : 0); }
-void audio_ambience_volume(float v) { aud_ambience_volume(v); }
+
+static float s_amb_vol = 1, s_amb_duck = 1;
+void audio_ambience_volume(float v) { s_amb_vol = v; aud_ambience_volume(s_amb_vol * s_amb_duck); }
+void audio_ambience_duck(float k) { s_amb_duck = k; aud_ambience_volume(s_amb_vol * s_amb_duck); }
+
 void sfx_footstep(Surface surf, float speed, float pan) { aud_sfx_footstep((int)surf, speed, pan); }

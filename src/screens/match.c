@@ -34,6 +34,7 @@ static void start_game(void) {
     s_running = true;
     music_play(s_g->music);
 }
+static u32 s_swallow[MAX_PLAYERS];     // buttons still down from closing the menu
 
 static void enter(void) {
     s_g = flow_game();
@@ -41,6 +42,7 @@ static void enter(void) {
     s_conf.open = false;
     s_lost = -1;
     s_covered = 0;
+    memset(s_swallow, 0, sizeof s_swallow);
     s_howto = false;
     s_resume_t = s_howto_end = -10;
     // autotest only: step games several times per frame so long matches fit the frame budget
@@ -56,6 +58,7 @@ static void leave(void) {
     music_set_tempo(1);
     music_pause(false);
     apply_volume(1);
+    audio_ambience_duck(1);
     audio_ambience_volume(1);
     g_bot_paused = false;
 }
@@ -76,7 +79,7 @@ static void pause(void) {
     layout();
     apply_volume(0.35f);
     if (s_g->hold_music_on_pause) music_pause(true);
-    audio_ambience_volume(0.35f);
+    audio_ambience_duck(0.45f);
     ui_whoosh();
 }
 
@@ -85,7 +88,8 @@ static void resume(void) {
     s_resume_t = app_time();
     music_pause(false);
     apply_volume(1);
-    audio_ambience_volume(1);
+    audio_ambience_duck(1);
+    for (int i = 0; i < MAX_PLAYERS; i++) s_swallow[i] = g_pad[i].held;
     sfx_play(SFX_UI_BACK, 0.6f, 1.1f, 0);
 }
 
@@ -99,6 +103,15 @@ static void finish(void) {
         test_expect(g_flow.place[i] >= 1 && g_flow.place[i] <= g_flow.setup.count, "%s slot %d place %d in range", s_g->id, i, g_flow.place[i]);
     s_done = true;
     app_goto(&scene_results);
+}
+
+// the stages of a solo run that is left early still count
+static bool solo_run(MatchResult* r) {
+    memset(r, 0, sizeof *r);
+    r->record_score = -1;
+    if (g_flow.party || g_flow.setup.count != 1) return false;
+    s_g->results(r);
+    return r->record_score > 0;
 }
 
 // a human's remote dropped and nobody has decided to play on without it yet
@@ -146,7 +159,9 @@ static void update(void) {
         if (s_conf.open) {
             int r = ui_confirm_update(&s_conf);
             if (r == 1) {
+                MatchResult run;
                 s_done = true;
+                if (solo_run(&run)) flow_keep_run(&run);
                 if (s_conf_kind == P_RESTART) {
                     // through the fade, so building the game again never shows as a frozen frame
                     g_flow.setup.seed = rng_u32(&g_rng);
@@ -167,10 +182,12 @@ static void update(void) {
         if (k == P_RESUME) resume();
         if (k == P_HOWTO) { s_howto = true; s_howto_t = app_time(); ui_whoosh(); }
         if (k == P_ABOUT) about_open();
-        if (k == P_RESTART) ui_confirm_open(&s_conf, "Restart this game?", "The match starts over from the countdown.", "Restart", "Cancel", false), s_conf_kind = P_RESTART;
+        MatchResult run;
+        const char* kept = k >= 0 && solo_run(&run) ? "What you've cleared so far still counts." : NULL;
+        if (k == P_RESTART) ui_confirm_open(&s_conf, "Restart this game?", kept ? kept : "The match starts over from the countdown.", "Restart", "Cancel", false), s_conf_kind = P_RESTART;
         if (k == P_QUIT) {
             if (g_flow.party) ui_confirm_open(&s_conf, "Quit the party?", "Everyone's party points will be lost.", "Quit Party", "Cancel", true);
-            else ui_confirm_open(&s_conf, "Quit this game?", "You'll return to game select.", "Quit Game", "Cancel", true);
+            else ui_confirm_open(&s_conf, "Quit this game?", kept ? kept : "You'll return to game select.", "Quit Game", "Cancel", true);
             s_conf_kind = P_QUIT;
         }
         return;
@@ -187,6 +204,14 @@ static void update(void) {
         int pad = g_flow.setup.pad[i];
         if (!g_pad[pad].connected) flow_step_in(i, BTN_PLUS | BTN_HOME);
         if (g_pad[pad].connected && (g_pad[pad].down & (BTN_PLUS | BTN_HOME))) { s_lost = -1; pause(); return; }
+    }
+    // the press that closed the menu is not the game's until it has been let go
+    for (int i = 0; i < MAX_PLAYERS; i++) {
+        u32 held = g_pad[i].held;
+        g_pad[i].held &= ~s_swallow[i];
+        g_pad[i].down &= ~s_swallow[i];
+        g_pad[i].up &= ~s_swallow[i];
+        s_swallow[i] &= held;
     }
     // the autotest fast-forward runs several steps in one frame: keep it out of the cpu budget
     if (s_turbo > 1) test_exempt_frame();
