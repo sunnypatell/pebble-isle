@@ -101,8 +101,8 @@ typedef struct { float x, z, hide_y, up_y; int row; } Slot;
 static const Slot SLOTS[N_SLOTS] = {
     {4.4f, ROW_A_Z, -0.2f, 1.18f, 0}, {2.2f, ROW_A_Z, -0.2f, 1.18f, 0}, {0.0f, ROW_A_Z, -0.2f, 1.18f, 0},
     {-2.2f, ROW_A_Z, -0.2f, 1.18f, 0}, {-4.4f, ROW_A_Z, -0.2f, 1.18f, 0},
-    {3.7f, ROW_C_Z, 1.85f, 3.12f, 1}, {1.6f, ROW_C_Z, 1.85f, 3.12f, 1}, {-1.6f, ROW_C_Z, 1.85f, 3.12f, 1},
-    {-3.7f, ROW_C_Z, 1.85f, 3.12f, 1},
+    {3.2f, ROW_C_Z, 1.85f, 3.12f, 1}, {1.6f, ROW_C_Z, 1.85f, 3.12f, 1}, {-1.6f, ROW_C_Z, 1.85f, 3.12f, 1},
+    {-3.2f, ROW_C_Z, 1.85f, 3.12f, 1},
 };
 static const float LAMP_X[N_LAMPS] = {4.75f, 2.85f, -2.85f, -4.75f};
 
@@ -2614,7 +2614,8 @@ static void fans_init(int base) {
         }
     for (int k = 0; k < 6; k++) {
         Fan* f = &s_fan[s_nfans++];
-        f->at = V(-3.9f + k * 1.55f + rf(-0.2f, 0.2f), FLOOR_Y, -8.6f - (k & 1) * 0.9f + rf(-0.2f, 0.2f));
+        // two by two on the pier's own planks: any wider and they would stand over the sea
+        f->at = V((k & 1 ? 0.6f : -0.6f) + rf(-0.2f, 0.2f), FLOOR_Y, -8.6f - (k >> 1) * 1.1f + rf(-0.2f, 0.2f));
         f->yaw = rf(-0.3f, 0.3f);
         f->back = true;
     }
