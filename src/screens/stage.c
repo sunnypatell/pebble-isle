@@ -324,6 +324,9 @@ V3 stage_point(float side, float up, float fwd) {
     return v3_add(stage_origin(), v3_add(v3_scale(stage_side(), side), v3_add(v3(0, up, 0), v3_scale(sea_dir(), -fwd))));
 }
 
+// islanders gather round the deck, the side toward the camera left open
+void stage_audience(bool on) { world_life_focus(stage_origin(), on ? 4.25f : 0); }
+
 float stage_yaw_to_camera(V3 pos) {
     const Camera* c = gfx_current_camera();
     return atan2f(c->eye.x - pos.x, c->eye.z - pos.z);

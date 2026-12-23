@@ -13,6 +13,7 @@ void  stage_prebuild(void);              // build meshes ahead of the first podi
 V3    stage_side(void);
 V3    stage_point(float side, float up, float fwd);
 float stage_yaw_to_camera(V3 pos);
+void  stage_audience(bool on);           // onlookers behind the deck; world_life_react moves them. off on leave
 void  stage_camera(Camera* c, V3 target, float dist, float height, float yaw_off, float fov);
 // one soft sun shadow for all that stands on the deck: before the scene's camera, draw the blocks,
 // the trophy and a figure per peb between these; stage_draw_world lays it down
