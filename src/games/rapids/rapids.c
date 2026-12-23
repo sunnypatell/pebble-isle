@@ -1591,4 +1591,6 @@ const GameDef game_rapids = {
     icon,
     format_score,
     VARIANTS,
+    .goal = "Finish high and take the gates. The most points wins.",
+    .goal_solo = "One stretch of the gorge against the clock. Beat its times for a medal.",
 };

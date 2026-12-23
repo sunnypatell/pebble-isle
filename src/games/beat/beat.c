@@ -1541,4 +1541,5 @@ const GameDef game_beat = {
     format_score,
     VARIANTS,
     true,
+    .goal = "Strike right on the beat. The closer you are, the more it scores.",
 };

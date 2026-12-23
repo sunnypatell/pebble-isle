@@ -983,4 +983,6 @@ const GameDef game_bumper = {
     results,
     shutdown,
     bb_draw_icon,
+    .goal = "Last one dry takes the round. Two rounds win it.",
+    .goal_solo = "Stay dry through fifteen stages. You have three tubes.",
 };

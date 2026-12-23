@@ -811,7 +811,7 @@ const GameDef game_glide = {
     "glide",
     "Sky Hoops",
     "Ride the sea breeze and thread every hoop around the isle.",
-    {"[PTR] Point to steer", "[A] Boost", "[B] Air brake", "Fly through every hoop"},
+    {"[PTR] Point to steer", "[A] Boost", "[B] Air brake"},
     {58, 209, 128, 255},
     MUS_GLIDE,
     1,
@@ -824,4 +824,6 @@ const GameDef game_glide = {
     gl_draw_icon,
     format_score,
     .record_name = "Best time",
+    .goal = "First across the line wins. Every hoop gives you a push.",
+    .goal_solo = "Pick a stage and beat its times for a medal.",
 };

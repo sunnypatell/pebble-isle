@@ -1930,4 +1930,7 @@ const GameDef game_paint = {
     "paint", "Paint Panic", "Own the plaza. Splat, loop and steal your way to the most floor.",
     {"[PTR] Point to run and paint", "[A] Lob a paint bomb", "[B] Dash through rivals to steal", "[SHAKE] or [1] Splash Burst when charged"},
     {255, 94, 87, 255}, MUS_PAINT, 1, 4,
-    init, update, draw, results, shutdown, icon, format_score};
+    init, update, draw, results, shutdown, icon, format_score,
+    .goal = "Own the most floor when the clock runs out.",
+    .goal_solo = "Fifteen stages, each with a goal of its own. Three tries in all.",
+};

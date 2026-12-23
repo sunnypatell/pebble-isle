@@ -1608,7 +1608,7 @@ const GameDef game_puck = {
     "puck",
     "Pier Puck",
     "A lacquered table at the end of the pier. Bank it, bury it.",
-    {"[PTR] Move your mallet", "[A] Hold to plant for a heavy strike", "[B] Lunge", "First to seven, or to three going solo"},
+    {"[PTR] Move your mallet", "[A] Hold to plant for a heavy strike", "[B] Lunge"},
     {176, 112, 64, 255},
     MUS_PUCK,
     1,
@@ -1621,4 +1621,6 @@ const GameDef game_puck = {
     icon,
     format_score,
     VARIANTS,
+    .goal = "First to seven goals, or the most after two minutes.",
+    .goal_solo = "Twelve opponents in a row. First to three goals moves on.",
 };

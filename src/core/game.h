@@ -60,6 +60,8 @@ typedef struct GameDef {
     // true: the pause menu holds the song where it is instead of ducking it (a chart is locked to it)
     bool hold_music_on_pause;
     const char* record_name;        // optional: NULL reads "Solo best", a record any match can set has its own
+    const char* goal;               // what wins, for the intro card: one or two short sentences
+    const char* goal_solo;          // the same for one player alone, NULL when it reads the same
 } GameDef;
 
 extern const GameDef* const g_games[];

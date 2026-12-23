@@ -1266,4 +1266,6 @@ const GameDef game_skiff = {
     shutdown,
     icon,
     format_missions,
+    .goal = "Last skiff afloat takes the round. The most rounds win.",
+    .goal_solo = "Twenty missions. Sink every craft in the harbor before they sink you.",
 };

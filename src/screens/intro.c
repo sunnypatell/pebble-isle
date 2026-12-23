@@ -353,7 +353,8 @@ static void draw(void) {
     d2_rrect(ix, iy, is, is, 5, rgba(255, 255, 255, (u8)(240 * ba)));
     if (ba > 0.5f) g->draw_icon(ix + is * 0.5f, iy + is * 0.5f, is * 0.78f, app_time());
     float ts = 16;
-    const char* pitch = ui_sentences(g->tagline, ts, room, 2);
+    // game select sells the game; here everyone needs to know what wins it
+    const char* pitch = flow_goal();
     int lines = ui_wrap_count(pitch, ts, room);
     ui_display(g->title, tx, by + (lines > 1 ? 30 : 37), ui_display_fit(g->title, lines > 1 ? 42 : 48, room), ALIGN_LEFT, ui_fade(WHITE, ba), NO_OUTLINE);
     ui_wrap_n(pitch, tx + 2, by + (lines > 1 ? 60 : 71), ts, room, 19, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 240), ba), 2);

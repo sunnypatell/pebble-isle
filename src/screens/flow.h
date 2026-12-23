@@ -45,6 +45,7 @@ extern const Scene scene_title, scene_menu, scene_players, scene_freeplay, scene
     scene_results, scene_standings, scene_ceremony, scene_records, scene_options, scene_credits;
 
 const GameDef* flow_game(void);
+const char* flow_goal(void);        // what wins the current game with this lineup
 void flow_begin_session(bool party, int lead_pad);
 void flow_made_peb(int slot);       // the player who made it finds it picked on the players screen
 // checks player count limits for a game (with the current lineup)

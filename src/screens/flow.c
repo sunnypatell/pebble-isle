@@ -11,6 +11,11 @@ void flow_set_lead_pad(int pad) { g_flow.lead_pad = clampi(pad, 0, MAX_PLAYERS -
 
 const GameDef* flow_game(void) { return g_games[clampi(g_flow.game, 0, g_game_count - 1)]; }
 
+const char* flow_goal(void) {
+    const GameDef* g = flow_game();
+    return g_flow.setup.count == 1 && g->goal_solo ? g->goal_solo : g->goal ? g->goal : g->tagline;
+}
+
 void flow_begin_session(bool party, int lead_pad) {
     g_flow.party = party;
     g_flow.lead_pad = clampi(lead_pad, 0, MAX_PLAYERS - 1);

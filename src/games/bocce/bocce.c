@@ -1539,4 +1539,6 @@ const GameDef game_bocce = {
     icon,
     format_score,
     VARIANTS,
+    .goal = "Closest to the jack scores. The most points after the last end wins.",
+    .goal_solo = "Fifteen trick shots, each harder than the last. One miss ends the run.",
 };

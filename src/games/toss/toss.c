@@ -3774,4 +3774,6 @@ const GameDef game_toss = {
     results,
     shutdown,
     icon,
+    .goal = "Score the most in one minute. Gold is worth the most.",
+    .goal_solo = "Twelve stages, each with a goal of its own. Three tries in all.",
 };

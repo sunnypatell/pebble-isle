@@ -247,6 +247,7 @@ static void draw_howto(void) {
     howto_draw(s_g, x, y + 50, w, h - 50 - 40, 19, 10, a, true);
     d2_rect(x + 18, y + h - 38, w - 36, 1, ui_fade(UI_LINE, a));
     hud_glyph_text("[B] Back", x + w - 18, y + h - 19, 15, ALIGN_RIGHT, ui_fade(UI_INK_SOFT, a), NO_OUTLINE);
+    text_draw(flow_goal(), x + 18, y + h - 19, ui_fit(flow_goal(), 15, w - 126), ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
 }
 
 // a dropped remote: the others can wait for it, play on, or go to the menu and quit; a spare one can take over
