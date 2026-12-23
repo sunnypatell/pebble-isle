@@ -172,7 +172,7 @@ static const Stage STAGES[] = {
      {4, 0.4f, 2.0f, 0, 0, 0.35f, true, 1.6f, 1.5f, 0.3f, 0, 0, 0, 0, 0.25f, 1.8f, 0.7f, 1}},
     {"Spin Cycle", "Knock off 3 gold wedges.", 35, G_COUNT, 3, 0, CK_WEDGE_GOLD, false,
      {2, 0.8f, 2.0f, 0, 0, 0, false, 0, 0, 0, 0, 0, 0, 0, 0.25f, 1.8f, 1.9f, 1}},
-    {"Flying Fish", "Hit 5 leaping fish.", 40, G_COUNT, 5, 0, TK_FISH, false,
+    {"Flying Fish", "Hit 3 leaping fish.", 40, G_COUNT, 3, 0, TK_FISH, false,
      {2, 0.8f, 2.0f, 0, 0, 0, false, 0, 0, 0, 0, 0.9f, 0, 0, 0.25f, 1.8f, 0.6f, 1}},
     {"Sharp Eye", "80% accuracy over 25 hits.", 50, G_ACC, 80, 25, CK_ANY, false,
      {3, 0.5f, 2.0f, 0.1f, 0.02f, 0.1f, true, 1.5f, 1.7f, 0.1f, 0, 1.8f, 0, 0, 0.3f, 2.0f, 0.9f, 1}},
