@@ -268,6 +268,8 @@ static void enter(void) {
     if (g_flow.fresh || s_nh == 0) {
         s_nh = 0;
         for (int i = 0; i < MAX_PLAYERS; i++) s_cpu[i] = -1;
+        // gentle rivals until this console has its first medal
+        s_skill = progress_stars() > 0;
         join(g_flow.lead_pad);
     } else take_seats();
     g_flow.fresh = false;
