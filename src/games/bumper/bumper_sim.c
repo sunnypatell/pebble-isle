@@ -22,9 +22,9 @@ static const int RING_N[BB_RINGS] = {1, 5, 8, 11, 14};
 #define DASH_BONUS    1.8f
 #define STUN_PER_DV   0.04f
 #define STUN_DRAG     1.8f
+#define SWIM_Y        (-0.18f)   // a tube afloat, about half of it clear of the water
 
-static const GXColor SPLASH_C = {225, 245, 255, 255};
-static const GXColor SPRAY_C = {170, 225, 250, 255};
+static const GXColor SPLASH_C = {232, 246, 252, 255};
 
 // ---------------------------------------------------------------- helpers
 
@@ -61,6 +61,26 @@ void bb_rumble(int slot, int frames) {
 }
 
 static V3 W(V3 bay) { return v3_add(bb.C, bay); }
+
+void bb_ping(V3 at, GXColor c, float size, float life) {
+    bb.ping[bb.n_pings++ % BB_PINGS] = (BbPing){at, c, size, life, bb.time};
+}
+
+// droplets thrown up and outwards
+static void spray(V3 at, int n, float speed, float size) {
+    for (int i = 0; i < n; i++) {
+        float a = rng_range(&bb.rng, 0, TAU_F), up = rng_range(&bb.rng, 0.5f, 1), out = 0.75f * sqrtf(1 - up * up);
+        float v = speed * rng_range(&bb.rng, 0.55f, 1.1f);
+        fx_spawn(FX_SPLASH, W(at), v3(cosf(a) * out * v, up * v, sinf(a) * out * v), SPLASH_C, size * rng_range(&bb.rng, 0.6f, 1.2f),
+                 rng_range(&bb.rng, 0.5f, 0.9f));
+    }
+}
+
+// size 1 = a rider in a tube
+static void splash(V3 at, float size) {
+    bb.splash[bb.n_splashes++ % BB_SPLASHES] = (BbSplash){v3(at.x, 0, at.z), size, bb.time};
+    spray(v3(at.x, 0.1f, at.z), 8 + (int)(14 * size), 3.2f + 3.2f * size, 0.13f + 0.05f * size);
+}
 
 bool bb_in_power_window(const BbPlayer* p) {
     return p->charging && p->held_t >= BB_CHARGE_T && p->held_t <= BB_CHARGE_T + BB_POWER_WIN;
@@ -277,7 +297,7 @@ void bb_raft_update(float dt, bool live) {
             } else if (g->state == SEG_DROP) {
                 if (g->t - dt < 0.55f && g->t >= 0.55f) {
                     V3 w = v3(cosf(a) * (rm + 0.6f), 0, sinf(a) * (rm + 0.6f));
-                    fx_burst(FX_SPLASH, W(w), 18, 4.5f, SPLASH_C, 0.24f);
+                    splash(w, 0.7f);
                     bb_sfx_at(SFX_SPLASH, 0.45f, 1.25f, w);
                 }
                 if (g->t >= DROP_T) g->state = SEG_GONE;
@@ -409,11 +429,8 @@ static void splash_down(int i) {
     V3 at = v3(p->pos.x, 0.02f, p->pos.z);
     p->state = PS_UNDER;
     p->swim_t = 0;
-    fx_burst(FX_SPLASH, W(at), 28, 7.5f, SPLASH_C, 0.38f);
-    fx_burst(FX_SPLASH, W(at), 10, 4.0f, SPRAY_C, 0.3f);
-    fx_burst(FX_PUFF, W(v3_add(at, v3(0, 0.3f, 0))), 6, 2.2f, rgba(240, 250, 255, 190), 1.0f);
-    fx_spawn(FX_RING, W(at), v3(0, 0, 0), WHITE, 3.6f, 0.9f);
-    fx_spawn(FX_RING, W(at), v3(0, 0, 0), SPRAY_C, 2.4f, 0.6f);
+    splash(at, 1.0f);
+    bb_ping(at, rgba(255, 255, 255, 190), 2.6f, 1.1f);
     bb_sfx_at(SFX_SPLASH, 1.0f, rng_range(&bb.rng, 0.9f, 1.05f), at);
     bb.cam.shake = maxf(bb.cam.shake, 0.3f);
     bb.bob_v -= 0.6f;
@@ -422,7 +439,7 @@ static void splash_down(int i) {
     bb.cheer_t = 2.2f;
     float a = atan2f(p->pos.z, p->pos.x);
     float r = clampf(maxf(sqrtf(p->pos.x * p->pos.x + p->pos.z * p->pos.z), bb_outer_radius() + 1.3f), 0, BB_LANE_R - 0.8f);
-    p->pos = v3(cosf(a) * r, -0.34f, sinf(a) * r);
+    p->pos = v3(cosf(a) * r, SWIM_Y, sinf(a) * r);
     p->vel = v3(cosf(a) * 1.2f, 0, sinf(a) * 1.2f);
     for (int j = 0; j < bb.n; j++)
         if (j != i && bb.pl[j].state == PS_SWIM) bb.pl[j].surprise_t = 0.8f;
@@ -434,7 +451,7 @@ static void spin_bump(int i) {
     p->spin_t = 0.45f;
     p->spin = 30.0f * (rng_f(&bb.rng) < 0.5f ? -1 : 1);
     p->sq = -0.25f;
-    fx_spawn(FX_RING, W(v3(p->pos.x, p->pos.y + 0.05f, p->pos.z)), v3(0, 0, 0), WHITE, 2.6f, 0.35f);
+    bb_ping(p->pos, WHITE, 2.6f, 0.35f);
     bb_sfx_at(SFX_BOING, 0.7f, 1.3f, p->pos);
     for (int j = 0; j < bb.n; j++) {
         BbPlayer* o = &bb.pl[j];
@@ -464,7 +481,7 @@ static void spin_bump(int i) {
         o->kb_from = o->pos;
         o->kb_t = 0.01f;
         bb_rumble(j, broke ? 10 : 6);
-        fx_burst(FX_SPARK, W(v3_add(o->pos, v3(-n.x * 0.7f, 0.6f, -n.z * 0.7f))), broke ? 10 : 4, 3.5f, rgb(255, 255, 255), 0.25f);
+        spray(v3_add(o->pos, v3(-n.x * 0.7f, 0.5f, -n.z * 0.7f)), broke ? 12 : 6, 4.0f, 0.13f);
     }
     bb_rumble(i, 4);
 }
@@ -497,7 +514,7 @@ static void dash(int i) {
         p->flash_t = 0.3f;
         bb.ev_power = true;
         bb_sfx_at(SFX_BOOST, 0.8f, 1.1f, p->pos);
-        fx_spawn(FX_RING, W(v3(p->pos.x, BB_DECK_Y + 0.04f, p->pos.z)), v3(0, 0, 0), rgb(150, 230, 255), 2.2f, 0.3f);
+        bb_ping(p->pos, rgb(150, 230, 255), 2.2f, 0.3f);
     }
     bb_rumble(i, 3 + (int)(c * 4) + (power ? 4 : 0));
 }
@@ -642,8 +659,8 @@ static void bonk_feedback(int ia, int ib, V3 at, V3 n, float power, bool clash, 
         return;
     }
     if (rich) {
-        fx_burst(FX_SPARK, W(fx_at), 4 + (int)(x * 10), 3.0f + 4.0f * x, rgb(255, 255, 255), 0.22f + 0.12f * x);
-        fx_burst(FX_PUFF, W(fx_at), 2 + (int)(x * 4), 1.5f + 2.0f * x, rgba(255, 255, 255, 190), 0.4f + 0.3f * x);
+        spray(fx_at, 6 + (int)(x * 14), 3.0f + 3.0f * x, 0.12f + 0.05f * x);
+        fx_burst(FX_PUFF, W(fx_at), 2 + (int)(x * 4), 1.5f + 2.0f * x, rgba(255, 255, 255, 150), 0.35f + 0.25f * x);
     }
     bb_rumble(ia, 4 + (int)(x * 10));
     bb_rumble(ib, 4 + (int)(x * 10));
@@ -654,7 +671,7 @@ static void bonk_feedback(int ia, int ib, V3 at, V3 n, float power, bool clash, 
         bb.cam.punch_at = at;
         bb_callout(a->brace && a->brace_t <= BB_PARRY_WIN ? ia : ib, "COUNTER");
         bb_sfx_at(SFX_HIT, 1.0f, 0.85f, at);
-        fx_spawn(FX_RING, W(v3(at.x, BB_DECK_Y + 0.05f, at.z)), v3(0, 0, 0), rgb(150, 230, 255), 3.2f, 0.4f);
+        bb_ping(at, rgb(150, 230, 255), 3.2f, 0.4f);
         return;
     }
     if (blocked) {
@@ -667,7 +684,7 @@ static void bonk_feedback(int ia, int ib, V3 at, V3 n, float power, bool clash, 
         bb.cam.punch = maxf(bb.cam.punch, 0.5f + 0.5f * x);
         bb.cam.punch_at = at;
         bb_sfx_at(SFX_HIT, 0.9f, 1.0f, at);
-        fx_spawn(FX_RING, W(v3(at.x, BB_DECK_Y + 0.05f, at.z)), v3(0, 0, 0), WHITE, 2.8f, 0.35f);
+        bb_ping(at, WHITE, 2.8f, 0.35f);
         bool a_hits = a->dash_t > b->dash_t;
         if (clash) bb_callout(ia, "CLASH"), bb_callout(ib, "CLASH");
         else if (a_hits ? a->power : b->dash_t > 0 && b->power) bb_callout(a_hits ? ia : ib, "POWER HIT");
@@ -811,7 +828,7 @@ static void collide_ball(int i) {
     }
     p->sq = -0.2f;
     bb_sfx_at(SFX_BOING, 0.7f, 1.1f + rng_range(&bb.rng, -0.1f, 0.1f), bl->pos);
-    fx_burst(FX_SPARK, W(v3_add(p->pos, v3_add(v3_scale(n, BB_TUBE_R), v3(0, 0.5f, 0)))), 4, 2.5f, WHITE, 0.2f);
+    spray(v3_add(p->pos, v3_add(v3_scale(n, BB_TUBE_R), v3(0, 0.4f, 0))), 6, 3.0f, 0.12f);
     bb_rumble(i, 5);
 }
 
@@ -826,8 +843,7 @@ static void update_deck_player(int i, float dt, bool live) {
     }
     steer(i, dt, live);
     if (bb.wave.state == 1) {
-        float s = -34.0f + 13.0f * bb.wave.t;
-        float k = 1 - fabsf(s) / 8.0f;
+        float k = 1 - fabsf(bb_wave_crest()) / 8.0f;
         if (k > 0) p->vel = v3_add(p->vel, v3_scale(bb.wave.dir, 8.5f * k * (p->brace ? 0.35f : 1) * dt));
     }
     float sp = v3_len(p->vel);
@@ -858,7 +874,7 @@ static void update_air_water(int i, float dt) {
             p->state = PS_SWIM;
             p->swim_t = 0;
             p->sq = 0.45f;
-            fx_burst(FX_SPLASH, W(v3(p->pos.x, 0.05f, p->pos.z)), 12, 3.0f, SPLASH_C, 0.22f);
+            splash(p->pos, 0.35f);
             bb_sfx_at(SFX_POP, 0.5f, 0.9f, p->pos);
         }
     } else if (p->state == PS_SWIM) {
@@ -876,7 +892,7 @@ static void update_air_water(int i, float dt) {
         float r_max = BB_LANE_R - 0.8f;
         if (r < r_min) p->pos = v3_scale(p->pos, r_min / maxf(r, 0.01f));
         if (r > r_max) p->pos = v3_scale(p->pos, r_max / r);
-        p->pos.y = -0.34f + sinf(bb.time * 2.3f + i * 1.7f) * 0.05f;
+        p->pos.y = SWIM_Y + sinf(bb.time * 2.3f + i * 1.7f) * 0.05f;
         if (p->in.a && p->splash_cd <= 0) {
             p->splash_cd = 0.6f;
             V3 at = v3(p->pos.x, 0.1f, p->pos.z);
@@ -888,7 +904,7 @@ static void update_air_water(int i, float dt) {
             p->sq = 0.3f;
         }
         if (p->splash_cd > 0) p->splash_cd -= dt;
-        if (rng_f(&bb.rng) < 0.02f) fx_spawn(FX_RING, W(v3(p->pos.x, 0.02f, p->pos.z)), v3(0, 0, 0), rgba(255, 255, 255, 120), 1.6f, 1.0f);
+        if (rng_f(&bb.rng) < 0.02f) bb_ping(p->pos, rgba(255, 255, 255, 90), 1.6f, 1.2f);
     }
 }
 
@@ -1074,6 +1090,8 @@ static void ball_start(void) {
     bb_sfx_at(SFX_FALL, 0.7f, 1.3f, v3(b->pos.x, BB_DECK_Y, b->pos.z));
 }
 
+float bb_wave_crest(void) { return -34.0f + 13.0f * bb.wave.t; }
+
 static void wave_start(void) {
     BbWave* w = &bb.wave;
     w->state = 1;
@@ -1105,7 +1123,7 @@ static void update_ball(float dt) {
             b->sq = 0.5f;
             bb_sfx_at(SFX_BOING, 1.0f, 0.8f, b->pos);
             fx_burst(FX_PUFF, W(b->pos), 6, 2.5f, rgba(255, 255, 255, 190), 0.5f);
-            fx_spawn(FX_RING, W(v3_add(b->pos, v3(0, 0.05f, 0))), v3(0, 0, 0), WHITE, 3.0f, 0.5f);
+            bb_ping(b->pos, WHITE, 3.0f, 0.5f);
             bb.cam.shake = maxf(bb.cam.shake, 0.15f);
             bb.tilt_v = v3_add(bb.tilt_v, v3_scale(v3_norm(flat(b->pos)), 0.08f));
             for (int i = 0; i < bb.n; i++) {
@@ -1128,8 +1146,7 @@ static void update_ball(float dt) {
         b->life += dt;
         b->vel = v3_scale(b->vel, expf(-0.25f * dt));
         if (bb.wave.state == 1) {
-            float s = -34.0f + 13.0f * bb.wave.t;
-            float k = 1 - fabsf(s) / 8.0f;
+            float k = 1 - fabsf(bb_wave_crest()) / 8.0f;
             if (k > 0) b->vel = v3_add(b->vel, v3_scale(bb.wave.dir, 10.0f * k * dt));
         }
         b->pos.x += b->vel.x * dt;
@@ -1150,7 +1167,7 @@ static void update_ball(float dt) {
         if (!sup && b->pos.y < BB_DECK_Y - 0.3f) {
             b->state = 3;
             b->t = 0;
-            fx_burst(FX_SPLASH, W(v3(b->pos.x, 0, b->pos.z)), 20, 4.5f, SPLASH_C, 0.26f);
+            splash(b->pos, 0.7f);
             bb_sfx_at(SFX_SPLASH, 0.6f, 1.3f, b->pos);
         }
         V3 hv = flat(b->vel);
@@ -1183,9 +1200,9 @@ static void update_ball(float dt) {
 static void update_wave(float dt) {
     BbWave* w = &bb.wave;
     if (!w->state) return;
-    float s0 = -34.0f + 13.0f * w->t;
+    float s0 = bb_wave_crest();
     w->t += dt;
-    float s = -34.0f + 13.0f * w->t;
+    float s = bb_wave_crest();
     float g = s / 4.0f;
     bb.bob_v += 2.2f * (-2 * g * expf(-g * g)) * 13.0f / 4.0f * dt;
     bb.tilt_v = v3_add(bb.tilt_v, v3_scale(w->dir, 0.5f * expf(-g * g) * dt * (s < 0 ? 1 : -0.6f)));

@@ -384,7 +384,7 @@ static void award_versus(void) {
         bb.pl[w].wins++;
         bb.cele_slot = w;
         BbPlayer* p = &bb.pl[w];
-        fx_spawn(FX_RING, bb_world(v3(p->pos.x, BB_DECK_Y + 0.05f, p->pos.z)), v3(0, 0, 0), PLAYER_COLORS[w], 3.0f, 0.6f);
+        bb_ping(p->pos, PLAYER_COLORS[w], 3.0f, 0.6f);
         sfx_play(SFX_CHEER, 0.7f, 1.0f, 0);
         sfx_play(SFX_VOICE_YAY, 0.8f, 1.0f, 0);
         bb_rumble(w, 10);

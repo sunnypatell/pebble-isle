@@ -21,11 +21,11 @@
 #define PANEL_GAP 0.032f     // half the gap between two deck panels
 #define PANEL_RIM 0.11f      // trim board round each panel
 
-static Mesh *m_top[BB_RINGS][BB_MAX_SECT], *m_side[BB_RINGS][BB_MAX_SECT], *m_ring_top[BB_RINGS], *m_ring_side[BB_RINGS], *m_foam_full;
-static Mesh *m_decal, *m_flag, *m_tube[MAX_PLAYERS], *m_ball, *m_lane;
-static Mesh *m_arc[CHARGE_SEGS + 1], *m_annulus, *m_arrow, *m_blob, *m_wave, *m_foam[BB_RINGS][4], *m_foam_tube, *m_boat, *m_tube_far;
-enum { FOAM_OUT, FOAM_IN, FOAM_CCW, FOAM_CW };
-static Texture s_deck_tex, s_grain_tex, s_foam_tex;
+static Mesh *m_top[BB_RINGS][BB_MAX_SECT], *m_side[BB_RINGS][BB_MAX_SECT], *m_ring_top[BB_RINGS], *m_ring_side[BB_RINGS];
+static Mesh *m_decal, *m_flag, *m_tube[MAX_PLAYERS], *m_tube_far, *m_ball, *m_lane, *m_boat;
+static Mesh *m_arc[CHARGE_SEGS + 1], *m_annulus, *m_arrow, *m_blob, *m_ping;
+static Mesh *m_foam_rim, *m_foam[BB_RINGS], *m_foam_tube, *m_foam_patch, *m_crown, *m_wave, *m_wave_foam;
+static Texture s_deck_tex, s_grain_tex, s_foam_tex, s_water_tex;
 static Mtx s_raft;
 
 // ---------------------------------------------------------------- palette
@@ -154,6 +154,15 @@ static void build_deck_texture(void) {
             p[3] = (u8)(saturate(a) * 255);
         }
     tex_create(&s_foam_tex, S, G, px, GX_TF_IA8, true, true);
+    // the face of a wave: streaks drawn up it, u along the crest and v up the face
+    for (int y = 0; y < G; y++)
+        for (int x = 0; x < G; x++) {
+            float n = 0.6f * tile_noise(x / 4.0f, y / 32.0f, G / 4) + 0.4f * tile_noise(x / 1.6f, y / 21.3f, 40);
+            u8* p = px + (y * G + x) * 4;
+            p[0] = p[1] = p[2] = (u8)clampf(255 - 110 * (1 - n), 0, 255);
+            p[3] = 255;
+        }
+    tex_create(&s_water_tex, G, G, px, GX_TF_RGB565, true, true);
     pi_free(px);
 }
 
@@ -432,60 +441,171 @@ static Mesh* build_arrow(void) {
     return mb_end(0);
 }
 
-static Mesh* build_wave(void) {
+// a widening ring with a soft wake inside it
+static Mesh* build_ping(void) {
+    static const float R[3] = {0.8f, 0.94f, 1.0f};
     mb_begin(0);
-    const int nx = 28, nz = 14;
-    const float L = 22.0f, Wd = 6.0f, H = 1.25f, w = 2.2f;
-    for (int j = 0; j <= nz; j++)
-        for (int i = 0; i <= nx; i++) {
-            float x = -L + 2 * L * i / nx, z = -Wd + 2 * Wd * j / nz;
-            float taper = 1 - powf(fabsf(x) / L, 4);
-            float y = H * taper * expf(-(z / w) * (z / w));
-            float dy = -2 * z / (w * w) * y;
-            V3 n = v3_norm(v3(0, 1, -dy));
-            float crest = saturate(y / H);
-            float edge = saturate(1 - fabsf(z) / Wd) * taper;
-            GXColor c = color_lerp(rgb(46, 132, 190), rgb(236, 248, 252), smoothstep(0.6f, 0.97f, crest));
-            c.a = (u8)(255 * saturate(edge * 1.6f) * (0.5f + 0.5f * crest));
-            mb_vert(v3(x, y - 0.05f, z), n, c);
+    for (int b = 0; b < 2; b++) {
+        GXColor c0 = rgba(255, 255, 255, b ? 255 : 0), c1 = rgba(255, 255, 255, b ? 0 : 255);
+        for (int i = 0; i < 48; i++) {
+            float p0 = TAU_F * i / 48, p1 = TAU_F * (i + 1) / 48;
+            quad4(polar(R[b], p0, 0), polar(R[b], p1, 0), polar(R[b + 1], p1, 0), polar(R[b + 1], p0, 0), v3(0, 1, 0), c0, c0, c1, c1);
         }
-    for (int j = 0; j < nz; j++)
-        for (int i = 0; i < nx; i++) {
-            u16 a = j * (nx + 1) + i, b = a + nx + 1;
-            mb_quad(a, b, b + 1, a + 1);
-        }
-    return mb_end(0);
-}
-
-#define FOAM_W    0.8f     // how far foam reaches from a wall
-#define FOAM_TILE 3.2f     // units of wall per texture repeat
-
-static void foam_quad(V3 a, V3 b, V3 oa, V3 ob, float u0, float u1) {
-    V3 up = v3(0, 1, 0);
-    u16 i0 = mb_vert_uv(a, up, WHITE, u0, 0), i1 = mb_vert_uv(b, up, WHITE, u1, 0), i2 = mb_vert_uv(ob, up, WHITE, u1, 1), i3 = mb_vert_uv(oa, up, WHITE, u0, 1);
-    mb_quad(i0, i1, i2, i3);
-}
-
-// foam along an arc wall at radius r, reaching out to r + w (inwards when w < 0)
-static Mesh* build_foam_arc(float r, float w, float a0, float a1, int segs, float tiles) {
-    mb_begin(0);
-    for (int i = 0; i < segs; i++) {
-        float t0 = (float)i / segs, t1 = (float)(i + 1) / segs;
-        float p0 = lerpf(a0, a1, w > 0 ? t0 : t1), p1 = lerpf(a0, a1, w > 0 ? t1 : t0);
-        foam_quad(polar(r, p0, 0), polar(r, p1, 0), polar(r + w, p0, 0), polar(r + w, p1, 0), (w > 0 ? t0 : t1) * tiles, (w > 0 ? t1 : t0) * tiles);
     }
     return mb_end(0);
 }
 
-// foam along a panel's straight side, in the panel's own frame (+x out from the middle)
-static Mesh* build_foam_side(int k, float side) {
-    const BbRing* r = &bb.ring[k];
-    float a = side * PI_F / r->n;
-    V3 p0 = polar(r->r0, a, 0), p1 = polar(r->r1, a, 0), n = v3_scale(v3(-sinf(a), 0, cosf(a)), side * FOAM_W);
-    float u = (r->r1 - r->r0) / FOAM_TILE;
+#define FOAM_RIM  0.8f     // how far foam reaches from the rim of the raft
+#define FOAM_HOLE 0.5f     // and into a hole in the deck
+#define FOAM_IN   0.12f    // it starts that far under the planks
+#define FOAM_TILE 3.2f     // units of edge per texture repeat
+
+// one more step along a foam edge: a point on the wall and how far the foam reaches from it, joined to the step before
+static void foam_step(V3 wall, V3 out, float u, bool join) {
+    V3 up = v3(0, 1, 0);
+    u16 i = mb_vert_uv(v3_sub(wall, v3_scale(v3_norm(out), FOAM_IN)), up, WHITE, u, 0), j = mb_vert_uv(v3_add(wall, out), up, WHITE, u, 1);
+    if (join) mb_quad(i - 2, j - 2, j, i);
+}
+
+static void foam_arc(float r, float w, float a0, float a1, int segs, float u0, float u1, bool join) {
+    for (int i = 0; i <= segs; i++) {
+        float t = (float)i / segs, a = lerpf(a0, a1, t);
+        foam_step(polar(r, a, 0), polar(w, a, 0), lerpf(u0, u1, t), join || i > 0);
+    }
+}
+
+// round a corner, fanning out from one point under the planks
+static void foam_corner(V3 at, V3 from, V3 to, float u0, float u1) {
+    V3 up = v3(0, 1, 0), in = v3_sub(at, v3_scale(v3_add(v3_norm(from), v3_norm(to)), FOAM_IN));
+    for (int i = 1; i <= 4; i++) {
+        float t = i / 4.0f, a = t * PI_F * 0.5f, u = lerpf(u0, u1, t);
+        u16 q = mb_vert_uv(in, up, WHITE, u, 0), o = mb_vert_uv(v3_add(at, v3_add(v3_scale(from, cosf(a)), v3_scale(to, sinf(a)))), up, WHITE, u, 1);
+        mb_quad(q - 2, o - 2, o, q);
+    }
+}
+
+static Mesh* build_foam_ring(float r, float w, int segs, float tiles) {
     mb_begin(0);
-    if (side > 0) foam_quad(p1, p0, v3_add(p1, n), v3_add(p0, n), u, 0);
-    else foam_quad(p0, p1, v3_add(p0, n), v3_add(p1, n), 0, u);
+    foam_arc(r, w, 0, TAU_F, segs, 0, tiles, false);
+    return mb_end(0);
+}
+
+// what a splash leaves behind: a ring of foam that thins out both ways, a unit across
+static Mesh* build_foam_patch(void) {
+    enum { N = 28 };
+    static const float R[4] = {0.16f, 0.4f, 0.62f, 1.0f}, V[4] = {0.5f, 0.3f, 0.42f, 1.0f};
+    static const u8 A[4] = {0, 190, 255, 255};
+    mb_begin(0);
+    for (int i = 0; i <= N; i++)
+        for (int j = 0; j < 4; j++) mb_vert_uv(polar(R[j], TAU_F * i / N, 0), v3(0, 1, 0), rgba(255, 255, 255, A[j]), 2.0f * i / N, V[j]);
+    for (int i = 0; i < N; i++)
+        for (int j = 0; j < 3; j++) {
+            u16 q = i * 4 + j;
+            mb_quad(q, q + 1, q + 5, q + 4);
+        }
+    return mb_end(0);
+}
+
+// foam all the way round one panel of ring k, in the panel's own frame (+x out from the middle)
+static Mesh* build_foam_panel(int k) {
+    const BbRing* r = &bb.ring[k];
+    const bool rim = k == BB_RINGS - 1;
+    float h = PI_F / r->n, r0 = r->r0, r1 = r->r1 + (rim ? 0.1f : 0), w = FOAM_HOLE, w1 = rim ? FOAM_RIM : w;
+    // whole repeats along both arcs and over the rest of the way round, so the lace has no seam
+    float n1 = maxf(1, floorf(2 * h * r1 / FOAM_TILE + 0.5f)), n0 = maxf(1, floorf(2 * h * r0 / FOAM_TILE + 0.5f));
+    float side = (r1 - r0) / FOAM_TILE, cap = (ceilf(2 * side + 0.8f) - 2 * side) * 0.25f, u = n1;
+    int segs = clampi((int)(2 * h * r1 / 0.45f), 3, 10);
+    V3 ccw = v3(-sinf(h) * w, 0, cosf(h) * w), cw = v3(ccw.x, 0, -ccw.z);
+    mb_begin(0);
+    foam_arc(r1, w1, -h, h, segs, 0, u, false);
+    foam_corner(polar(r1, h, 0), polar(w1, h, 0), ccw, u, u + cap); u += cap;
+    foam_step(polar(r0, h, 0), ccw, u + side, true); u += side;
+    foam_corner(polar(r0, h, 0), ccw, polar(-w, h, 0), u, u + cap); u += cap;
+    foam_arc(r0, -w, h, -h, segs, u, u + n0, true); u += n0;
+    foam_corner(polar(r0, -h, 0), polar(-w, -h, 0), cw, u, u + cap); u += cap;
+    foam_step(polar(r1, -h, 0), cw, u + side, true); u += side;
+    foam_corner(polar(r1, -h, 0), cw, polar(w1, -h, 0), u, u + cap);
+    return mb_end(0);
+}
+
+// spray thrown up round whatever fell in: a wall flaring outwards from the water into a ragged rim, a unit across and high
+static Mesh* build_crown(void) {
+    enum { N = 30 };
+    static const float R[4] = {0.86f, 0.92f, 1.08f, 1.36f}, Y[4] = {-0.3f, 0.3f, 0.74f, 1.0f}, V[4] = {0.05f, 0.25f, 0.55f, 0.93f};
+    static const u8 L[4] = {214, 228, 244, 255};
+    mb_begin(0);
+    for (int i = 0; i <= N; i++) {
+        float a = TAU_F * i / N, tip = 1 + 0.2f * sinf(a * 5 + 1) + 0.13f * sinf(a * 9 + 4);
+        for (int j = 0; j < 4; j++) {
+            float y = j ? Y[j] * lerpf(1, tip, Y[j]) : Y[j];
+            mb_vert_uv(polar(R[j] * lerpf(1, tip, 0.35f * Y[j]), a, y), v3(cosf(a), 0, sinf(a)), rgb(L[j], (u8)minf(L[j] + 8, 255), 255), 3.0f * i / N, V[j]);
+        }
+    }
+    for (int i = 0; i < N; i++)
+        for (int j = 0; j < 3; j++) {
+            u16 q = i * 4 + j;
+            mb_quad(q, q + 1, q + 5, q + 4);
+        }
+    return mb_end(0);
+}
+
+// ---- the wave: it runs along +z with its crest along x, WAVE_HALF to either side
+#define WAVE_HALF 22.0f
+#define WAVE_COLS 44
+
+// how high the wave stands at x along its crest, 0..1: it dies away into the sea at both ends
+static float wave_height(float x) {
+    return (1 - smoothstep(12.0f, WAVE_HALF, fabsf(x))) * (0.93f + 0.07f * sinf(x * 0.9f + 1) + 0.05f * sinf(x * 2.3f));
+}
+static float wave_line(float x) { return 0.34f * sinf(x * 0.42f + 0.5f) + 0.15f * sinf(x * 1.13f + 2); }
+
+typedef struct { float z, y, v; u8 r, g, b, a; } WaveRow;
+
+static void wave_sheet(const WaveRow* row, int rows, float tile, float ragged) {
+    u16 base = mb_count();
+    for (int i = 0; i <= WAVE_COLS; i++) {
+        float x = lerpf(-WAVE_HALF, WAVE_HALF, (float)i / WAVE_COLS), h = wave_height(x);
+        float reach = 1 + ragged * (sinf(x * 0.77f + 2) + 0.7f * sinf(x * 1.9f));
+        for (int j = 0; j < rows; j++) {
+            const WaveRow* w = &row[j];
+            float y = lerpf(-0.45f, w->y, h);
+            mb_vert_uv(v3(x, y, wave_line(x) + w->z * (0.6f + 0.4f * h)), v3(0, 1, 0), rgba(w->r, w->g, w->b, w->a), x / tile,
+                       ragged > 0 ? minf(w->v * reach, 0.995f) : w->v);
+        }
+    }
+    for (int i = 0; i < WAVE_COLS; i++)
+        for (int j = 0; j < rows - 1; j++) {
+            u16 q = base + i * rows + j;
+            mb_quad(q, q + rows, q + rows + 1, q + 1);
+        }
+}
+
+// the water: a steep face that glows where it is thin, a long back that runs out into the sea
+static Mesh* build_wave(void) {
+    static const WaveRow W[] = {
+        {1.70f, -0.40f, 0.0f, 24, 92, 132, 0},   {1.22f, -0.10f, 0.2f, 26, 98, 140, 235}, {0.86f, 0.26f, 0.45f, 32, 118, 160, 250},
+        {0.58f, 0.64f, 0.7f, 52, 158, 190, 250}, {0.38f, 0.96f, 0.9f, 104, 206, 216, 252}, {0.20f, 1.16f, 1.05f, 176, 236, 236, 255},
+        {-0.06f, 1.22f, 1.2f, 120, 206, 218, 255}, {-0.6f, 1.10f, 1.45f, 74, 176, 206, 252}, {-1.5f, 0.80f, 1.9f, 58, 160, 200, 245},
+        {-2.8f, 0.42f, 2.5f, 52, 152, 194, 220}, {-4.3f, 0.10f, 3.2f, 50, 148, 190, 130}, {-5.9f, -0.35f, 4.0f, 48, 146, 188, 0},
+    };
+    mb_begin(0);
+    wave_sheet(W, ARRAY_LEN(W), 2.6f, 0);
+    return mb_end(0);
+}
+
+// and its foam: a lip that tumbles down the face, and what it leaves on the back
+static Mesh* build_wave_foam(void) {
+    static const WaveRow FACE[] = {
+        {1.24f, -0.10f, 0.99f, 255, 255, 255, 255}, {0.88f, 0.27f, 0.66f, 255, 255, 255, 255}, {0.60f, 0.66f, 0.42f, 255, 255, 255, 255},
+        {0.40f, 0.98f, 0.22f, 255, 255, 255, 255},  {0.21f, 1.18f, 0.08f, 255, 255, 255, 255},
+    };
+    static const WaveRow BACK[] = {
+        {0.21f, 1.18f, 0.08f, 255, 255, 255, 255}, {-0.06f, 1.24f, 0.13f, 255, 255, 255, 255}, {-0.6f, 1.12f, 0.26f, 255, 255, 255, 255},
+        {-1.5f, 0.82f, 0.48f, 250, 253, 255, 245}, {-2.8f, 0.44f, 0.74f, 240, 250, 255, 225},  {-4.0f, 0.17f, 0.99f, 235, 248, 255, 200},
+    };
+    mb_begin(0);
+    wave_sheet(FACE, ARRAY_LEN(FACE), FOAM_TILE, 0.12f);
+    wave_sheet(BACK, ARRAY_LEN(BACK), FOAM_TILE, 0.12f);
     return mb_end(0);
 }
 
@@ -553,16 +673,13 @@ void bb_draw_init(void) {
         }
         m_ring_top[k] = k ? build_ring_top(k) : NULL;
         m_ring_side[k] = k ? build_ring_side(k) : NULL;
-        for (int e = 0; e < 4 && k; e++) {
-            const BbRing* r = &bb.ring[k];
-            float half = PI_F / r->n, rad = e == FOAM_OUT ? r->r1 + (k == BB_RINGS - 1 ? 0.1f : 0) : r->r0, len = 2 * half * rad;
-            m_foam[k][e] = e == FOAM_OUT || e == FOAM_IN ? build_foam_arc(rad, e == FOAM_OUT ? FOAM_W : -FOAM_W, -half, half, clampi((int)(len / 0.4f), 3, 12), len / FOAM_TILE)
-                                                         : build_foam_side(k, e == FOAM_CCW ? 1.0f : -1.0f);
-        }
+        m_foam[k] = k ? build_foam_panel(k) : build_foam_ring(bb.ring[0].r1, FOAM_HOLE, 28, 3);
     }
     m_decal = build_decal();
-    m_foam_full = build_foam_arc(BB_RAFT_R + 0.1f, FOAM_W, 0, TAU_F, 72, 14);
-    m_foam_tube = build_foam_arc(TUBE_RAD + TUBE_THK, 0.4f, 0, TAU_F, 24, 2);
+    m_foam_rim = build_foam_ring(BB_RAFT_R + 0.1f, FOAM_RIM, 98, bb.ring[BB_RINGS - 1].n);
+    m_foam_tube = build_foam_ring(TUBE_RAD + TUBE_THK, 0.4f, 24, 2);
+    m_foam_patch = build_foam_patch();
+    m_crown = build_crown();
     m_flag = build_flag();
     for (int i = 0; i < MAX_PLAYERS; i++) m_tube[i] = build_tube(PLAYER_COLORS[i]);
     mb_begin(0);
@@ -572,30 +689,34 @@ void bb_draw_init(void) {
     m_lane = build_lane();
     for (int k = 1; k <= CHARGE_SEGS; k++) m_arc[k] = build_arc(k);
     m_annulus = build_annulus(0.86f, 1.0f);
+    m_ping = build_ping();
     m_blob = build_blob();
     m_arrow = build_arrow();
     m_wave = build_wave();
+    m_wave_foam = build_wave_foam();
     m_boat = build_boat();
 }
 
 void bb_draw_free(void) {
-    Mesh** all[] = {&m_decal, &m_foam_full, &m_foam_tube, &m_tube_far, &m_flag, &m_ball, &m_lane, &m_annulus, &m_blob, &m_arrow, &m_wave, &m_boat};
+    Mesh** all[] = {&m_decal, &m_flag, &m_tube_far, &m_ball, &m_lane, &m_boat, &m_annulus, &m_ping, &m_blob, &m_arrow,
+                    &m_foam_rim, &m_foam_tube, &m_foam_patch, &m_crown, &m_wave, &m_wave_foam};
     for (int i = 0; i < ARRAY_LEN(all); i++) { mesh_free(*all[i]); *all[i] = NULL; }
     for (int k = 0; k < BB_RINGS; k++) {
         for (int s = 0; s < BB_MAX_SECT; s++) {
             mesh_free(m_top[k][s]); mesh_free(m_side[k][s]);
             m_top[k][s] = m_side[k][s] = NULL;
         }
-        for (int e = 0; e < 4; e++) { mesh_free(m_foam[k][e]); m_foam[k][e] = NULL; }
+        mesh_free(m_foam[k]);
         mesh_free(m_ring_top[k]);
         mesh_free(m_ring_side[k]);
-        m_ring_top[k] = m_ring_side[k] = NULL;
+        m_foam[k] = m_ring_top[k] = m_ring_side[k] = NULL;
     }
     for (int i = 0; i < MAX_PLAYERS; i++) { mesh_free(m_tube[i]); m_tube[i] = NULL; }
     for (int k = 0; k <= CHARGE_SEGS; k++) { mesh_free(m_arc[k]); m_arc[k] = NULL; }
     tex_free(&s_deck_tex);
     tex_free(&s_grain_tex);
     tex_free(&s_foam_tex);
+    tex_free(&s_water_tex);
 }
 
 // ---------------------------------------------------------------- camera
@@ -732,6 +853,24 @@ static void raft_local(Mtx out, V3 pos, float yaw, V3 scale) {
     mtx_mul(out, s_raft, l);
 }
 
+static void lean_mtx(Mtx out, V3 lean) {
+    float a = v3_len(lean);
+    if (a < 1e-4f) { mtx_identity(out); return; }
+    V3 ax = v3(lean.z / a, 0, -lean.x / a);
+    guMtxRotAxisRad(out, &ax, a);
+}
+
+// the height of the wave under something that floats at `at`, and the way it tips
+static float wave_lift(V3 at, V3* tip) {
+    const BbWave* w = &bb.wave;
+    if (tip) *tip = v3(0, 0, 0);
+    if (!w->state) return 0;
+    V3 side = v3(w->dir.z, 0, -w->dir.x);
+    float d = v3_dot(at, w->dir) - bb_wave_crest(), g = d / (d > 0 ? 1.3f : 2.6f), h = 1.05f * wave_height(v3_dot(at, side)) * expf(-g * g);
+    if (tip) *tip = v3_scale(w->dir, 1.4f * h * g / (d > 0 ? 1.3f : 2.6f));
+    return h;
+}
+
 static void alpha_on(void) { gfx_blend(BLEND_ALPHA); gfx_depth(true, false); }
 static void alpha_off(void) { gfx_depth(true, true); gfx_blend(BLEND_OFF); }
 
@@ -773,6 +912,11 @@ static bool sector_matrix(int k, int s, Mtx out, GXColor* tint) {
     return true;
 }
 
+static void draw_panel(int k, int s, Mtx m, GXColor tint) {
+    gfx_draw_tex2(m_top[k][s], m, &s_deck_tex, &s_grain_tex, 3.0f, tint, true);
+    gfx_draw(m_side[k][s], m, tint);
+}
+
 static void draw_raft(void) {
     static const GXColor FLAGS[4] = {{41, 182, 236, 255}, {244, 244, 240, 255}, {28, 44, 78, 255}, {230, 70, 62, 255}};
     static const int FLAG_AT[4] = {0, 4, 7, 11};
@@ -796,10 +940,7 @@ static void draw_raft(void) {
                 guMtxCopy(core_m, m);
                 tint = color_lerp(tint, rgb(255, 150, 110), 0.5f + 0.5f * sinf(bb.time * 16));
             }
-            if (!whole) {
-                gfx_draw_tex2(m_top[k][s], m, &s_deck_tex, &s_grain_tex, 3.0f, tint, true);
-                gfx_draw(m_side[k][s], m, tint);
-            }
+            if (!whole) draw_panel(k, s, m, tint);
             if (k == 0) gfx_draw(m_decal, m, WHITE);
             if (k == BB_RINGS - 1)
                 for (int f = 0; f < 4; f++) {
@@ -817,57 +958,95 @@ static void draw_raft(void) {
     }
 }
 
-// slides something flat toward the eye along its sight lines: same pixels, but clear of the swell that would cut it
-static void over_swell(Mtx out, Mtx m, float by) {
-    V3 e = bb.cam.cam.eye;
-    float k = 1 - by / maxf(v3_dist(e, v3(m[0][3], m[1][3], m[2][3])), 1.0f);
-    Mtx s = {{k, 0, 0, e.x * (1 - k)}, {0, k, 0, e.y * (1 - k)}, {0, 0, k, e.z * (1 - k)}};
-    mtx_mul(out, s, m);
+// what shows through the water: panels on their way down and the tubes of whoever fell in
+static void draw_sunken(void) {
+    for (int k = 0; k < BB_RINGS; k++)
+        for (int s = 0; s < bb.ring[k].n; s++) {
+            Mtx m;
+            GXColor tint;
+            if (bb.ring[k].seg[s].state == SEG_DROP && sector_matrix(k, s, m, &tint)) draw_panel(k, s, m, tint);
+        }
+    for (int i = 0; i < bb.n; i++) {
+        BbPlayer* p = &bb.pl[i];
+        if (p->state != PS_SWIM) continue;
+        Mtx m;
+        mtx_trs(m, bb_world(v3(p->pos.x, p->pos.y + TUBE_Y + wave_lift(p->pos, NULL), p->pos.z)), 0, v3(0.97f, 1, 0.97f));
+        gfx_draw(m_tube_far, m, PLAYER_COLORS[i]);
+    }
 }
 
-static void foam(const Mesh* mesh, V3 at, float yaw, float alpha) {
+static void water_mtx(Mtx m, V3 at, float yaw, float k) { mtx_trs(m, bb_world(v3(at.x, 0.06f, at.z)), yaw, v3(k, 1, k)); }
+
+static void foam(const Mesh* mesh, V3 at, float yaw, float k, float alpha) {
     Mtx m;
-    mtx_trs(m, bb_world(v3(at.x, 0.03f, at.z)), yaw, v3(1, 1, 1));
-    over_swell(m, m, 0.5f);
+    water_mtx(m, at, yaw, k);
     gfx_draw_tex(mesh, m, &s_foam_tex, rgba(255, 255, 255, (u8)(255 * alpha)), false);
 }
 
-static bool seg_stands(int k, int s) { return bb.ring[k].seg[s].state < SEG_DROP; }
+static bool ping_now(const BbPing* p, float* r, GXColor* c) {
+    float t = (bb.time - p->born) / maxf(p->life, 0.01f);
+    if (t >= 1) return false;
+    *r = p->size * 0.95f * (0.3f + ease_out_cubic(t));
+    *c = with_alpha(p->c, p->c.a / 255.0f * (1 - t));
+    return true;
+}
 
-// foam along every wall that meets open water, round the floating tubes and the ball
+// painted straight onto the water, whatever the swell does: the raft and the riders are drawn over it
 static void draw_foam(void) {
-    alpha_on();
+    gfx_blend(BLEND_ALPHA);
+    gfx_depth(false, false);
     gfx_cull(GX_CULL_NONE);
-    float wash = 0.8f + 0.2f * sinf(bb.time * 2.1f);
+    float wash = 0.8f + 0.2f * sinf(bb.time * 2.1f), lap = 1 + 0.01f * sinf(bb.time * 1.3f);
     const int rim = BB_RINGS - 1;
     bool whole[BB_RINGS];
     for (int k = 0; k < BB_RINGS; k++) {
         whole[k] = k || bb.core_r >= bb.ring[0].r1;
-        for (int s = 0; s < bb.ring[k].n && whole[k]; s++) whole[k] = bb.ring[k].seg[s].state == SEG_SOLID;
+        for (int s = 0; s < bb.ring[k].n && whole[k]; s++) whole[k] = bb.ring[k].seg[s].state < SEG_DROP;
     }
-    if (whole[rim]) foam(m_foam_full, v3(0, 0, 0), bb.time * 0.012f, wash);
+    if (whole[rim] && whole[rim - 1]) foam(m_foam_rim, v3(0, 0, 0), -bb.ring[rim].off, lap, wash);
+    if (!whole[1] || !whole[0]) foam(m_foam[0], v3(0, 0, 0), 0, bb.core_r / bb.ring[0].r1, wash);
     for (int k = 1; k < BB_RINGS; k++) {
-        const BbRing* r = &bb.ring[k];
-        // water can only show beside a ring that has lost something
-        const bool in = !whole[k - 1], out = k < rim && !whole[k + 1];
-        if (whole[k] && !in && !out) continue;
-        float step = TAU_F / r->n;
-        for (int s = 0; s < r->n; s++) {
-            if (!seg_stands(k, s)) continue;
-            float phi = bb_sector_angle(k, s);
-            bool open[4] = {k == rim && !whole[k], false, !seg_stands(k, (s + 1) % r->n), !seg_stands(k, (s + r->n - 1) % r->n)};
-            for (int q = -1; q <= 1; q++) {
-                float a = phi + q * 0.35f * step, c = cosf(a), n = sinf(a), r1 = r->r1 + 0.2f, r0 = r->r0 - 0.2f;
-                open[FOAM_OUT] |= out && !bb_supported(c * r1, n * r1);
-                open[FOAM_IN] |= in && !bb_supported(c * r0, n * r0);
-            }
-            for (int e = 0; e < 4; e++)
-                if (open[e]) foam(m_foam[k][e], v3(0, 0, 0), -phi, wash);
-        }
+        // a neighbour that stands hides the foam between them, so each panel wears its whole hem
+        if (whole[k] && whole[k - 1] && (k == rim || whole[k + 1])) continue;
+        for (int s = 0; s < bb.ring[k].n; s++)
+            if (bb.ring[k].seg[s].state < SEG_DROP) foam(m_foam[k], v3(0, 0, 0), -bb_sector_angle(k, s), lap, wash);
     }
     for (int i = 0; i < bb.n; i++)
-        if (bb.pl[i].state == PS_SWIM) foam(m_foam_tube, bb.pl[i].pos, bb.time * 0.3f + i, 0.6f * wash);
-    if (bb.ball.state == 3) foam(m_foam_tube, bb.ball.pos, bb.time * 0.4f, 0.5f * wash);
+        if (bb.pl[i].state == PS_SWIM) foam(m_foam_tube, bb.pl[i].pos, bb.time * 0.3f + i, 1, 0.6f * wash);
+    if (bb.ball.state == 3) foam(m_foam_tube, bb.ball.pos, bb.time * 0.4f, 0.9f, 0.5f * wash);
+    for (int i = 0; i < BB_SPLASHES; i++) {
+        const BbSplash* p = &bb.splash[i];
+        float t = (bb.time - p->born) / BB_SPLASH_T;
+        if (p->size > 0 && t < 1) foam(m_foam_patch, p->at, i * 1.7f, p->size * (0.6f + 1.3f * ease_out_cubic(t)), 0.95f * (1 - smoothstep(0.25f, 1, t)));
+    }
+    for (int i = 0; i < BB_PINGS; i++) {
+        Mtx m;
+        GXColor c;
+        float r;
+        if (bb.ping[i].at.y > 0.2f || !ping_now(&bb.ping[i], &r, &c)) continue;
+        water_mtx(m, bb.ping[i].at, 0, r);
+        gfx_draw_unlit(m_ping, m, c);
+    }
+    gfx_cull(GX_CULL_BACK);
+    alpha_off();
+}
+
+// the crown goes up first and falls outwards, then the hole it left throws up a narrow jet
+static void draw_crowns(void) {
+    alpha_on();
+    gfx_cull(GX_CULL_NONE);
+    for (int i = 0; i < BB_SPLASHES; i++) {
+        const BbSplash* p = &bb.splash[i];
+        for (int jet = 0; jet < 2 && p->size > 0; jet++) {
+            float t = (bb.time - p->born - (jet ? 0.14f : 0)) / (jet ? 0.8f : 0.7f);
+            if (t <= 0 || t >= 1) continue;
+            float up = powf(t, 0.7f), h = p->size * (jet ? 1.9f : 1.15f) * 4 * up * (1 - up);
+            float r = p->size * (jet ? 0.26f + 0.12f * t : 0.5f + 0.75f * ease_out_cubic(t));
+            Mtx m;
+            mtx_trs(m, bb_world(p->at), i * 2.1f + jet, v3(r, h, r));
+            gfx_draw_tex(m_crown, m, &s_foam_tex, rgba(255, 255, 255, (u8)(250 * (1 - smoothstep(0.5f, 1, t)))), false);
+        }
+    }
     gfx_cull(GX_CULL_BACK);
     alpha_off();
 }
@@ -896,6 +1075,13 @@ static void draw_ground_marks(void) {
         draw_blob_at(bb.ball.pos, 0.4f + 0.5f * t, 0.25f + 0.35f * t);
         raft_local(m, v3(bb.ball.pos.x, BB_DECK_Y + 0.02f, bb.ball.pos.z), 0, v3(pr, 1, pr));
         gfx_draw_unlit(m_annulus, m, rgba(255, 120, 80, 210));
+    }
+    for (int i = 0; i < BB_PINGS; i++) {
+        GXColor c;
+        float r;
+        if (bb.ping[i].at.y <= 0.2f || !ping_now(&bb.ping[i], &r, &c)) continue;
+        raft_local(m, v3(bb.ping[i].at.x, BB_DECK_Y + 0.03f, bb.ping[i].at.z), 0, v3(r, 1, r));
+        gfx_draw_unlit(m_ping, m, c);
     }
     int lead = leader_mask();
     float base = -atan2f(bb.fwd.z, bb.fwd.x);
@@ -929,13 +1115,6 @@ static void draw_ground_marks(void) {
     alpha_off();
 }
 
-static void lean_mtx(Mtx out, V3 lean) {
-    float a = v3_len(lean);
-    if (a < 1e-4f) { mtx_identity(out); return; }
-    V3 ax = v3(lean.z / a, 0, -lean.x / a);
-    guMtxRotAxisRad(out, &ax, a);
-}
-
 // a strap in the rider's own frame: from the tube's, through the seat and the spine's lean
 static V3 grip_at(float side, float tube_y, float spine, float k) {
     float y = tube_y + TUBE_THK + 0.03f - SEAT_Y, z = 0.02f - SEAT_Z, c = cosf(spine), s = sinf(spine);
@@ -957,9 +1136,11 @@ static void draw_player(int i) {
         mtx_mul(base, s_raft, t);
     } else {
         // tumbling, it turns about the middle of the tube; afloat, it rocks on the water
+        V3 tip = v3(0, 0, 0);
+        float lift = p->state == PS_SWIM ? wave_lift(p->pos, &tip) : 0;
         if (p->state == PS_FALL) guMtxRotAxisRad(r, &p->tumble_axis, p->tumble);
-        else lean_mtx(r, v3(sinf(bb.time * 1.7f + i) * 0.08f, 0, cosf(bb.time * 1.3f + i) * 0.08f));
-        mtx_trs(t, bb_world(v3(p->pos.x, p->pos.y + TUBE_Y, p->pos.z)), 0, v3(1, 1, 1));
+        else lean_mtx(r, v3_add(tip, v3(sinf(bb.time * 1.7f + i) * 0.08f, 0, cosf(bb.time * 1.3f + i) * 0.08f)));
+        mtx_trs(t, bb_world(v3(p->pos.x, p->pos.y + TUBE_Y + lift, p->pos.z)), 0, v3(1, 1, 1));
         mtx_mul(t, t, r);
         guMtxTrans(m, 0, -TUBE_Y, 0);
         mtx_mul(base, t, m);
@@ -989,8 +1170,9 @@ static void draw_player(int i) {
     mtx_mul(t, base, m);
     guMtxTrans(m, 0, -0.075f, 0.05f);   // the seated pose keeps its hips here
     mtx_mul(t, t, m);
+    // a rider keeps hands and shoes however far the camera pulls back
     if (gfx_in_shadow_pass()) peb_draw_lod(pb, &ps, t, 1);
-    else peb_draw(pb, &ps, t);
+    else peb_draw_lod(pb, &ps, t, clampi(peb_lod_for(v3(t[0][3], t[1][3], t[2][3])), 0, 1));
 }
 
 static void draw_ball(void) {
@@ -1006,6 +1188,7 @@ static void draw_ball(void) {
         mtx_trs(t, at, 0, v3(1, 1, 1));
         mtx_mul(m, s_raft, t);
     } else {
+        if (b->state == 3) at.y += wave_lift(at, NULL);
         mtx_trs(m, bb_world(at), 0, v3(1, 1, 1));
     }
     mtx_mul(t, m, r);
@@ -1015,21 +1198,14 @@ static void draw_ball(void) {
 }
 
 static void draw_wave(void) {
-    BbWave* w = &bb.wave;
+    const BbWave* w = &bb.wave;
     if (!w->state) return;
-    float s = -34.0f + 13.0f * w->t;
-    float fade = saturate(w->t / 0.6f) * saturate((36.0f - s) / 6.0f);
+    float s = bb_wave_crest(), up = smoothstep(0, 0.8f, w->t) * smoothstep(36.0f, 28.0f, s);
     Mtx m;
-    V3 at = v3_add(bb.C, v3_scale(w->dir, s));
-    mtx_trs(m, v3(at.x, bb.C.y, at.z), atan2f(w->dir.x, w->dir.z), v3(1, 0.55f + 0.45f * fade, 1));
+    mtx_trs(m, bb_world(v3(w->dir.x * s, 0.5f * (up - 1), w->dir.z * s)), atan2f(w->dir.x, w->dir.z), v3(1, 1, 1));
     alpha_on();
-    gfx_draw_soft(m_wave, m, rgba(255, 255, 255, (u8)(235 * fade)));
-    if (w->t < 2.4f) {
-        float k = 0.5f + 0.5f * sinf(w->t * 14);
-        Mtx a;
-        raft_local(a, v3_add(v3_scale(w->dir, -2.2f), v3(0, BB_DECK_Y + 0.03f, 0)), atan2f(w->dir.x, w->dir.z), v3(3.2f, 1, 4.6f));
-        gfx_draw_unlit(m_arrow, a, rgba(255, 255, 255, (u8)(50 + 60 * k)));
-    }
+    gfx_draw_tex(m_wave, m, &s_water_tex, rgba(255, 255, 255, (u8)(255 * up)), false);
+    gfx_draw_tex(m_wave_foam, m, &s_foam_tex, rgba(255, 255, 255, (u8)(255 * up)), false);
     alpha_off();
 }
 
@@ -1048,7 +1224,13 @@ static void draw_boats(void) {
         float bob = sinf(bb.time * 1.4f + b * 2) * 0.06f;
         float roll = sinf(bb.time * 1.1f + b) * 0.035f;
         Mtx m, r;
-        mtx_trs_euler(m, bb_world(v3(at.x, bob, at.z)), v3(roll * 0.4f, yaw, roll), v3(1, 1, 1));
+        V3 tip;
+        at.y = bob + wave_lift(at, &tip);
+        lean_mtx(r, tip);
+        mtx_trs_euler(m, v3(0, 0, 0), v3(roll * 0.4f, yaw, roll), v3(1, 1, 1));
+        mtx_mul(m, r, m);
+        at = bb_world(at);
+        m[0][3] = at.x; m[1][3] = at.y; m[2][3] = at.z;
         gfx_draw(m_boat, m, WHITE);
         for (int k = 0; k < 3; k++) {
             int idx = b * 3 + k;
@@ -1073,8 +1255,9 @@ static void draw_buoys(void) {
     for (int k = 0; k < 4; k++) {
         float a = k * TAU_F / 4 + 0.785f;
         Mtx m;
-        float bob = sinf(bb.time * 1.6f + k) * 0.06f;
-        mtx_trs(m, bb_world(v3(cosf(a) * BB_LANE_R, bob, sinf(a) * BB_LANE_R)), a, v3(0.7f, 0.7f, 0.7f));
+        V3 at = polar(BB_LANE_R, a, sinf(bb.time * 1.6f + k) * 0.06f);
+        at.y += wave_lift(at, NULL);
+        mtx_trs(m, bb_world(at), a, v3(0.7f, 0.7f, 0.7f));
         world_draw_buoy(m, sinf(bb.time * 1.6f + k));
     }
 }
@@ -1104,18 +1287,20 @@ void bb_draw_world(void) {
     gfx_camera(&bb.cam.cam);
     world_draw_sky();
     world_draw_island();
-    draw_raft();
-    float deck_y = bb.C.y + BB_DECK_Y + bb.bob * 0.4f;
-    for (int i = 0; i <= MAX_PLAYERS; i++)
-        if (s_shadow[i] >= 0) gfx_shadow_cast(s_shadow[i], deck_y, 0.45f);
     draw_lane();
     draw_boats();
     draw_buoys();
+    draw_sunken();
+    world_draw_sea(bb.C.y);
+    draw_foam();
+    draw_raft();
+    float over = bb.C.y + BB_DECK_Y + 0.7f * v3_len(bb.tilt);
+    for (int i = 0; i <= MAX_PLAYERS; i++)
+        if (s_shadow[i] >= 0) gfx_shadow_cast(s_shadow[i], over + bb_deck_rise(i < MAX_PLAYERS ? bb.pl[i].pos : bb.ball.pos), 0.45f);
     draw_ground_marks();
     for (int i = 0; i < bb.n; i++) draw_player(i);
     draw_ball();
-    world_draw_sea(bb.C.y);
-    draw_foam();
+    draw_crowns();
     draw_wave();
     fx_draw();
 }

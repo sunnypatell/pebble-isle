@@ -113,6 +113,23 @@ typedef struct {
     bool hit;
 } BbWave;
 
+// a ring that widens and fades: it tilts with the deck or lies on the water, whichever it starts on
+typedef struct {
+    V3 at;
+    GXColor c;
+    float size, life, born;
+} BbPing;
+
+// a body hitting the water: a crown of spray, the jet that follows and the foam they leave
+typedef struct {
+    V3 at;
+    float size, born;
+} BbSplash;
+
+#define BB_PINGS     16
+#define BB_SPLASHES  8
+#define BB_SPLASH_T  1.5f
+
 // one short word over a player's head, in their colour; a newer one replaces it
 typedef struct {
     char text[24];
@@ -174,6 +191,9 @@ typedef struct {
     int stage_idx, lives, cleared;
     // feedback
     BbCall call[MAX_PLAYERS];
+    BbPing ping[BB_PINGS];
+    BbSplash splash[BB_SPLASHES];
+    int n_pings, n_splashes;
     BbCam cam;
     Rng rng;
     float time;
@@ -216,6 +236,8 @@ int  bb_on_deck_count(void);
 void bb_callout(int slot, const char* text);
 void bb_sfx_at(int id, float vol, float pitch, V3 pos);
 void bb_rumble(int slot, int frames);
+void bb_ping(V3 at, GXColor c, float size, float life);
+float bb_wave_crest(void);        // where the crest is along the wave's way, 0 over the middle of the raft
 float bb_edge_dist(V3 p, V3* away);
 bool bb_in_power_window(const BbPlayer* p);
 
