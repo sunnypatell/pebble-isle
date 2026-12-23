@@ -1056,11 +1056,7 @@ static void draw_coaching(void) {
     int k = (int)(s_clock / 4.5f);
     if (k > 1) return;
     float u = s_clock - k * 4.5f, a = smoothstep(0.2f, 0.45f, u) * (1 - smoothstep(4.1f, 4.4f, u));
-    float w = hud_glyph_text_width(HINT[k], 17) + 40, h = 32, x = UI_W * 0.5f - w * 0.5f, y = UI_H - UI_SAFE_Y - h;
-    d2_skew_shadow(x - 8, y + 3, w + 8, h, 7, 0, 10, rgba(0, 16, 40, (u8)(70 * a)));
-    d2_skew_rect(x, y, w, h, 7, rgba(255, 255, 255, (u8)(242 * a)));
-    d2_skew_rect(x - 8, y, 5, h, 7, rgba(41, 182, 236, (u8)(255 * a)));
-    hud_glyph_text(HINT[k], x + 20, y + h * 0.5f, 17, ALIGN_LEFT, rgba(26, 32, 44, (u8)(255 * a)), NO_OUTLINE);
+    hud_hint_at(HINT[k], a, UI_H - UI_SAFE_Y - 36);
 }
 
 static void draw_hud(void) {
