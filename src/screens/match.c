@@ -83,7 +83,7 @@ static void pause(void) {
     s_nav.quiet_click = true;
     layout();
     apply_volume(0.35f);
-    if (s_g->hold_music_on_pause) music_pause(true);
+    if (s_g->hold_music_on_pause || music_counting_in()) music_pause(true);
     audio_ambience_duck(0.45f);
     sfx_loops_hold(true);
     for (int i = 0; i < MAX_PLAYERS; i++) s_through[i] = g_pad[i].held;
@@ -177,6 +177,7 @@ static void update(void) {
                     // through the fade, so building the game again never shows as a frozen frame
                     g_flow.setup.seed = rng_u32(&g_rng);
                     test_log("match: restarting %s", s_g->id);
+                    music_stop(0.5f);
                     app_goto(&scene_match);
                 } else {
                     test_log("match: quit %s", s_g->id);

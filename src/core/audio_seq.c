@@ -627,38 +627,54 @@ static int ev_cmp(const void* a, const void* b) {
     return (int)x->dur - (int)y->dur;
 }
 
+static int s_prev[AUD_MAX_PARTS][6];
+
+// writes one section at tick t and returns the tick after it
+static int compile_sec(const SongDef* def, const SecDef* sec, int t) {
+    s_sec = sec;
+    s_sec_t0 = t;
+    parse_chart(sec->chords, t, sec->bars);
+    for (int pi = 0; pi < def->nparts; pi++) {
+        const char* tr = sec->trk[pi];
+        if (!tr || !tr[0]) continue;
+        char g = 'm';
+        if (tr[0] && tr[1] == ':') { g = tr[0]; tr += 2; }
+        switch (g) {
+            case 'm': gen_mml(tr, pi, t, sec->bars); break;
+            case 'd': gen_drums(tr, pi, t, sec->bars); break;
+            case 'b': gen_bass(tr, pi, t, sec->bars); break;
+            case 's': gen_strum(tr, pi, t, sec->bars, s_prev[pi]); break;
+            case 'p': gen_pad(tr, pi, t, sec->bars, s_prev[pi]); break;
+            case 'a': gen_arp(tr, pi, t, sec->bars, s_prev[pi]); break;
+            default: LOG("audio: unknown generator '%c' in %s/%s\n", g, def->name, sec->name);
+        }
+    }
+    return t + sec->bars * BAR;
+}
+
+static uint32_t first_event(const AudSong* sg, uint32_t n, uint32_t t) {
+    uint32_t i = 0;
+    while (i < n && sg->ev[i].t < t) i++;
+    return i;
+}
+
 AudSong* aud_compile(const SongDef* def) {
     s_def = def;
     s_nev = 0;
     s_rng = def->seed ? def->seed : 0x51ed27u;
-    int prev[AUD_MAX_PARTS][6];
-    memset(prev, 0, sizeof prev);
-    int t = 0, loop_t0 = 0;
+    memset(s_prev, 0, sizeof s_prev);
+    int t = 0, loop_t0 = 0, nland = 0, land[AUD_MAX_LAND] = {0};
     for (int oi = 0; def->order[oi] >= 0; oi++) {
-        if (oi == def->loop_from) loop_t0 = t;
         const SecDef* sec = &def->secs[def->order[oi]];
-        s_sec = sec;
-        s_sec_t0 = t;
-        parse_chart(sec->chords, t, sec->bars);
-        for (int pi = 0; pi < def->nparts; pi++) {
-            const char* tr = sec->trk[pi];
-            if (!tr || !tr[0]) continue;
-            char g = 'm';
-            if (tr[0] && tr[1] == ':') { g = tr[0]; tr += 2; }
-            switch (g) {
-                case 'm': gen_mml(tr, pi, t, sec->bars); break;
-                case 'd': gen_drums(tr, pi, t, sec->bars); break;
-                case 'b': gen_bass(tr, pi, t, sec->bars); break;
-                case 's': gen_strum(tr, pi, t, sec->bars, prev[pi]); break;
-                case 'p': gen_pad(tr, pi, t, sec->bars, prev[pi]); break;
-                case 'a': gen_arp(tr, pi, t, sec->bars, prev[pi]); break;
-                default: LOG("audio: unknown generator '%c' in %s/%s\n", g, def->name, sec->name);
-            }
-        }
-        t += sec->bars * BAR;
+        if (oi == def->loop_from) loop_t0 = t;
+        // a theme's own sections are named a, a1, a2..: a count-in lands on one of those
+        if (oi >= def->loop_from && sec->name[0] == 'a' && nland < AUD_MAX_LAND) land[nland++] = t;
+        t = compile_sec(def, sec, t);
     }
     int loop_t1 = t;
     if (def->loop_from < 0) loop_t0 = loop_t1;   // a song with a real ending plays once
+    if (def->count) t = compile_sec(def, &def->secs[def->count - 1], t);
+    int count_t1 = t;
     // the chartable lead line, read from the written grid before swing and humanize touch it
     uint16_t* lead = NULL;
     int nbars = loop_t1 / BAR;
@@ -673,7 +689,7 @@ AudSong* aud_compile(const SongDef* def) {
             if (e->vel >= 110) lead[nbars + b] |= (uint16_t)(1u << k);
         }
     }
-    if (loop_t1 > 65535) LOG("audio: %s is too long for 16-bit ticks", def->name);
+    if (t > 65535) LOG("audio: %s is too long for 16-bit ticks", def->name);
     // swing + gentle humanize (never earlier than written, so nothing crosses the loop start)
     for (int i = 0; i < s_nev; i++) {
         AudEvent* e = &s_ev[i];
@@ -688,7 +704,7 @@ AudSong* aud_compile(const SongDef* def) {
         int vel = e->vel + dv;
         e->vel = (uint8_t)(vel < 1 ? 1 : vel > 127 ? 127 : vel);
         int na = a + jit;
-        if (na >= loop_t1) na = a;
+        if (na >= loop_t1 && e->t < loop_t1) na = a;
         e->t = (uint16_t)na;
         int d = b - a;
         e->dur = (uint16_t)(d < 1 ? 1 : d > 65535 ? 65535 : d);
@@ -697,11 +713,19 @@ AudSong* aud_compile(const SongDef* def) {
     AudSong* sg = (AudSong*)aud_alloc(sizeof(AudSong));
     sg->ev = (AudEvent*)aud_alloc((uint32_t)(sizeof(AudEvent) * (size_t)(s_nev ? s_nev : 1)));
     memcpy(sg->ev, s_ev, sizeof(AudEvent) * (size_t)s_nev);
-    sg->nev = (uint32_t)s_nev;
-    sg->loop_ev = 0;
-    while (sg->loop_ev < sg->nev && (int)sg->ev[sg->loop_ev].t < loop_t0) sg->loop_ev++;
+    uint32_t n = (uint32_t)s_nev;
+    sg->nev = first_event(sg, n, (uint32_t)loop_t1);
+    sg->loop_ev = first_event(sg, sg->nev, (uint32_t)loop_t0);
     sg->loop_t0 = (uint32_t)loop_t0;
     sg->loop_t1 = (uint32_t)loop_t1;
+    sg->count_ev = sg->nev;
+    sg->count_end = first_event(sg, n, (uint32_t)count_t1);
+    sg->count_t1 = (uint32_t)count_t1;
+    sg->nland = nland;
+    for (int i = 0; i < nland; i++) {
+        sg->land[i].t = (uint32_t)land[i];
+        sg->land[i].ev = first_event(sg, sg->nev, (uint32_t)land[i]);
+    }
     sg->name = def->name;
     sg->bpm = def->bpm;
     sg->reenter = def->reenter;

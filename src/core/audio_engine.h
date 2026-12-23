@@ -81,6 +81,8 @@ extern AudDrum  g_aud_drum[DR_COUNT];
 // ---- songs ----
 #define AUD_PPQ       96
 #define AUD_MAX_PARTS 12
+#define AUD_MAX_LAND  4
+#define AUD_COUNT_BPM 120.0f         // two beats to each number of a countdown
 
 typedef struct {
     uint16_t t;        // tick (swing and humanize already applied); songs stay under 170 bars
@@ -104,6 +106,9 @@ typedef struct {
     AudEvent* ev;
     uint32_t nev, loop_ev;
     uint32_t loop_t0, loop_t1;    // loop region in ticks; intro is [0, loop_t0)
+    uint32_t count_ev, count_end, count_t1;   // the count-in, past the loop on ticks of its own
+    int nland;                    // sections of the loop a count-in may land on
+    struct { uint32_t t, ev; } land[AUD_MAX_LAND];
     float bpm, gain, delay_beats, rev_size;
     uint8_t reenter;              // later plays start at the loop point (menus coming back from a match)
     BeatMap map;                  // lead-line chart masks (map.lead is NULL when the song has none)
@@ -157,6 +162,7 @@ void aud_music_play(int id);
 void aud_music_stop(float fade_seconds);
 void aud_music_set_tempo(float scale);
 void aud_music_pause(int held);
+void aud_music_count_in(float lead);
 void aud_music_set_layer(float intensity);
 const BeatMap* aud_music_beatmap(int id);
 int  aud_music_current(void);

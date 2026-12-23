@@ -88,6 +88,8 @@ bool hud_countdown(float t) {
     int idx = (int)floorf(t);
     if (idx < s_count_last) s_count_last = -1;
     if (idx != s_count_last && idx <= 3) {
+        if (idx == 3) music_count_in(0);
+        else if (s_count_last < 0) music_count_in(3.0f - t);
         s_count_last = idx;
         sfx_play(idx < 3 ? SFX_COUNT_BEEP : SFX_COUNT_GO, 0.9f, 1, 0);
     }

@@ -205,15 +205,20 @@ void sfx_loops_hold(bool held) {
         if (s_loop[i].h) aud_sfx_loop_set(s_loop[i].h, held ? 0 : s_loop[i].vol, s_loop[i].pitch, s_loop[i].pan);
 }
 
+static bool s_counting;
+
 void music_play(MusicId id) {
     // a new track starts at its own tempo, whatever the last match's final seconds did
-    if (id != music_current()) aud_music_set_tempo(1.0f);
+    if (id != music_current()) { aud_music_set_tempo(1.0f); s_counting = false; }
     aud_music_play((int)id);
 }
 void music_stop(float fade_seconds) { aud_music_stop(fade_seconds); }
 void music_set_tempo(float scale) { aud_music_set_tempo(scale); }
 void music_set_layer(float intensity) { aud_music_set_layer(intensity); }
 void music_pause(bool held) { aud_music_pause(held); }
+
+void music_count_in(float lead) { s_counting = lead > 0; aud_music_count_in(lead); }
+bool music_counting_in(void) { return s_counting; }
 MusicId music_current(void) { return (MusicId)aud_music_current(); }
 void audio_set_volume(float music, float sfx) {
     // footage: game sounds without the score, for a trailer's own soundtrack (music_mute=1)

@@ -123,7 +123,7 @@ int  sfx_loop(SfxId id, float vol, float pitch);
 void sfx_loop_set(int handle, float vol, float pitch, float pan);
 void sfx_loops_hold(bool held);          // silences every running loop, for a pause
 
-void music_play(MusicId id);             // crossfades from the current track; no-op if id is already playing
+void music_play(MusicId id);             // the current track fades, the new one follows; no-op if id is already playing
                                          // (menu-type tracks re-enter at their loop point after the first play)
 void music_stop(float fade_seconds);
 void music_set_tempo(float scale);       // 1 = normal; games speed up near the end
@@ -132,6 +132,10 @@ MusicId music_current(void);
 // has one; resets to 0 whenever a new track starts
 void music_set_layer(float intensity);
 void music_pause(bool held);             // hold the song where it is (beat clock too); false resumes it
+// a countdown starts: the song breaks off, counts itself in and its theme lands in `lead` seconds.
+// call it again with 0 on the go itself, which is where the theme really lands
+void music_count_in(float lead);
+bool music_counting_in(void);            // from the first number to the go
 
 void audio_set_volume(float music, float sfx);
 
