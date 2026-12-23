@@ -302,19 +302,22 @@ void gl_cam_update(GlView* v, float intro_k, bool snap) {
     V3 dir = v3(sinf(c->yaw) * cosf(c->pitch), sinf(c->pitch), cosf(c->yaw) * cosf(c->pitch));
     V3 eye_t = v3_add(v3_sub(r->pos, v3_scale(dir, dist)), v3(0, 1.8f, 0));
     V3 look_t = v3_add(v3_add(r->pos, v3_scale(dir, 6.0f)), v3(0, 0.1f, 0));
-    if (r->finished && g.race_t - r->finish_time > 1.2f) {
-        // slow orbit while the pilot savours the finish
-        float a = g.t * 0.2f + v->racer * 1.7f;
-        eye_t = v3_add(r->pos, v3(cosf(a) * 9.0f, 2.4f, sinf(a) * 9.0f));
-        look_t = v3_sub(r->pos, v3(0, 0.5f, 0));
+    float home = r->finished ? ease_in_out(saturate((g.race_t - r->finish_time - 0.3f) / 1.5f)) : 0;
+    if (home > 0) {
+        // past the line it swings round in front and rides along, looking back at the pilot
+        float a = r->yaw + lerpf(PI_F, 0.5f + 0.25f * sinf(g.t * 0.5f), home), d = lerpf(dist, 6.2f, home);
+        eye_t = v3_add(r->pos, v3(sinf(a) * d, lerpf(eye_t.y - r->pos.y, -0.1f, home), cosf(a) * d));
+        // the pilot sits above the place card, or under it in the upper split views, where it hangs higher
+        look_t = v3_lerp(look_t, v3_sub(r->pos, v3(0, g.nviews > 1 && v->y <= 0 ? 0.1f : 1.15f, 0)), minf(home * 2.0f, 1.0f));
+        c->eye = v3_add(c->eye, v3_scale(r->vel, DT));   // it flies with the glider, only the swing is eased
     }
     if (snap) { c->eye = eye_t; c->look = look_t; }
-    float er = r->finished ? 2.0f : 11.0f;
+    float er = home > 0 ? 6.0f : 11.0f;
     c->eye = v3(approach(c->eye.x, eye_t.x, er), approach(c->eye.y, eye_t.y, er), approach(c->eye.z, eye_t.z, er));
     c->look = v3(approach(c->look.x, look_t.x, 15), approach(c->look.y, look_t.y, 15), approach(c->look.z, look_t.z, 15));
-    // the lagging orbit can catch up with the pilot; never let the eye land on the sail
+    // never let the eye land on the sail
     V3 off = v3_sub(c->eye, r->pos);
-    float od = v3_len(off), keep_d = r->finished ? 7.0f : 4.0f;
+    float od = v3_len(off), keep_d = 4.0f;
     if (od < keep_d) c->eye = v3_add(r->pos, od > 0.01f ? v3_scale(off, keep_d / od) : v3(0, keep_d, 0));
     float gy = gl_ground(c->eye.x, c->eye.z) + 1.4f;
     if (c->eye.y < gy) c->eye.y = gy;
@@ -325,6 +328,7 @@ void gl_cam_update(GlView* v, float intro_k, bool snap) {
     base = clampf(base, 36.0f, 60.0f);
     if (g.nviews > 2) base -= 6.0f;   // quadrants: a tighter frustum lets the world cull more
     float sway = gfx_sway(), want = base + (spd * 6.0f + r->boost_vis * 9.0f + (r->boost_ring_t > 0 ? 4.0f : 0.0f)) * (0.25f + 0.75f * sway);
+    want = lerpf(want, 42.0f, home);
     c->fov = snap ? base : approach(c->fov, want, 5.0f);
     c->shake = approach(c->shake, 0, 5.0f);
     c->kick = approach(c->kick, 0, 7.5f);

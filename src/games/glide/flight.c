@@ -104,6 +104,12 @@ static void grip_bar(GlRacer* r, Mtx glider, Mtx body) {
         r->pose.hand_at[i] = mtx_apply(inv, mtx_apply(glider, p));
         r->pose.hand_w[i] = 1;
     }
+    // home: one hand comes off the bar to wave
+    float up = r->finished ? smoothstep(1.0f, 1.6f, g.race_t - r->finish_time) : 0;
+    if (up > 0) {
+        V3 wave = v3(-0.62f + 0.1f * sinf(r->flutter * 9.0f), -0.5f, 0.72f);
+        r->pose.hand_at[0] = v3_lerp(r->pose.hand_at[0], mtx_apply(inv, mtx_apply(glider, wave)), up);
+    }
 }
 
 bool gl_star_hunt(void) { return g.st && g.st->type == ST_STARS; }
