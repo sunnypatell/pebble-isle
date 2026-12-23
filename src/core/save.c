@@ -104,6 +104,7 @@ bool save_commit(void) {
 
 void save_reset(void) {
     defaults();
+    storage_remove("glide_ladder.dat");   // stage bests and medals kept outside the save
     save_commit();
 }
 
