@@ -28,12 +28,13 @@
 #define GRID_X0 (-84.0f)
 
 // per world_detail level
-static const u32 BUDGET_T[3] = {8000, 4000, 1400};
+static const u32 BUDGET_T[3] = {10000, 4000, 1400};
 // the whole frame stays under the console budget: life takes what the scene leaves, dropping at
 // once when a heavy game needs the room and coming back slowly so figures never flicker
 #define FRAME_TRI_CAP 52000.0f
 static float s_room = 8000, s_scene;
 static u32 s_room_frame, s_life_acc, s_life_prev, s_world_mark, s_world_view[4];
+static int s_room_age;                   // frames this scene has been drawn
 static int s_view, s_nview = 1;
 static const int BUDGET_D[3] = {240, 90, 30};
 static const int REAL_N[3] = {10, 5, 2};         // real pebs per view
@@ -3128,6 +3129,13 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
     #define FIG_D() ((nA + FIGA_PER - 1) / FIGA_PER + (nB + FIGB_PER - 1) / FIGB_PER)
     #define COST_T() (fixed_t + FIG_T() + (u32)ndot * 4 + (u32)(nA + nB) * 2)
     #define COST_D() (fixed_d + FIG_D() + (ndot ? 1 : 0))
+    // the nearest get their faces first: from the back, the middle distance makes do with the plainer figure
+    u32 face_t = 0;
+    for (int k = 0; k < nv && k < REAL_N[det] && L->vd[k] >= PX_REAL * small && face_t < bt / 2; k++) face_t += L->ag[L->vis[k]].cost_t[1] - tA;
+    for (int k = nv - 1; k >= 0 && COST_T() + face_t > bt && nB < FIGB_CHUNKS * FIGB_PER && L->vd[k] < PX_REAL * small; k--) {
+        Agent* a = &L->ag[L->vis[k]];
+        if (a->tier == 1) { a->tier = 2; nA--; nB++; }
+    }
     // over budget (a wide aerial): far figures become dots, the farthest dots drop out
     for (int k = nv - 1; k >= 0 && (COST_T() > bt || COST_D() > bd); k--) {
         Agent* a = &L->ag[L->vis[k]];
@@ -3153,12 +3161,12 @@ static void draw_people(int det, float lk, const Camera* cam, u32 fixed_t, int f
                 if (a->tier != 1 || nreal >= REAL_N[det]) continue;
                 int lod = 1;
                 for (; lod <= 2; lod++)
-                    if (t_used + a->cost_t[lod] <= bt && d_used + a->cost_d[lod] <= bd && ms + PEB_MS[lod] + extra <= room) break;
+                    if (t_used + a->cost_t[lod] - tA <= bt && d_used + a->cost_d[lod] <= bd && ms + PEB_MS[lod] + extra <= room) break;
                 if (lod > 2) continue;
                 a->tier = 0;
                 a->want = (u8)real_lod(a);
                 a->lod = (u8)lod;
-                t_used += a->cost_t[lod];
+                t_used += a->cost_t[lod] - tA;
                 d_used += a->cost_d[lod];
                 ms += PEB_MS[lod];
                 nreal++;
@@ -3532,6 +3540,7 @@ static void find_room(void) {
         s_nview = on ? clampi(s_view, 1, 4) : 1;
         // nothing is known yet about a new scene's own cost: start small
         if (!on) { memset(s_world_view, 0, sizeof s_world_view); s_room = 4000; }
+        s_room_age = on ? s_room_age + 1 : 0;
         s_life_acc = 0;
         s_view = 0;
         s_room_frame = fr;
@@ -3544,7 +3553,7 @@ static void find_room(void) {
     s_view++;
     float want = clampf((FRAME_TRI_CAP - s_scene) / s_nview, 1500.0f / s_nview, (float)BUDGET_T[0]);
     if (want < s_room) s_room = want;
-    else if (first) s_room = approach(s_room, want, 3.0f);
+    else if (first) s_room = s_room_age == 1 ? want : approach(s_room, want, 3.0f);
 }
 
 void world_draw_life(void) {
