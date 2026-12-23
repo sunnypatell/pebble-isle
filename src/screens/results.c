@@ -423,6 +423,7 @@ static void draw(void) {
     draw_scoreboard(g);
     draw_record_badge(g);
     if (s_t >= s_ready_t) {
+        s_btn[0].hide = s_btn[1].hide = 1 - saturate((s_t - s_ready_t) / 0.2f);
         ui_button(&s_btn[0], g_flow.party ? "Continue" : "Games", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == 0);
         if (!g_flow.party) ui_button(&s_btn[1], "Play Again", UI_SECONDARY, -1, s_nav.focus == 1);
     }

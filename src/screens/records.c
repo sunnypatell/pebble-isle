@@ -31,7 +31,7 @@ static void page_step(int d) {
     if (n < 2) return;
     s_page = ((s_page + d) % n + n) % n;
     s_page_dir = d;
-    s_page_t = app_time();
+    s_page_t = app_time() - 2 * DT;   // the first picture already shows the new rows, never a bare panel
     sfx_play(SFX_UI_CAROUSEL, 0.6f, 1.0f + 0.05f * d, 0);
 }
 

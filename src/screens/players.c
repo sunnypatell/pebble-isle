@@ -381,7 +381,8 @@ static void draw_slot(int i, float name_size) {
     int now = human ? 2 : cpu;
     if (now != s_was[i]) { s_was_t[i] = s_was[i] < 0 ? -10 : app_time(); s_was[i] = now; }
     float fresh = ease_out_cubic(saturate((app_time() - s_was_t[i]) / 0.22f));
-    if (fresh < 1) { a *= 0.35f + 0.65f * fresh; y += (1 - fresh) * 8; }
+    // the card stays solid: a portrait cannot fade with it
+    if (fresh < 1) { y += (1 - fresh) * 8; if (!playing) a *= 0.35f + 0.65f * fresh; }
     if (!playing) {
         d2_rrect(x, y, w, h, UI_R, rgba(14, 22, 36, (u8)(150 * a)));
         ui_outline(x, y, w, h, UI_R, 1, rgba(255, 255, 255, (u8)(60 * a)));

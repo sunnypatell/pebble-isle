@@ -41,7 +41,7 @@ static const Stage STAGES[] = {
 
 static const Scene* s_next;
 static int s_stage;
-static bool s_fast, s_skip, s_sound_ready;
+static bool s_fast, s_sound_ready;
 static float s_done_t = -1;     // when the wordmark starts to leave
 static float s_line;             // the loading line as drawn, 0..1
 static u64 s_sound_t0;
@@ -93,7 +93,6 @@ static float progress(void) {
 
 static void enter(void) {
     s_stage = 0;
-    s_skip = false;
     s_done_t = -1;
     s_line = 0;
     // automated runs skip the animation unless the splash itself is under test
@@ -127,14 +126,14 @@ static void update(void) {
     bool loaded = s_stage == (int)NSTAGES && s_sound_ready;
     if (t > 2.45f) s_line = approach(s_line, progress(), loaded ? 9.0f : 5.0f);
     if (loaded && s_done_t < 0 && t > 3.25f && s_line > 0.995f) s_done_t = t;
-    if (loaded && t > 1.2f && input_any_down(BTN_A | BTN_PLUS) >= 0) s_skip = true;
+    bool skip = loaded && t > 1.2f && input_any_down(BTN_A | BTN_PLUS) >= 0;
     if (test_active()) {
         static const float shots[] = {0.45f, 1.0f, 1.6f, 2.6f, 4.0f, 5.5f};
         static const char* names[] = {"splash_line", "splash_author", "splash_glint", "splash_wordmark", "splash_half", "splash_late"};
         for (int i = 0; i < ARRAY_LEN(shots); i++)
             if (fabsf(t - shots[i]) < DT * 0.5f) test_shot(names[i]);
     }
-    if (s_skip || (s_done_t > 0 && t > s_done_t + 0.35f)) {
+    if (skip || (s_done_t > 0 && t > s_done_t + 0.35f)) {
         if (test_active() && !strcmp(test_get("mode", ""), "splash")) { test_finish(true, NULL); return; }
         app_goto(s_next);
     }
@@ -196,7 +195,7 @@ static void draw(void) {
     // phase b: wordmark
     float b_in = ease_out_cubic(saturate((t - 2.3f) / 0.6f));
     float b_out = s_done_t > 0 ? 1 - smoothstep(0, 0.35f, t - s_done_t) : 1;
-    float b = b_in * (s_skip ? 0 : 1) * b_out;
+    float b = b_in * b_out;
     if (b > 0) {
         text_font(FONT_DISPLAY);
         float ww = text_width(PI_TITLE, 104);

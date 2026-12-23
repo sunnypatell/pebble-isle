@@ -244,8 +244,8 @@ static void check_step(void) {
 static void popup(int p, float x, float y, const char* s, GXColor c) {
     Player* pl = &G.pl[p];
     snprintf(pl->pop, sizeof pl->pop, "%s", s);
-    // it climbs 44 px: from the back row that would end on the clue card, so it starts lower, beside the guest
-    if (y < 128) { x += 75; y = 128; }
+    // it climbs 44 px: from the back row that would end on the clue card, so it starts lower, on the guest's inner side
+    if (y < 128) { x += x > UI_W * 0.5f ? -75 : 75; y = 128; }
     pl->pop_t = 0;
     pl->pop_x = x;
     pl->pop_y = y;

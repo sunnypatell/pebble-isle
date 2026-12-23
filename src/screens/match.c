@@ -8,7 +8,7 @@
 enum { P_RESUME, P_HOWTO, P_RESTART, P_ABOUT, P_QUIT, P_COUNT };
 static const GameDef* s_g;
 static bool s_running, s_done, s_paused;
-static float s_pause_t, s_resume_t = -10;
+static float s_pause_t, s_card_t, s_resume_t = -10;   // the pause began, the card on it opened, play went on
 static UiBtn s_btn[P_COUNT];
 static UiNav s_nav;
 static UiConfirm s_conf;
@@ -77,7 +77,7 @@ static void layout(void) {
 static void pause(void) {
     s_paused = true;
     s_howto = false;
-    s_pause_t = app_time();
+    s_pause_t = s_card_t = app_time();
     ui_nav_init(&s_nav, s_btn, P_COUNT, P_RESUME, -1);
     // each pause action plays its own cue (back, whoosh, toggle)
     s_nav.quiet_click = true;
@@ -143,11 +143,11 @@ static void update(void) {
         if (bot_on()) bot_tick();
         layout();
         if (s_lost >= 0) {
-            if (app_time() - s_pause_t < 0.25f) return;
+            if (app_time() - s_card_t < 0.25f) return;
             if (g_pad[g_flow.setup.pad[s_lost]].connected || input_any_down(BTN_PLUS | BTN_HOME | BTN_B) >= 0) {
                 // the ordinary pause menu takes over from here
                 s_lost = -1;
-                s_pause_t = app_time();
+                s_card_t = app_time();
                 sfx_play(SFX_UI_TOGGLE, 0.6f, 1, 0);
             } else if (flow_step_in(s_lost, BTN_A)) {
                 resume();
@@ -180,14 +180,13 @@ static void update(void) {
                     app_goto(&scene_match);
                 } else {
                     test_log("match: quit %s", s_g->id);
-                    flow_end_solo();
                     app_goto(g_flow.party ? &scene_menu : &scene_freeplay);
                 }
             }
             return;
         }
         // the press that opened the menu, or a second one right behind it, does not act on it
-        if (app_time() - s_pause_t < 0.2f) return;
+        if (app_time() - s_card_t < 0.2f) return;
         if (input_any_down(BTN_PLUS) >= 0 || ui_back_pressed(-1)) { resume(); return; }
         int k = ui_nav(&s_nav);
         if (k == P_RESUME) resume();
@@ -273,9 +272,9 @@ static void draw(void) {
     d2_safe_exempt(false);
     s_g->draw();
     d2_begin();
-    float a = shown(s_paused, s_pause_t, s_resume_t), e = ease_out_cubic(a);
-    if (a <= 0.01f) return;
-    d2_rect(0, 0, UI_W, UI_H, rgba(8, 14, 26, (u8)(150 * a)));
+    float dim = shown(s_paused, s_pause_t, s_resume_t), a = shown(s_paused, s_card_t, s_resume_t), e = ease_out_cubic(a);
+    if (dim <= 0.01f) return;
+    d2_rect(0, 0, UI_W, UI_H, rgba(8, 14, 26, (u8)(150 * dim)));
     if (s_lost >= 0) { draw_lost(a, e); return; }
     float w = PANEL_W, h = PANEL_H, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f, dy = (1 - e) * 12, by = y + dy;
     ui_panel(x, by, w, h, UI_R, a);

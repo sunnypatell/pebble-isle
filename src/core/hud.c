@@ -71,6 +71,16 @@ void hud_digits(const char* s, float x, float y, float size, int align, GXColor 
     text_font(FONT_UI);
 }
 
+// the clock and the chips slide in when they join a picture; a wipe that hid them for a moment does not count
+typedef struct { u32 seen; float t0; } Entry;
+static Entry s_timer_in = {0, -10}, s_chips_in = {0, -10};
+static float entry(Entry* e) {
+    u32 now = gfx_frame_count();
+    if (now - e->seen > 60) e->t0 = app_time();
+    e->seen = now;
+    return ease_out_cubic(saturate((app_time() - e->t0) / 0.25f));
+}
+
 void hud_reset(void) { s_count_last = s_tick_last = -1; }
 
 bool hud_countdown(float t) {
@@ -135,7 +145,10 @@ static void timer(float sec, bool aside) {
     float now = app_time();
     float shake = hurry && whole <= 3 ? 2.2f * (1 - frac) * live : 0;
     float sx = shake * sinf(now * 71.0f), sy = shake * 0.6f * sinf(now * 53.0f + 1.3f);
-    float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f + sx, y = 18 - (kick - 1) * 14 + sy;
+    float in = entry(&s_timer_in);
+    float w = 140 * kick, h = 48 * kick, x = UI_W * 0.5f - w * 0.5f + sx, y = 18 - (kick - 1) * 14 + sy - (1 - in) * 80;
+    bool was = d2_safe_exempt(true);
+    d2_safe_exempt(was || in < 1);
     // the red flashes brighter on each new second
     GXColor box = hurry ? color_lerp(HUD_RED, rgb(255, 104, 92), (1 - saturate((1 - frac) * 4)) * live) : HUD_DARK;
     d2_skew_shadow(x, y + 4, w + 5, h, 12, 0, 12, HUD_SHADOW);
@@ -159,6 +172,7 @@ static void timer(float sec, bool aside) {
         hud_digits(n, nx + 3, ny + 3, ds, ALIGN_CENTER, rgba(0, 10, 30, (u8)((aside ? 190 : 90) * fadeo)));
         hud_digits(n, nx, ny, ds, ALIGN_CENTER, fade(whole <= 3 ? rgb(255, 96, 86) : WHITE, 0.92f * fadeo));
     }
+    d2_safe_exempt(was);
 }
 
 void hud_timer(float sec) { timer(sec, false); }
@@ -184,7 +198,8 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
     float gap = 12, ch = HUD_CHIPS_H;
     float cw = minf(184, (UI_W - 2 * UI_SAFE_X - gap * (n - 1)) / n);
     float total = n * cw + (n - 1) * gap;
-    float x0 = UI_W * 0.5f - total * 0.5f, y = HUD_CHIPS_TOP;
+    float in = entry(&s_chips_in);
+    float x0 = UI_W * 0.5f - total * 0.5f, y = HUD_CHIPS_TOP + (1 - in) * (UI_H - HUD_CHIPS_TOP + 12);
     float now = app_time();
     for (int i = 0; i < n; i++) {
         const char* lab = labels[i] ? labels[i] : "";
@@ -210,6 +225,8 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
         if (nw > room) ns *= room / nw;
         if (lw > room) base *= room / lw;
     }
+    bool was = d2_safe_exempt(true);
+    d2_safe_exempt(was || in < 1);
     for (int i = 0; i < n; i++) d2_skew_shadow(x0 + i * (cw + gap), y + 4, cw - sk, ch, sk, 0, 12, HUD_SHADOW);
     for (int i = 0; i < n; i++) {
         float x = x0 + i * (cw + gap);
@@ -237,6 +254,7 @@ void hud_scores(const MatchSetup* s, const char* const labels[MAX_PLAYERS], int 
             crown(x + cw - 14, cyy, 8 * e, HUD_GOLD);
         }
     }
+    d2_safe_exempt(was);
 }
 
 bool hud_banner(const char* text, float t, GXColor color) {

@@ -169,8 +169,9 @@ static void draw_card(int gi, float cx, float cy, float o, float a, float hover)
         ui_caps(ui_record_name(g), rx + 16, ry + bh * 0.5f, 11, ALIGN_LEFT, ui_fade(rgba(255, 255, 255, 215), a));
         ui_display(v, x + w - 12, ry + bh * 0.5f, 20, ALIGN_RIGHT, ui_fade(WHITE, a), NO_OUTLINE);
     }
-    // two lines of pitch, three when it runs long, always whole sentences
-    float gy = y + h - 38, room = w - 40;
+    // two lines of pitch, three when it runs long, always whole sentences. wrapped for the open card, so no
+    // word changes lines while it grows
+    float gy = y + h - 38, room = card_w() - 40;
     int lines = ui_wrap_count(g->tagline, 15, room);
     float ps = lines > 2 ? 14 : 15, lh = lines > 2 ? 17 : 19;
     const char* pitch = ui_sentences(g->tagline, ps, room, lines > 2 ? 3 : 2);

@@ -60,13 +60,9 @@ static void update(void) {
         if (app_time() - s_nudge_t < 0.25f) return;
         int k = ui_nav(&s_nav);
         if (ui_back_pressed(-1)) { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); k = 1; }
-        if (k == 0) {
-            s_nudge = false;
-            studio_open(-1, &scene_menu);
-        } else if (k == 1) {
-            s_nudge = false;
-            app_goto(&scene_menu);
-        }
+        // the panel stays up until the fade has covered it
+        if (k == 0) studio_open(-1, &scene_menu);
+        else if (k == 1) app_goto(&scene_menu);
         return;
     }
     if (input_any_down(BTN_HOME) >= 0) {
