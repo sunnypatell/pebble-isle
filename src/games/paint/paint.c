@@ -55,7 +55,7 @@ enum { L_OPEN, L_PLAZA, L_MARKET, L_GARDEN };
 const Stage LADDER[LADDER_LEN] = {
     {"First Coat", "Run to paint. Your trail claims the floor.", 30, 22, false, L_OPEN, 0, {0}, {0}, 0, 1.0f},
     {"Long Throw", "Lob paint bombs to cover ground fast.", 30, 28, false, L_PLAZA, 0, {0}, {0}, 0, 1.0f},
-    {"Lasso", "Run a loop: everything inside it turns your color.", 35, 33, false, L_OPEN, 0, {0}, {0}, 0, 1.0f},
+    {"Lasso", "Run a tight loop: everything inside turns your color.", 35, 33, false, L_OPEN, 0, {0}, {0}, 0, 1.0f},
     {"Rush Hour", "Pickups everywhere. Make them count.", 25, 34, false, L_MARKET, 0, {0}, {0}, 0, 0.35f},
     {"Rookie", "Your first rival. Out-paint them.", 45, 40, true, L_PLAZA, 1, {ARCH_PAINTER}, {0}, 0, 1.0f},
     {"Brawler", "Dash through a rival to steal what they carry.", 45, 44, true, L_OPEN, 1, {ARCH_BRAWLER}, {0}, 0, 0.8f},
@@ -1306,6 +1306,8 @@ static void end_of_play(void) {
     if (G.ladder) {
         const Stage* st = &LADDER[G.stage];
         G.stage_won = cents(0) >= (int)(st->target * 100) && (!st->must_win || cents(0) > best_rival());
+        // counted now, so leaving while the card is up keeps it
+        if (G.stage_won && !G.curve) { G.cleared++; G.best_stage = G.stage + 1; }
         G.phase = PH_RESULT;
         sfx_play(G.stage_won ? SFX_FANFARE : SFX_AWW, 0.8f, 1.0f, 0);
         if (G.stage_won) fxb(FX_CONFETTI, W(G.pl[0].x, PEB_SCALE * 1.6f, G.pl[0].z), 50, 6.0f, WHITE, 0.28f);
@@ -1449,8 +1451,6 @@ static bool update(void) {
                     break;
                 }
                 if (G.stage_won) {
-                    G.cleared++;
-                    G.best_stage = G.stage + 1;
                     G.stage++;
                     G.stages_left--;
                     if (G.stage >= LADDER_LEN || G.stages_left <= 0) { G.phase = PH_LADDER_END; G.phase_t = 0; break; }
@@ -1739,7 +1739,7 @@ static void draw_stage_result(void) {
     GXColor ink = rgb(40, 46, 64);
     card_panel(a, &x, &y, w, h);
     GXColor c = signal_color(G.stage_won ? rgb(30, 170, 100) : CORAL);
-    skew_bar(x - 12, y + 18, 230, 46, c, a);
+    skew_bar(x - 12, y + 18, minf(230, w * 0.52f), 46, c, a);
     text_font(FONT_DISPLAY);
     text_draw(G.stage_won ? "CLEARED" : "MISSED", x + 12, y + 41, 38, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
     char buf[64];
@@ -1751,7 +1751,7 @@ static void draw_stage_result(void) {
         pct_text(rv, sizeof rv, best_rival());
         snprintf(buf, sizeof buf, "Target %.0f%%   Best rival %s", st->target, rv);
     } else snprintf(buf, sizeof buf, "Target %.0f%%", st->target);
-    text_draw(buf, x + 28, y + 96, 19, ALIGN_LEFT, rgba(40, 46, 64, (u8)(200 * a)), NO_OUTLINE);
+    text_draw(buf, x + 28, y + 96, text_fit(buf, 19, w - 48), ALIGN_LEFT, rgba(40, 46, 64, (u8)(200 * a)), NO_OUTLINE);
     if (!G.stage_won) snprintf(buf, sizeof buf, G.lives > 2 ? "%d tries left" : G.lives == 2 ? "1 try left" : "Last try used", G.lives - 1);
     else snprintf(buf, sizeof buf, G.stage + 1 < LADDER_LEN ? "Next: %s" : "Ladder clear", G.stage + 1 < LADDER_LEN ? LADDER[G.stage + 1].name : "");
     text_draw(buf, x + 28, y + 128, 19, ALIGN_LEFT, with_alpha(ink, a), NO_OUTLINE);
@@ -1818,7 +1818,7 @@ static void draw_hint(const char* top, const char* line, float alpha) {
 enum { HINT_RUN, HINT_BOMB, HINT_DASH, HINT_LOOP, HINT_COUNT };
 static void draw_hints(void) {
     static const char* HINT[HINT_COUNT][2] = {{"[PTR] Point to run", "and paint as you go"}, {"[A] Lob a paint bomb", "to cover ground fast"},
-                                              {"[B] Dash into rivals", "to steal what they carry"}, {"[PTR] Run a loop to", "claim everything inside"}};
+                                              {"[B] Dash into rivals", "to steal what they carry"}, {"[PTR] Run a tight loop", "to claim what's inside"}};
     if (G.burst_hint > 0) {
         draw_hint("[SHAKE] or [DPAD]", "Splash Burst", smoothstep(0, 0.3f, G.burst_hint) * smoothstep(4.5f, 4.2f, G.burst_hint));
         return;
@@ -1895,7 +1895,8 @@ static void draw_hud(void) {
             if (best >= 0.5f && G.pct[i] >= best - (G.phase == PH_PLAY ? 0.05f : 0.001f)) mask |= 1 << i;
         }
         hud_scores(&G.setup, labels, mask);
-        hud_timer_aside(G.phase == PH_COUNT ? G.match_time : G.time_left);
+        // on 4:3 the stage panel stands where the last seconds would count
+        (G.ladder && UI_W < 700 ? hud_timer : hud_timer_aside)(G.phase == PH_COUNT ? G.match_time : G.time_left);
         if (G.ladder) draw_ladder_hud();
         if (G.count_t < 4.2f) hud_countdown(G.count_t);
         bool any_human = false;
