@@ -81,9 +81,8 @@ static void build_textures(void) {
         for (int x = 0; x < 64; x++) {
             int band = (y / 8) % 4;
             float v = band == 1 ? 255 : band == 3 ? 150 : 208;
-            float wv = 6 * hash2(x, y);
-            if (band == 1) put(x, y, v - wv, v - wv, v - wv);
-            else put(x, y, v - wv, v - wv, v - wv);
+            v -= 6 * hash2(x, y);
+            put(x, y, v, v, v);
         }
     tex_create(&s_tex_stripe, 64, 64, s_texbuf, GX_TF_RGB565, true, true);
     s_tex_ready = true;
@@ -649,12 +648,10 @@ void spot_scene_draw_props(float t) {
     for (int i = 0; i < s_ndeco; i++) draw_deco(&s_deco[i], t);
     for (int k = 1; k < r->photo_rows; k++) {
         // painted risers behind the front row
-        V3 fwd = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw));
         float h = k * 0.36f;
         Mtx s;
         mtx_trs(s, v3_add(r->row_c[k], v3(0, h * 0.5f, 0)), r->cam_yaw, v3(r->row_w[k] + 0.4f, h, r->row_d + 0.02f));
         gfx_draw_tex2(s_box, s, &s_tex_plank, &s_tex_fine, 2.0f, k & 1 ? rgb(236, 232, 224) : rgb(220, 214, 204), true);
-        (void)fwd;
     }
     if (r->carousel) {
         gfx_shadow_blob(r->c, 4.3f, 0.55f);
@@ -746,11 +743,9 @@ static bool silhouettes_now(void) {
     return true;
 }
 
-// finer lods cost cpu the first time a guest is drawn at them (faces get rasterized), so only
-// a few guests may step up per frame; stepping down is immediate
 static int maxi(int a, int b) { return a > b ? a : b; }
 
-static int lod_for_member(Member* mb, int* budget) {
+static int lod_for_member(Member* mb) {
     int want = peb_lod_for(mb->pos);
     // in the reveal close-up only the answer gets full detail; everyone else sits in the shade
     bool reveal = spot_g.phase == PH_REVEAL || spot_g.phase == PH_TIMEUP;
@@ -761,10 +756,6 @@ static int lod_for_member(Member* mb, int* budget) {
         int f = spot_g.found >= 0 ? spot_g.found : spot_g.r.target;
         if (f >= 0 && v3_dist_xz(mb->pos, spot_g.m[f].pos) > 2.6f) want = 2;
     }
-    if (want < mb->lod) {
-        if (*budget <= 0) return mb->lod;
-        (*budget)--;
-    }
     mb->lod = (s8)want;
     return want;
 }
@@ -774,7 +765,6 @@ int spot_lod_count[3];
 void spot_scene_draw_crowd(void) {
     const Round* r = &spot_g.r;
     Mtx m;
-    int upgrades = spot_g.phase == PH_REVEAL || spot_g.phase == PH_TIMEUP ? 2 : 3;
     spot_lod_count[0] = spot_lod_count[1] = spot_lod_count[2] = 0;
     // blob shadows first so pebs sit on them
     for (int i = 0; i < r->n; i++) {
@@ -802,16 +792,13 @@ void spot_scene_draw_crowd(void) {
     }
     bool sil = silhouettes_now();
     if (sil) gfx_fog(SIL_COLOR, 0, 0.001f);
-    extern int spot_warm_third(void);
-    int warm = spot_warm_third();
     for (int i = 0; i < r->n; i++) {
         const Member* mb = &spot_g.m[i];
         if (!mb->vis) continue;   // off screen (zoomed reveals): skip the draw
-        if (warm >= 0 && i % 3 != warm) continue;
         bool lit_now = sil && spot_g.phase == PH_REVEAL && i == spot_g.found;
         if (lit_now) spot_scene_fog();
         mtx_trs(m, mb->pos, mb->yaw, v3(1, 1, 1));
-        int lod = lod_for_member(&spot_g.m[i], &upgrades);
+        int lod = lod_for_member(&spot_g.m[i]);
         spot_lod_count[clampi(lod, 0, 2)]++;
         peb_draw_lod(&mb->look, &mb->pose, m, lod);
         if (lit_now) gfx_fog(SIL_COLOR, 0, 0.001f);

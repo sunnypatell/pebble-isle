@@ -216,9 +216,6 @@ static void card(float t) {
     // the body card flips in under the bar
     float sx = body, w = W * sx, bx = cx - w * 0.5f, by = y0 + 52;
     float ba = body * (1 - out);
-    // warm the reminder bar's small portrait now, hidden under the card body, so its first
-    // face raster doesn't land on the first frame of the hunt
-    if (port && t > 0.5f && t < 0.5f + 3 * DT && sx > 0.9f) portrait_frame(cx - 17, by + H * 0.5f - 17, 34, 34, spot_g.t, r->rule == R_SHADOW ? FACE_AUTO : FACE_HAPPY, 1);
     panel(bx, by, w, H, ba);
     if (sx < 0.8f) return;
     float ta = ba * saturate((sx - 0.8f) / 0.2f);

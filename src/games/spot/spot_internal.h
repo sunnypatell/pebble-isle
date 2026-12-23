@@ -55,7 +55,7 @@ typedef struct {
     bool vis;
     float sx, sy, fy, hy, r, depth, px_h;
     float vsx, vsy;          // smoothed screen velocity, px per step
-    s8 lod;                  // lod actually drawn (upgrades are rate limited)
+    s8 lod;                  // lod last drawn
 } Member;
 
 typedef struct {
@@ -238,7 +238,6 @@ void  spot_horse(const Round* r, int k, float ang, V3* pos, float* yaw);
 void spot_scene_init(void);
 void spot_scene_free(void);
 void spot_scene_round_setup(void);
-int  spot_warm_third(void);
 void spot_scene_draw_props(float t);
 void spot_scene_draw_hat(Mtx m);
 void spot_scene_draw_crowd(void);

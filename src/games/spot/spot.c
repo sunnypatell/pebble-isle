@@ -688,9 +688,7 @@ static void begin_wipe(void) {
 
 static bool wipe_covered(void) { return G.phase == PH_WIPE && G.pt >= WIPE_IN; }
 
-// one stage per frame once the screen is fully covered: build, relight, set up, then three
-// frames that draw a third of the new crowd each under the cover (first draws of new guests
-// are the expensive ones), then uncover
+// one stage per frame once the screen is fully covered: build, relight, set up, then uncover
 static void wipe_step(void) {
     G.pt += DT;
     if (G.pt < WIPE_IN) return;
@@ -698,7 +696,6 @@ static void wipe_step(void) {
         case 0: round_build_stage(); break;
         case 1: relight_stage(); break;
         case 2: round_finish_stage(); break;
-        case 3: case 4: case 5: break;
         default:
             G.phase = PH_CARD;
             G.pt = 0;
@@ -706,9 +703,6 @@ static void wipe_step(void) {
             break;
     }
 }
-
-// which third of the crowd to pre-draw under the cover this frame, or -1
-int spot_warm_third(void) { return G.phase == PH_WIPE && G.wipe_stage >= 4 && G.wipe_stage <= 6 ? G.wipe_stage - 4 : -1; }
 
 static void enter_hunt(void) {
     G.phase = PH_HUNT;
@@ -821,7 +815,7 @@ static bool update_inner(void) {
     if (G.flash > 0) G.flash -= DT * 2.2f;
     if (G.notice_t > 0) G.notice_t -= DT;
     G.draw_frames_since_update = 0;
-    if (G.phase == PH_HUNT || G.phase == PH_REVEAL) G.hunt_t += G.phase == PH_HUNT ? DT : DT;
+    if (G.phase == PH_HUNT || G.phase == PH_REVEAL) G.hunt_t += DT;
 
     update_camera();
     read_players();
@@ -1162,12 +1156,7 @@ static void draw_wipe(void) {
 static void draw_inner(void) {
     pause_driver();
     if (wipe_covered()) {
-        // the next round is being built and lit under the wipe: draw only the cover, plus a
-        // third of the new crowd underneath while warming
-        if (spot_warm_third() >= 0) {
-            gfx_camera(&G.cam);
-            spot_scene_draw_crowd();
-        }
+        // the next round is being built and lit under the wipe: draw only the cover
         d2_begin();
         draw_wipe();
         return;
@@ -1232,11 +1221,6 @@ static void draw_inner(void) {
         draw_timeup_note();
     }
     if (G.phase == PH_FINISH) {
-        if (!G.solo && G.pt > 0.6f && G.pt < 0.6f + 3 * DT) {
-            int w = 0;
-            for (int p = 1; p < G.setup.count; p++) if (G.pl[p].points > G.pl[w].points) w = p;
-            peb_portrait(&G.setup.peb[w], FACE_GRIN, UI_W * 0.5f - 40, UI_H * 0.42f - 40, 80, 80, G.t);
-        }
         hud_banner("FINISH", G.pt, SPOT_PURPLE);
         if (!G.solo) draw_winner(G.pt - 1.6f);
     }
