@@ -53,6 +53,18 @@ OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED O
 POSSIBILITY OF SUCH DAMAGE.
 ```
 
+Two of its files, the video driver (video.c) and the SD slot driver (wiisd.c), carry a BSD
+license of their own:
+
+```
+video.c:  Copyright (C) 2004 - 2008
+          Michael Wiedenbauer (shagkur), Dave Murphy (WinterMute)
+wiisd.c:  Copyright (c) 2008
+          Michael Wiedenbauer (shagkur), Dave Murphy (WinterMute), Sven Peter <svpe@gmx.net>
+```
+
+Their terms are word for word those printed under libbte below.
+
 ### libwiiuse (wiiuse, as distributed with libogc)
 
 Copyright 2006-2007 Michael Laforest. Licensed under the GNU General Public License version 3
@@ -71,6 +83,8 @@ is not derived from or based on this library.
 ### libbte (lwBT Bluetooth stack, as distributed with libogc)
 
 Copyright (c) 2003 EISLAB, Lulea University of Technology. All rights reserved.
+Its headers include parts of the uIP TCP/IP stack: Copyright (c) 2001-2003, Adam Dunkels. All
+rights reserved. Both are under these terms:
 
 ```
 Redistribution and use in source and binary forms, with or without modification, are
@@ -112,8 +126,11 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
 FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
 CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
-CONSEQUENTIAL DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF
-THE POSSIBILITY OF SUCH DAMAGE.
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ### libdvm (SD card and USB storage, distributed by devkitPro as libfat 2)
