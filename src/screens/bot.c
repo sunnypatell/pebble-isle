@@ -94,7 +94,7 @@ static bool check_result(void) {
     }
     test_expect(first, "%s: someone placed first", g->id);
     test_expect(g_save.plays == s_plays_before + 1, "%s: plays %u -> %u", g->id, (unsigned)s_plays_before, (unsigned)g_save.plays);
-    if (g_flow.res.record_score >= 0)
+    if (g_flow.res.record_score > 0)
         test_expect(save_record(g->id) >= g_flow.res.record_score, "%s: record %d saved (have %d)", g->id, g_flow.res.record_score, save_record(g->id));
     if (g_flow.party) {
         int sum = 0;

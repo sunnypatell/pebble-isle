@@ -119,7 +119,7 @@ int save_record(const char* id) {
 }
 
 bool save_submit_record(const char* id, int score) {
-    if (score < 0) return false;
+    if (score <= 0) return false;   // nothing cleared is not a best
     int slot = -1;
     for (int i = 0; i < RECORD_MAX && slot < 0; i++)
         if (!strncmp(g_save.record_id[i], id, sizeof g_save.record_id[0])) slot = i;
