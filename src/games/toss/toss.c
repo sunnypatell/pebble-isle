@@ -2023,7 +2023,7 @@ static void versus_waves(void) {
     if (wave == s_wave) return;
     s_wave = wave;
     if (wave == 1) {
-        announce("Stone tikis take three hits. Hold [A] to power throw.", false);
+        announce("Stone tikis take three hits. Hold [A] for a power throw.", false);
         // the free spot nearest the middle, so the one being talked about always shows up
         static const u8 near[N_SLOTS] = {2, 1, 3, 6, 7, 0, 4, 5, 8};
         for (int k = 0; k < N_SLOTS; k++)

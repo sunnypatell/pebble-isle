@@ -247,7 +247,7 @@ static void drop_frenzy(void) {
         drop_puck(k, at, v2_scale(v2_norm(v2_sub(to, at)), 0.4f));
     }
     sfx_play(SFX_BELL, 0.9f, 1.0f, 0);
-    announce("FRENZY! Three pucks in play");
+    announce("Frenzy! Three pucks in play.");
     for (int i = 0; i < s_nmal; i++) rumble(i, 8);
 }
 
@@ -1146,7 +1146,7 @@ static bool update(void) {
                 if (leader_side() < 0 && (s_n > 1 || s_ladder)) {
                     s_overtime = true;
                     s_frenzy = false;
-                    announce(s_nside > 2 ? "Overtime. First into the lead wins" : "Overtime. Next goal wins");
+                    announce(s_nside > 2 ? "Overtime. First into the lead wins." : "Overtime. Next goal wins.");
                     sfx_play(SFX_WHISTLE, 0.8f, 1.0f, 0);
                     serve(s_serve_side);
                 } else {

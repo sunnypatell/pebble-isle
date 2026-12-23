@@ -1115,7 +1115,7 @@ static void draw_winner(float t) {
         k++;
     }
     text_font(FONT_DISPLAY);
-    text_draw(ties ? "IT'S A TIE" : "WINNER", x + 118, y + 30, 22, ALIGN_LEFT, with_alpha(ties ? SPOT_PURPLE : PLAYER_COLORS_DARK[w], a), NO_OUTLINE);
+    text_draw(ties ? "TIE GAME" : "WINNER", x + 118, y + 30, 22, ALIGN_LEFT, with_alpha(ties ? SPOT_PURPLE : PLAYER_COLORS_DARK[w], a), NO_OUTLINE);
     char sc[16];
     snprintf(sc, sizeof sc, best == 1 ? "%d PT" : "%d PTS", best);
     const char* line = ties ? "Shared first place" : G.setup.peb[w].name;

@@ -909,7 +909,7 @@ static void draw(void) {
             snprintf(buf, sizeof buf, "Takes round %d", s_round);
             bb_hud_result_card(name, buf, PLAYER_COLORS[s_round_winner], bt);
         } else {
-            snprintf(buf, sizeof buf, "Nobody stayed dry. Round %d again", s_round);
+            snprintf(buf, sizeof buf, "Nobody stayed dry. Round %d again.", s_round);
             bb_hud_result_card("NO CONTEST", buf, rgb(140, 150, 170), bt);
         }
     }

@@ -269,7 +269,7 @@ static void request_progress(int i, const Fish* f) {
             // judged on the size the card shows
             if (!junk && (int)(f->len + 0.5f) >= R->min_len) g_req_progress++;
             else if (!junk) {
-                if (g_req_progress > 0) announce("Under 40 cm: count reset", rgb(214, 104, 46));
+                if (g_req_progress > 0) announce("Under 40 cm. Back to zero.", rgb(214, 104, 46));
                 g_req_progress = 0;
             }
             break;
@@ -283,7 +283,7 @@ static void request_progress(int i, const Fish* f) {
         case RQ_WEIGHT: if (!junk && f->grams + 5 >= R->min_len) g_req_progress++; break;
         case RQ_CLEAN:
             if (junk) {
-                if (g_req_progress > 0) announce("Junk on the line: count reset", rgb(214, 104, 46));
+                if (g_req_progress > 0) announce("Junk on the line. Back to zero.", rgb(214, 104, 46));
                 g_req_progress = 0;
             } else g_req_progress++;
             break;
@@ -368,7 +368,7 @@ void on_lost(int i, int why) {
     A->card_sp = -2 - why;
     A->card_t = 0;
     if (g_ladder && i == 0 && REQUESTS[g_stage].kind == RQ_CLEAN && why <= LOST_THROWN && g_phase == PH_PLAY) {
-        if (g_req_progress > 0) announce("Lost one: count reset", rgb(214, 104, 46));
+        if (g_req_progress > 0) announce("Lost one. Back to zero.", rgb(214, 104, 46));
         g_req_progress = 0;
     }
 }

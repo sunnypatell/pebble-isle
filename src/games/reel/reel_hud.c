@@ -278,7 +278,7 @@ static void draw_card(const Card* c, float a) {
     const Species* s = &SPECIES[A->card_sp];
     draw_fit(s->name, x + 13, y + 13, 13, w - 20, ALIGN_LEFT, with_alpha(C_INK, a));
     if (sp_junk(A->card_sp)) {
-        text_draw(g_ladder ? "Does not count" : "No points", x + 13, y + 31, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
+        text_draw(g_ladder ? "Doesn't count" : "No points", x + 13, y + 31, 11, ALIGN_LEFT, with_alpha(C_SOFT, a), NO_OUTLINE);
         return;
     }
     char ln[32], wt[16], pt[16];

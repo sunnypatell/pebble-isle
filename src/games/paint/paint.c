@@ -1775,7 +1775,7 @@ static void draw_hint(const char* top, const char* line, float alpha) {
 
 enum { HINT_RUN, HINT_BOMB, HINT_DASH, HINT_LOOP, HINT_COUNT };
 static void draw_hints(void) {
-    static const char* HINT[HINT_COUNT][2] = {{"[PTR] Point to run.", "You paint as you go"}, {"[A] Lob a paint bomb", "to cover ground fast"},
+    static const char* HINT[HINT_COUNT][2] = {{"[PTR] Point to run", "and paint as you go"}, {"[A] Lob a paint bomb", "to cover ground fast"},
                                               {"[B] Dash into rivals", "to steal what they carry"}, {"[PTR] Run a loop to", "claim everything inside"}};
     if (G.burst_hint > 0) {
         draw_hint("[SHAKE] or [1]", "Splash Burst", smoothstep(0, 0.3f, G.burst_hint) * smoothstep(4.5f, 4.2f, G.burst_hint));

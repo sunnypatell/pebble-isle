@@ -729,7 +729,7 @@ static void handle_events(void) {
                 break;
             case EV_DROP_AIR:
                 if (vol > 0.1f) sfx_play(r->boofed ? SFX_VOICE_YAY : SFX_VOICE_HUH, 0.5f * maxf(vol, me ? 0.6f : 0), 1.0f + 0.08f * (e->raft & 3), pan);
-                if (r->boofed) popup(e->raft, "CLEAN JUMP!", rgb(255, 214, 90));
+                if (r->boofed) popup(e->raft, "CLEAN JUMP", rgb(255, 214, 90));
                 if (!s_shot_air_done && test_active()) { s_shot_air = 0.18f; s_shot_air_done = true; }
                 break;
             case EV_SPLASHDOWN:
@@ -743,13 +743,13 @@ static void handle_events(void) {
             case EV_GATE:
                 sfx_play(SFX_GATE_CHIME, me ? 0.6f : 0.35f * maxf(vol, 0.2f), 1.0f + 0.06f * r->gates, pan);
                 fx_burst(FX_SPARK, e->at, 10, 2.0f, PLAYER_COLORS[e->raft], 0.12f);
-                popup(e->raft, "+GATE", PLAYER_COLORS[e->raft]);
+                popup(e->raft, "GATE", PLAYER_COLORS[e->raft]);
                 art_gate_taken(e->raft, e->other);
                 rumble(e->raft, 3);
                 break;
             case EV_PEEL:
                 sfx_play(SFX_BOOST, 0.45f * maxf(vol, me ? 0.6f : 0.2f), 1.1f, pan);
-                popup(e->raft, "SLINGSHOT!", rgb(120, 220, 255));
+                popup(e->raft, "SLINGSHOT", rgb(120, 220, 255));
                 fx_burst(FX_SPLASH, e->at, 16, 2.0f, rgba(236, 246, 250, 230), 0.09f);
                 break;
             case EV_BRANCH:
