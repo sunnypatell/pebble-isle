@@ -509,7 +509,7 @@ void gl_hud_global(void) {
         d2_rect_grad(x, y, w, h, rgb(24, 36, 58), rgb(14, 22, 38));
         GlView tmp = g.view[0];
         tmp.racer = g.order[0];
-        float ms = minf(h - 30, w * 0.45f);
+        float ms = minf(minf(h - 30, w * 0.45f), UI_W - UI_SAFE_X - (x + 188));   // right of the standings
         minimap(&tmp, UI_W - UI_SAFE_X - ms, y + (h - ms) * 0.5f, ms, 0.9f);
         standings(x + 14, y + 44, 0.8f);
         text_font(FONT_DISPLAY);
