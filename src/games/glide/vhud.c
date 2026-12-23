@@ -401,17 +401,18 @@ void gl_hud_view(int vi) {
         }
         text_font(FONT_UI);
     }
-    // ladder objective line under the time
-    if (g.stage >= 0 && g.stage_goal[0]) {
+    // ladder objective line under the time, once the countdown over the same spot is gone
+    float show = g.phase == PH_INTRO ? 0 : smoothstep(0.5f, 0.9f, g.race_t);
+    if (g.stage >= 0 && g.stage_goal[0] && show > 0) {
         float w = text_width(g.stage_goal, 15 * k) + 24 * k, x = sr - w - 7 * k, y = st + 100 * k;
-        d2_skew_rect(x, y, w, 22 * k, 7 * k, PANEL0);
-        text_draw(g.stage_goal, x + w - 8 * k, y + 11 * k, 15 * k, ALIGN_RIGHT, rgba(255, 255, 255, 230), NO_OUTLINE);
+        d2_skew_rect(x, y, w, 22 * k, 7 * k, with_alpha(PANEL0, show));
+        text_draw(g.stage_goal, x + w - 8 * k, y + 11 * k, 15 * k, ALIGN_RIGHT, with_alpha(rgba(255, 255, 255, 230), show), NO_OUTLINE);
         if (gl_star_hunt()) {
             float sx = sr - 19 * k, sy = y + 39 * k, sw = (gC.nstar * 24 + 6) * k;
-            d2_skew_rect(sr - sw - 7 * k, y + 26 * k, sw, 26 * k, 7 * k, PANEL0);
+            d2_skew_rect(sr - sw - 7 * k, y + 26 * k, sw, 26 * k, 7 * k, with_alpha(PANEL0, show));
             for (int i = gC.nstar - 1; i >= 0; i--, sx -= 24 * k) {
                 bool got = __builtin_popcount(r->star_mask) > i;
-                d2_star(sx, sy, 10 * k, 0, got ? GOLDC : rgba(255, 255, 255, 90));
+                d2_star(sx, sy, 10 * k, 0, with_alpha(got ? GOLDC : rgba(255, 255, 255, 90), show));
             }
         }
     }
@@ -526,7 +527,7 @@ void gl_hud_global(void) {
     }
     if (g.phase == PH_INTRO || g.t < 5.0f) {
         if (ct >= 0) hud_countdown(ct);
-        if (g.nhumans > 0 && g.t < 4.6f) hint("[PTR] Point to steer   [A] Boost   [B] Air brake", 1.0f - smoothstep(3.8f, 4.6f, g.t));
+        if (g.nhumans > 0 && g.t < 4.6f) hint(g.no_boost ? "[PTR] Point to steer   [B] Air brake" : "[PTR] Point to steer   [A] Boost   [B] Air brake", 1.0f - smoothstep(3.8f, 4.6f, g.t));
     }
     if (g.phase == PH_INTRO && g.t < 3.0f) {
         // lower-third title card
@@ -534,15 +535,15 @@ void gl_hud_global(void) {
         float a = in * (1.0f - out);
         // split screens keep it off the lower players' own blocks
         float x = (lite() ? UI_W * 0.5f - 173 : UI_SAFE_X + 8) + (1 - in) * 30 + out * 40, y = lite() ? 306 : UI_H * 0.62f;
-        panel(x, y, 330, 58, 16, a);
-        d2_skew_rect(x, y, 6, 58, 16, with_alpha(ACCENT, a));
-        text_font(FONT_DISPLAY);
-        text_draw(g.stage >= 0 ? g.stage_name : "SKY HOOPS", x + 22, y + 22, 30, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
-        text_font(FONT_UI);
         char sub[96];
         if (g.stage >= 1) snprintf(sub, sizeof sub, "Stage %d  \xb7  %s", g.stage, g.stage_goal);
         else if (g.stage == 0) snprintf(sub, sizeof sub, "%s", g.stage_goal);
         else snprintf(sub, sizeof sub, "%d laps  \xb7  %d hoops", gC.laps, gC.nrings);
+        panel(x, y, maxf(330, text_width(sub, 17) + 44), 58, 16, a);
+        d2_skew_rect(x, y, 6, 58, 16, with_alpha(ACCENT, a));
+        text_font(FONT_DISPLAY);
+        text_draw(g.stage >= 0 ? g.stage_name : "SKY HOOPS", x + 22, y + 22, 30, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
+        text_font(FONT_UI);
         text_draw(sub, x + 22, y + 44, 17, ALIGN_LEFT, with_alpha(rgb(200, 214, 232), a), NO_OUTLINE);
     }
     if (g.leader_done && g.phase == PH_RACE && g.finished_count < g.n) hud_timer(20.0f - (g.race_t - g.leader_done_t));
