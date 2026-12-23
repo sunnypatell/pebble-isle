@@ -395,7 +395,8 @@ void scene_camera(void) {
         }
         case PH_BRIEF: {
             // the jack and what is laid round it sit below the stage's card
-            eye = cw(v3(hc.x + 1.9f, 2.4f, hc.z - 3.1f));
+            // with nothing laid short of the jack it keeps inside the ropes, where no onlooker's head fills a corner
+            eye = cw(v3(hc.x + (ladder_depth() > 0 ? 1.9f : minf(1.9f, 2.1f - hc.x)), 2.4f, hc.z - 3.1f));
             float back = ladder_reach();
             tgt = cw(v3(hc.x - 0.2f, 0, hc.z + 0.05f + (back > 0 ? 0.25f + 0.9f * back : 0)));
             fov = 40;
@@ -469,8 +470,14 @@ void scene_camera(void) {
             break;
         }
         case PH_STAGE: {
-            eye = cw(v3(hc.x + 0.9f, 1.5f, hc.z - 2.0f));
-            tgt = cw(v3(hc.x, 0, hc.z));
+            // the jack and the last ball sit between the banner and the score chips
+            V3 c = hc;
+            if (G.thrown > 0 && g_ph.ball[G.thrown].live) {
+                V3 d = v3_sub(v3(g_ph.ball[G.thrown].p.x, 0, g_ph.ball[G.thrown].p.z), hc);
+                c = v3_add(hc, v3_scale(d, 0.5f * minf(1, 1.0f / maxf(v3_len(d), 0.01f))));
+            }
+            eye = cw(v3(c.x + 1.05f, 1.75f, c.z - 2.3f));
+            tgt = cw(v3(c.x - 0.33f, 0, c.z + 0.75f));
             fov = 40;
             rate = 2.0f;
             break;

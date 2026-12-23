@@ -15,6 +15,7 @@
 #include "../../core/mem.h"
 #include "../../core/test.h"
 #include "../../core/world.h"
+#include "../../core/world_life.h"
 
 #include <stdio.h>
 
@@ -1366,6 +1367,7 @@ static void init(const MatchSetup* setup) {
             G.peb[1] = *peb_guest(k);
         }
         G.set.peb[1] = G.peb[1];
+        world_life_players(G.peb, 2);
         G.set.human[1] = false;
         G.pl[1].human = false;
         G.pl[1].bot = false;
