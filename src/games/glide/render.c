@@ -666,8 +666,9 @@ static void draw_racers(const GlView* v, bool ghosts) {
         gl_peb_mtx(r, gm, pm);
         int lod = peb_lod_for(v3_sub(r->pos, v3(0, 1, 0)));
         if (own && d < 16.0f) lod = 0;
-        // a quadrant shows the pilot a few dozen pixels tall: medium detail reads the same
+        // a split view shows the pilot a few dozen pixels tall: medium detail reads the same
         if (g.nviews > 2) lod = own ? 1 : 2;
+        else if (g.nviews == 2 && lod == 0) lod = 1;
         peb_draw_lod(&g.peb[i], &r->pose, pm, lod);
     }
 }
