@@ -105,6 +105,7 @@ typedef struct {
     float safe_right;
     V3 spot_c;              // the landmark's own centre: flat ground within R of it
     float area_x, area_z;   // crowd ellipse semi-axes along camera right / forward
+    float ring_k;            // how flat the walkers' lanes are, depth over width
     V3 slot_pos[SPOT_MAX];
     int slot_member[SPOT_MAX];
     int rank[SPOT_MAX];     // speedster: members ordered fastest first

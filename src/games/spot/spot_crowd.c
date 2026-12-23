@@ -283,7 +283,6 @@ static V3 scatter(Rng* rng, V3 c, float rmin, float rmax, float mind) {
 }
 
 // candidate spots on a jittered hex lattice inside a ring, shuffled. O(n), no dart throwing
-#define RING_K 0.62f   // ring walkers follow ellipses squashed in depth, like the crowd
 
 static int hex_fill(V3 c, float inner, float ax, float az, float yaw, float sp, Rng* rng, V3* out, int max) {
     int nc = 0;
@@ -293,7 +292,7 @@ static int hex_fill(V3 c, float inner, float ax, float az, float yaw, float sp, 
             float x = (col + (row & 1) * 0.5f) * sp, z = row * sp * 0.866f;
             if ((x * x) / (ax * ax) + (z * z) / (az * az) > 1.0f) continue;
             if (sqrtf(x * x + z * z) < inner + 0.3f) continue;
-            float re = sqrtf(x * x + (z / RING_K) * (z / RING_K));
+            float re = sqrtf(x * x + (z / s_round->ring_k) * (z / s_round->ring_k));
             bool lane_hit = false;
             for (int l = 0; l < s_nlanes; l++) lane_hit |= fabsf(re - s_lane[l]) < 0.65f;
             if (lane_hit) continue;
@@ -461,6 +460,7 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
         area = maxf(area, sqrtf(3.6f * 3.6f + (n - idx) * 1.45f / PI_F) + 0.4f);
         ax = area * 1.18f;
         az = area * 0.9f;
+        r->ring_k = 0.92f;   // near enough round to pass clear of the platform
     }
 
     // swimmers in the shallows when the sea is close to the beach clearing
@@ -503,8 +503,8 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
             for (int k = 0; k < cnt && idx < n; k++, idx++) {
                 float a = a0 + TAU_F * k / cnt + rng_range(rng, -0.1f, 0.1f);
                 V3 fw = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw)), rt = v3(fw.z, 0, -fw.x);
-                float gx = c.x + rt.x * cosf(a) * rr + fw.x * sinf(a) * rr * RING_K;
-                float gz = c.z + rt.z * cosf(a) * rr + fw.z * sinf(a) * rr * RING_K;
+                float gx = c.x + rt.x * cosf(a) * rr + fw.x * sinf(a) * rr * r->ring_k;
+                float gz = c.z + rt.z * cosf(a) * rr + fw.z * sinf(a) * rr * r->ring_k;
                 member_init(&m[idx], &looks[idx], v3(gx, ground_at(r, gx, gz), gz), 0, B_RING);
                 m[idx].home = c;
                 m[idx].rad = rr;
@@ -535,7 +535,8 @@ static void layout_crowd(Round* r, Member* m, Rng* rng, Peb* looks) {
         m[idx].fidget = rng_range(rng, 0.5f, 5.0f);
         m[idx].phase = rng_range(rng, 0, TAU_F);
     }
-    bound_ellipse(c, ax + 0.35f, az + 0.35f, r->cam_yaw, 1.25f, 24);
+    float deep = s_nlanes ? maxf(az, s_lane[1] * r->ring_k) : az;
+    bound_ellipse(c, ax + 0.35f, deep + 0.35f, r->cam_yaw, 1.25f, 24);
     r->area_x = ax;
     r->area_z = az;
     if (r->venue == V_BEACH && r->rule != R_COUNT && r->rule != R_SPEED) r->towels = true;
@@ -704,7 +705,7 @@ static int view_of(const Round* r, const Member* m, int self, V3 p, float h) {
         // centre pole, platform with its riders, canopy
         for (int k = 0; k < 2; k++) {
             V3 q = k ? qb : qh;
-            bool hid = blocks(eye, q, r->c, 0.42f, r->ground, r->ground + 3.4f) || blocks(eye, q, r->c, 1.5f, r->ground + 3.2f, r->ground + 4.2f) ||
+            bool hid = blocks(eye, q, r->c, 0.42f, r->ground, r->ground + 2.9f) || blocks(eye, q, r->c, 1.4f, r->ground + 2.7f, r->ground + 3.5f) ||
                        blocks(eye, q, r->c, 2.7f, r->ground, r->ground + 1.1f);
             if (k) body &= !hid; else head &= !hid;
         }
@@ -726,7 +727,7 @@ static void open_views(Round* r, Member* m, Rng* rng) {
                 for (int j = 0; j < r->n && ok; j++) ok = j == i || m[j].beh == B_RIDE || v3_dist_xz(p, m[j].pos) > 0.72f;
                 for (int l = 0; l < s_nlanes && ok; l++) {
                     V3 q = v3_sub(p, r->c);
-                    float x = v3_dot(q, right), z = v3_dot(q, fwd) / RING_K;
+                    float x = v3_dot(q, right), z = v3_dot(q, fwd) / r->ring_k;
                     ok = fabsf(sqrtf(x * x + z * z) - s_lane[l]) > 0.6f;
                 }
                 if (!ok) continue;
@@ -819,6 +820,7 @@ void spot_round_build(Round* r, Member* m, Rng* rng, const RoundSpec* spec) {
     s_ntaken = 0;
     s_nlanes = 0;
     s_round = r;
+    r->ring_k = 0.62f;
     if (r->venue != V_PIER && r->venue != V_BAY) r->ground = ground_at(r, r->c.x, r->c.z);
 
     // camera direction first: formations face it. land venues look along the landmark's
@@ -1359,10 +1361,10 @@ void spot_crowd_update(float dt) {
             case B_RING: {
                 if (!frozen_world) mb->ang += mb->angv * dt;
                 V3 fw = v3(sinf(r->cam_yaw), 0, cosf(r->cam_yaw)), rt = v3(fw.z, 0, -fw.x);
-                float cx = cosf(mb->ang) * mb->rad, cz = sinf(mb->ang) * mb->rad * RING_K;
+                float cx = cosf(mb->ang) * mb->rad, cz = sinf(mb->ang) * mb->rad * r->ring_k;
                 float gx = mb->home.x + rt.x * cx + fw.x * cz, gz = mb->home.z + rt.z * cx + fw.z * cz;
                 mb->pos = v3(gx, ground_at(r, gx, gz), gz);
-                float tx = -sinf(mb->ang) * mb->angv, tz = cosf(mb->ang) * mb->angv * RING_K;
+                float tx = -sinf(mb->ang) * mb->angv, tz = cosf(mb->ang) * mb->angv * r->ring_k;
                 V3 tan = v3_add(v3_scale(rt, tx), v3_scale(fw, tz));
                 mb->yaw = atan2f(tan.x, tan.z);
                 anim = PEB_WALK;

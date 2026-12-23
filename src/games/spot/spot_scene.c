@@ -311,7 +311,7 @@ void spot_scene_init(void) {
         }
         for (int i = 0; i < 40; i++) mb_quad(base + i * 2, base + i * 2 + 1, base + i * 2 + 3, base + i * 2 + 2);
     }
-    mtx_trs(m, v3(0, 0, 0), 0, v3(0.34f, 3.4f, 0.34f));
+    mtx_trs(m, v3(0, 0, 0), 0, v3(0.34f, 2.9f, 0.34f));
     mb_cylinder(m, 20, false, rgb(214, 178, 106));
     for (int i = 0; i < HORSES; i++) {
         float a = TAU_F * i / HORSES;
@@ -323,7 +323,7 @@ void spot_scene_init(void) {
     mb_torus(m, 2.35f, 0.045f, 32, 5, rgb(214, 178, 106));
     for (int i = 0; i < 8; i++) {
         float an = TAU_F * (i + 0.5f) / 8;
-        V3 a0 = v3(0, 3.3f, 0), a1 = v3(sinf(an) * 2.35f, 2.42f, cosf(an) * 2.35f);
+        V3 a0 = v3(0, 2.8f, 0), a1 = v3(sinf(an) * 2.35f, 2.42f, cosf(an) * 2.35f);
         V3 d = v3_sub(a1, a0);
         V3 xc = v3_scale(v3_norm(v3_cross(d, v3(0, 1, 0))), 0.035f);
         V3 zc = v3_scale(v3_norm(v3_cross(xc, d)), 0.035f);
@@ -331,9 +331,9 @@ void spot_scene_init(void) {
         mb_cylinder(sp, 5, false, rgb(214, 178, 106));
     }
     // a compact crown on the centre pole keeps every rider's head visible from the hunt camera
-    striped_cone(v3(0, 3.3f, 0), 1.7f, 0.75f, 16, rgb(246, 242, 232), rgb(44, 98, 128));
-    mtx_trs(m, v3(0, 4.12f, 0), 0, v3(0.18f, 0.18f, 0.18f));
-    mb_sphere(m, 10, 6, rgb(214, 178, 106));
+    striped_cone(v3(0, 2.78f, 0), 1.5f, 0.6f, 24, rgb(246, 242, 232), rgb(44, 98, 128));
+    mtx_trs(m, v3(0, 3.42f, 0), 0, v3(0.12f, 0.12f, 0.12f));
+    mb_sphere(m, 14, 9, rgb(214, 178, 106));
     s_carousel = mb_end(0);
 
     // a parasol of twelve bowed panels: every other one takes the colour, the rest stay cream
