@@ -5,6 +5,7 @@
 #include "test.h"
 
 #include <dvm.h>
+#include <errno.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -15,6 +16,7 @@ static char s_root[16] = "sd:/pebble";
 static bool s_mounted;
 static volatile bool s_saving_ok;        // the last write is really on the card
 static volatile bool s_write_err;
+static volatile bool s_unsure;           // something may be there but did not read: look again before writing over it
 static DISC_INTERFACE s_slot;
 static FN_MEDIUM_WRITESECTORS s_usb_raw;
 
@@ -162,7 +164,7 @@ static bool replace_file(const Job* j) {
 }
 
 static bool deliver(const Job* j) {
-    if (s_saving_ok && replace_file(j)) return true;
+    if (s_saving_ok && !s_unsure && replace_file(j)) return true;
     if (test_active()) return false;     // the test log is open on this volume
     // a card that was pulled and put back stays silent until it is started again
     unmount();
@@ -175,6 +177,7 @@ static bool deliver(const Job* j) {
     int n = read_file(path, there, j->len);
     u32 h = hash_of(there, n);
     if (n > 0 && h != j->known && h != hash_of(j->data, j->len)) return false;
+    s_unsure = false;
     return replace_file(j);
 }
 
@@ -240,6 +243,8 @@ int storage_read(const char* name, void* buf, int max) {
     char path[96];
     storage_path(path, sizeof path, name);
     int n = read_file(path, buf, max);
+    struct stat st;
+    if (n == 0 && (stat(path, &st) == 0 ? st.st_size > 0 : errno != ENOENT)) s_unsure = true;
     Job* j = max <= STORAGE_MAX ? job_for(name) : NULL;
     if (j) j->known = hash_of(buf, n);
     return n;
