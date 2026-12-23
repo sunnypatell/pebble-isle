@@ -1228,17 +1228,17 @@ static void draw_progress(void) {
 
 static void draw_course_card(float a) {
     if (a <= 0) return;
-    float w = 360, h = 76, x = UI_SAFE_X + 8, y = UI_SAFE_Y + 84;
+    float w = 384, h = 82, x = UI_SAFE_X + 8, y = UI_SAFE_Y + 84;
     d2_shadow(x, y + 4, w, h, 4, 14, rgba(0, 16, 40, (u8)(60 * a)));
     d2_rect_grad(x, y, w, h, rgba(255, 255, 255, (u8)(242 * a)), rgba(238, 241, 245, (u8)(242 * a)));
     d2_skew_rect(x - 6, y, 10, h, 8, with_alpha(C_ACCENT, a));
     char buf[48];
     snprintf(buf, sizeof buf, "STRETCH %d  \xb7  %s", s_course + 1, s_solo ? "TIME TRIAL" : "RACE");
-    text_draw(buf, x + 20, y + 17, 13, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
+    text_draw(buf, x + 20, y + 17, 15, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
     text_font(FONT_DISPLAY);
-    text_draw(g_crs.name, x + 20, y + 39, 26, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+    text_draw(g_crs.name, x + 20, y + 40, 26, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(g_crs.note, x + 20, y + 61, 13, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
+    text_draw(g_crs.note, x + 20, y + 64, 16, ALIGN_LEFT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
 }
 
 // a crew the camera cannot frame (round a bend, far behind) gets a marker at the screen edge
@@ -1350,7 +1350,7 @@ static void draw_solo_panel(void) {
         fmt_time(b->best_cs[s_course] / 100.0f, tb, sizeof tb);
         snprintf(buf, sizeof buf, "Best %s", tb);
     } else snprintf(buf, sizeof buf, "Racing the pace crew");
-    text_draw(buf, x + 12, y + h - 12, 13, ALIGN_LEFT, rgb(106, 114, 128), NO_OUTLINE);
+    text_draw(buf, x + 12, y + h - 13, 15, ALIGN_LEFT, rgb(106, 114, 128), NO_OUTLINE);
 }
 
 static void draw_tally(float a) {
@@ -1381,7 +1381,7 @@ static void draw_tally(float a) {
     }
     text_draw("Standings", x + 22, y + 26, 18, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
     static const struct { const char* name; float right; } COL[] = {{"Time", 168}, {"Gates", 100}, {"Pts", 30}};
-    for (int k = 0; k < 3; k++) text_draw(COL[k].name, x + w - COL[k].right, y + 27, 12, ALIGN_RIGHT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
+    for (int k = 0; k < 3; k++) text_draw(COL[k].name, x + w - COL[k].right, y + 27, 14, ALIGN_RIGHT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
     for (int k = 0; k < g_nraft; k++) {
         int i = order[k];
         const Raft* r = &g_raft[i];
@@ -1407,7 +1407,7 @@ static void draw_tally(float a) {
 
 static void draw_hud(void) {
     d2_begin();
-    if (s_phase == PH_INTRO || s_phase == PH_COUNT) draw_course_card(s_phase == PH_INTRO ? saturate(s_pt * 4) : 1.0f - saturate(s_pt * 4));
+    if (s_phase == PH_INTRO || s_phase == PH_COUNT) draw_course_card(s_phase == PH_INTRO ? saturate(s_pt * 4) : 1.0f - saturate(s_pt * 4 - 7));
     if (s_phase >= PH_COUNT && s_phase <= PH_FINISH) {
         draw_tags();
         draw_clock();
