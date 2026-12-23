@@ -362,31 +362,38 @@ void spot_ui_buttons(float a) {
 
 // ---------------------------------------------------------------- flashlight darkness
 
-#define MG_X 49
-#define MG_Y 28
+#define MG_X 109
+#define MG_Y 61
+
+// darkness along one row of the grid: only the cells a light reaches are worked out
+static void shade_row(u8* row, float y, float cw, const float* bx, const float* by, const float* br, int nb, float base) {
+    memset(row, (u8)(base * 255), MG_X);
+    for (int b = 0; b < nb; b++) {
+        float dy = y - by[b], h2 = br[b] * br[b] - dy * dy;
+        if (h2 <= 0) continue;
+        float half = sqrtf(h2);
+        int i0 = clampi((int)ceilf((bx[b] - half) / cw), 0, MG_X), i1 = clampi((int)floorf((bx[b] + half) / cw), -1, MG_X - 1);
+        for (int i = i0; i <= i1; i++) {
+            float dx = i * cw - bx[b];
+            u8 v = (u8)(base * smoothstep(br[b] * 0.45f, br[b], sqrtf(dx * dx + dy * dy)) * 255);
+            if (v < row[i]) row[i] = v;
+        }
+    }
+}
 
 // darkness with soft round holes, drawn as a vertex-coloured grid so several lights can
 // overlap. base is the alpha away from every hole
-static void shade_grid(const float* bx, const float* by, const float* br, int nb, float base, GXColor col, int gx, int gy) {
-    static u8 top[64], bot[64];
-    static short keep[64];
-    gx = clampi(gx, 2, 64);
+static void shade_grid(const float* bx, const float* by, const float* br, int nb, float base, GXColor col) {
+    static u8 rows[2][MG_X];
+    static short keep[MG_X];
+    const int gx = MG_X, gy = MG_Y;
     tex_bind(&g_tex_white, GX_TEXMAP0);
     float cw = UI_W / (gx - 1), ch = UI_H / (gy - 1);
+    shade_row(rows[0], 0, cw, bx, by, br, nb, base);
     for (int j = 0; j < gy - 1; j++) {
-        for (int k = 0; k < 2; k++) {
-            float y = (j + k) * ch;
-            u8* row = k ? bot : top;
-            for (int i = 0; i < gx; i++) {
-                float x = i * cw, lit = 0;
-                for (int b = 0; b < nb; b++) {
-                    float dx = x - bx[b], dy = y - by[b], d2 = dx * dx + dy * dy;
-                    if (d2 >= br[b] * br[b]) continue;
-                    lit = maxf(lit, 1 - smoothstep(br[b] * 0.45f, br[b], sqrtf(d2)));
-                }
-                row[i] = (u8)(clampf(base * (1 - lit), 0, 0.97f) * 255);
-            }
-        }
+        const u8* top = rows[j & 1];
+        u8* bot = rows[~j & 1];
+        shade_row(bot, (j + 1) * ch, cw, bx, by, br, nb, base);
         // uniform runs need only their end points: rows away from every light become one quad
         int nk = 0;
         for (int i = 0; i < gx; i++) {
@@ -428,7 +435,7 @@ void spot_ui_dark_mask(void) {
         d2_rect(0, 0, UI_W, UI_H, rgba(4, 6, 20, (u8)(base * 255)));
         return;
     }
-    shade_grid(bx, by, br, nb, base, rgb(4, 6, 20), 45, 25);
+    shade_grid(bx, by, br, nb, base, rgb(4, 6, 20));
     gfx_blend(BLEND_ADD);
     for (int b = 0; b < nb; b++) d2_circle_grad(bx[b], by[b], br[b], rgba(255, 232, 170, (u8)(30 * (1 - lift))), rgba(255, 226, 160, 0));
     gfx_blend(BLEND_ALPHA);
@@ -437,7 +444,7 @@ void spot_ui_dark_mask(void) {
 // the reveal: everything but the found guest settles into a soft shade
 void spot_ui_spotlight(float x, float y, float rad, float a) {
     if (a <= 0.01f) return;
-    shade_grid(&x, &y, &rad, 1, 0.42f * a, rgb(8, 12, 30), 22, 13);
+    shade_grid(&x, &y, &rad, 1, 0.42f * a, rgb(8, 12, 30));
 }
 
 // ---------------------------------------------------------------- cursors
