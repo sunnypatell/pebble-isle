@@ -3539,6 +3539,8 @@ static u32 world_tris(void) {
     return n;
 }
 
+void world_life_settle(void) { s_room_frame = 0xfffffff0u; }
+
 // what this view may spend: the rest of the frame costs what it did last time, corrected by what is already drawn
 static void find_room(void) {
     u32 fr = gfx_frame_count(), clut, d, now = world_tris();

@@ -71,6 +71,7 @@ void world_draw_clutter(void);
 void world_life_init(void);
 void world_life_update(void);                    // every frame, by the app loop
 void world_draw_life(void);
+void world_life_settle(void);                    // a new scene: size the crowd to what it costs
 // a game is being played here: keep the circle clear and let onlookers gather at its edge.
 // radius <= 0 clears the focus (do that in the game's shutdown)
 void world_life_focus(V3 center, float radius);

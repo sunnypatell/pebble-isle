@@ -8,6 +8,7 @@
 #include "input.h"
 #include "mem.h"
 #include "test.h"
+#include "world.h"
 
 #include <stdio.h>
 
@@ -70,6 +71,7 @@ static void update(void) {
                 // the replay repeats the first match's shots: keep the run's shot budget for real views
                 test_mute_shots(true);
                 s_game->init(&s_setup);
+                world_life_settle();
                 s_live = true;
                 s_cycle = 1;
                 s_done = false;
