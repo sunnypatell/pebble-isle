@@ -418,9 +418,11 @@ static void shade_grid(const float* bx, const float* by, const float* br, int nb
 }
 
 void spot_ui_dark_mask(void) {
+    // the reveal has already brought the light back
+    if (spot_g.phase == PH_FINISH || spot_g.phase == PH_WIPE) return;
     float bx[MAX_PLAYERS] = {0}, by[MAX_PLAYERS] = {0}, br[MAX_PLAYERS] = {0};
     int nb = 0;
-    bool reveal = spot_g.phase == PH_REVEAL || spot_g.phase == PH_TIMEUP || spot_g.phase == PH_FINISH;
+    bool reveal = spot_g.phase == PH_REVEAL || spot_g.phase == PH_TIMEUP;
     float lift = reveal ? saturate((spot_g.pt - 0.2f) / 0.6f) : 0.0f;
     for (int p = 0; p < spot_g.setup.count; p++) {
         const Player* pl = &spot_g.pl[p];
@@ -432,7 +434,7 @@ void spot_ui_dark_mask(void) {
     float base = 0.9f * (1 - lift);
     if (base <= 0.01f) return;
     // under the rule card the flashlights are off: one flat layer of night
-    if (spot_g.phase == PH_CARD || spot_g.phase == PH_WIPE) {
+    if (spot_g.phase == PH_CARD) {
         d2_rect(0, 0, UI_W, UI_H, rgba(4, 6, 20, (u8)(base * 255)));
         return;
     }
