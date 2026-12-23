@@ -403,9 +403,9 @@ void gl_hud_view(int vi) {
     }
     // ladder objective line under the time
     if (g.stage >= 0 && g.stage_goal[0]) {
-        float w = text_width(g.stage_goal, 13 * k) + 24 * k, x = sr - w - 7 * k, y = st + 100 * k;
+        float w = text_width(g.stage_goal, 15 * k) + 24 * k, x = sr - w - 7 * k, y = st + 100 * k;
         d2_skew_rect(x, y, w, 22 * k, 7 * k, PANEL0);
-        text_draw(g.stage_goal, x + w - 8 * k, y + 11 * k, 13 * k, ALIGN_RIGHT, rgba(255, 255, 255, 230), NO_OUTLINE);
+        text_draw(g.stage_goal, x + w - 8 * k, y + 11 * k, 15 * k, ALIGN_RIGHT, rgba(255, 255, 255, 230), NO_OUTLINE);
         if (gl_star_hunt()) {
             float sx = sr - 19 * k, sy = y + 39 * k, sw = (gC.nstar * 24 + 6) * k;
             d2_skew_rect(sr - sw - 7 * k, y + 26 * k, sw, 26 * k, 7 * k, PANEL0);
@@ -542,8 +542,8 @@ void gl_hud_global(void) {
         char sub[96];
         if (g.stage >= 1) snprintf(sub, sizeof sub, "Stage %d  \xb7  %s", g.stage, g.stage_goal);
         else if (g.stage == 0) snprintf(sub, sizeof sub, "%s", g.stage_goal);
-        else snprintf(sub, sizeof sub, "Pebble Isle circuit  \xb7  %d laps  \xb7  %d hoops", gC.laps, gC.nrings);
-        text_draw(sub, x + 22, y + 44, 14, ALIGN_LEFT, with_alpha(rgb(200, 214, 232), a), NO_OUTLINE);
+        else snprintf(sub, sizeof sub, "%d laps  \xb7  %d hoops", gC.laps, gC.nrings);
+        text_draw(sub, x + 22, y + 44, 17, ALIGN_LEFT, with_alpha(rgb(200, 214, 232), a), NO_OUTLINE);
     }
     if (g.leader_done && g.phase == PH_RACE && g.finished_count < g.n) hud_timer(20.0f - (g.race_t - g.leader_done_t));
     if (g.phase == PH_END) hud_banner(g.time_up ? "TIME UP" : "FINISH", g.end_t, rgb(30, 150, 210));

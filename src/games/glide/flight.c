@@ -857,7 +857,7 @@ static void stars_step(GlRacer* r, int i) {
             snprintf(t, sizeof t, "STAR %d / %d", __builtin_popcount(r->star_mask), gC.nstar);
             gl_pop(r, t, rgb(255, 214, 110), 0.95f);
         } else {
-            gl_pop(r, "STAR  \xb7  BOOST FULL", rgb(255, 214, 110), 0.95f);
+            gl_pop(r, "BOOST FULL", rgb(255, 214, 110), 0.95f);
         }
         fx_burst(FX_SPARK, st->pos, gl_fxn(18), 8.0f, rgb(255, 226, 150), 0.45f);
         if (audible(i)) {
