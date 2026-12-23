@@ -94,11 +94,12 @@ static void hook(uint32_t n, uint64_t last) {
 static const char* sfx_label(int id) { return id >= 0 && id < SFX_COUNT ? k_sfx_names[id] : "(ambience)"; }
 
 // init profile: engine stages report through g_aud_prof
-static char s_pf_name[64][8];
-static u64 s_pf_t[64];
+#define PF_MAX 160
+static char s_pf_name[PF_MAX][8];
+static u64 s_pf_t[PF_MAX];
 static int s_pf_n;
 static void prof(const char* stage) {
-    if (s_pf_n >= 64) return;
+    if (s_pf_n >= PF_MAX) return;
     strncpy(s_pf_name[s_pf_n], stage, 7);
     s_pf_t[s_pf_n++] = gettime();
 }

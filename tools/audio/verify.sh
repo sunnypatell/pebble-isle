@@ -8,12 +8,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 bash tools/audio/build_native.sh >/dev/null
-./build/audio/render.exe all | grep -E "^init|^music|^bench|host " || true
+log=build/audio/verify.log
+ok=0
+./build/audio/render.exe all >"$log" || ok=$?
+grep -E "^init|^music|^bench|^stress|host |FAIL" "$log" || true
+[ "$ok" = 0 ] || { echo "the native render failed, see $log"; exit "$ok"; }
 if [ "${1:-}" = "native" ]; then
     python tools/audio/analyze.py --clean
     exit 0
 fi
-bash tools/audio/build_wii.sh | grep -iE "warning|error" || true
+bash tools/audio/build_wii.sh >"$log" 2>&1 || ok=$?
+grep -iE "warning|error" "$log" || true
+[ "$ok" = 0 ] || exit "$ok"
 # dolphin starts a new dump file when asnd switches the dsp from 32 to 48 khz, so keep the
 # profile, take the big *dspdump1.wav ourselves, then drop the profile and sd image
 python tools/dtest.py build/audio/wii/audiotest.dol --name audio --audio-dump --keep-profile --timeout 420 \

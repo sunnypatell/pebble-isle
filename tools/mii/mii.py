@@ -262,7 +262,7 @@ def main():
     ap.add_argument("-o", "--out")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")   # a damaged name can hold half a character
     if a.selftest:
         sys.exit(selftest())
     if a.cmd == "decode":
