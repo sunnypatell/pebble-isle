@@ -164,7 +164,8 @@ void input_clear_edges(void) {
 int input_idle_frames(void) { return s_idle; }
 
 void input_rumble(int c, int frames) {
-    if (c < 0 || c >= MAX_PLAYERS || s_synth || !s_rumble_on) return;
+    // the library remembers a motor switched on while its remote is away, and starts it on reconnect
+    if (c < 0 || c >= MAX_PLAYERS || s_synth || !s_rumble_on || !g_pad[c].connected) return;
     if (frames > s_rumble[c]) {
         if (s_rumble[c] == 0) WPAD_Rumble(s_remote[c], 1);
         s_rumble[c] = frames;
