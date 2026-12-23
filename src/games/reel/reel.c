@@ -758,6 +758,12 @@ static bool update(void) {
     s_ann_t += DT;
     s_upd_frame = gfx_frame_count();
     for (int i = 0; i < g_nang; i++) watch_remote(i);
+    // a cast let go of in the pause menu is called off, not thrown
+    if (match_resumed())
+        for (int i = 0; i < g_nang; i++) {
+            Angler* A = &g_ang[i];
+            if (A->human && !A->autop && A->st == A_CHARGE && !(g_pad[A->pad].held & BTN_A)) A->st = A_READY, A->st_t = 0;
+        }
     scripts_update();
     bool live = g_phase == PH_PLAY;
     // hit-pause: a strike or a big landing holds the water still for a few frames
