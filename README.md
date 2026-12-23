@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/assets/hero.svg" alt="Pebble Isle: party games for Wii homebrew. A resort island with a lighthouse sits in a calm sea while a glider passes through a ring." width="860" />
+<img src="./docs/assets/hero.svg" alt="Pebble Isle: party games for Wii homebrew. A resort island with a lighthouse sits in a calm sea while a glider passes through a hoop." width="860" />
 
 <br/>
 
@@ -72,11 +72,11 @@ ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock 
 Captured from the game running in Dolphin, with the owner's own Peb as player one against CPU rivals.
 
 <table>
-<tr><td width="50%"><img src="./docs/assets/shots/paint.jpg" alt="Paint Panic: four players splat the plaza red, blue, yellow and green, with Sunny ahead on 28 percent."><br><sub><b>Paint Panic</b></sub></td><td width="50%"><img src="./docs/assets/shots/bumper.jpg" alt="Bumper Bay: four bumper tubes clash in the middle of a round pontoon on bright blue water."><br><sub><b>Bumper Bay</b></sub></td></tr>
-<tr><td width="50%"><img src="./docs/assets/shots/glide.jpg" alt="Sky Hoops: a hang glider lines up a golden ring above a wooden pier and open sea."><br><sub><b>Sky Hoops</b></sub></td><td width="50%"><img src="./docs/assets/shots/rapids.jpg" alt="River Run: four inflatable rafts race side by side down a gorge river."><br><sub><b>River Run</b></sub></td></tr>
-<tr><td width="50%"><img src="./docs/assets/shots/beat.jpg" alt="Bonfire Beat: four drummers ring a roaring bonfire at night while Sunny takes the solo."><br><sub><b>Bonfire Beat</b></sub></td><td width="50%"><img src="./docs/assets/shots/toss.jpg" alt="Tiki Toss: a golden-hour boardwalk gallery of tiki targets, with four players aiming at once."><br><sub><b>Tiki Toss</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/paint.jpg" alt="Paint Panic: four players splat the plaza red, blue, yellow and green, with Sunny in the lead on 31 percent."><br><sub><b>Paint Panic</b></sub></td><td width="50%"><img src="./docs/assets/shots/bumper.jpg" alt="Bumper Bay: Sunny and Rosa fight over the last of a crumbling pontoon, with two rivals already in the bright blue water."><br><sub><b>Bumper Bay</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/glide.jpg" alt="Sky Hoops: a hang glider flies through a golden hoop high above the sea, first on the final lap."><br><sub><b>Sky Hoops</b></sub></td><td width="50%"><img src="./docs/assets/shots/rapids.jpg" alt="River Run: four inflatable rafts race down a red rock canyon, with Sunny first through the gate."><br><sub><b>River Run</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/beat.jpg" alt="Bonfire Beat: four drummers ring a roaring bonfire at night while Sunny takes the solo."><br><sub><b>Bonfire Beat</b></sub></td><td width="50%"><img src="./docs/assets/shots/toss.jpg" alt="Tiki Toss: a golden jackpot tiki rises in the boardwalk gallery, with Sunny in the lead and four players aiming at once."><br><sub><b>Tiki Toss</b></sub></td></tr>
 <tr><td width="50%"><img src="./docs/assets/shots/puck.jpg" alt="Pier Puck: a two-on-two game on a lacquered table at the end of the pier, watched by a crowd."><br><sub><b>Pier Puck</b></sub></td><td width="50%"><img src="./docs/assets/shots/skiff.jpg" alt="Harbor Havoc: two motor skiffs duel with deck cannons inside a walled harbor at dusk."><br><sub><b>Harbor Havoc</b></sub></td></tr>
-<tr><td width="50%"><img src="./docs/assets/shots/bocce.jpg" alt="Beach Bocce: Sunny lines up an underarm throw on the sand at sunset, power meter charging."><br><sub><b>Beach Bocce</b></sub></td><td width="50%"><img src="./docs/assets/shots/reel.jpg" alt="Reel Deal: four anglers fish off the pier as a needle barracuda comes in for 509 points."><br><sub><b>Reel Deal</b></sub></td></tr>
+<tr><td width="50%"><img src="./docs/assets/shots/bocce.jpg" alt="Beach Bocce: Sunny throws underarm on the sand at sunset, with the power meter right on the mark."><br><sub><b>Beach Bocce</b></sub></td><td width="50%"><img src="./docs/assets/shots/reel.jpg" alt="Reel Deal: Sunny holds up a needle barracuda worth 703 points while three rivals fish on."><br><sub><b>Reel Deal</b></sub></td></tr>
 <tr><td width="50%"><img src="./docs/assets/shots/spot.jpg" alt="Spot On!: players search a plaza crowd of Pebs for the one whose expression is different."><br><sub><b>Spot On!</b></sub></td><td width="50%"><img src="./docs/assets/shots/studio.jpg" alt="Peb Studio: the editor with a new Peb named Sunny, the on-screen keyboard and the character preview."><br><sub><b>Peb Studio</b></sub></td></tr>
 </table>
 

@@ -7,10 +7,13 @@
   python tools/gallery.py --fresh reel paint   record these two again first
   python tools/gallery.py --sheet reel         a contact sheet with times, for choosing the moment
 
-the same seed plays the same match, so a moment stays put until the game itself changes.
+the same seed plays the same match, so a moment stays put until the game itself changes: then the
+digest differs and the cut says so. tools/clips.py takes its clips from the same recordings.
 """
 import argparse
 import io
+import re
+import shlex
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -19,23 +22,35 @@ from PIL import Image, ImageDraw, ImageEnhance
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "docs/assets/shots"
-FOUR = "mode=game players=4 humans=1 skill=1 seed=12 owner=1 music_mute=1"
+FOUR = "mode=game players=4 humans=1 owner=1 skill=1"
 TWO = FOUR.replace("players=4", "players=2")
+NO_DIGEST = "811c9dc5"                   # what a run of the menus logs
 
-# picture: (what to play, second to cut, title)
+# recording: (title, what to play, digest of the match the moments were chosen from, empty = not chosen yet)
+MATCHES = {
+    "paint": ("Paint Panic", f"{FOUR} game=paint seed=12", "c81ac9c9"),
+    "bumper": ("Bumper Bay", f"{FOUR} game=bumper seed=1 botskill=2", "5cf4c9dc"),
+    "glide": ("Sky Hoops", f"{FOUR} game=glide seed=12", "3428487d"),
+    "rapids": ("River Run", f"{FOUR} game=rapids seed=12 variant=9 bot_skill=2", "5d75c2ad"),
+    "beat": ("Bonfire Beat", f"{FOUR} game=beat seed=12 variant=3", "b22cefbe"),
+    "toss": ("Tiki Toss", f"{FOUR} game=toss seed=12 bot_skill=2", "3eeb2844"),
+    "puck": ("Pier Puck", f"{FOUR} game=puck seed=12 bot_skill=2", ""),
+    "skiff": ("Harbor Havoc", f"{TWO} game=skiff seed=12 bot_skill=2", ""),
+    "bocce": ("Beach Bocce", f"{TWO} game=bocce seed=12 variant=1 bot_skill=2", "edcd9541"),
+    "reel": ("Reel Deal", f"{FOUR} game=reel seed=12 variant=1 bot_skill=2", "16e11674"),
+    "spot": ("Spot On!", f"{FOUR} game=spot seed=12 bot_skill=2", ""),
+    "studio": ("Peb Studio", "mode=studio studio_demo=1", NO_DIGEST),
+    "credits": ("Credits", "mode=flow 'do1=scene:title go:credits scene:credits wait:2 aim:600,80 wait:0.3' "
+                "'do2=draw:645,212 draw:526,124 draw:674,124 draw:555,212 draw:600,80 wait:0.4' "
+                "'do3=click:credits.1 click:credits.2 click:credits.3 click:credits.4 click:credits.5' "
+                "'do4=click:credits.6 click:credits.7 click:credits.8 click:credits.9 click:credits.10' "
+                "'do5=hover:credits.sunny wait:13'", NO_DIGEST),
+}
+
+# picture: the second to cut
 SHOTS = {
-    "paint": (f"{FOUR} game=paint", 70.1, "Paint Panic"),
-    "bumper": (f"{FOUR} game=bumper", 66.6, "Bumper Bay"),
-    "glide": (f"{FOUR} game=glide", 69.0, "Sky Hoops"),
-    "rapids": (f"{FOUR} game=rapids variant=4", 14.1, "River Run"),
-    "beat": (f"{FOUR} game=beat variant=3", 54.0, "Bonfire Beat"),
-    "toss": (f"{FOUR} game=toss", 54.6, "Tiki Toss"),
-    "puck": (f"{FOUR} game=puck", 42.2, "Pier Puck"),
-    "skiff": (f"{TWO} game=skiff", 42.6, "Harbor Havoc"),
-    "bocce": (f"{TWO} game=bocce variant=1", 18.4, "Beach Bocce"),
-    "reel": (f"{FOUR} game=reel variant=1", 70.0, "Reel Deal"),
-    "spot": (f"{FOUR} game=spot", 94.6, "Spot On!"),
-    "studio": ("mode=studio studio_demo=1 music_mute=1", 41.0, "Peb Studio"),
+    "paint": 72.3, "bumper": 66.6, "glide": 68.8, "rapids": 15.45, "beat": 54.2, "toss": 57.2,
+    "puck": 42.2, "skiff": 35.2, "bocce": 43.9, "reel": 45.2, "spot": 94.6, "studio": 34.6,
 }
 
 
@@ -44,10 +59,22 @@ def footage(name):
 
 
 def record(name):
-    cmd = [sys.executable, str(ROOT / "tools/dtest.py"), str(ROOT / "build/pebble-isle.dol"), *SHOTS[name][0].split(),
+    cmd = [sys.executable, str(ROOT / "tools/dtest.py"), str(ROOT / "build/pebble-isle.dol"), *shlex.split(MATCHES[name][1]), "shots=0",
            "--video", "3", "--name", f"shot_{name}", "--timeout", "1500"]
     subprocess.run(cmd, cwd=ROOT, stdout=subprocess.DEVNULL)
-    print(f"recorded {name}" if footage(name).exists() else f"{name}: no video, see build/test/shot_{name}/log.txt")
+    print(f"recorded {name}" if footage(name).exists() else f"{name}: no video, see build/test/shot_{name}/log.txt", flush=True)
+
+
+def moved(name):
+    log = footage(name).with_name("log.txt").read_text(errors="replace")
+    got = re.search(r"digest=(\w+)", log)
+    if not got or got[1] != MATCHES[name][2]:
+        print(f"{name}: not the match its moments were chosen from (digest {got and got[1]}), choose them again with --sheet", flush=True)
+
+
+def seconds(path):
+    probe = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)]
+    return float(subprocess.run(probe, capture_output=True, text=True, check=True).stdout)
 
 
 def frame(name, at):
@@ -55,19 +82,21 @@ def frame(name, at):
     return Image.open(io.BytesIO(subprocess.run(cmd, capture_output=True, check=True).stdout)).convert("RGB")
 
 
-def cut(name):
-    _, at, title = SHOTS[name]
-    im = frame(name, at).resize((1280, 720), Image.LANCZOS)
-    im = ImageEnhance.Color(ImageEnhance.Contrast(im).enhance(1.03)).enhance(1.06)
+def credit(name):
     exif = Image.Exif()
-    exif[0x013B], exif[0x8298], exif[0x010E] = "Sunny Patel", "(c) 2026 Sunny Patel", f"Pebble Isle: {title}"
-    im.save(OUT / f"{name}.jpg", quality=88, optimize=True, exif=exif)
+    exif[0x013B], exif[0x8298], exif[0x010E] = "Sunny Patel", "(c) 2026 Sunny Patel", f"Pebble Isle: {MATCHES[name][0]}"
+    return exif
+
+
+def cut(name):
+    im = frame(name, SHOTS[name]).resize((1280, 720), Image.LANCZOS)
+    im = ImageEnhance.Color(ImageEnhance.Contrast(im).enhance(1.03)).enhance(1.06)
+    im.save(OUT / f"{name}.jpg", quality=88, optimize=True, exif=credit(name))
     print(f"docs/assets/shots/{name}.jpg")
 
 
-def sheet(name, every=4.0, cols=4):
-    probe = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(footage(name))]
-    n = int(float(subprocess.run(probe, capture_output=True, text=True, check=True).stdout) / every)
+def sheet(name, every, cols=4):
+    n = int(seconds(footage(name)) / every)
     im = Image.new("RGB", (cols * 640, (n + cols - 1) // cols * 360))
     with ThreadPoolExecutor(6) as ex:
         frames = list(ex.map(lambda i: frame(name, i * every).resize((640, 360), Image.LANCZOS), range(n)))
@@ -79,18 +108,25 @@ def sheet(name, every=4.0, cols=4):
     print(p)
 
 
-if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("names", nargs="*", metavar="picture", help=", ".join(SHOTS))
+def run(doc, table, cut, jobs=1):
+    ap = argparse.ArgumentParser(description=doc, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("names", nargs="*", metavar="name", help=", ".join(table))
     ap.add_argument("--fresh", action="store_true", help="record again even if there is footage")
-    ap.add_argument("--sheet", action="store_true", help="write a contact sheet instead of the pictures")
+    ap.add_argument("--sheet", action="store_true", help="write a contact sheet instead of cutting")
+    ap.add_argument("--every", type=float, default=4.0, metavar="S", help="seconds between the frames of a contact sheet")
     a = ap.parse_args()
-    unknown = set(a.names) - set(SHOTS)
+    unknown = set(a.names) - set(table)
     if unknown:
-        ap.error(f"no such picture: {', '.join(sorted(unknown))}")
-    names = a.names or list(SHOTS)
+        ap.error(f"no such name: {', '.join(sorted(unknown))}")
+    names = a.names or list(table)
     with ThreadPoolExecutor(2) as ex:
         list(ex.map(record, [n for n in names if a.fresh or not footage(n).exists()]))
+    names = [n for n in names if footage(n).exists()]
     for n in names:
-        if footage(n).exists():
-            (sheet if a.sheet else cut)(n)
+        moved(n)
+    with ThreadPoolExecutor(jobs) as ex:
+        list(ex.map((lambda n: sheet(n, a.every)) if a.sheet else cut, names))
+
+
+if __name__ == "__main__":
+    run(__doc__, SHOTS, cut)
