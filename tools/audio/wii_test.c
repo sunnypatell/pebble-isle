@@ -45,6 +45,8 @@ static void logf_(const char* fmt, ...) {
 
 // mem.c reports allocation failure through the game's test harness; this dol has its own log
 bool test_active(void) { return true; }
+int test_get_int(const char* key, int def) { return def; }
+bool storage_flush(void) { return true; }
 void test_log(const char* fmt, ...) {
     va_list ap;
     va_start(ap, fmt);
