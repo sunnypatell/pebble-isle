@@ -51,7 +51,7 @@ static int s_nfp;
 #define FCH 7
 typedef struct { f32 x, z, dx, dz, ph, run, k0, k1, h1, h2; } SurfPt;
 // each stretch of shore has its own vertices, the points of its far line (every third) first
-typedef struct { Mesh *m, *lo; WBox box; SurfPt* pt; f32* pos; u8* clr; int n, nlo, done; f32 fade; u32 tick; } FoamCell;
+typedef struct { Mesh *m, *lo; WBox box; SurfPt* pt; f32* pos; u8* clr; int n, nlo, done; f32 fade; u32 tick, seen, shared; } FoamCell;
 static FoamCell s_fc[FCH * FCH];
 #define FOAM_M 5.0f                   // metres of shore one foam tile covers
 #define FOAM_FAR 110.0f
@@ -950,16 +950,19 @@ static void move_chunk(SeaChunk* ch, int id, int lod) {
 static u16 s_foam_fence;
 
 static void move_foam(FoamCell* fc, int id, bool far, float fade, V3 eye) {
-    int n = far ? fc->nlo : fc->n, from = 0;
+    int n = far ? fc->nlo : fc->n;
+    bool again = fc->seen == s_tick;     // another view has drawn it this frame
+    fc->seen = s_tick;
+    if (again) fc->shared = s_tick;
     // the nearest view of the frame decides how strong it is
-    if (fc->tick == s_tick && fade <= fc->fade) from = fc->done;
-    // far lace can do with every other frame
-    if (from >= n || (far && s_tick - fc->tick == 1 && fc->done >= n && ((s_tick + id) & 1))) return;
-    if (fc->tick == s_tick && !from) gfx_fence_wait(s_foam_fence);   // an earlier view still draws these points
+    if (fc->tick == s_tick && fc->done >= n && fade <= fc->fade) return;
+    // far lace can do with every other frame, unless two views would take turns with it
+    if (far && s_tick - fc->tick == 1 && s_tick - fc->shared > 1 && fc->done >= n && ((s_tick + id) & 1)) return;
+    if (again) gfx_fence_wait(s_foam_fence);   // that view still draws these points
     GX_InvVtxCache();
     float t = g_wt * (1.0f / SURF_T), ka = fade * g_wp.sea_foam.a;
     t -= floorf(t);
-    for (int q = from; q < n; q++) {
+    for (int q = 0; q < n; q++) {
         const SurfPt* f = &fc->pt[q];
         f32* p = &fc->pos[q * FOAM_LINES * 6];
         u8* k = &fc->clr[q * FOAM_LINES * 8];
@@ -985,8 +988,8 @@ static void move_foam(FoamCell* fc, int id, bool far, float fade, V3 eye) {
         k[3] = k[7] = (u8)((a[1] + (b[1] - a[1]) * s) * f->k0 * ka);
         k[11] = k[15] = (u8)((a[2] + (b[2] - a[2]) * s) * f->k1 * ka);
     }
-    DCStoreRange(&fc->pos[from * FOAM_LINES * 6], (n - from) * FOAM_LINES * 24);
-    DCStoreRange(&fc->clr[from * FOAM_LINES * 8], (n - from) * FOAM_LINES * 8);
+    DCStoreRange(fc->pos, n * FOAM_LINES * 24);
+    DCStoreRange(fc->clr, n * FOAM_LINES * 8);
     fc->tick = s_tick;
     fc->done = n;
     fc->fade = fade;

@@ -670,6 +670,7 @@ void wk_draw(void) {
         // clouds low over the horizon thin out into the haze
         float elev = (p.y - eye.y) / maxf(v3_dist(p, eye), 1.0f);
         float fade = smoothstep(0.03f, 0.22f, elev) * (1.0f - 0.25f * smoothstep(250, 420, d));
+        fade *= smoothstep(330, 285, fabsf(c->p.x));   // gone before wk_update carries it to the other side
         if (fade < 0.02f) continue;
         cloud_sprites(p, s, c->v, g_wp.cloud_lit, g_wp.cloud_shadow, fade);
         Mesh fake = {0};
