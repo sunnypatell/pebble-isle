@@ -31,7 +31,7 @@
 #define GATE_PTS     4
 static const int PLACE_PTS[MAX_RAFTS] = {50, 35, 25, 15};
 
-enum { PH_INTRO, PH_COUNT, PH_RACE, PH_FINISH, PH_TALLY, PH_DONE };
+enum { PH_INTRO, PH_COUNT, PH_RACE, PH_FINISH, PH_TALLY };
 
 typedef struct {
     bool human, bot, autop;
@@ -966,9 +966,8 @@ static bool update(void) {
             g_time += DT;
             phys_step(DT);
             g_nev = 0;
-            if (s_pt >= TALLY_T) { s_phase = PH_DONE; s_pt = 0; }
+            if (s_pt >= TALLY_T) return true;
             break;
-        case PH_DONE: return true;
     }
     if (s_phase != PH_RACE) {
         // crews still bob and drift on the water before and after the race
