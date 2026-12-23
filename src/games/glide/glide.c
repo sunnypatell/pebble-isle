@@ -270,7 +270,7 @@ static void select_draw(void) {
     v->camera.zfar = 700;
     gl_draw_view(0);
     d2_begin();
-    d2_rect_grad(0, 0, UI_W, UI_H, rgba(8, 14, 28, 120), rgba(8, 14, 28, 190));
+    d2_rect_grad(0, 0, UI_W, UI_H, rgba(8, 14, 28, 200), rgba(8, 14, 28, 190));
     float sw = sel_width(), sx0 = UI_W * 0.5f - sw * 0.5f;
     bool compact = sel_compact();
     text_font(FONT_DISPLAY);
@@ -285,29 +285,43 @@ static void select_draw(void) {
         float lift = hov ? 3 : 0;
         y -= lift;
         d2_skew_shadow(x, y + 4, w, h, 10, 0, 8, rgba(0, 8, 24, 90));
-        d2_skew_rect_grad(x, y, w, h, 10, hov ? rgb(255, 255, 255) : rgba(244, 247, 251, open ? 236 : 120),
-                          hov ? rgb(226, 238, 250) : rgba(226, 232, 242, open ? 236 : 120));
+        d2_skew_rect_grad(x, y, w, h, 10, hov ? rgb(255, 255, 255) : open ? rgb(244, 247, 251) : rgb(186, 194, 208),
+                          hov ? rgb(226, 238, 250) : open ? rgb(226, 232, 242) : rgb(170, 180, 196));
         d2_skew_rect(x, y, 5, h, 10, ci == 0 ? rgb(41, 182, 236) : hov ? rgb(41, 182, 236) : rgba(30, 36, 50, open ? 200 : 80));
         char num[8];
         snprintf(num, sizeof num, ci == 0 ? "GP" : "%d", ci);
         text_font(FONT_DISPLAY);
-        text_draw(num, x + (compact ? 26 : 30), y + h * 0.5f, compact ? 26 : 30, ALIGN_CENTER, open ? rgb(30, 36, 50) : rgba(30, 36, 50, 110), NO_OUTLINE);
+        text_draw(num, x + (compact ? 26 : 30), y + h * 0.5f, compact ? 26 : 30, ALIGN_CENTER, open ? rgb(30, 36, 50) : rgba(30, 36, 50, 150), NO_OUTLINE);
         text_font(FONT_UI);
-        char best[24] = "-";
-        if (s_save.best[ci] > 0) gl_format_time(best, sizeof best, s_save.best[ci]);
-        if (compact) {
-            text_draw(open ? best : "Locked", x + 50, y + h * 0.5f, 13, ALIGN_LEFT, rgba(90, 104, 126, open ? 255 : 120), NO_OUTLINE);
+        char best[24] = "No time yet";
+        bool timed = s_save.best[ci] > 0;
+        if (timed) gl_format_time(best, sizeof best, s_save.best[ci]);
+        GXColor note = rgba(74, 88, 110, open ? 255 : 170);
+        float ms = compact ? 18 : 22, mx = x + w - (compact ? 13 : 14), my = y + h * 0.5f + 6;
+        if (compact && open && !timed) {   // too narrow for one line
+            text_draw("No time", x + 48, y + h * 0.5f - 7, 13, ALIGN_LEFT, note, NO_OUTLINE);
+            text_draw("yet", x + 48, y + h * 0.5f + 7, 13, ALIGN_LEFT, note, NO_OUTLINE);
+        } else if (compact) {
+            text_draw(open ? best : "Locked", x + 48, y + h * 0.5f, 13, ALIGN_LEFT, note, NO_OUTLINE);
         } else {
             const char* name = ci == 0 ? "Grand Prix" : STAGES[ci - 1].name;
-            text_draw(name, x + 56, y + 24, 15, ALIGN_LEFT, open ? rgb(30, 36, 50) : rgba(30, 36, 50, 110), NO_OUTLINE);
-            text_draw(open ? best : "Locked", x + 56, y + 46, 13, ALIGN_LEFT, rgba(90, 104, 126, open ? 255 : 120), NO_OUTLINE);
+            float room = mx - ms * 0.5f - 6 - (x + 53);
+            text_draw(name, x + 53, y + 24, minf(15, 15 * room / text_width(name, 15)), ALIGN_LEFT, open ? rgb(30, 36, 50) : rgba(30, 36, 50, 150), NO_OUTLINE);
+            text_draw(open ? best : "Locked", x + 53, y + 46, 13, ALIGN_LEFT, note, NO_OUTLINE);
         }
-        progress_draw_medal((Medal)s_save.medal[ci], x + w - (compact ? 13 : 16), y + h * 0.5f + 6, compact ? 18 : 22, g.sel_t + ci * 0.3f);
+        if (s_save.medal[ci] != MEDAL_NONE) {
+            progress_draw_medal((Medal)s_save.medal[ci], mx, my, ms, g.sel_t + ci * 0.3f);
+        } else {
+            // an empty slot pressed into the plate: dark lip above, light one below
+            d2_circle(mx, my + 1, ms * 0.5f, rgb(255, 255, 255));
+            d2_circle(mx, my, ms * 0.5f, rgb(128, 142, 164));
+            d2_circle(mx, my + 1, ms * 0.42f, rgb(178, 190, 208));
+        }
     }
     // detail strip for the hovered stage
     int ci = g.sel_hover >= 0 ? g.sel_hover : 1;
     float sh = compact ? 54 : 38, y = UI_H - UI_SAFE_Y - sh - 4, sy = y + (compact ? 35 : 19);
-    d2_skew_rect(sx0, y, sw - 12, sh, 12, rgba(14, 20, 34, 210));
+    d2_skew_rect(sx0, y, sw - 12, sh, 12, rgb(14, 20, 34));
     d2_skew_rect(sx0, y, 6, sh, 12, rgb(41, 182, 236));
     char gp[48];
     snprintf(gp, sizeof gp, "The full race against the clock, %d laps.", gC.laps);
@@ -325,10 +339,14 @@ static void select_draw(void) {
         const GlStage* st = ci > 0 ? &STAGES[ci - 1] : NULL;
         int laps = st && st->laps ? st->laps : gC.laps;
         float gold = laps * gC.lap_len / (st ? st->pace[2] : GP_PACE[2]);
-        char gb[16], bb[16] = "-", line[64];
+        char gb[16], bb[16], line[64];
         gl_format_time(gb, sizeof gb, gold);
-        if (s_save.best[ci] > 0) gl_format_time(bb, sizeof bb, s_save.best[ci]);
-        snprintf(line, sizeof line, "Gold %s     Best %s", gb, bb);
+        if (s_save.best[ci] > 0) {
+            gl_format_time(bb, sizeof bb, s_save.best[ci]);
+            snprintf(line, sizeof line, "Gold %s     Best %s", gb, bb);
+        } else {
+            snprintf(line, sizeof line, "Gold %s", gb);
+        }
         text_font(FONT_DISPLAY);
         text_draw(line, sx0 + sw - 14, y + (compact ? 16 : 19), 18, ALIGN_RIGHT, rgb(255, 214, 110), NO_OUTLINE);
         text_font(FONT_UI);
@@ -767,7 +785,7 @@ static void shutdown(void) {
 // records are 600000 minus the finish in ms, so the medal screens print them back as a time
 static void format_score(int score, char* out, int n) {
     int ms = 600000 - score;
-    if (score <= 0 || ms < 0) { snprintf(out, n, "-"); return; }
+    if (score <= 0 || ms < 0) { snprintf(out, n, "No time yet"); return; }
     int ds = (ms + 50) / 100;
     snprintf(out, n, "%d:%02d.%d", ds / 600, (ds / 10) % 60, ds % 10);
 }
