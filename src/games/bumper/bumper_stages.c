@@ -14,7 +14,7 @@ const BbStage BB_STAGES[] = {
     {"Hold the Line",     "A turtle braces. Shake to spin through it.",    1, {T, T, T}, {0, 0, 0}, SHAPE_SMALL,   13, 0, 0, 24},
     {"Rebound",           "Balls drop in all around. Use the bounce.",     2, {S, B, B}, {0, 0, 0}, SHAPE_FULL,     8, 6, 0, 24},
     {"Swell",             "Waves roll in. Stay on the side they hit.",     2, {B, S, B}, {1, 0, 0}, SHAPE_FULL,     7, 0, 7, 24},
-    {"The Ring",          "No middle to hide in.",                         3, {B, T, S}, {0, 0, 0}, SHAPE_RING,     8, 0, 0, 24},
+    {"The Ring",          "No middle to hide in.",                         2, {B, S, T}, {0, 0, 0}, SHAPE_RING,     8, 0, 0, 24},
     {"Bruisers",          "Three bullies. Brace on the hit to counter.",   3, {B, B, B}, {1, 0, 0}, SHAPE_FULL,     7, 0, 0, 24},
     {"Crumble",           "The raft is already breaking up.",              2, {S, T, S}, {1, 1, 1}, SHAPE_SMALL,     2, 0, 0, 24},
     {"Crescent",          "Half a raft and two sharks.",                   2, {S, S, S}, {1, 1, 1}, SHAPE_CRESCENT, 7, 0, 0, 24},

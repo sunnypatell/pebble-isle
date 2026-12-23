@@ -145,6 +145,27 @@ static int pick_target(int i) {
     return best;
 }
 
+// where to settle after a dash: the middle, or further along the deck on a raft that has none
+static V3 footing(const BbPlayer* p) {
+    if (bb_supported_safe(0, 0)) return v3(0, BB_DECK_Y, 0);
+    V3 at = v3_add(p->pos, v3_scale(p->edge_away, 1.5f));
+    return v3(at.x, BB_DECK_Y, at.z);
+}
+
+// a raft without a middle: stay on this side of the hole, or walk round it
+static bool hole_between(V3 a, V3 b) {
+    V3 d = flat(v3_sub(b, a));
+    V3 near = v3_add(a, v3_scale(d, saturate(-v3_dot(a, d) / maxf(v3_dot(d, d), 1e-3f))));
+    return !bb_supported_safe(0, 0) && !bb_supported_safe(near.x, near.z);
+}
+
+static V3 way_round(V3 from, V3 to) {
+    if (!hole_between(from, to)) return to;
+    float a = atan2f(from.z, from.x), r = maxf(v3_len(flat(from)), v3_len(flat(to)));
+    a += clampf(wrap_pi(atan2f(to.z, to.x) - a), -0.6f, 0.6f);
+    return v3(cosf(a) * r, BB_DECK_Y, sinf(a) * r);
+}
+
 static bool dash_is_safe(BbPlayer* p, V3 dir, float charge, int target) {
     float L = 1.0f + 3.8f * charge;
     V3 end = v3_add(p->pos, v3_scale(dir, L));
@@ -236,6 +257,10 @@ static void lineup(int i, const Skill* k, BbInput* out) {
     float ang = acosf(clampf(v3_dot(dir, push), -1, 1));
     bool aligned = ang < k->lineup_tol;
     bool close = d < 2.3f || (vulnerable(o) && d < 3.5f);
+    if (hole_between(p->pos, o->pos)) {
+        b->aim_want = o->pos;
+        return;
+    }
     if ((aligned && d < 5.2f) || close || (k->lineup_tol > 1.5f && d < 4.2f)) {
         begin_charge(i, k, d, out);
         b->aim_want = o->pos;
@@ -244,7 +269,7 @@ static void lineup(int i, const Skill* k, BbInput* out) {
     // get behind the target, relative to the edge we want to push it toward
     V3 origin = v3_sub(o->pos, v3_scale(push, 2.6f));
     if (!bb_supported_safe(origin.x, origin.z) || bb_edge_dist(origin, NULL) < k->margin + 0.4f)
-        origin = v3_lerp(origin, v3(0, BB_DECK_Y, 0), 0.6f);
+        origin = v3_lerp(origin, footing(p), 0.6f);
     V3 to_origin = flat(v3_sub(origin, p->pos));
     if (v3_len(to_origin) > 1.0f && v3_dot(v3_norm(to_origin), dir) > 0.6f && d < v3_len(to_origin)) {
         V3 perp = v3(-dir.z, 0, dir.x);
@@ -258,7 +283,7 @@ static void charge(int i, const Skill* k, BbInput* out) {
     Brain* b = &s_br[i];
     BbPlayer* p = &bb.pl[i];
     if (b->target < 0 || bb.pl[b->target].state != PS_DECK) {
-        b->aim_want = v3(0, BB_DECK_Y, 0);
+        b->aim_want = footing(p);
         out->a = p->charging && p->charge < 0.3f;
         if (!p->charging) b->mode = AI_ROAM;
         return;
@@ -298,7 +323,7 @@ static void charge(int i, const Skill* k, BbInput* out) {
         b->mode = AI_ROAM;
         b->mode_t = 0;
         b->roam_t = 0.45f + 0.7f * (1 - w->aggro) + rng_range(&bb.rng, 0, 0.3f);
-        b->roam_goal = v3_scale(flat(p->pos), 0.25f);
+        b->roam_goal = v3_lerp(footing(p), p->pos, 0.25f);
         b->roam_goal.y = BB_DECK_Y;
         b->think = b->roam_t;
     }
@@ -454,6 +479,7 @@ void bb_ai_think(int i, float dt, BbInput* out) {
     }
     if (bb_pacifist) out->a = out->b = out->shake = false;
 
+    if (!p->charging) b->aim_want = way_round(p->pos, b->aim_want);
     float rate = bb.setup.human[i] ? 60.0f : k->ptr_rate;
     b->aim.x = approach(b->aim.x, b->aim_want.x, rate);
     b->aim.z = approach(b->aim.z, b->aim_want.z, rate);
