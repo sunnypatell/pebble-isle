@@ -526,10 +526,10 @@ static int s_hit(float* o, float sr) {
         if (ph >= 1) ph -= 1;
         float body = dsp_sin(ph) * dsp_exp(-t / 0.1f);
         body = tanhf(2.0f * body) / tanhf(2.0f);
-        o[i] = body + bq_run(&bp, dsp_noise(&s)) * dsp_exp(-t / 0.025f) * 1.2f;
+        o[i] = body * 0.8f + bq_run(&bp, dsp_noise(&s)) * dsp_exp(-t / 0.03f) * 2.8f;
     }
     // crisp "thwack" on top
-    add_noise(o, n, sr, 0.0f, 0.9f, 0.0003f, 0.0035f, 2600.0f * VARF(0.08f), 1.1f, 0, SEED(0x418));
+    add_noise(o, n, sr, 0.0f, 1.5f, 0.0003f, 0.006f, 2600.0f * VARF(0.08f), 1.1f, 0, SEED(0x418));
     return n;
 }
 
@@ -1414,14 +1414,15 @@ static int s_cannon(float* o, float sr) {
         ph += f / sr;
         if (ph >= 1) ph -= 1;
         float body = dsp_sin(ph) * dsp_exp(-t / 0.22f) * 1.4f;
-        body = tanhf(1.8f * body) / tanhf(1.8f);
+        body = tanhf(3.0f * body) * 0.7f;
         float nz = dsp_noise(&s);
-        float blast = bq_run(&lp, nz) * dsp_exp(-t / 0.06f) * 1.6f;
+        float blast = bq_run(&lp, nz) * dsp_exp(-t / 0.08f) * 3.4f;
         // the rumble rolling back off the harbour walls
         float rum = bq_run(&rl, nz) * (1.0f - dsp_exp(-t / 0.05f)) * dsp_exp(-t / 0.35f) * 2.2f;
         o[i] = body + blast + rum;
     }
-    add_noise(o, n, sr, 0.0f, 0.7f, 0.0002f, 0.004f, 1800.0f * VARF(0.1f), 0.9f, 0, SEED(0x7002));
+    // the crack is what a small speaker gets to hear of it
+    add_noise(o, n, sr, 0.0f, 3.0f, 0.0002f, 0.035f, 1500.0f * VARF(0.1f), 0.6f, 0, SEED(0x7002));
     dsp_room(o, n, sr, 1.6f, 0.25f);
     dsp_fade(o, n, 0, (int)(0.15f * sr));
     return n;
@@ -1454,10 +1455,10 @@ static int s_splinter(float* o, float sr) {
     }
     const float f[4] = {210.0f * VARF(0.08f), 540.0f * VARF(0.08f), 1180.0f, 2600.0f};
     const float q[4] = {5.0f, 7.0f, 8.0f, 6.0f};
-    const float g[4] = {1.0f, 0.8f, 0.55f, 0.35f};
+    const float g[4] = {0.6f, 0.9f, 0.9f, 0.6f};
     resonate(o, s_ex, n, sr, f, q, g, 4);
     // the dull thud of the plank behind it
-    add_chirp(o, n, sr, 0.0f, 0.12f, 140.0f, 70.0f, 0.5f, 0.001f, 0.04f, 0.2f);
+    add_chirp(o, n, sr, 0.0f, 0.12f, 140.0f, 70.0f, 0.2f, 0.001f, 0.04f, 0.2f);
     dsp_fade(o, n, 0, (int)(0.1f * sr));
     return n;
 }
@@ -1619,7 +1620,7 @@ static int s_clack(float* o, float sr) {
 
 static int s_rail_ting(float* o, float sr) {
     int n = (int)(0.5f * sr);
-    float f0 = s_var ? 1380.0f : 1190.0f;
+    const float f0 = 1174.66f;
     add_bell(o, n, sr, 0.0f, f0, 0.5f, 0.18f, 0.6f);
     add_bell(o, n, sr, 0.0f, f0 * 2.76f, 0.3f, 0.1f, 0.4f);
     add_bell(o, n, sr, 0.0f, f0 * 0.53f, 0.25f, 0.12f, 0.3f);   // the post's heavier body
@@ -2120,7 +2121,7 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [SFX_POP]        = {s_pop,        32000, 0.388f, 0.08f, 0,     4, 0, 3, 0.05f},
     [SFX_SPLAT]      = {s_splat,      24000, 0.719f, 0.08f, 0,     4, 0, 3, 0.05f},
     [SFX_THROW]      = {s_throw,      24000, 0.243f, 0.05f, 0,     4, 0, 3, 0.05f},
-    [SFX_HIT]        = {s_hit,        32000, 0.585f, 0.06f, 0,     4, 0, 3, 0.04f},
+    [SFX_HIT]        = {s_hit,        32000, 0.750f, 0.06f, 0,     4, 0, 3, 0.04f},
     [SFX_BOING]      = {s_boing,      32000, 0.441f, 0.08f, 0,     3, 0, 2, 0.03f},
     [SFX_SPLASH]     = {s_splash,     24000, 0.480f, 0.12f, 0,     3, 0, 3, 0.05f},
     [SFX_DASH]       = {s_dash,       32000, 0.484f, 0.05f, 0,     4, 0, 2, 0.04f},
@@ -2163,18 +2164,18 @@ static const SfxDef k_defs[AUD_SFX_TOTAL] = {
     [AMBX_CREAK]       = {s_creak,        16000, 0.544f, 0.10f, 0,     2, 0, 2, 0.06f},
     [AMBX_CLINK]       = {s_clink,        24000, 0.338f, 0.10f, 0,     3, 0, 2, 0.05f},
     [AMBX_KNOCK]       = {s_knock,        16000, 0.831f, 0.08f, 0,     2, 0, 2, 0.06f},
-    [SFX_CANNON]       = {s_cannon,       16000, 0.443f, 0.12f, 0.20f, 2, 0, 2, 0.04f},
+    [SFX_CANNON]       = {s_cannon,       16000, 0.686f, 0.12f, 0.20f, 2, 0, 2, 0.04f},
     [SFX_SKIP]         = {s_skip,         24000, 0.243f, 0.10f, 0,     3, 0, 3, 0.08f},
-    [SFX_SPLINTER]     = {s_splinter,     24000, 0.532f, 0.12f, 0.08f, 2, 0, 2, 0.06f},
+    [SFX_SPLINTER]     = {s_splinter,     24000, 0.814f, 0.12f, 0.08f, 2, 0, 2, 0.06f},
     [SFX_HULL_SCRAPE]  = {s_hull_scrape,  16000, 0.120f, 0.10f, 0,     2, 0, 2, 0.06f},
     [SFX_STONE_CLANK]  = {s_stone_clank,  24000, 0.454f, 0.12f, 0,     3, 0, 2, 0.06f},
     [SFX_MINE_BLAST]   = {s_mine_blast,   16000, 0.282f, 0.10f, 0.25f, 2, 0, 1, 0.05f},
-    [SFX_ARM_BEEP]     = {s_arm_beep,     24000, 0.075f, 0.04f, 0,     2, 0, 1, 0.00f},
+    [SFX_ARM_BEEP]     = {s_arm_beep,     24000, 0.133f, 0.04f, 0,     2, 0, 1, 0.00f},
     [SFX_MOTOR_LOOP]   = {s_motor_loop,   16000, 0.173f, 0.02f, 0,     4, 1, 1, 0.00f},
     [SFX_STING]        = {s_sting,        22050, 0.163f, 0.10f, 0,     1, 0, 1, 0.00f},
-    [SFX_CLACK]        = {s_clack,        24000, 0.599f, 0.08f, 0,     4, 0, 3, 0.06f},
-    [SFX_RAIL_TING]    = {s_rail_ting,    24000, 0.139f, 0.12f, 0,     3, 0, 2, 0.04f},
-    [SFX_GOAL_HORN]    = {s_goal_horn,    16000, 0.217f, 0.15f, 0.35f, 1, 0, 1, 0.00f},
+    [SFX_CLACK]        = {s_clack,        24000, 0.846f, 0.08f, 0,     4, 0, 3, 0.06f},
+    [SFX_RAIL_TING]    = {s_rail_ting,    24000, 0.156f, 0.12f, 0,     3, 0, 1, 0.00f},
+    [SFX_GOAL_HORN]    = {s_goal_horn,    16000, 0.273f, 0.15f, 0.35f, 1, 0, 1, 0.00f},
     [SFX_THUNK]        = {s_thunk,        16000, 0.207f, 0.06f, 0,     2, 0, 2, 0.05f},
     [SFX_PLANT]        = {s_plant,        24000, 0.351f, 0.05f, 0,     3, 0, 2, 0.06f},
     [SFX_LUNGE]        = {s_lunge,        24000, 0.100f, 0.06f, 0,     3, 0, 2, 0.08f},
@@ -2216,6 +2217,7 @@ static const struct { uint8_t id, tune, root; uint16_t notes; } k_tuned[] = {
     {SFX_COMBO, TUNE_CHORD, PC_E, PC(PC_E) | PC(PC_G) | PC(PC_B)},
     {SFX_RING, TUNE_CHORD, PC_E, PC(PC_E) | PC(PC_B)},
     {SFX_GATE_CHIME, TUNE_CHORD, PC_CS, PC(PC_CS) | PC(PC_E)},
+    {SFX_RAIL_TING, TUNE_CHORD, PC_D, PC(PC_D)},
     {SFX_UI_TOAST, TUNE_CHORD, PC_C, PC(PC_C) | PC(PC_G)},
 };
 
