@@ -7,7 +7,8 @@
 
 // autotest: when sd:/pebble/autotest.txt exists the game plays itself from the
 // key=value script in it, saves screenshots + a log to sd:/pebble/test/ and powers
-// off. tools/dtest.py drives this inside dolphin.
+// off. it loads and saves in that folder too, so the player's own progress is safe from it.
+// tools/dtest.py drives this inside dolphin.
 //
 // common keys: mode=flow|game|menu|studio|world|gallery  game=<id>  seed=<n>
 //              max_frames=<n>  shot_every=<frames>  players=<n>  humans=<n>

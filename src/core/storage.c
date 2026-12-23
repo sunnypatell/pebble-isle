@@ -85,11 +85,12 @@ bool storage_open(void) {
 
 bool storage_retry(void) { return !s_mounted && storage_open(); }
 
-static void storage_path(char* out, int size, const char* name) { snprintf(out, size, "%s/%.60s", s_root, name); }
+// a scripted run keeps its files in test/, next to its log, and never touches the player's own
+static void storage_path(char* out, int size, const char* name) {
+    snprintf(out, size, "%s/%s%.60s", s_root, test_active() ? "test/" : "", name);
+}
 
-static int read_file(const char* name, void* buf, int max) {
-    char path[96];
-    storage_path(path, sizeof path, name);
+static int read_file(const char* path, void* buf, int max) {
     FILE* f = fopen(path, "rb");
     if (!f) return 0;
     int n = fread(buf, 1, max, f);
@@ -158,7 +159,9 @@ static bool deliver(const Job* j) {
     mkdir(s_root, 0777);
     // a different card has someone else's progress on it: leave that alone
     static u8 there[STORAGE_MAX];
-    int n = read_file(j->name, there, j->len);
+    char path[96];
+    storage_path(path, sizeof path, j->name);
+    int n = read_file(path, there, j->len);
     u32 h = hash_of(there, n);
     if (n > 0 && h != j->known && h != hash_of(j->data, j->len)) return false;
     return replace_file(j);
@@ -213,10 +216,19 @@ bool storage_flush(void) {
 
 int storage_read(const char* name, void* buf, int max) {
     if (!s_mounted || !storage_flush()) return 0;
-    int n = read_file(name, buf, max);
+    char path[96];
+    storage_path(path, sizeof path, name);
+    int n = read_file(path, buf, max);
     Job* j = max <= STORAGE_MAX ? job_for(name) : NULL;
     if (j) j->known = hash_of(buf, n);
     return n;
+}
+
+int storage_read_given(const char* name, void* buf, int max) {
+    if (!s_mounted || !storage_flush()) return 0;
+    char path[96];
+    snprintf(path, sizeof path, "%s/%.60s", s_root, name);
+    return read_file(path, buf, max);
 }
 
 bool storage_write_safe(const char* name, const char* backup, const void* buf, int len) {

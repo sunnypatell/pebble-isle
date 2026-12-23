@@ -59,6 +59,10 @@ Without any storage the game still runs; progress is simply not kept, and the me
 A card that is full, locked or pulled out is noticed too, and put to use again once it is back. A
 card that already holds somebody else's progress is left alone.
 
+One file switches the game into its test mode: with `pebble/autotest.txt` on the card it plays itself
+and turns the console off at the end. It loads and saves in `pebble/test/` while it does, so nobody's
+progress is touched. Delete the file to play.
+
 ## Controllers
 
 A Wii Remote is all the game needs: pointer, A, B and the D-pad. A Wii Remote Plus works the same

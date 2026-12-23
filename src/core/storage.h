@@ -14,6 +14,7 @@ bool storage_retry(void);             // one more look for a card or drive that 
 bool storage_mounted(void);           // there is a card, whatever became of the last write
 bool storage_busy(void);              // a write is still on its way
 int  storage_read(const char* name, void* buf, int max);   // bytes read; waits for pending writes
+int  storage_read_given(const char* name, void* buf, int max);   // a file the player put there, never one of ours
 bool storage_write(const char* name, const void* buf, int len);   // false: nothing to write to
 void storage_remove(const char* name);
 // replaces `name` only once the new data is fully on the card; the previous file becomes `backup`
