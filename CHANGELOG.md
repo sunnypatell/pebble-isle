@@ -17,6 +17,9 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - peb studio: importing your miis, starting from one of the island's guests and deleting a peb can be reached from the
   menu, the import list pages through every mii instead of the first twelve, and all 13 outfits can be picked
 - when a remote drops out the others can play on with a cpu in that seat, and a spare remote can take it over
+- options for more eyes and hands: player colors for protanopia, deuteranopia and tritanopia, shown live as you pick
+  them, and a steady camera without shake, roll or zoom rushes
+- the d-pad sets off a splash burst or a spin bump like a shake does, and holding [A] keeps a raft paddling
 - a new player can join between two games: a remote without a seat takes over a cpu with [A], and keeps its character
   and its party points
 - a party of six games, between three and all eleven, with the playing time next to the choice
@@ -33,6 +36,10 @@ close, on both widescreen and 4:3 sets, and everything that did not hold up was 
 - menus: one grid, one text size per row, titles that are sharp at any size, and [A] only ever acts on what is lit. every
   game's card stands at its own place on the island and in its own light, and screens hand over behind an angled panel
 - results: the podium fills its side of the picture, with islanders around it who cheer for a player and clap for a cpu
+- the four player colors differ in lightness as well as hue, light ones carry dark letters, and each player's paint has
+  its own faint grain
+- small text grew to a size that can be read from a sofa, tips stay up long enough to finish, and warnings pulse slowly
+  instead of flickering
 - medals are struck metal on ribbons, and every solo ladder words its result the same way
 - party: the last game counts double, the standings show game wins and say who took the lead, and the champion stays a
   secret until the ceremony, which has a new podium with a cup and can be hurried along

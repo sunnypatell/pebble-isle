@@ -69,9 +69,10 @@ progress is touched. Delete the file to play.
 
 A Wii Remote is all the game needs: pointer, A, B and the D-pad. A Wii Remote Plus works the same
 way. A Nunchuk is optional: in Harbor Havoc its stick steers and Z drops a mine. Motion gestures are
-always a second way to do something the pointer and buttons can also do. A remote that drops
-mid-match pauses the game with a reconnect prompt, and a spare one can take over its seat. One that
-was never calibrated reads as being at rest instead of sending the game impossible values.
+always a second way to do something the pointer and buttons can also do: a shake has the D-pad beside
+it, the underarm throw in Beach Bocce has the meter. A remote that drops mid-match pauses the game
+with a reconnect prompt, and a spare one can take over its seat. One that was never calibrated reads
+as being at rest instead of sending the game impossible values.
 
 The pointer is steadied by speed: it rests when the hand does and keeps up when it moves. It holds its
 place through moments when the remote can't see the sensor bar, and during a shake.

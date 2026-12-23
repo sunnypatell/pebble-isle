@@ -16,7 +16,7 @@ Whoever owns the most floor when the clock runs out wins.
 
 <img src="./assets/clips/paint.webp" alt="Four players paint a plaza in red, blue, yellow and green. Sunny, in red, runs a loop along the bottom edge and takes the lead." width="720" height="405">
 
-Point at the plaza to run and paint. **A** lobs a paint bomb, **B** dashes through rivals to steal, and a shake or **1** sets off a Splash Burst when it is charged.
+Point at the plaza to run and paint. **A** lobs a paint bomb, **B** dashes through rivals to steal, and a shake or the D-pad sets off a Splash Burst when it is charged.
 
 [Paint Panic, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/paint.mp4)
 
@@ -26,7 +26,7 @@ Sumo on the water, on a raft that comes apart as you fight.
 
 <img src="./assets/clips/bumper.webp" alt="Sudden death on a shrinking raft. Rosa and Aiko go over the edge together, and Sunny is the last one dry and wins." width="720" height="405">
 
-Point to steer. Hold **A** to charge and release to dash, press **B** to brace, and shake or press **1** for a spin bump.
+Point to steer. Hold **A** to charge and release to dash, press **B** to brace, and shake or press the D-pad for a spin bump.
 
 [Bumper Bay, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/bumper.mp4)
 
@@ -46,7 +46,7 @@ Four rafts race down the gorge and take the gates on the way.
 
 <img src="./assets/clips/rapids.webp" alt="Four rafts run down a red rock canyon between the walls. Sunny, in the red raft, is first through the gates." width="720" height="405">
 
-Point where the raft should head and stroke with **A** in a steady rhythm. **B** back-paddles for tight turns. Or hold the remote flat and tilt it to steer.
+Point where the raft should head and stroke with **A** in a steady rhythm, or hold it for an easy pace. **B** back-paddles for tight turns. Or hold the remote flat and tilt it to steer.
 
 [River Run, longer and with sound (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/rapids.mp4)
 

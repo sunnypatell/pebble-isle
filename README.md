@@ -105,6 +105,8 @@ ladder** of handcrafted stages. Bronze, silver, gold and platinum medals unlock 
   crowd that gathers around your game to cheer, gasp and applaud. Your own Miis walk the island too.
 - **Made for the couch.** A pointer that rests when your hand does, A/B controls that also work with Dolphin's
   default mouse mapping, 16:9 and 4:3, 480p, and labels that never overlap when characters bunch up.
+- **For more eyes and hands.** Player colors tuned for protanopia, deuteranopia and tritanopia, player numbers on
+  pointers, tags and scores, a camera that can hold still, and buttons for everything that asks for a shake.
 - **Lit like a real place.** Characters and props throw their true outline onto the ground along the sun
   ray, glossy materials catch a sun-colored highlight, and bright sky, water and firelight glow, all
   within the console's fixed-function pipeline.
@@ -142,7 +144,7 @@ backend with a high internal resolution.
 | Aim, steer, pick | Pointer | Mouse |
 | Main action | A | Left click |
 | Secondary action, back in menus | B | Right click |
-| Special move | Shake | Middle click |
+| Special move | Shake or D-pad | Middle click |
 | Pause | + or HOME | E or Enter |
 | Quit, from the title or the main menu | HOME | Enter |
 | Menu navigation, skiff steering, bocce shot | D-pad | Arrow keys |

@@ -5,8 +5,12 @@ Eleven pointer party games on one sunny island, for one to four players, written
 The same eleven games, finished.
 
 - **A new look from end to end.** Characters, sea, sky, trees and buildings were rebuilt, by day, at sunset and at night.
+- **Better parties.** Six games is the new length, the last one counts double, and nobody knows the champion before the ceremony. Whoever turns up late takes over a CPU between two games.
 - **Fairer matches.** Every CPU rival has a style that can win, no seat has an edge, and close finishes go to the right player.
 - **Better solo runs.** The ladders climb steadily, the card shows what the next medal takes, and leaving early keeps every stage you cleared.
+- **Music that plays along.** Songs count you in, tighten when a match does and end on their own last chord.
+- **Easier to hold.** The pointer rests when your hand does, one shake counts once, and the drums learn how late your TV is.
+- **Options for more eyes and hands.** Player colors for protanopia, deuteranopia and tritanopia, a steady camera, bigger text, and buttons for everything that needed a shake or fast tapping.
 - **All your Miis.** A Mii database copied from a console imports now (1.0.0 turned it away), and Peb Studio lists everyone in it.
 - **A dead battery no longer stops the party.** A CPU can hold the seat until that remote, or a spare one, is back.
 - **A credits page.** The end of the pier at night, with five secrets to find.
