@@ -32,6 +32,7 @@ static float s_wipe_t = -1;
 static bool s_awarded, s_ladder_won, s_ladder_over, s_over;
 static float s_confetti_t;
 static int s_start_stage;
+static float s_auto_t[MAX_PLAYERS];    // seconds of play a cpu has covered for each remote
 
 // fun metrics
 static int s_winner_seq[32];
@@ -245,6 +246,7 @@ static void init(const MatchSetup* setup) {
     s_play_shots = 0;
     s_fz_logged = false;
     s_wipe_t = -1;
+    memset(s_auto_t, 0, sizeof s_auto_t);
     memset(s_shot_wait, 0, sizeof s_shot_wait);
     memset(s_shot_done, 0, sizeof s_shot_done);
     memset(s_bot_presses, 0, sizeof s_bot_presses);
@@ -318,6 +320,7 @@ static void gather_inputs(void) {
                 bb_callout(i, hold ? "CPU COVERING" : "BACK IN");
             }
             if (hold) {
+                if (s_phase == PH_PLAY) s_auto_t[i] += DT;
                 bb_ai_think(i, DT, &p->in);
                 continue;
             }
@@ -935,7 +938,7 @@ static void results(MatchResult* r) {
         r->score[0] = bb.cleared * 1000 + clampi((int)bb.pl[0].survive, 0, 999);
         snprintf(r->label[0], sizeof r->label[0], "%d of %d", bb.cleared, BB_STAGE_COUNT);
         // 200 per stage cleared: the full ladder is the 3000 platinum line
-        if (bb.setup.human[0]) r->record_score = bb.cleared * 200;
+        if (bb.setup.human[0] && s_auto_t[0] < 3.0f) r->record_score = bb.cleared * 200;
     } else {
         snprintf(r->stat_name, sizeof r->stat_name, "Rounds");
         for (int i = 0; i < bb.n; i++) {
@@ -946,7 +949,7 @@ static void results(MatchResult* r) {
         }
         // a human champion's score: cpu level beaten, win margin and knockouts. platinum stays a ladder feat
         int w = s_match_winner;
-        if (w >= 0 && bb.setup.human[w]) {
+        if (w >= 0 && bb.setup.human[w] && s_auto_t[w] < 3.0f) {
             int lost = s_rounds_done - s_draws - bb.pl[w].wins;
             int sc = 500 * (clampi(bb.setup.cpu_skill, 0, 2) + 1) + 250 * (bb.pl[w].wins - lost) + 50 * bb.pl[w].kos;
             r->record_score = clampi(sc, 0, 2999);
