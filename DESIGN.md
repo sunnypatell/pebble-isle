@@ -81,7 +81,8 @@ pointer = mouse, A = left click, B = right click, shake = middle click, 1/2 = ke
 +/- = E/Q, home = enter, d-pad = arrows. design around **pointer + A (+ B)**. swing, tilt and
 shake are welcome as a second, physical way to do the same thing on a real remote (a throw you
 can also charge with A, a raft you can also steer with the pointer), never the only way. menus
-also work with the d-pad. a remote that drops mid-match hands its slot to a cpu until it is back.
+also work with the d-pad. a remote that drops mid-match pauses the game until it is back, and the
+others can choose to play on while a cpu covers for it.
 
 ## structure
 
@@ -137,7 +138,7 @@ powers off. results land in `build/test/<name>/` (`shots/*.png`, `contact.png`, 
 look at the screenshots (they are the ground truth), not just the PASS line. docker always
 runs with `--rm`; never leave containers behind.
 
-autotest keys: `mode=game|flow|gallery|pebs|world|studio`, `game=<id>`, `players`, `humans`,
+autotest keys: `mode=game|flow|gallery|pebs|world|life|studio`, `game=<id>`, `players`, `humans`,
 `skill`, `seed`, `max_frames`, `shot_every`, `leakcheck=1`. in autotest every human slot must
 be driven by the game's **test bot** (synthetic pointer/buttons via `sim_*` on that slot's
 pad), so the real input path is exercised end to end.
@@ -156,8 +157,8 @@ pad), so the real input path is exercised end to end.
   cpu personalities, and a human-skill bot against easy / normal / hard for medal calibration
 - contact sheets for review: the screenshots are the ground truth
 
-commit work in progress often on a feature branch (`feat/<name>`), merge main before asking for
-review, and run at most two dolphin instances at once.
+work on a branch (`feat/<name>`, `fix/<name>`) and merge main before asking for review. the harness
+runs at most four dolphin instances at once on one machine and queues the rest.
 
 ## the games
 
@@ -166,11 +167,11 @@ review, and run at most two dolphin instances at once.
 | `paint` | Paint Panic | `SPOT_PLAZA` | point to run, A to lob paint bombs; own the most floor in 75 s |
 | `bumper` | Bumper Bay | `SPOT_BAY` | ride bumper tubes on a shrinking raft; charge-dash rivals into the sea |
 | `toss` | Tiki Toss | `SPOT_PIER_END` (golden hour) | everyone aims at the same carnival booth; lob coconuts at moving tikis |
-| `glide` | Sky Hoops | whole island | glider race through rings around the island, split screen for humans |
+| `glide` | Sky Hoops | whole island | glider race through hoops around the island, split screen for humans |
 | `spot` | Spot On! | all over the island | crowd-spotting rounds with varied rules; race rivals to point out the right peb |
 | `skiff` | Harbor Havoc | the harbor, sunset | steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls; 20 solo missions |
 | `bocce` | Beach Bocce | `SPOT_BEACH` | turn-based precision: throw closest to the jack, knock rivals away, read the sand |
-| `puck` | Pier Puck | the pier deck | pointer-driven mallets on a slick deck table; 1v1 and 2v2, first to seven |
+| `puck` | Pier Puck | the pier deck | pointer-driven mallets on a slick deck table; 1v1, 2v2 or free-for-all, first to seven (three solo) |
 | `reel` | Reel Deal | off the pier, morning | cast, read the bite, play the fish against the line; biggest haul wins |
 | `rapids` | River Run | the gorge river | steer a raft down white water on one shared screen; rocks, eddies and speed gates |
 | `beat` | Bonfire Beat | the beach at night | drum circle rhythm game around the fire, four players at once |

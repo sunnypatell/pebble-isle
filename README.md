@@ -52,10 +52,10 @@ the whole game ships as a single `boot.dol`.
 | **Paint Panic** | Point to run, lob paint bombs, cut trails through rivals' color. Own the most floor when the clock runs out. |
 | **Tiki Toss** | Everyone aims at the same golden-hour boardwalk booth. Lead the moving tikis, chain hits, steal the gold. |
 | **Bumper Bay** | Charge-dash bumper tubes on a pontoon that sheds planks every few seconds. Last one dry wins the round. |
-| **Sky Hoops** | Hang-glider race through rings around the island, with updrafts, slipstreams and split screen for humans. |
+| **Sky Hoops** | Hang-glider race through hoops around the island, with updrafts, slipstreams and split screen for humans. |
 | **Spot On!** | Crowds of Pebs and a new rule every round. Find the impostor before your rivals do. |
 | **Harbor Havoc** | Steer a motor skiff, aim with the pointer, bank cannonballs off the sea walls. Twenty solo missions. |
-| **Pier Puck** | Pointer-driven mallets on a lacquered deck table. One on one, two on two, first to seven. |
+| **Pier Puck** | Pointer-driven mallets on a lacquered deck table. One on one, two on two or free-for-all, first to seven. |
 | **Beach Bocce** | Turn-based precision on the sand: land closest to the jack, knock rivals away, read the slope. Fifteen trick-shot stages. |
 | **Reel Deal** | Cast, read the bite, play the fish against the line. Biggest haul off the pier wins. Twenty-four species and twelve requests. |
 | **River Run** | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. Twelve stretches of the gorge. |
