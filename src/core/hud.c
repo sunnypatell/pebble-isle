@@ -72,9 +72,9 @@ bool hud_countdown(float t) {
         float in = ease_out_cubic(saturate(f / 0.14f)), out = smoothstep(0.78f, 1.0f, f);
         float a = saturate(f / 0.06f) * (1 - out);
         float s = 150 * (1.35f - 0.35f * in) * (1 - 0.08f * out);
-        float bw = 230 * in, bh = 104;
-        d2_skew_rect(cx - bw * 0.5f - 10, cy - bh * 0.5f, bw, bh, 24, fade(rgba(20, 27, 40, 170), a));
-        d2_skew_rect(cx + bw * 0.5f + 4, cy - bh * 0.5f, 10, bh, 24, fade(HUD_ACCENT, a));
+        float bw = 236 * in, bh = 128;
+        d2_skew_rect(cx - bw * 0.5f - 15, cy - bh * 0.5f, bw, bh, 30, fade(rgba(20, 27, 40, 170), a));
+        d2_skew_rect(cx + bw * 0.5f - 1, cy - bh * 0.5f, 10, bh, 30, fade(HUD_ACCENT, a));
         char buf[4];
         snprintf(buf, sizeof buf, "%d", (3 - idx) % 10);
         display(buf, cx + 4, cy + 4, s, ALIGN_CENTER, fade(rgba(0, 10, 30, 90), a), NO_OUTLINE);
@@ -83,10 +83,10 @@ bool hud_countdown(float t) {
         float f = t - 3.0f;
         float a = 1 - smoothstep(0.55f, 1.0f, f);
         float in = ease_out_cubic(saturate(f / 0.16f));
-        float bw = UI_W * in, bh = 120;
-        d2_skew_rect(cx - bw * 0.5f - 10, cy - bh * 0.5f, bw, bh, 26, fade(rgba(41, 182, 236, 210), a));
-        d2_rect(cx - bw * 0.5f, cy - bh * 0.5f + 6, bw, 2, fade(rgba(255, 255, 255, 150), a));
-        d2_rect(cx - bw * 0.5f, cy + bh * 0.5f - 8, bw, 2, fade(rgba(255, 255, 255, 150), a));
+        float bw = (UI_W + 60) * in, bh = 150;
+        d2_skew_rect(cx - bw * 0.5f - 16, cy - bh * 0.5f, bw, bh, 32, fade(rgba(41, 182, 236, 210), a));
+        d2_rect(cx - bw * 0.5f, cy - bh * 0.5f + 7, bw, 2, fade(rgba(255, 255, 255, 150), a));
+        d2_rect(cx - bw * 0.5f, cy + bh * 0.5f - 9, bw, 2, fade(rgba(255, 255, 255, 150), a));
         float s = 170 * (1.25f - 0.25f * in);
         display("GO!", cx + 4, cy + 4, s, ALIGN_CENTER, fade(rgba(0, 40, 80, 90), a), NO_OUTLINE);
         display("GO!", cx, cy, s, ALIGN_CENTER, fade(WHITE, a), NO_OUTLINE);
@@ -233,8 +233,8 @@ bool hud_banner(const char* text, float t, GXColor color) {
     // long names on a 4:3 set: shrink to fit the title-safe width rather than run off it
     float s = 96, room = UI_W - 2 * UI_SAFE_X - 24, w = display_width(text, s);
     if (w > room) s *= room / w;
-    display(text, tx + 5, y + 5, s, ALIGN_CENTER, rgba(0, 10, 30, 90), NO_OUTLINE);
-    display(text, tx, y, s, ALIGN_CENTER, WHITE, darker(color, 0.5f));
+    display(text, tx + 4, y + 4, s, ALIGN_CENTER, rgba(0, 10, 30, 100), NO_OUTLINE);
+    display(text, tx, y, s, ALIGN_CENTER, WHITE, NO_OUTLINE);
     d2_safe_exempt(false);
     return true;
 }
