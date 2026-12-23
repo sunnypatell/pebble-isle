@@ -38,6 +38,7 @@ static float s_say_t;
 static int s_code[MAX_PLAYERS];
 static float s_drawn, s_hold[MAX_PLAYERS], s_trail_x[MAX_PLAYERS], s_trail_y[MAX_PLAYERS];
 static float s_auto, s_par_x, s_par_y;
+static int s_opened;                 // shells of the two that open the show
 static Rng s_rng;
 
 static V3 s_eye, s_aim, s_spot;          // the still camera and where the author stands
@@ -451,6 +452,7 @@ static void enter(void) {
     memset(s_hold, 0, sizeof s_hold);
     s_finale = s_say_t = -1;
     s_toast_t = -100;
+    s_opened = 0;
     s_drawn = s_auto = s_flash = s_gaze_t = s_par_x = s_par_y = 0;
     // from the seaward end of the pier over the deck to the mountain, the moon and the lighthouse
     V3 e = world_spot(SPOT_PIER_END);
@@ -569,7 +571,10 @@ static void update(void) {
     // two shells to open with, and a slow show of its own while nobody touches anything
     s_auto += DT;
     float t = app_scene_time();
-    if ((t > 1.0f && t - DT <= 1.0f) || (t > 1.5f && t - DT <= 1.5f)) launch(UI_W * (t < 1.2f ? 0.62f : 0.8f), UI_H * 0.3f, PEONY, 1);
+    if (s_opened < 2 && t > 1.0f + 0.5f * s_opened) {
+        launch(UI_W * (s_opened ? 0.8f : 0.62f), UI_H * 0.3f, PEONY, 1);
+        s_opened++;
+    }
     if (input_idle_frames() < 480 || s_finale >= 0) s_auto = 0;
     else if (s_auto > 2.4f) {
         s_auto = rng_range(&s_rng, 0, 1.2f);
