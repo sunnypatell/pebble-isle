@@ -172,7 +172,8 @@ static void update(void) {
         else { sfx_play(SFX_UI_BACK, 0.6f, 1, 0); k = 0; }
     }
     if (k == 0) {
-        if (g_flow.party) app_goto(&scene_standings);
+        // the last game's points stay a secret until the ceremony hands out the places
+        if (g_flow.party) app_goto(flow_last_game() ? &scene_ceremony : &scene_standings);
         else app_goto(&scene_freeplay);
     } else if (k == 1) {
         g_flow.rematch = true;
@@ -424,7 +425,7 @@ static void draw(void) {
     draw_record_badge(g);
     if (s_t >= s_ready_t) {
         s_btn[0].hide = s_btn[1].hide = 1 - saturate((s_t - s_ready_t) / 0.2f);
-        ui_button(&s_btn[0], g_flow.party ? "Continue" : "Games", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == 0);
+        ui_button(&s_btn[0], !g_flow.party ? "Games" : flow_last_game() ? "Final Results" : "Continue", UI_PRIMARY, BTN_GLYPH_A, s_nav.focus == 0);
         if (!g_flow.party) ui_button(&s_btn[1], "Play Again", UI_SECONDARY, -1, s_nav.focus == 1);
     }
     draw_unlocks();

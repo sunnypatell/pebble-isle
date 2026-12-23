@@ -37,7 +37,6 @@ static int shown_rank(const int* pts, int i) {
 }
 
 static int s_round;     // the game these standings follow: the flow moves on while the screen still fades
-static bool last_round(void) { return s_round >= g_flow.length - 1; }
 
 static void s_enter(void) {
     s_round = g_flow.round;
@@ -77,12 +76,8 @@ static void s_update(void) {
     if (app_transitioning() || t < 1.2f) return;
     if (ui_back_pressed(-1)) sfx_play(SFX_UI_ERROR, 0.35f, 1, 0);
     if (ui_nav(&s_snav) == 0) {
-        if (last_round()) {
-            app_goto(&scene_ceremony);
-        } else {
-            g_flow.round++;
-            flow_play(g_flow.order[g_flow.round]);
-        }
+        g_flow.round++;
+        flow_play(g_flow.order[g_flow.round]);
     }
 }
 
@@ -161,21 +156,16 @@ static void s_draw(void) {
         float nx = m + 8 - (1 - ne) * 60, nh = UI_BTN_H, ny = UI_BOTTOM - nh, nw = UI_W > 700 ? 330 : 270;
         ui_skew_shadow(nx - 8, ny, nw, nh, 11, na);
         d2_skew_rect_grad(nx - 8, ny, nw, nh, 11, ui_fade(UI_DARK2, na), ui_fade(UI_DARK, na));
-        if (last_round()) {
-            ui_trophy(nx + 26, ny + nh * 0.5f, 30, na);
-            ui_display("Final results next", nx + 50, ny + nh * 0.5f, 24, ALIGN_LEFT, ui_fade(WHITE, na), NO_OUTLINE);
-        } else {
-            const GameDef* g = g_games[g_flow.order[s_round + 1]];
-            d2_rrect(nx + 9, ny + 6, 34, 34, 4, ui_fade(g->color, na));
-            if (na > 0.5f) g->draw_icon(nx + 26, ny + nh * 0.5f, 27, app_time());
-            bool final = s_round + 1 == g_flow.length - 1;
-            if (final) ui_caps("Final game \xb7 double points", nx + 56, ny + 13, 11, ALIGN_LEFT, ui_fade(rgb(255, 214, 84), na));
-            else ui_caps("Next", nx + 56, ny + nh * 0.5f, 12, ALIGN_LEFT, ui_fade(UI_ACCENT_LT, na));
-            float tx = final ? 56 : 56 + ui_caps_width("Next", 12) + 14, ts = ui_display_fit(g->title, final ? 22 : 26, nw - tx - 16);
-            ui_display(g->title, nx + tx, ny + (final ? 31 : nh * 0.5f), ts, ALIGN_LEFT, ui_fade(WHITE, na), NO_OUTLINE);
-        }
+        const GameDef* g = g_games[g_flow.order[s_round + 1]];
+        d2_rrect(nx + 9, ny + 6, 34, 34, 4, ui_fade(g->color, na));
+        if (na > 0.5f) g->draw_icon(nx + 26, ny + nh * 0.5f, 27, app_time());
+        bool final = s_round + 1 == g_flow.length - 1;
+        if (final) ui_caps("Final game \xb7 double points", nx + 56, ny + 13, 11, ALIGN_LEFT, ui_fade(rgb(255, 214, 84), na));
+        else ui_caps("Next", nx + 56, ny + nh * 0.5f, 12, ALIGN_LEFT, ui_fade(UI_ACCENT_LT, na));
+        float tx = final ? 56 : 56 + ui_caps_width("Next", 12) + 14, ts = ui_display_fit(g->title, final ? 22 : 26, nw - tx - 16);
+        ui_display(g->title, nx + tx, ny + (final ? 31 : nh * 0.5f), ts, ALIGN_LEFT, ui_fade(WHITE, na), NO_OUTLINE);
     }
-    ui_button(&s_sbtn[0], last_round() ? "Final Results" : "Next Game", UI_PRIMARY, BTN_GLYPH_A, s_snav.focus == 0);
+    ui_button(&s_sbtn[0], "Next Game", UI_PRIMARY, BTN_GLYPH_A, s_snav.focus == 0);
     ui_pointers(-1);
 }
 
@@ -186,8 +176,12 @@ const Scene scene_standings = {"standings", s_enter, s_update, s_draw, NULL};
 static int s_champ, s_champ_mask, s_nchamp;
 static int s_rank[MAX_PLAYERS];
 static float s_burst_t, s_ct;    // the ceremony's own clock: A hurries it to its last picture
+static float s_land[MAX_PLAYERS], s_squash[MAX_PLAYERS];
 static bool s_hurry;
 #define C_END 5.2f
+#define C_CROWN 0.75f       // the champion lands
+#define C_START -4.25f      // the finale's timpani roll ends five seconds in, right on the landing
+#define FALL_T 0.4f
 static UiBtn s_cbtn[1];
 static UiNav s_cnav;
 
@@ -208,8 +202,21 @@ static void c_enter(void) {
     test_expect(g_save.party_runs == runs_before + 1, "party_runs incremented");
     test_log("ceremony: champion slot %d (%s) with %d pts, party_runs=%u", s_champ, g_flow.setup.peb[s_champ].name,
              g_flow.points[s_champ], (unsigned)g_save.party_runs);
-    s_burst_t = s_ct = 0;
+    s_burst_t = 0;
+    s_ct = C_START;
     s_hurry = false;
+    // the last place arrives first; equals arrive together
+    int step[MAX_PLAYERS] = {0}, steps = 0;
+    for (int r = g_flow.setup.count - 1; r > 0; r--) {
+        bool any = false;
+        for (int i = 0; i < g_flow.setup.count; i++)
+            if (shown_rank(g_flow.points, i) == r) { step[i] = steps; any = true; }
+        steps += any;
+    }
+    for (int i = 0; i < g_flow.setup.count; i++) {
+        s_land[i] = (s_champ_mask & (1 << i)) ? C_CROWN : C_CROWN - 1.6f - (steps - 1 - step[i]) * 0.9f;
+        s_squash[i] = 0;
+    }
     ui_btn(&s_cbtn[0], "ceremony.next", UI_W - UI_MX - UI_BTN_H * 0.24f - 160, UI_BOTTOM - UI_BTN_H, 160, UI_BTN_H, -10);
     ui_nav_init(&s_cnav, s_cbtn, 1, 0, -1);
     s_cnav.fallback = 0;
@@ -244,8 +251,21 @@ static void draw_blocks(void) {
 
 static void c_update(void) {
     if (bot_on()) bot_tick();
-    if (!app_transitioning() && s_ct > 1.6f && s_ct < C_END && input_any_down(BTN_A) >= 0) { s_hurry = true; s_cnav.mute = 0xf; }
-    float was = s_ct, t = s_ct += DT * (s_hurry && s_ct < C_END ? 5 : 1);
+    float was = s_ct, t = s_ct += DT * (s_hurry && s_ct > 1.6f && s_ct < C_END ? 5 : 1);
+    if (!app_transitioning() && t < C_END && input_any_down(BTN_A) >= 0) {
+        // the first press brings the champion on, the next one the final table
+        if (t < C_CROWN - FALL_T) t = s_ct = C_CROWN - FALL_T;
+        else if (t > C_CROWN) s_hurry = true;
+        s_cnav.mute = 0xf;
+    }
+    bool thud = false;
+    for (int i = 0; i < g_flow.setup.count; i++) {
+        s_squash[i] = approach(s_squash[i], 0, 7.0f);
+        if (was >= s_land[i] || t < s_land[i]) continue;
+        s_squash[i] = -0.32f;
+        thud = true;
+    }
+    if (thud) sfx_play(SFX_LAND, 0.7f, 1, 0);
     if (t > 0.8f && t - s_burst_t > 0.9f && t < 9) {
         s_burst_t = t;
         float side = rng_range(&g_rng, -2.0f, 2.0f);
@@ -271,11 +291,13 @@ static void c_draw(void) {
     for (int i = 0, k = 0; i < s->count; i++) {
         if (s_champ_mask & (1 << i)) feet[i] = stage_point(champ_side(i), STAGE_FLOOR + BLOCK_H, 0);
         else { feet[i] = stage_point(ring_side[k % 3], STAGE_FLOOR, 0.4f + (k == 2) * 0.4f); k++; }
+        float u = saturate((t - s_land[i]) / FALL_T + 1);
+        feet[i].y += 3.2f * (1 - u * u);
     }
     stage_shadow_begin(-0.3f, 3.1f);
     draw_blocks();
     stage_draw_trophy(cup, 0, CUP_H, 0.9f, 0, NULL);
-    for (int i = 0; i < s->count; i++) stage_draw_figure(feet[i]);
+    for (int i = 0; i < s->count; i++) if (t > s_land[i] - FALL_T) stage_draw_figure(feet[i]);
     stage_shadow_end();
     V3 tw = stage_point(0, 1.62f, 0), tc = v3_add(cp, v3_add(v3(0, 1.0f, 0), v3_scale(stage_side(), cup * 0.3f)));
     Camera c;
@@ -284,15 +306,22 @@ static void c_draw(void) {
     gfx_camera(&c);
     stage_draw_world();
     draw_blocks();
-    stage_draw_trophy(cup, 0, CUP_H, 0.9f, 0.12f + 0.3f * sinf(t * 0.6f), s_nchamp > 1 ? "Champions" : s->peb[s_champ].name);
+    stage_draw_trophy(cup, 0, CUP_H, 0.9f, 0.12f + 0.3f * sinf(t * 0.6f), t < C_CROWN ? NULL : s_nchamp > 1 ? "Champions" : s->peb[s_champ].name);
     float tx[MAX_PLAYERS], ty[MAX_PLAYERS];
     bool tok[MAX_PLAYERS];
     for (int i = 0; i < s->count; i++) {
         PebPose pose;
         pose_reset(&pose);
-        pose.t = t + i * 0.4f;
+        pose.t = t - C_START + i * 0.4f;
+        pose.squash = s_squash[i];
         V3 p = feet[i];
-        if (s_champ_mask & (1 << i)) {
+        tok[i] = t > s_land[i];
+        if (t < s_land[i] - FALL_T) continue;
+        if (!tok[i]) {
+            pose.anim = PEB_FALL;
+        } else if (t < C_CROWN) {
+            pose.anim = PEB_IDLE;
+        } else if (s_champ_mask & (1 << i)) {
             pose.anim = PEB_CELEBRATE;
             pose.face = FACE_GRIN;
         } else {
@@ -304,9 +333,9 @@ static void c_draw(void) {
         float to_champ = atan2f(cp.x - p.x, cp.z - p.z), to_cam = stage_yaw_to_camera(p);
         float yaw = (s_champ_mask & (1 << i)) ? to_cam : to_cam + wrap_pi(to_champ - to_cam) * 0.5f;
         mtx_trs(m, p, yaw, v3(1, 1, 1));
-        gfx_shadow_blob(p, 0.4f, 0.5f);
+        gfx_shadow_blob(v3(p.x, (s_champ_mask & (1 << i)) ? cp.y : stage_point(0, STAGE_FLOOR, 0).y, p.z), 0.4f, 0.5f * (1 - saturate((s_land[i] - t) / FALL_T)));
         peb_draw(&s->peb[i], &pose, m);
-        tok[i] = gfx_project(v3_add(p, v3(0, peb_height(&s->peb[i]) + 0.25f, 0)), &tx[i], &ty[i]);
+        if (tok[i]) tok[i] = gfx_project(v3_add(p, v3(0, peb_height(&s->peb[i]) + 0.25f, 0)), &tx[i], &ty[i]);
     }
     world_draw_sea(0);
     fx_draw();
@@ -320,7 +349,7 @@ static void c_draw(void) {
         char tg[24];
         if (s->human[i]) snprintf(tg, sizeof tg, "P%d %s", i + 1, s->peb[i].name);
         else snprintf(tg, sizeof tg, "%s", s->peb[i].name);
-        labels_add(i, tx[i], ty[i], tg, PLAYER_COLORS_DARK[i], WHITE, 1, wide * saturate((t - 0.6f) / 0.3f));
+        labels_add(i, tx[i], ty[i], tg, PLAYER_COLORS_DARK[i], WHITE, 1, wide * saturate((t - s_land[i] - 0.1f) / 0.3f));
     }
     labels_draw();
     float ba = saturate((t - 0.7f) / 0.35f), be = ease_out_cubic(ba);

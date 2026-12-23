@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef enum { B_WAIT_SCENE, B_WAIT, B_SHOT, B_CLICK, B_MOVE, B_PRESS, B_WAIT_COND, B_FP_PICK, B_DRAG, B_CALL, B_LOOP, B_FINISH,
+typedef enum { B_WAIT_SCENE, B_WAIT, B_SHOT, B_CLICK, B_MOVE, B_PRESS, B_WAIT_COND, B_FP_PICK, B_DRAG, B_CALL, B_LOOP, B_SKIP, B_FINISH,
                B_PAD, B_LINK, B_AIM, B_DRAW, B_MASH, B_SET } BKind;
 typedef bool (*BFn)(void);
 typedef struct {
@@ -409,12 +409,14 @@ static void build(void) {
         wait_cond(results_ready, 15); wait_s(0.3f); shot("party_results_r{r}");
         call(check_result);
         click("results.next");
+        add(B_SKIP, "ceremony", 5, 0, NULL, 8);   // the last game goes straight there
         wait_scene("standings", 5);
         wait_s(2.4f); shot("standings_r{r}");
         click("standings.next");
         add(B_LOOP, NULL, (float)s_loop_at, 0, NULL, 8);
         wait_scene("ceremony", 5);
-        wait_s(1.4f); shot("ceremony_banner");
+        wait_s(1.4f); shot("ceremony_places");
+        wait_s(4.4f); shot("ceremony_banner");
         wait_s(3.0f); shot("ceremony_closeup");
         wait_s(2.0f); shot("ceremony_final");
         call(check_party_done);
@@ -532,6 +534,10 @@ static bool run_step(BStep* st) {
             if (app_transitioning()) return false;
             if (!strcmp(sc, "intro")) { s_pc = (int)st->f - 1; return true; }
             return !strcmp(sc, "ceremony");
+        case B_SKIP:
+            if (app_transitioning() || !strcmp(sc, "results")) return false;
+            if (!strcmp(sc, st->s)) s_pc += (int)st->f;
+            return true;
         case B_FINISH:
             test_log("bot: script complete");
             test_finish(true, NULL);
