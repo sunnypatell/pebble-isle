@@ -516,6 +516,19 @@ static void log_summary(void) {
 
 // ---------------------------------------------------------------- flow
 
+// a trackside spot beside gate k that sees the pilot come in, pass and leave; no spot at all is fine
+static bool trackside(const GlRacer* r, const GlRing* k, float side, V3* out) {
+    V3 e = v3_add(v3_add(k->pos, v3_scale(k->a, side * (k->radius + 7.0f))), v3_add(v3_scale(k->n, 5.0f), v3(0, 1.5f, 0)));
+    e.y = maxf(e.y, gl_ground(e.x, e.z) + 2.0f);
+    *out = e;
+    float way = gl_wrap_s(k->s - r->ai_s) + 24.0f;
+    for (float s = 0; s < way; s += 4.0f) {
+        V3 p = gl_line_at(r->ai_s + s);
+        if (gl_sight(e, p, 0.9f) < v3_dist(e, p)) return false;
+    }
+    return true;
+}
+
 static void spectator(void) {
     if (g.nhumans > 0) return;
     GlView* v = &g.view[0];
@@ -532,10 +545,8 @@ static void spectator(void) {
         float d = v3_dist(r->pos, k->pos);
         if (!r->finished && k->tag != TAG_COAST && d > 26.0f && d < 40.0f) {
             float side = (r->next_ring & 1) ? 1.0f : -1.0f;
-            V3 e = v3_add(v3_add(k->pos, v3_scale(k->a, side * (k->radius + 7.0f))), v3_add(v3_scale(k->n, 5.0f), v3(0, 1.5f, 0)));
-            e.y = maxf(e.y, gl_ground(e.x, e.z) + 2.0f);
-            v->track_eye = e;
-            v->track_t = 2.3f;
+            if (trackside(r, k, side, &v->track_eye) || trackside(r, k, -side, &v->track_eye)) v->track_t = 2.3f;
+            else v->track_cd = 1.0f;
         }
     }
     int want = v->racer;

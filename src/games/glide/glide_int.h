@@ -174,6 +174,7 @@ typedef struct {
 typedef struct {
     V3 eye, look, up;
     float fov, yaw, pitch, shake, kick;
+    float boom, lift;         // share of the way out from the pilot and height added to see round a wall
     bool init;
 } GlCam;
 
@@ -272,6 +273,7 @@ bool gl_flown_by_hand(const GlRacer* r);
 void gl_render_init(void);
 void gl_render_free(void);
 void gl_cam_update(GlView* v, float intro_k, bool snap);
+float gl_sight(V3 a, V3 b, float room);
 void gl_draw_view(int vi);
 
 // vhud.c

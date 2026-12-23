@@ -260,6 +260,34 @@ void gl_render_free(void) {
 
 // ---------------------------------------------------------------- camera
 
+// how far one gets from a toward b before something solid comes within room, at most the whole way
+float gl_sight(V3 a, V3 b, float room) {
+    V3 d = v3_sub(b, a);
+    float l = v3_len(d), s = 0;
+    while (s < l) {
+        float gap = world_solid_dist(v3_add(a, v3_scale(d, s / l)), NULL);
+        if (gap < room) return s;
+        s += maxf(gap - room, 0.3f);
+    }
+    return l;
+}
+
+// a wall between the pilot and the eye brings the eye in along the line, or up when that gets too close
+static void see_round(GlCam* c, V3 pilot, bool snap) {
+    const float NEAR = 1.6f, MIN = 3.6f;   // what is this close to the pilot cannot hide it; nearer the sail fills the view
+    float boom = 1, lift = 0, best = 0;
+    for (int k = 0; k < 4 && best < 1; k++) {
+        V3 d = v3_sub(v3_add(c->eye, v3(0, k * 2.0f, 0)), pilot);
+        float l = v3_len(d), s = NEAR + gl_sight(v3_add(pilot, v3_scale(d, NEAR / l)), v3_add(pilot, d), 0.9f), ok = minf(s / minf(MIN, l), 1);
+        if (ok <= best) continue;
+        best = ok;
+        boom = maxf(minf(s, l), MIN) / l;
+        lift = k * 2.0f;
+    }
+    c->boom = snap ? boom : approach(c->boom, boom, boom < c->boom ? 14.0f : 2.5f);
+    c->lift = snap ? lift : approach(c->lift, lift, lift > c->lift ? 8.0f : 2.5f);
+}
+
 void gl_cam_update(GlView* v, float intro_k, bool snap) {
     const GlRacer* r = &g.r[v->racer];
     GlCam* c = &v->cam;
@@ -290,10 +318,7 @@ void gl_cam_update(GlView* v, float intro_k, bool snap) {
     if (od < keep_d) c->eye = v3_add(r->pos, od > 0.01f ? v3_scale(off, keep_d / od) : v3(0, keep_d, 0));
     float gy = gl_ground(c->eye.x, c->eye.z) + 1.4f;
     if (c->eye.y < gy) c->eye.y = gy;
-    // nor inside a wall or a rock
-    V3 way;
-    float gap = world_solid_dist(c->eye, &way);
-    if (gap < 1.2f) c->eye = v3_add(c->eye, v3_scale(way, 1.2f - gap));
+    see_round(c, r->pos, snap);
 
     float aspect = v->w / v->h;
     float base = 2.0f * atanf(tanf(29.5f * PI_F / 180.0f) * (16.0f / 9.0f) / aspect) * 180.0f / PI_F;
@@ -304,7 +329,9 @@ void gl_cam_update(GlView* v, float intro_k, bool snap) {
     c->shake = approach(c->shake, 0, 5.0f);
     c->kick = approach(c->kick, 0, 7.5f);
 
-    V3 eye = c->eye, look = c->look;
+    V3 eye = v3_add(r->pos, v3_scale(v3_add(v3_sub(c->eye, r->pos), v3(0, c->lift, 0)), c->boom)), look = c->look, way;
+    float gap = world_solid_dist(eye, &way);
+    if (gap < 0.6f) eye = v3_add(eye, v3_scale(way, 0.6f - gap));
     if (v->track_t > 0) {
         // trackside cut: a fixed camera beside the gate watching the pilot sweep through
         v->camera.eye = v->track_eye;
