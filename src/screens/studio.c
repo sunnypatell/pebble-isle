@@ -791,12 +791,13 @@ static void draw_editor(void) {
     float by = UI_BOTTOM - UI_BTN_H, y = UI_TOP, h = by - 12 - y, gap = ws ? 12 : 9;
     float pw = ws ? 236 : 168, rx = UI_MX + pw + gap, rw = ws ? 94 : 76, cx = rx + rw + gap + 2, cw = UI_W - UI_MX - cx, pad = ws ? 16 : 13;
     preview(UI_MX, y, pw, h);
-    rail(rx, y, rw, h);
     ui_panel(cx, y, cw, h, UI_R, 1);
     tab_content(cx + pad, y + pad, cw - 2 * pad, h - 2 * pad);
     // a new tab dissolves in over the bare panel
     float k = 1 - ease_out_cubic(saturate((s_t - s_tab_t) / 0.16f));
     if (k > 0.01f) d2_rrect(cx + 1, y + 1, cw - 2, h - 2, UI_R - 1, rgba(250, 251, 252, (u8)(255 * k)));
+    // after the form, so that a tab and its form change on the same frame
+    rail(rx, y, rw, h);
 
     if (button(ID_RANDOM, UI_MX, by, pw, "Randomize", UI_SECONDARY, -1)) {
         char keep[sizeof s_edit.name];
@@ -884,7 +885,7 @@ static void draw_roster(void) {
     }
     float by = UI_BOTTOM - UI_BTN_H, bw = wide() ? 220 : 204;
     bool back = button(ID_BACK, UI_MX, by, 134, "Back", UI_SECONDARY, BTN_GLYPH_B);
-    if (button(ID_CAST_BTN, UI_W - UI_MX - 2 * bw - 13, by, bw, "Sample Cast", UI_SECONDARY, -1)) {
+    if (button(ID_CAST_BTN, UI_W - UI_MX - 2 * bw - 13, by, bw, "Guest Cast", UI_SECONDARY, -1)) {
         sfx_play(SFX_UI_SELECT, 0.6f, 1, 0);
         s_page = 0;
         go(V_CAST, ID_CAST_CARD);
@@ -930,7 +931,7 @@ static void draw_cast(void) {
     int n = peb_sample_count(), cols = wide() ? 6 : 4, per = cols * 2, pages = (n + per - 1) / per;
     char sub[40];
     snprintf(sub, sizeof sub, "%d everyday people", n);
-    backdrop("Sample Cast", sub);
+    backdrop("Guest Cast", sub);
     Grid g = grid_of(cols, 2);
     for (int k = 0; k < per && s_page * per + k < n; k++) {
         int i = s_page * per + k;

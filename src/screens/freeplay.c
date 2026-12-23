@@ -201,10 +201,12 @@ static void draw(void) {
     ui_backdrop(0.9f);
     ui_header("Free Play", "Choose a game");
     float la = ui_appear(0.08f);
-    int n = g_flow.setup.count;
+    // starting a solo run swaps the lineup while this screen still fades
+    const MatchSetup* lu = g_flow.solo ? &g_flow.lineup : &g_flow.setup;
+    int n = lu->count;
     for (int i = 0; i < n; i++) {
         float px = UI_W - UI_MX - 19 - (n - 1 - i) * 43;
-        ui_avatar(&g_flow.setup.peb[i], FACE_AUTO, px + (1 - ease_out_cubic(la)) * 40, UI_SAFE_Y + 23, 17, PLAYER_COLORS[i], la);
+        ui_avatar(&lu->peb[i], FACE_AUTO, px + (1 - ease_out_cubic(la)) * 40, UI_SAFE_Y + 23, 17, PLAYER_COLORS[i], la);
     }
     float ca = ui_appear(0.03f);
     float cx = UI_W * 0.5f, cy = CARD_Y + CARD_H * 0.5f;

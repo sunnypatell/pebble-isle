@@ -33,9 +33,11 @@ static int shown_rank(const int* pts, int i) {
     return r;
 }
 
-static bool last_round(void) { return g_flow.round >= g_flow.length - 1; }
+static int s_round;     // the game these standings follow: the flow moves on while the screen still fades
+static bool last_round(void) { return s_round >= g_flow.length - 1; }
 
 static void s_enter(void) {
+    s_round = g_flow.round;
     ui_whoosh();
     ui_ambience(AMB_MENU);
     rank_by(g_flow.prev_points, s_old_rank);
@@ -87,7 +89,7 @@ static void s_draw(void) {
     float t = app_scene_time();
     ui_backdrop(0.95f);
     char sub[40];
-    snprintf(sub, sizeof sub, "After game %d of %d", g_flow.round + 1, g_flow.length);
+    snprintf(sub, sizeof sub, "After game %d of %d", s_round + 1, g_flow.length);
     ui_header("Standings", sub);
     float m = UI_MX;
     float pw = UI_W - 2 * m, rowh = 66;
@@ -160,7 +162,7 @@ static void s_draw(void) {
             ui_trophy(nx + 26, ny + nh * 0.5f, 30, na);
             ui_display("Final results next", nx + 50, ny + nh * 0.5f, 24, ALIGN_LEFT, ui_fade(WHITE, na), NO_OUTLINE);
         } else {
-            const GameDef* g = g_games[g_flow.order[g_flow.round + 1]];
+            const GameDef* g = g_games[g_flow.order[s_round + 1]];
             d2_rrect(nx + 9, ny + 6, 34, 34, 4, ui_fade(g->color, na));
             if (na > 0.5f) g->draw_icon(nx + 26, ny + nh * 0.5f, 27, app_time());
             ui_caps("Next", nx + 56, ny + nh * 0.5f, 12, ALIGN_LEFT, ui_fade(UI_ACCENT_LT, na));
@@ -289,7 +291,7 @@ static void c_draw(void) {
             pose.anim = PEB_CELEBRATE;
             pose.face = FACE_GRIN;
         } else {
-            bool last = s->count > 2 && s_rank[i] == s->count - 1;
+            bool last = s->count > 2 && shown_rank(g_flow.points, i) == s->count - 1;   // alone at the bottom
             pose.anim = last ? PEB_IDLE : PEB_CHEER;
             pose.face = last ? FACE_SAD : FACE_HAPPY;
         }

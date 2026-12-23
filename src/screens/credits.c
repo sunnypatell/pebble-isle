@@ -667,7 +667,7 @@ static void draw(void) {
     if (na > 0) ui_display(SECRET[s_toast], sx - 9, sy - 34, 22, ALIGN_LEFT, ui_fade(UI_GOLD, na), rgba(8, 14, 32, (u8)(170 * na)));
 
     draw_bubble();
-    ui_button(&s_btn[C_BACK], "Back", UI_SECONDARY, -1, s_nav.focus == C_BACK);
+    ui_button(&s_btn[C_BACK], "Back", UI_SECONDARY, BTN_GLYPH_B, s_nav.focus == C_BACK);
     ui_footer("[A] Firework");
     ui_pointers(-1);
 }

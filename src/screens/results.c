@@ -247,6 +247,8 @@ static void draw_scoreboard(const GameDef* g) {
 static void draw_record_badge(const GameDef* g) {
     if (s_record_t < 0 || s_t < s_record_t) return;
     float k = saturate((s_t - s_record_t) / 0.25f), e = ease_out_cubic(k);
+    // on 4:3 the medal's caption passes over this spot first
+    if (UI_W < 700 && s_medal_t >= 0) k *= 1 - saturate((s_t - s_medal_t) / 0.18f) * (1 - saturate((s_t - s_medal_t - 2.0f) / 0.35f));
     char v[24];
     ui_fmt_record(v, sizeof v, g, g_flow.res.record_score);
     float pw = board_w(), px = UI_W - UI_MX - pw, y = board_y() + 38 + s_n * ROW_H + 10;
@@ -411,7 +413,7 @@ static void draw(void) {
         int i = s_seat[k].slot;
         char t[24];
         // the board spells out long names; up here they would only cover each other
-        if (s->human[i]) snprintf(t, sizeof t, text_width(s->peb[i].name, 15) > 80 ? "P%d" : "P%d %s", i + 1, s->peb[i].name);
+        if (s->human[i]) snprintf(t, sizeof t, text_width(s->peb[i].name, 15) > (UI_W < 700 && s_seat[k].side > 2 ? 42 : 80) ? "P%d" : "P%d %s", i + 1, s->peb[i].name);
         else snprintf(t, sizeof t, "%s", s->peb[i].name);
         float la = saturate((s_t - s_seat[k].land_t - 0.15f) / 0.25f);
         labels_add(i, tag_x[k], tag_y[k], t, s->human[i] ? PLAYER_COLORS_DARK[i] : rgb(60, 70, 88), WHITE, s_seat[k].place == 1 ? 2 : 1, la);

@@ -18,7 +18,7 @@ static int s_info_shown = -1;
 
 static const char* TITLE[M_COUNT] = {"Party Mode", "Free Play", "Peb Studio", "Records", "Options", "Credits"};
 static const char* SUB[M_COUNT] = {
-    "Play through every game and crown a champion.",
+    "Play a run of games and crown a champion.",
     "Pick any game and play it on its own.",
     "Create and edit the Pebs you play as.",
     "Medals, stars and best scores.",
