@@ -77,7 +77,7 @@ typedef struct {
     int    n;
     int    focus;            // focused index or -1
     int    pad;              // -1 = any connected remote, else only this channel
-    int    dpad_pad;         // -1 = any remote moves the focus with its d-pad, else only this channel
+    int    dpad_pad;         // -1 = any remote moves the focus with its d-pad, else only this channel; MAX_PLAYERS = none
     u32    ignore;           // d-pad bits the caller consumed this frame
     u32    mute;             // bit per channel: presses the caller already used this frame
     bool   dpad;             // last input came from the d-pad
@@ -150,6 +150,7 @@ void ui_frame_begin(void);            // call first in every front-end draw: saf
 int  flow_lead_pad(void);
 void flow_set_lead_pad(int pad);
 void ui_pointer_slot(int pad, int slot);
+void ui_spare_pointers(void);        // fainter, for connected remotes that hold no seat in the match
 // round portrait framed by a ring (color alpha 0 = neutral ring)
 void ui_avatar(const Peb* p, PebFace face, float cx, float cy, float r, GXColor ring, float a);
 

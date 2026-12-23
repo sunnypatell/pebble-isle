@@ -47,7 +47,7 @@ extern const Scene scene_title, scene_menu, scene_players, scene_freeplay, scene
 const GameDef* flow_game(void);
 const char* flow_goal(void);        // what wins the current game with this lineup
 void flow_begin_session(bool party, int lead_pad);
-void flow_made_peb(int slot);       // the player who made it finds it picked on the players screen
+void flow_made_peb(int slot, int pad);       // the player who made it finds it picked on the players screen
 // checks player count limits for a game (with the current lineup)
 bool flow_game_fits(const GameDef* g, int count);
 void flow_party_range(int* lo, int* hi);

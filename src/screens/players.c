@@ -107,7 +107,7 @@ static void fix_cpus(void) {
 // a seat's carousel arrows answer only the remote that sits there, and only its pointer
 static void arrow_nav(int i) {
     ui_nav_init(&s_anav[i], s_arrow[i], 2, -1, s_pad[i]);
-    s_anav[i].ignore = BTN_LEFT | BTN_RIGHT | BTN_UP | BTN_DOWN;
+    s_anav[i].dpad_pad = MAX_PLAYERS;   // the d-pad turns the card itself
     s_anav[i].silent = s_anav[i].quiet_click = true;
 }
 

@@ -36,13 +36,13 @@ static void layout(void) {
 
 static void enter(void) {
     ui_whoosh();
+    ui_set_time(TIME_DAY);               // first: the ambience asks whether it is night
     ui_ambience(AMB_MENU);
     layout();
     ui_nav_init(&s_nav, s_btn, M_COUNT, s_last_focus, -1);
     s_quit.open = false;
     s_info_shown = -1;
     stage_prebuild();
-    ui_set_time(TIME_DAY);
     ui_music(MUS_MENU);
     // storage notices, once per boot
     s_notice.open = false;

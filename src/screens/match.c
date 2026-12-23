@@ -297,8 +297,10 @@ static void draw(void) {
     ui_confirm_draw(&s_conf);
     about_draw();
     // anyone may steer the menu, so everyone's pointer shows
-    if (s_paused)
+    if (s_paused) {
+        ui_spare_pointers();
         for (int i = MAX_PLAYERS - 1; i >= 0; i--) if (g_flow.setup.human[i]) ui_pointer_slot(g_flow.setup.pad[i], i);
+    }
 }
 
 const Scene scene_match = {"match", enter, update, draw, leave};

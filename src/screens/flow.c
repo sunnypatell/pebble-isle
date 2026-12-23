@@ -24,9 +24,9 @@ void flow_begin_session(bool party, int lead_pad) {
     g_flow.solo = g_flow.rematch = false;
 }
 
-void flow_made_peb(int slot) {
+void flow_made_peb(int slot, int pad) {
     g_flow.made = slot + 1;
-    g_flow.made_by = g_flow.lead_pad;
+    g_flow.made_by = pad >= 0 ? pad : g_flow.lead_pad;
     g_flow.made_peb = g_save.roster[slot];
 }
 

@@ -194,7 +194,7 @@ static void save_edit(void) {
     for (int n = (int)strlen(s_edit.name); n > 0 && s_edit.name[n - 1] == ' ';) s_edit.name[--n] = 0;
     if (!s_edit.name[0]) snprintf(s_edit.name, sizeof s_edit.name, "%s", fresh_name(s_index * 13 + 5, &s_edit));
     g_save.roster[s_index] = s_edit;
-    if (made) flow_made_peb(s_index);
+    if (made) flow_made_peb(s_index, su_pad()->chan);
     sfx_play(SFX_UI_CONFIRM, 0.8f, 1, 0);
     test_log("studio: saved slot %d (%s)", s_index, s_edit.name);
     saved_toast("Saved");
@@ -990,7 +990,7 @@ static void draw_import(void) {
         } else {
             g_save.trophies[g_save.roster_count] = 0;
             g_save.roster[g_save.roster_count++] = *p;
-            flow_made_peb(g_save.roster_count - 1);
+            flow_made_peb(g_save.roster_count - 1, su_pad()->chan);
             char b[24];
             snprintf(b, sizeof b, "Added %.10s", p->name);
             sfx_play(SFX_UI_SELECT, 0.7f, 1.1f, 0);
@@ -1324,7 +1324,7 @@ static void update(void) {
     if (s_conf.open && !app_transitioning()) {
         int k = ui_confirm_update(&s_conf);
         // the press that answered must not also click whatever is behind the dialog
-        su_reset(in->chan);
+        su_drop();
         if (k >= 0) answer(k);
     }
     if (test_active() && !strcmp(test_get("mode", ""), "studio")) bot();

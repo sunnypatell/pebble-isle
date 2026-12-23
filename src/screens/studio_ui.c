@@ -56,10 +56,14 @@ bool su_by_pointer(void) { return s_ptr_mode; }
 const SuPad* su_pad(void) { return &s_pad; }
 bool su_pressed(u32 mask) { return s_input && (s_pad.down & mask); }
 
-void su_reset(int chan) {
-    s_chan = chan;
+void su_drop(void) {
     s_down = 0;
     s_drag = s_rep = -1;
+}
+
+void su_reset(int chan) {
+    s_chan = chan;
+    su_drop();
 }
 
 // drawing reads the input, and at 50 hz two steps can share one drawn frame: presses wait here for it

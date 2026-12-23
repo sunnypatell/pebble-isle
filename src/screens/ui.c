@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
 #include "ui.h"
+#include "flow.h"
 #include "../core/version.h"
 
 #include <ctype.h>
@@ -76,16 +77,23 @@ UiXf ui_btn_xf(const UiBtn* b) {
 #define DPAD (BTN_UP | BTN_DOWN | BTN_LEFT | BTN_RIGHT)
 static bool s_pointing;
 static float s_anchor_x[MAX_PLAYERS], s_anchor_y[MAX_PLAYERS];
+static bool s_aims[MAX_PLAYERS];      // this remote's own last input was its pointer
+static float s_own_x[MAX_PLAYERS], s_own_y[MAX_PLAYERS];
 
 bool ui_pointing(void) { return s_pointing; }
+
+// somebody else's d-pad doesn't take the pointer out of this player's hand
+static bool aims(int c) { return g_pad[c].ptr_valid && (s_pointing || s_aims[c]); }
 
 // a remote held still jitters by a few pixels: only a move away from where the d-pad took over counts
 void ui_input_tick(void) {
     static bool primed;
-    bool dpad = !primed, moved = false;
+    bool first = !primed, dpad = first, moved = false;
     primed = true;
     for (int c = 0; c < MAX_PLAYERS; c++) {
         const Pad* p = &g_pad[c];
+        if (first || !p->connected || !p->ptr_valid || (p->down & DPAD)) { s_aims[c] = false; s_own_x[c] = p->px; s_own_y[c] = p->py; }
+        else if (fabsf(p->px - s_own_x[c]) + fabsf(p->py - s_own_y[c]) > 14) s_aims[c] = true;
         if (!p->connected) continue;
         dpad |= (p->down & DPAD) != 0;
         moved |= p->ptr_valid && fabsf(p->px - s_anchor_x[c]) + fabsf(p->py - s_anchor_y[c]) > 14;
@@ -167,16 +175,17 @@ int ui_nav(UiNav* nav) {
     float lead = -1;
     for (int c = 0; c < MAX_PLAYERS; c++) {
         const Pad* p = &g_pad[c];
-        if (!pad_ok(nav->pad, c) || !p->ptr_valid) continue;
+        if (!pad_ok(nav->pad, c) || !aims(c)) continue;
         int h = hit(nav, p->px, p->py);
         if (!can_focus(nav, h)) continue;
         float m = fabsf(p->pvx) + fabsf(p->pvy) + (h == nav->focus ? 0.6f : 0);
         if (m > lead) { lead = m; hovered = h; }
     }
-    if (!nav->dpad) nav->focus = hovered;
+    bool ptr_only = nav->dpad_pad >= MAX_PLAYERS;
+    if (!nav->dpad || ptr_only) nav->focus = hovered;
     else if (nav->focus >= 0 && !can_focus(nav, nav->focus)) nav->focus = nearest(nav, nav->focus);
     if (nav->focus >= 0) nav->last = nav->focus;
-    else if (nav->dpad) nav->focus = can_focus(nav, nav->last) ? nav->last : -1;
+    else if (nav->dpad && !ptr_only) nav->focus = can_focus(nav, nav->last) ? nav->last : -1;
 
     for (int c = 0; c < MAX_PLAYERS; c++) {
         if (!pad_ok(nav->pad, c) || (nav->mute & (1u << c))) continue;
@@ -197,8 +206,8 @@ int ui_nav(UiNav* nav) {
             if (nf >= 0) nav->last = nf;
         } else if (g_pad[c].down & BTN_A) {
             int target = -1;
-            if (nav->dpad) target = steers ? nav->focus : -1;
-            else if (g_pad[c].ptr_valid) target = hit(nav, g_pad[c].px, g_pad[c].py);
+            if (aims(c)) target = hit(nav, g_pad[c].px, g_pad[c].py);
+            else if (nav->dpad && steers) target = nav->focus;
             if (target < 0 && nav->fallback >= 0 && nav->b[nav->fallback].enabled) target = nav->fallback;
             if (target >= 0 && target < nav->n) {
                 nav->b[target].press_t = app_time();
@@ -604,6 +613,16 @@ void ui_pointer_slot(int pad, int slot) {
     Pad* p = &g_pad[pad];
     if (!p->connected || !p->ptr_valid) return;
     d2_pointer(p->px, p->py, slot, (p->held & BTN_A) ? 1.0f : 0.0f, 1);
+}
+
+void ui_spare_pointers(void) {
+    const MatchSetup* s = &g_flow.setup;
+    for (int c = MAX_PLAYERS - 1; c >= 0; c--) {
+        const Pad* p = &g_pad[c];
+        bool seated = false;
+        for (int i = 0; i < s->count; i++) seated |= s->human[i] && s->pad[i] == c;
+        if (!seated && p->connected && p->ptr_valid) d2_pointer(p->px, p->py, c, (p->held & BTN_A) ? 1.0f : 0.0f, 0.45f);
+    }
 }
 
 // entrance slides start outside the safe area on purpose

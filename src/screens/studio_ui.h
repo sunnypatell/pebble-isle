@@ -25,6 +25,7 @@ typedef struct {
 
 void su_reset(int chan);                 // a new visit: this remote drives until another one is picked up
 void su_update(void);                    // every simulation step: gathers presses for the next drawn frame
+void su_drop(void);                      // forget the presses waiting to be drawn
 const SuPad* su_pad(void);
 bool su_pressed(u32 mask);
 void su_begin(bool input_enabled);

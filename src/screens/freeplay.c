@@ -53,7 +53,7 @@ static void cache_art(int gi) {
     d2_rect(0, 0, ew / sx + 1, eh / sy + 1, WHITE);
     art_bg(g, 0, 0, w, ah, 1);
     g->draw_icon(w * 0.5f, ah * 0.52f, ah * 0.66f, 0);
-    tex_create(&c->tex, ew, eh, NULL, GX_TF_RGBA8, false, true);
+    if (!c->tex.data) tex_create(&c->tex, ew, eh, NULL, GX_TF_RGBA8, false, true);
     GX_SetTexCopySrc(0, 0, ew, eh);
     GX_SetTexCopyDst(ew, eh, GX_TF_RGBA8, GX_FALSE);
     GX_CopyTex(c->tex.data, GX_TRUE);
@@ -197,6 +197,11 @@ static void draw_card(int gi, float cx, float cy, float o, float a, float hover)
 static void draw(void) {
     ui_frame_begin();
     // one still per frame until every game has one (before the backdrop paints the efb)
+    static int colors = -1;
+    if (colors != g_save.colors) {
+        colors = g_save.colors;
+        for (int i = 0; i < MAX_ART; i++) s_art[i].ok = false;
+    }
     for (int i = 0; i < g_game_count && i < MAX_ART; i++)
         if (!s_art[i].ok) { cache_art(i); break; }
     ui_backdrop(0.9f);

@@ -405,10 +405,9 @@ static void draw(void) {
     if (!go) ui_footer(g_flow.party ? "[B] Quit" : "[B] Back");
     ui_confirm_draw(&s_quit);
     ui_remote_overlays();
+    if (s_quit.open || flow_cpu_seat() >= 0) ui_spare_pointers();
     for (int i = 0; i < s->count; i++)
         if (s->human[i]) ui_pointer_slot(s->pad[i], i);
-    int spare = flow_cpu_seat() < 0 ? -1 : flow_spare(0);
-    if (spare >= 0 && g_pad[spare].ptr_valid) d2_pointer(g_pad[spare].px, g_pad[spare].py, spare, 0, 0.45f);
 }
 
 const Scene scene_intro = {"intro", enter, update, draw, NULL};
