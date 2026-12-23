@@ -705,6 +705,8 @@ void rig_eval(const Peb* p, const PebPose* pose, const Build* b, PebInst* inst, 
     }
     Rig target;
     eval_target(p, pose, b, inst->phase, inst->release_t, true, &target);
+    // a full turn is where it started: blend the short way round
+    if (inst->since_switch == 0) inst->from.spin = target.spin + wrap_pi(inst->from.spin - target.spin);
     float blend = inst->since_switch < 0.22f ? ease_io(inst->since_switch / 0.22f) : 1;
     if (blend < 1) rig_lerp(r, &inst->from, &target, blend);
     else *r = target;

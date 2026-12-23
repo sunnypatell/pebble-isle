@@ -38,8 +38,8 @@ static void late_drive(void) {
 
 static const Stage STAGES[] = {
     {"save", load_save, NULL, 5}, {"effects", fx_init, NULL, 3}, {"characters", NULL, pebs_init_step, 1500}, {"island", NULL, world_init_step, 4200},
-    {"ground detail", NULL, world_clutter_init_step, 700}, {"island life", world_life_init, NULL, 50},
-    {"late drive", late_drive, NULL, 5},
+    {"ground detail", NULL, world_clutter_init_step, 700},
+    {"late drive", late_drive, NULL, 5}, {"island life", world_life_init, NULL, 50},   // the miis on it walk the island
 };
 #define NSTAGES ARRAY_LEN(STAGES)
 

@@ -155,11 +155,12 @@ static void build_one(int k) {
         fr_eye_metrics(e, &m);
         f.eyes = (u8)e;
         f.face = ES_FACE[st];
-        target(&t, 64, 32, m.ex, m.ey, 0.28f, 0.15f);
+        float hh = f.face == FR_SURPRISED ? 0.19f : 0.15f;   // wide open they are taller
+        target(&t, 64, 32, m.ex, m.ey, 0.28f, hh);
         fr_eye_one(&f, false, &t);
         memset(s_rgba, 0, 64 * 32 * 4);
         fr_eye_one(&f, true, &t);
-        store(&s_eye[e][st], 64, 32, GX_TF_IA4, SRC_EYE, m.ex, m.ey, 0.28f, 0.15f);
+        store(&s_eye[e][st], 64, 32, GX_TF_IA4, SRC_EYE, m.ex, m.ey, 0.28f, hh);
         return;
     }
     k -= N_EYE;

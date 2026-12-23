@@ -284,7 +284,7 @@ void test_capture_efb(void) {
 #define BUDGET_DRAWS 1200
 #define BUDGET_CPU_AVG_MS 6.0
 #define BUDGET_CPU_MAX_MS 12.0
-// a retail wii leaves a program about 19 mb of mem1 and 52 mb of mem2; the game may use just over half
+// a retail wii leaves this program about 14 mb of mem1 and 52 mb of mem2; the game may use just over half
 #define BUDGET_HEAP_KB (40 * 1024)
 
 void test_frame_end(void) {

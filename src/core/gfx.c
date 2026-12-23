@@ -242,7 +242,7 @@ void tex_free(Texture* t) {
 void tex_bind(const Texture* t, u8 map) { GX_LoadTexObj((GXTexObj*)&t->obj, map); }
 
 // one texture per ramp: rewriting one in place would recolour draws still queued for the gpu
-#define RAMPS 4
+#define RAMPS 12                     // more than the game has, so none is ever pushed out
 static struct { Texture tex; GXColor shadow, lit; float soft; } s_ramp[RAMPS];
 static int s_ramp_next;
 
