@@ -115,14 +115,14 @@ static bool roster_full(void) { return g_save.roster_count >= ROSTER_MAX; }
 static char s_saved[64];            // said once the card has it
 static void saved_toast(const char* what) {
     if (flow_save()) { snprintf(s_saved, sizeof s_saved, "%s", what); return; }
-    toast("Kept until you quit: no SD card");
+    toast("Kept only until you quit");
     sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
 }
 
 static void settle_save(void) {
     if (!s_saved[0] || flow_saving()) return;
     bool failed = flow_save_failed();
-    toast(failed ? "Couldn't write to the SD card" : s_saved);
+    toast(failed ? "Couldn't save: kept until you quit" : s_saved);
     if (failed) sfx_play(SFX_UI_ERROR, 0.5f, 1, 0);
     s_saved[0] = 0;
 }
@@ -953,13 +953,13 @@ static bool in_roster(const Peb* p) {
 // why there is nobody to import, and what helps
 static void draw_no_miis(void) {
     static const char* const SAY[3][3] = {
-        {"No Miis on this Wii yet", "Make some in the Mii Channel, then come back.", "Or put an exported RFL_DB.dat in the SD card's pebble folder."},
-        {"This Wii's Miis can't be read", "The console doesn't share them with this app.", "Put an exported RFL_DB.dat in the SD card's pebble folder."},
-        {"The Mii data is damaged", "RFL_DB.dat is cut off or was changed.", "Export it again into the SD card's pebble folder."},
+        {"No Miis on this Wii yet", "Make some in the Mii Channel, then come back.", "Or put an exported RFL_DB.dat in the pebble folder on your card or drive."},
+        {"This Wii's Miis can't be read", "The console doesn't share them with this app.", "Put an exported RFL_DB.dat in the pebble folder on your card or drive."},
+        {"The Mii data is damaged", "RFL_DB.dat is cut off or was changed.", "Export it again into the pebble folder on your card or drive."},
     };
     MiiDbStatus st = mii_last_status();
     const char* const* say = SAY[st == MII_DB_OK || st == MII_DB_MISSING ? 0 : st == MII_DB_DENIED || st == MII_DB_UNREADABLE ? 1 : 2];
-    float w = 460, h = 136, x = UI_W * 0.5f - w * 0.5f, y = 170, cx = x + w * 0.5f + 2;
+    float w = 520, h = 136, x = UI_W * 0.5f - w * 0.5f, y = 170, cx = x + w * 0.5f + 2;
     ui_panel(x, y, w, h, UI_R, 1);
     d2_rect(x, y, 5, h, UI_ACCENT);
     ui_display(say[0], cx, y + 42, ui_display_fit(say[0], 30, w - 40), ALIGN_CENTER, UI_INK, NO_OUTLINE);
@@ -969,9 +969,9 @@ static void draw_no_miis(void) {
 
 static void draw_import(void) {
     int cols = wide() ? 6 : 4, per = cols * 2, pages = (s_nfound + per - 1) / per;
-    char sub[40];
+    char sub[48];
     if (s_nfound) snprintf(sub, sizeof sub, "%d Mii%s found", s_nfound, s_nfound == 1 ? "" : "s");
-    else snprintf(sub, sizeof sub, "From this console or the SD card");
+    else snprintf(sub, sizeof sub, "From this Wii, an SD card or a USB drive");
     backdrop("Import from Wii", sub);
     if (!s_nfound) draw_no_miis();
     Grid g = grid_of(cols, 2);

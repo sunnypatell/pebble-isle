@@ -70,8 +70,8 @@ bool flow_save_failed(void) {
 }
 
 const char* flow_quit_note(void) {
-    if (!flow_card()) return "There is no SD card, so this session's progress will be lost.";
-    return save_landed() ? "Your Pebs, medals and records are saved." : "The SD card did not take the last save, so new progress will be lost.";
+    if (!flow_card()) return "There's no SD card or USB drive, so this session's progress will be lost.";
+    return save_landed() ? "Your Pebs, medals and records are saved." : "The last save failed, so new progress will be lost.";
 }
 
 void flow_play_solo(int gi) {

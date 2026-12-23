@@ -22,7 +22,7 @@ static const char* SUB[M_COUNT] = {
     "Pick any game and play it on its own.",
     "Create and edit the Pebs you play as.",
     "Medals, stars and best scores.",
-    "Sound volume, version info and save data.",
+    "Sound, rumble and save data.",
     "Who made this, and a sky full of secrets."};
 
 static void layout(void) {
@@ -49,7 +49,7 @@ static void enter(void) {
     if (!s_notice_done) {
         s_notice_done = true;
         if (!flow_card())
-            ui_confirm_open(&s_notice, "No SD card found", "You can play as usual, but Pebs, medals and records won't be saved this session.", "OK", NULL, false);
+            ui_confirm_open(&s_notice, "No SD card or USB drive found", "You can play as usual, but Pebs, medals and records won't be saved this session.", "OK", NULL, false);
         else if (flow_restored())
             ui_confirm_open(&s_notice, "Save restored from backup", "Your last save couldn't be read, so the previous copy was loaded.", "OK", NULL, false);
         else if (save_kept_unread())
@@ -62,7 +62,7 @@ static void update(void) {
     layout();
     if (app_transitioning()) return;
     if (!s_notice.open && !s_quit.open && flow_save_failed())
-        ui_confirm_open(&s_notice, "Couldn't save", "The SD card is full, locked or was taken out. New Pebs, medals and records are kept only until you quit.", "OK", NULL, true);
+        ui_confirm_open(&s_notice, "Couldn't save", "The SD card or USB drive is full, locked or was taken out. New Pebs, medals and records are kept only until you quit.", "OK", NULL, true);
     if (s_notice.open) {
         ui_confirm_update(&s_notice);
         return;
