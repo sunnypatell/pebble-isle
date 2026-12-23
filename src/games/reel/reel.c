@@ -381,6 +381,12 @@ static bool is_guest(const Peb* p) {
     return false;
 }
 
+static bool is_taken(const char* name, int n) {
+    for (int i = 0; i < n; i++)
+        if (!strncmp(i ? s_cpu_peb[i].name : g_set.peb[0].name, name, sizeof g_set.peb[0].name)) return true;
+    return false;
+}
+
 static int maxi_guest(void) { return peb_guest_count() > 0 ? peb_guest_count() : 1; }
 // the long opening (front shot and countdown) covers a new line-up; other requests and retries get a short one
 bool reel_first_intro(void) { return !g_ladder || s_opening; }
@@ -391,8 +397,11 @@ static void stage_begin(int n, bool first) {
     const Request* R = &REQUESTS[n];
     s_opening = first || g_nang != 1 + R->rivals;
     g_nang = 1 + R->rivals;
-    for (int i = 1; i < g_nang; i++)
-        if (peb_guest_count() > 0) s_cpu_peb[i] = *peb_guest((int)((g_set.seed + i * 5 + n * 3) % (u32)maxi_guest()));
+    for (int i = 1, ng = peb_guest_count(); i < g_nang && ng > 0; i++) {
+        int k = (int)((g_set.seed + i * 5 + n * 3) % (u32)ng);
+        for (int tries = 0; tries < ng && is_taken(peb_guest(k)->name, i); tries++) k = (k + 1) % ng;
+        s_cpu_peb[i] = *peb_guest(k);
+    }
     MatchSetup s = g_set;
     s.count = 1;
     Angler was = g_ang[0];

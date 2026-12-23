@@ -1360,7 +1360,11 @@ static void init(const MatchSetup* setup) {
     // a cpu rival for the ladder's last stage
     if (G.ladder) {
         int ng = peb_guest_count();
-        if (ng > 0) G.peb[1] = *peb_guest((int)((setup->seed + 2) % (u32)ng));
+        if (ng > 0) {
+            int k = (int)((setup->seed + 2) % (u32)ng);
+            if (!strncmp(peb_guest(k)->name, G.peb[0].name, sizeof G.peb[0].name)) k = (k + 1) % ng;
+            G.peb[1] = *peb_guest(k);
+        }
         G.set.peb[1] = G.peb[1];
         G.set.human[1] = false;
         G.pl[1].human = false;
