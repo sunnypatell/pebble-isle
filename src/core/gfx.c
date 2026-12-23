@@ -390,10 +390,9 @@ void gfx_init(void) {
         g_rmode = ((g_rmode->viTVMode & 3) == VI_PROGRESSIVE) ? &TVEurgb60Hz480Prog : &TVEurgb60Hz480IntDf;
     s_wide = CONF_GetAspectRatio() == CONF_ASPECT_16_9;
     UI_W = s_wide ? 854.0f : 640.0f;
-    if (s_wide) {
-        g_rmode->viWidth = 678;
-        g_rmode->viXOrigin = (VI_MAX_WIDTH_NTSC - 678) / 2;
-    }
+    // a tv line is about 711 pixels long, so 640 of them leave a round thing a tenth too narrow
+    g_rmode->viWidth = 678;
+    g_rmode->viXOrigin = (VI_MAX_WIDTH_NTSC - 678) / 2;
     VIDEO_Configure(g_rmode);
     for (int i = 0; i < 3; i++) {
         s_xfb[i] = MEM_K0_TO_K1(SYS_AllocateFramebuffer(g_rmode));
