@@ -270,7 +270,8 @@ static void request_progress(int i, const Fish* f) {
         case RQ_OLDONE: if (f->sp == R->sp) g_req_progress++; break;
         case RQ_HABITAT: if (!junk && hab == R->hab) g_req_progress++; break;
         case RQ_MINLEN:
-            if (!junk && f->len >= R->min_len) g_req_progress++;
+            // judged on the size the card shows
+            if (!junk && (int)(f->len + 0.5f) >= R->min_len) g_req_progress++;
             else if (!junk) {
                 if (g_req_progress > 0) announce("Under 40 cm: count reset", rgb(214, 104, 46));
                 g_req_progress = 0;
@@ -283,7 +284,7 @@ static void request_progress(int i, const Fish* f) {
                 g_req_progress++;
             }
             break;
-        case RQ_WEIGHT: if (!junk && f->grams >= R->min_len) g_req_progress++; break;
+        case RQ_WEIGHT: if (!junk && f->grams + 5 >= R->min_len) g_req_progress++; break;
         case RQ_CLEAN:
             if (junk) {
                 if (g_req_progress > 0) announce("Junk on the line: count reset", rgb(214, 104, 46));
