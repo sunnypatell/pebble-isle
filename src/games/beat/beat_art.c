@@ -526,8 +526,8 @@ void art_init(u32 seed, const Peb* dancers[DANCERS]) {
     s_flash = 0;
     find_lanterns();
     // dancers stand beyond the drums, mostly between the circle and the sea
-    static const float DA[DANCERS] = {-1.98f, 1.92f, -2.72f, 2.66f, 3.10f};
-    static const float DR[DANCERS] = {4.05f, 4.2f, 4.5f, 4.35f, 5.1f};
+    static const float DA[DANCERS] = {-1.90f, 1.92f, -2.82f, 2.86f, 3.10f};
+    static const float DR[DANCERS] = {4.8f, 4.2f, 4.5f, 4.25f, 5.1f};
     for (int d = 0; d < DANCERS; d++) {
         Dancer* D = &s_dancer[d];
         memset(D, 0, sizeof *D);

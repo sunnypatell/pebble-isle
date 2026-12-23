@@ -337,7 +337,9 @@ static void draw_tags(void) {
 // ---------------------------------------------------------------- the fire meter
 
 static void draw_fire_meter(void) {
-    const float PW = 288, PH = 30, w = 168, h = 10, px = UI_W * 0.5f - PW * 0.5f, py = UI_SAFE_Y + 2;
+    const float PW = 288, PH = 30, w = 168, h = 10, py = UI_SAFE_Y + 2;
+    // a 4:3 screen has no room for the stage plate beside a centred meter: the section calls need the middle
+    float px = B.ladder && UI_W < 800 ? UI_W - UI_SAFE_X - 6 - PW : UI_W * 0.5f - PW * 0.5f;
     float x = px + 60, y = py + (PH - h) * 0.5f;
     float pop = B.tier_t < 0.4f && B.tier_dir > 0 ? 1 - B.tier_t / 0.4f : 0;
     d2_shadow(px, py + 3, PW, PH, 6, 10, rgba(0, 0, 0, 90));
@@ -507,7 +509,7 @@ static void draw_stage_end(void) {
         char p[48];
         beat_stage_progress(p, sizeof p);
         float a = saturate((B.pt - 0.8f) * 4);
-        text_draw(p, UI_W * 0.5f, UI_H * 0.62f, 18, ALIGN_CENTER, rgba(255, 240, 222, (u8)(255 * a)), rgba(16, 10, 6, (u8)(200 * a)));
+        text_draw(p, UI_W * 0.5f, UI_H * 0.565f, 18, ALIGN_CENTER, rgba(255, 240, 222, (u8)(255 * a)), rgba(16, 10, 6, (u8)(200 * a)));
     }
 }
 
@@ -516,9 +518,8 @@ static void draw_ladder_plate(void) {
     char a[40], p[48];
     snprintf(a, sizeof a, "STAGE %d / %d  %s", B.stage + 1, beat_stage_count(), beat_stage_name());
     beat_stage_progress(p, sizeof p);
-    // left of the fire meter, or under it on a 4:3 screen
+    // left of the fire meter
     float w = maxf(text_width(a, 14), text_width(p, 14)) + 28, x = UI_SAFE_X + 6, y = UI_SAFE_Y + 2;
-    if (x + w > UI_W * 0.5f - 154) y += 38;
     d2_shadow(x, y + 3, w, 44, 6, 10, rgba(0, 0, 0, 80));
     d2_rrect(x, y, w, 44, 6, rgba(22, 16, 14, 212));
     d2_rect(x, y + 8, 3, 28, rgb(232, 120, 48));
@@ -529,7 +530,8 @@ static void draw_ladder_plate(void) {
 static void draw_calib(void) {
     if (B.phase != PH_CALIB) return;
     float cx = UI_W * 0.5f, cy = UI_H * 0.44f;
-    panel(cx, cy, 480, 204, 1);
+    // the far drummer stands clear of the card, or on a 4:3 screen wholly behind it
+    panel(cx, cy, UI_W < 800 ? 480 : 420, 204, 1);
     text_font(FONT_DISPLAY);
     text_draw("TIMING SETUP", cx, cy - 74, 28, ALIGN_CENTER, rgb(40, 30, 28), NO_OUTLINE);
     text_font(FONT_UI);

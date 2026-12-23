@@ -15,6 +15,7 @@
 #include "../../core/save.h"
 #include "../../core/test.h"
 #include "../../core/world.h"
+#include "../../core/world_life.h"
 
 #include <ogc/lwp_watchdog.h>
 #include <stdio.h>
@@ -1225,6 +1226,9 @@ static void init(const MatchSetup* setup) {
         s_guest[used] = *new_guest(&gi, used);
         dancers[d] = &s_guest[used++];
     }
+    Peb who[SEATS + DANCERS];
+    for (int i = 0; i < SEATS + DANCERS; i++) who[i] = i < SEATS ? *g_art.seat[i].peb : *dancers[i - SEATS];
+    world_life_players(who, SEATS + DANCERS);
     art_init(setup->seed, dancers);
     hud_sprites_init();
     // near-left, near-right, far-right, far-left round the fire, the near pair seen in profile
@@ -1449,7 +1453,7 @@ static void camera_for_frame(void) {
         // the intro: down by the stones, looking through the flames at the far drummers and the sea,
         // then up and back until all four are in the picture
         float u = B.phase == PH_PLAY ? ease_in_out(saturate(B.beat / intro_end)) : 0;
-        if (B.phase == PH_CALIB) u = 0.15f;
+        if (B.phase == PH_CALIB && UI_W < 800) u = 0.15f;
         eye = v3_lerp(v3(0.5f + 0.1f * sinf(B.time * 0.3f), 0.85f, 3.0f), eye, u);
         tgt = v3_lerp(v3(0, 0.66f, 0), tgt, u);
         fov = lerpf(44, fov, u);
