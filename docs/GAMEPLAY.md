@@ -26,7 +26,7 @@ Sumo on the water, on a pontoon that comes apart as you fight.
 
 <img src="./assets/clips/bumper.webp" alt="Sudden death on a shrinking pontoon. Rosa and Aiko go over the edge together, and Sunny is the last one dry and wins." width="720">
 
-Point to steer. Hold **A** to charge and release to dash, press **B** to brace, shake for a spin bump.
+Point to steer. Hold **A** to charge and release to dash, press **B** to brace, and shake or press **1** for a spin bump.
 
 [Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/bumper.mp4)
 
@@ -56,7 +56,7 @@ Drum round the fire and keep it burning.
 
 <img src="./assets/clips/beat.webp" alt="Four drummers stand round a bonfire at night. Sunny plays a solo in the spotlight, then the solo passes round the circle." width="720">
 
-Strike as each beat reaches your drum: **A** for the center, **B** for the rim. Hold **A** through a roll.
+Strike as each beat reaches your drum: **A** for the center, **B** for the rim. Hold **A** through a roll. Before a song, **1** opens the timing setup for a TV that lags.
 
 [Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/beat.mp4)
 
@@ -86,7 +86,7 @@ Deck cannons in a walled harbor, where shots bank off the stone.
 
 <img src="./assets/clips/skiff.webp" alt="Two small motor boats circle each other in a walled harbor at dusk, firing cannonballs until Sunny sinks Rosa." width="720">
 
-Steer the skiff with the D-pad and aim the cannon with the pointer. **A** fires, **B** drops a mine.
+Steer the skiff with the D-pad or a Nunchuk's stick and aim the cannon with the pointer. **A** fires, **B** drops a mine.
 
 [Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/skiff.mp4)
 
@@ -96,7 +96,7 @@ Roll it close to the jack and knock your rivals away.
 
 <img src="./assets/clips/bocce.webp" alt="The deciding ball. Sunny rolls to rest 18 cm from the jack, Rosa answers at 27, and Sunny takes the match." width="720">
 
-Point to place the ring where the ball should stop, hold **A** and release on the mark. The D-pad picks a roll, a lob or a drive and adds curl. Or hold **B** and swing the remote underarm.
+Point to place the ring where the ball should stop, hold **A** and release on the mark. The D-pad picks a roll, a lob or a drive and adds curl, and **1** changes the view. Or hold **B** and swing the remote underarm.
 
 [Longer clip with sound](https://github.com/sunnypatell/pebble-isle/releases/latest/download/bocce.mp4)
 
