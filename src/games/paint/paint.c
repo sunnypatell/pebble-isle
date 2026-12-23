@@ -62,7 +62,7 @@ const Stage LADDER[LADDER_LEN] = {
     {"Head Start", "They got here first. Take it back.", 60, 50, true, L_GARDEN, 2, {ARCH_PAINTER, ARCH_SNIPER}, {0, 0}, 2, 1.0f},
     {"Mega Rain", "Mega Bombs keep falling, for all three of you.", 60, 22, true, L_PLAZA, 2, {ARCH_BRAWLER, ARCH_LASSO}, {0, 1}, 0, 0.4f},
     {"Full House", "Three rivals, three styles.", 75, 20, true, L_PLAZA, 3, {ARCH_PAINTER, ARCH_BRAWLER, ARCH_SNIPER}, {0, 1, 0}, 0, 1.0f},
-    {"Short Fuse", "Forty seconds, two sharp rivals.", 40, 20, true, L_MARKET, 2, {ARCH_BRAWLER, ARCH_SNIPER}, {1, 0}, 0, 1.0f},
+    {"Short Fuse", "Forty seconds, two rivals.", 40, 20, true, L_MARKET, 2, {ARCH_BRAWLER, ARCH_SNIPER}, {1, 0}, 0, 1.0f},
     {"Comeback", "Way behind from the whistle. Turn it around.", 60, 20, true, L_GARDEN, 2, {ARCH_LASSO, ARCH_PAINTER}, {1, 1}, 2, 1.0f},
     {"Champion", "Three sharp rivals, all at once. Win it.", 75, 18, true, L_PLAZA, 3, {ARCH_BRAWLER, ARCH_SNIPER, ARCH_LASSO}, {1, 1, 1}, 0, 1.0f},
 };
@@ -1048,6 +1048,7 @@ static void gather_and_step(bool act) {
             call_event(i, i, p->x, p->z, dropped ? "CPU is covering" : "Back in control", 0);
             if (test_active()) test_log("paint: slot %d remote %s at play frame %d", i, dropped ? "disconnected" : "reconnected", G.play_frames);
         }
+        if (dropped && act) G.auto_t[i] += DT;
         t0 = prof_now();
         if (!G.setup.human[i] || G.bot[i] || G.dc[i]) ai_update(i, &vp);
         prof_add(PF_AI, t0);
@@ -1901,7 +1902,7 @@ static void results(MatchResult* r) {
         snprintf(r->stat_name, sizeof r->stat_name, "Stages");
         r->score[0] = G.best_stage;
         snprintf(r->label[0], sizeof r->label[0], "%d of %d", G.best_stage, LADDER_LEN);
-        if (G.setup.human[0]) r->record_score = G.best_stage;
+        if (G.setup.human[0] && G.auto_t[0] < 3.0f) r->record_score = G.best_stage;
         return;
     }
     // matches rank by floor cells held; the record is the ladder's (one unit per game)

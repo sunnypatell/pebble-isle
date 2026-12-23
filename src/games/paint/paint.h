@@ -154,6 +154,7 @@ typedef struct {
     int stage_tries;
     // remotes that dropped mid-match: a cpu drives the slot until they come back
     bool dc[MAX_PLAYERS];
+    float auto_t[MAX_PLAYERS];   // seconds of play a cpu has covered for each remote
     // autotest robustness: fuzzed inputs over back-to-back matches, and monotonic timer checks
     bool fuzz;
     int fuzz_left, fuzz_matches, fuzz_steps, dc_at, rc_at;
@@ -220,7 +221,6 @@ void art_ground_ring(V3 c, float r0, float r1, float a0, float a1, GXColor col);
 void art_ground_disc(V3 c, float r, GXColor col);
 void art_ground_reticle(V3 c, float r, float spin, GXColor col);
 void art_icon(float cx, float cy, float size, float t);
-const Texture* art_grain(void);
 
 // ---- paint_ai.c: cpu brains and the autotest bot ----
 void ai_init(int slot, int skill, int arch, u32 seed);
