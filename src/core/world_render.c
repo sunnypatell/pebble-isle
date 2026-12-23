@@ -147,6 +147,15 @@ void wr_additive_end(void) {
     wr_fog_restore();
 }
 
+void wr_gull_light(bool on) {
+    static Texture ramp;
+    if (g_wp.moon < 0.5f) return;
+    if (on) {
+        ramp = g_tex_ramp;   // a game may have set its own
+        gfx_toon_ramp(color_lerp(g_wp.ramp_shadow, g_wp.ramp_lit, 0.7f), g_wp.sea_spec, g_wp.ramp_soft);
+    } else g_tex_ramp = ramp;
+}
+
 static void setup_direct(const Texture* t) {
     Mtx id;
     guMtxIdentity(id);

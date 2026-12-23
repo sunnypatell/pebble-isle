@@ -97,6 +97,7 @@ void  wr_stats_reset(void);
 const u32* wr_stats(void);
 void  wr_additive_begin(void);          // additive blend, no depth write, black fog
 void  wr_additive_end(void);
+void  wr_gull_light(bool on);           // around gull draws: at night their shaded side catches the light of the sky and the town
 void  wr_fog_restore(void);             // re-applies the world fog for the current camera
 #define GLOW_SEG 16
 #define GLOW_PTS (1 + 2 * GLOW_SEG)

@@ -3613,7 +3613,10 @@ void world_draw_life(void) {
     for (int c = 0; c < FIGA_CHUNKS; c++) draw_batch(s_figA[c], s_cutA, 1, &dt, &dd);
     for (int c = 0; c < FIGB_CHUNKS; c++) draw_batch(s_figB[c], s_cutB, CUT_B, &dt, &dd);
     gfx_cull(GX_CULL_NONE);
-    for (int i = 0; i < 4; i++) draw_dyn(crit[i], false, &tris, &draws);
+    wr_gull_light(true);
+    draw_dyn(s_dGull, false, &tris, &draws);
+    wr_gull_light(false);
+    for (int i = 1; i < 4; i++) draw_dyn(crit[i], false, &tris, &draws);
     draw_dyn(s_dRod, false, &tris, &draws);
     if (nl) {
         draw_dyn(s_dLant, true, &tris, &draws);

@@ -689,5 +689,7 @@ void wk_draw(void) {
     gfx_depth(true, true);
     gfx_blend(BLEND_OFF);
     wr_fog_restore();
+    wr_gull_light(true);
     draw_gulls();
+    wr_gull_light(false);
 }
