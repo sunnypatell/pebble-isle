@@ -41,7 +41,8 @@
 #define NEEDLE_RATE 0.92f       // meter units per second while A is held
 #define PERFECT_WIN 0.016f      // release this close to the mark and the throw is exactly as planned (at
                                 // 50 hz the needle can move 0.031 between two pictures)
-#define TALLY_TIME  2.8f        // the slate between ends
+#define INTRO_TIME  2.6f        // the crane down the court
+#define TALLY_TIME  2.4f        // the slate between ends
 #define WALK_SPEED  1.3f        // metres a second, up to the line and back
 #define AIM_SETTLE  0.3f        // the camera's glide into the aim view; aiming starts after it
 #define RELEASE_SHOT 0.45f      // seconds of the release camera before the follow camera takes the ball
@@ -199,6 +200,7 @@ typedef struct {
     V3 rel, vel;                // the launch waiting for it
     float launch_spin;
     bool skipped, ff;
+    bool look_head;             // the look after a throw goes to the head, not to the ball that ran away
     float slow, slow_acc;
     int freeze;
     float shake;

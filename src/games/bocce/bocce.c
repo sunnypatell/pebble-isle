@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-PebbleIsle-1.0
 // Copyright (c) 2026 Sunny Patel. All rights reserved.
-// beach bocce: an unhurried game of bocce on the sand at golden hour. point to place the
+// beach bocce: a game of bocce on the sand at golden hour. point to place the
 // target ring, hold A and release on the mark (or swing the remote underarm with B), choose a
 // low roll, a high lob or a hard drive, add curl. closest to the jack scores; solo, a ladder of
 // fifteen trick shots
@@ -22,15 +22,18 @@
 
 #define POWER_SLOPE   0.6f      // fractional speed error per meter unit off the mark
 #define SWING_FULL    2.6f      // excess g at the bottom of a full underarm swing
-#define WALK_TIME     0.35f     // the last steps up to the line
-#define WALK_OPEN     1.2f      // the same for an end's first throw, under its banner
-#define LOOK_TIME     0.5f
-#define ROLL_PACE     1.15f     // the sand runs a touch quicker than life
+#define WALK_TIME     0.25f     // the last steps up to the line
+#define WALK_AGAIN    0.15f     // nobody new steps up
+#define WALK_OPEN     1.0f      // an end's first throw, under its banner
+#define LOOK_TIME     0.36f
+#define SLOW_TIME     0.55f     // slow motion: just before a strike that can turn the end, and just after
+#define PACE_HEAD     1.2f      // the sand runs a touch quicker than life
+#define PACE_RUN      1.95f     // and quicker still on the long way up the court
 #define ARM_TIME      0.09f     // from letting go of the button to the ball leaving the hand
 #define TAP_MIN       0.12f     // a needle let go below this never meant a throw
 #define SKIP_GUARD    0.3f
 #define MEASURE_TIME  2.3f
-#define FINISH_TIME   3.6f
+#define FINISH_TIME   3.0f
 
 Game G;
 const char* const STYLE_NAME[STYLE_COUNT] = {"Lagger", "Bomber", "Blocker", "Gambler"};
@@ -166,7 +169,7 @@ static void reset_throw_state(Player* P) {
 }
 
 static void start_turn(int slot) {
-    bool ready = slot == G.next_up;
+    bool ready = slot == G.next_up, again = slot == G.turn;
     G.turn = slot;
     G.next_up = -1;
     Player* P = cur();
@@ -187,7 +190,7 @@ static void start_turn(int slot) {
     G.pt = 0;
     // a clean cut to the line, the thrower a few steps short of it
     bool opening = G.jack_turn && G.jack_tries == 0 && !G.ladder && G.end > 0;
-    G.walk_t = opening ? WALK_OPEN : WALK_TIME;
+    G.walk_t = opening ? WALK_OPEN : again ? WALK_AGAIN : WALK_TIME;
     if (opening) G.banner_t = 0;
     V3 spot = thrower_spot(P->aim.x), off = v3_norm(v3(P->home.x - spot.x, 0, P->home.z - spot.z));
     P->at = v3_add(spot, v3_scale(off, WALK_SPEED * G.walk_t));
@@ -713,17 +716,19 @@ static float slow_target(void) {
     const Ball* j = &g_ph.ball[0];
     if (!b->live || b->state != BS_ROLL || G.jack_turn || !j->live) return 1;
     float sp = sqrtf(b->v.x * b->v.x + b->v.z * b->v.z);
-    for (int i = 0; i < g_ph.nball; i++) {
+    int hb = s_prev_holder >= 0 ? own_best_ball(s_prev_holder) : -1;
+    for (int k = 0; k < 2; k++) {
+        int i = k ? hb : 0;
+        if (i < 0 || i == G.thrown) continue;
         const Ball* o = &g_ph.ball[i];
-        if (i == G.thrown || !o->live || o->state != BS_REST) continue;
-        if (i != 0 && v3_dist_xz(o->p, j->p) > 0.35f) continue;
+        if (!o->live || o->state != BS_REST || (i && v3_dist_xz(o->p, j->p) > 0.35f)) continue;
         float dx = o->p.x - b->p.x, dz = o->p.z - b->p.z;
         float along = (dx * b->v.x + dz * b->v.z) / maxf(sp, 1e-3f);
         if (along <= 0) continue;
         float perp2 = dx * dx + dz * dz - along * along, rr = o->r + b->r;
         if (perp2 > rr * rr) continue;
         float t = (along - sqrtf(maxf(rr * rr - perp2, 0))) / maxf(sp, 1e-3f);
-        if (t < 0.2f && sp > 1.4f) return 0.3f;
+        if (t < 0.13f && sp > 1.4f) return 0.3f;
     }
     if (sp < 1.4f && b->state == BS_ROLL) {
         float stop = sp * sp / (2 * 1.25f);
@@ -741,17 +746,26 @@ static float slow_target(void) {
     return 1;
 }
 
-// nothing still moving can change what the crowd is looking at: strays running away from the jack
-// finish while the camera is already on the head
+// nothing still moving can change who holds the point: what dies short of the head or runs away from
+// it finishes while everyone is already looking
 static bool decided(void) {
     if (phys_settled()) return true;
     const Ball* j = &g_ph.ball[0];
-    if (G.jack_turn || G.thrown < 0 || j->state != BS_REST || g_ph.ball[G.thrown].state != BS_REST) return false;
+    if (G.jack_turn || G.thrown < 0 || j->state != BS_REST) return false;
+    float held = 99;
+    for (int i = 1; i < g_ph.nball; i++)
+        if (g_ph.ball[i].live && !g_ph.ball[i].out && g_ph.ball[i].state == BS_REST) held = minf(held, ball_dist(&g_ph, i));
+    float far = maxf(1.0f, held + 0.2f);
     for (int i = 1; i < g_ph.nball; i++) {
         const Ball* b = &g_ph.ball[i];
         if (!b->live || b->state == BS_REST) continue;
-        V3 d = v3_sub(b->p, j->p);
-        if (b->state == BS_FLY || d.x * d.x + d.z * d.z < 1.0f || d.x * b->v.x + d.z * b->v.z < 0) return false;
+        if (b->state == BS_FLY) return false;
+        float dx = b->p.x - j->p.x, dz = b->p.z - j->p.z, d = sqrtf(dx * dx + dz * dz);
+        // how much farther it runs even on the slickest sand
+        if (dx * b->v.x + dz * b->v.z < 0) d -= 0.56f * (b->v.x * b->v.x + b->v.z * b->v.z);
+        if (d < far) return false;
+        // off the driftwood a ball comes back a little way
+        if (b->v.z > 0 && LOG_Z - 0.08f * b->v.z * b->v.z - j->p.z < far) return false;
     }
     return true;
 }
@@ -763,6 +777,9 @@ static void after_rest(void) {
     s_look_measure = false;
     s_look_extra = 0;
     const Ball* b = &g_ph.ball[G.thrown];
+    float sp = sqrtf(b->v.x * b->v.x + b->v.z * b->v.z);
+    // a throw that ran away leaves the picture to the balls that count
+    G.look_head = !G.jack_turn && sp > 1.0f;
     G.next_up = G.jack_turn || (G.ladder && STAGES[G.stage].goal != GOAL_END) ? -1 : next_thrower();
     if (G.next_up >= 0) ai_turn_begin(G.next_up);
     // how true the release was to the plan, for comparing the two control schemes
@@ -777,17 +794,17 @@ static void after_rest(void) {
     G.hold_pts = pts;
     float d = b->live && !b->out ? ball_dist(&g_ph, G.thrown) : 99;
     bool took = h == G.turn && s_prev_holder != G.turn;
-    if (took || d < 0.12f) s_look_extra = 0.2f;
+    if (took || d < 0.12f) s_look_extra = 0.15f;
     // the last ball of an end is cheered with the slate
     bool last = !G.ladder && G.next_up < 0;
-    if (b->out || d > 1.3f) {
-        P->mood_anim = PEB_SAD;
-        P->mood_face = FACE_SAD;
-        P->mood_t = 1.4f;
-    } else if (took || d < 0.12f) {
+    if (took || d < 0.12f) {
         P->mood_anim = PEB_CHEER;
         P->mood_face = FACE_HAPPY;
         P->mood_t = 1.5f;
+    } else if (b->out || d > 1.3f) {
+        P->mood_anim = PEB_SAD;
+        P->mood_face = FACE_SAD;
+        P->mood_t = 1.4f;
     }
     if (G.ladder) {
         if (d < 0.08f) {
@@ -800,11 +817,11 @@ static void after_rest(void) {
     if (d < 0.05f || (took && b->hits > 0)) {
         if (!last) sfx_play(SFX_APPLAUSE, 0.5f, 1.0f, 0);
         if (!last) scene_react(LIFE_APPLAUSE);
-        s_look_extra = 0.5f;
+        s_look_extra = 0.4f;
     } else if (h >= 0 && margin < 0.03f) {
         sfx_play(SFX_GASP, 0.55f, 1.0f, 0);
         scene_react(LIFE_GASP);
-        s_look_extra = 0.6f;
+        s_look_extra = 0.45f;
     } else if (took && !last) {
         sfx_play(SFX_CHEER, 0.35f, 1.1f, 0);
         scene_react(LIFE_CHEER);
@@ -828,6 +845,21 @@ static bool hurried(void) {
         if (Q->human && !Q->autop && !Q->bot && (g_pad[Q->pad].down & BTN_A)) return true;
     }
     return false;
+}
+
+// a throw covers the empty court quickly and gets its weight back at the head, or once it has met a ball
+static float roll_pace(void) {
+    const Ball* b = &g_ph.ball[G.thrown];
+    if (G.jack_turn) return PACE_RUN;
+    if (b->hits) return PACE_HEAD;
+    float v = sqrtf(b->v.x * b->v.x + b->v.z * b->v.z);
+    return lerpf(PACE_HEAD, cur()->shot == SHOT_ROLL ? PACE_RUN : 1.45f, smoothstep(1.2f, 4.0f, v));
+}
+
+// what no longer matters finishes behind the picture
+static void run_on(void) {
+    phys_step_sub(phys_settled() ? SUB : G.look_head ? SUB * 2 : SUB + 2);
+    handle_events(false);
 }
 
 static void roll_update(void) {
@@ -859,12 +891,12 @@ static void roll_update(void) {
         if (st < 1 && s_slow_hold <= 0) {
             s_slowmo_n++;
             s_slow_used = true;
-            s_slow_hold = 0.8f;
+            s_slow_hold = SLOW_TIME;
         }
         s_slow_hold -= DT;
         float want = s_slow_hold > 0 ? minf(st, 0.35f) : 1;
-        G.slow = approach(G.slow, want, want < G.slow ? 14.0f : 4.0f);
-        G.slow_acc += SUB * ROLL_PACE * G.slow;
+        G.slow = approach(G.slow, want, want < G.slow ? 16.0f : 7.0f);
+        G.slow_acc += SUB * roll_pace() * G.slow;
         int n = (int)G.slow_acc;
         G.slow_acc -= n;
         phys_step_sub(n);
@@ -1015,7 +1047,7 @@ static bool update(void) {
     drive_bots();
     switch (G.phase) {
         case PH_INTRO:
-            if (G.pt >= 3.0f) begin_end_flow();
+            if (G.pt >= INTRO_TIME) begin_end_flow();
             break;
         case PH_BRIEF:
             phys_step();
@@ -1043,16 +1075,16 @@ static bool update(void) {
         case PH_AIM: aim_update(); break;
         case PH_ROLL: roll_update(); break;
         case PH_LOOK:
-            phys_step();
+            run_on();
             think_ahead(G.next_up);
             if (s_look_measure) G.phase = PH_MEASURE, G.pt = 0;
             else if (G.pt >= LOOK_TIME + s_look_extra && phys_settled()) next_turn();
             else if (G.pt > 6.0f) phys_force_settle();
             break;
         case PH_MEASURE:
-            phys_step();
+            run_on();
             think_ahead(G.next_up);
-            if (G.pt >= MEASURE_TIME) {
+            if (G.pt >= MEASURE_TIME && phys_settled()) {
                 G.tape_a = G.tape_b = -1;
                 if (s_look_measure) {
                     s_look_measure = false;

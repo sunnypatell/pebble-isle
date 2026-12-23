@@ -11,7 +11,7 @@
 #include <stdio.h>
 
 #define MAX_CAND    8
-#define PRED_FRAMES 40          // rehearsed frames of sand per real frame: the thinking time is real work
+#define PRED_FRAMES 60          // rehearsed frames of sand per real frame: the thinking time is real work
 
 enum { K_LAG, K_LOB, K_DRIVE, K_GUARD, K_JACKHIT, K_JACKTHROW, K_COUNT };
 
@@ -341,16 +341,16 @@ static void choose(int slot, Brain* B) {
     float ang = rng_f(&B->rng) * TAU_F, rad = sqrtf(rng_f(&B->rng)) * RING[clampi(P->skill, 0, 2)] * far;
     if (c->kind == K_DRIVE || c->kind == K_JACKHIT) rad *= 0.3f;
     B->ring = clamp_ring(v3(c->ring.x + cosf(ang) * rad, 0, c->ring.z + sinf(ang) * rad));
-    // how steady each hand is at easy, normal and hard. four hundred matches a cell keep the four of
-    // them level: what sets them apart is the shot they reach for
+    // how steady each hand is at easy, normal and hard. measured over matches so that the four of them
+    // stay level: what sets them apart is the shot they reach for
     static const float HAND[STYLE_COUNT][3] = {{0.95f, 0.95f, 0.95f}, {1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.1f, 1.1f, 1.1f}};
     float hand = HAND[P->style][clampi(P->skill, 0, 2)];
     if (P->style == STYLE_BOMBER && c->shot == SHOT_DRIVE) hand *= 0.6f;
     B->rel_err = gauss(&B->rng) * REL[clampi(P->skill, 0, 2)] * hand;
     B->twist = ai_swing_mode(slot) ? c->curl * 0.5f : 0;
     // never a snap decision at the line: time to read the intent and settle on the ring
-    static const float THINK[STYLE_COUNT] = {0.45f, 0.35f, 0.5f, 0.34f};
-    B->min_t = maxf(B->t + 0.3f, THINK[P->style]);
+    static const float THINK[STYLE_COUNT] = {0.4f, 0.32f, 0.44f, 0.3f};
+    B->min_t = maxf(B->t + 0.25f, THINK[P->style]);
     snprintf(B->intent, sizeof B->intent, "%s", kind_text(c->kind));
     test_log("bocce plan slot %d kind=%d shot=%d curl=%d ring=(%.2f,%.2f) value=%.2f of %d options, rel_err=%.3f think=%.2fs", slot, c->kind, c->shot,
              c->curl, B->ring.x, B->ring.z, c->value, B->nc, B->rel_err, B->min_t);

@@ -384,7 +384,7 @@ void scene_camera(void) {
     switch (G.phase) {
         case PH_INTRO: {
             // a slow crane down the court from the backstop toward the sea and the low sun
-            float u = ease_in_out(saturate(G.pt / 3.0f));
+            float u = ease_in_out(saturate(G.pt / INTRO_TIME));
             eye = v3_lerp(cw(v3(1.9f, 1.3f, 16.2f)), cw(v3(-1.2f, 2.4f, 6.0f)), u);
             tgt = v3_lerp(cw(v3(-0.4f, 0.2f, 7.0f)), cw(v3(1.0f, 0.4f, 0.5f)), u);
             fov = 48;
@@ -426,7 +426,7 @@ void scene_camera(void) {
             }
             // fall through
         case PH_LOOK:
-            if (G.thrown >= 0 && g_ph.ball[G.thrown].live) {
+            if (G.thrown >= 0 && g_ph.ball[G.thrown].live && !(G.phase == PH_LOOK && G.look_head)) {
                 follow_shot(&eye, &tgt, &fov, &rate);
             } else {
                 eye = cw(v3(hc.x * 0.7f + 0.3f, 1.3f, hc.z - 2.3f));

@@ -221,7 +221,7 @@ static void draw_readouts(void) {
             fmt_cm(t, sizeof t, ball_dist(&g_ph, ids[k]), true);
             tag(100 + ids[k], ids[k], t, 3 - k, uk * (G.phase == PH_MEASURE ? 1 : 0));
         }
-    } else if (G.phase == PH_LOOK && G.thrown > 0 && g_ph.ball[G.thrown].live && !g_ph.ball[G.thrown].out) {
+    } else if (G.phase == PH_LOOK && G.thrown > 0 && g_ph.ball[G.thrown].live && g_ph.ball[G.thrown].state == BS_REST && !g_ph.ball[G.thrown].out) {
         fmt_cm(t, sizeof t, ball_dist(&g_ph, G.thrown), false);
         tag(100 + G.thrown, G.thrown, t, 3, saturate(G.pt / 0.25f));
     } else if (G.phase == PH_AIM || G.phase == PH_TALLY) {
