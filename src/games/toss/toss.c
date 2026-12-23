@@ -238,9 +238,9 @@ typedef struct {
 typedef struct {
     bool used, big;
     V3 at;
-    char txt[24];
-    GXColor bg, fg;
-    float age;
+    char txt[12];
+    GXColor col, edge;
+    float age, lift;
 } Popup;
 
 typedef struct {
@@ -1130,7 +1130,7 @@ static void chunks(V3 at, int n, GXColor a, GXColor b, float speed, bool splinte
     }
 }
 
-static void popup_at(V3 at, const char* txt, GXColor bg, GXColor fg, bool big) {
+static void popup_at(V3 at, const char* txt, GXColor col, GXColor edge, bool big) {
     int oldest = 0;
     for (int i = 0; i < MAX_POP; i++) {
         if (!s_pop[i].used) {
@@ -1145,8 +1145,8 @@ static void popup_at(V3 at, const char* txt, GXColor bg, GXColor fg, bool big) {
     p->at = at;
     p->big = big;
     snprintf(p->txt, sizeof p->txt, "%s", txt);
-    p->bg = bg;
-    p->fg = fg;
+    p->col = col;
+    p->edge = edge;
 }
 
 static void kick(V3 at, float amount, int freeze) {
@@ -1602,10 +1602,10 @@ static void award(int pl, int base, V3 at, bool big) {
     P->streak++;
     if (P->streak > P->best_streak) P->best_streak = P->streak;
     int nm = mult_for(P->streak);
-    char buf[32];
-    if (m > 1) snprintf(buf, sizeof buf, "+%d  x%d", pts, m);
-    else snprintf(buf, sizeof buf, "+%d", pts);
-    popup_at(v3_add(at, V(0, 0.42f, 0)), buf, big ? C_GOLD : PLAYER_COLORS[pl], big ? C_INK : WHITE, big);
+    // the points as banked: "+45 x3" read as three times 45. the streak chip carries the multiplier
+    char buf[12];
+    snprintf(buf, sizeof buf, "+%d", pts % 100000);
+    popup_at(v3_add(at, V(0, 0.42f, 0)), buf, big ? C_GOLD : color_lerp(PLAYER_COLORS[pl], WHITE, 0.15f), big ? rgb(84, 48, 8) : C_INK, big);
     // the coin pitch climbs with the streak so a hot run sounds hot
     sfx_play(SFX_COIN, 0.5f, 1.0f + 0.035f * minf(P->streak, 15), pan_of(at));
     if (nm > P->mult) {
@@ -1628,7 +1628,7 @@ static void penalize(int pl, V3 at) {
     streak_break(pl, at);
     char buf[16];
     snprintf(buf, sizeof buf, "-%d", PTS_PUFFER);
-    popup_at(v3_add(at, V(0, 0.5f, 0)), buf, C_PUFF, WHITE, true);
+    popup_at(v3_add(at, V(0, 0.5f, 0)), buf, rgb(214, 170, 250), rgb(52, 22, 84), true);
     sfx_play(SFX_BOING, 0.9f, 0.8f, pan_of(at));
     sfx_play(SFX_VOICE_OOF, 0.6f, 1.0f, pan_of(at));
     P->mood = FACE_SURPRISED;
@@ -3400,29 +3400,6 @@ static void draw_glows(void) {
     gfx_blend(BLEND_OFF);
 }
 
-// text with an optional inline [A] glyph
-static float rich_width(const char* s, float size) {
-    const char* tok = strstr(s, "[A]");
-    if (!tok) return text_width(s, size);
-    char a[64];
-    snprintf(a, sizeof a, "%.*s", (int)(tok - s), s);
-    return text_width(a, size) + size * 1.2f + text_width(tok + 3, size);
-}
-static void rich_draw(const char* s, float cx, float cy, float size, GXColor col) {
-    const char* tok = strstr(s, "[A]");
-    float x = cx - rich_width(s, size) * 0.5f;
-    if (!tok) {
-        text_draw(s, x, cy, size, ALIGN_LEFT, col, NO_OUTLINE);
-        return;
-    }
-    char a[64];
-    snprintf(a, sizeof a, "%.*s", (int)(tok - s), s);
-    float wa = text_width(a, size), g = size * 1.2f;
-    text_draw(a, x, cy, size, ALIGN_LEFT, col, NO_OUTLINE);
-    d2_button_glyph(BTN_GLYPH_A, x + wa + g * 0.5f, cy, g * 0.92f);
-    text_draw(tok + 3, x + wa + g, cy, size, ALIGN_LEFT, col, NO_OUTLINE);
-}
-
 // the streak chip rides to the right of the pointer, or to its left near the right edge
 static float chip_side(float x, float w) { return x + 38 + w > UI_W - UI_SAFE_X ? x - 38 - w : x + 38; }
 
@@ -3434,9 +3411,15 @@ static void draw_cursors(void) {
             if ((pass == 0) == P->human) continue;
             float x = P->x, y = P->y;
             GXColor col = PLAYER_COLORS[i];
+            bool person = P->human && !P->autop;
             float alpha = s_phase == PH_INTRO || s_phase == PH_TALLY || s_phase == PH_CLEAR || s_phase == PH_MISS ? 0
                           : s_phase == PH_TIMEUP ? 1 - saturate(s_pt * 2) : saturate(s_pt / 0.25f);
             if (alpha <= 0) continue;
+            // a rival's pointer is a faint companion: rings and streak chips are for the people playing
+            if (!person) {
+                d2_pointer(x, y, i, P->held ? 1.0f : 0.0f, alpha * 0.62f);
+                continue;
+            }
             if (play && P->held && P->charge > 0) {
                 d2_ring(x, y, 18, 3.5f, 0, TAU_F, rgba(16, 20, 32, (u8)(110 * alpha)));
                 if (P->charge >= 1) {
@@ -3479,32 +3462,46 @@ static void draw_announce(void) {
     float a = saturate(s_ann_t / 0.2f) * (1 - smoothstep(2.6f, 3.0f, s_ann_t));
     float slide = (1 - ease_out_cubic(saturate(s_ann_t / 0.3f))) * 30;
     if (s_ann_big) text_font(FONT_DISPLAY);
-    float size = s_ann_big ? 30 : 19, w = rich_width(s_ann, size) + 56, h = s_ann_big ? 44 : 34;
-    float x = UI_W * 0.5f - w * 0.5f + slide, y = 70;
+    float size = s_ann_big ? 30 : 19, w = hud_glyph_text_width(s_ann, size) + 56, h = s_ann_big ? 44 : 34;
+    // over the front board, where nothing stands and nobody points
+    float x = UI_W * 0.5f - w * 0.5f + slide, y = s_ann_big ? 294 : 301;
     d2_skew_shadow(x, y + 3, w, h, 10, 0, 10, rgba(0, 10, 30, (u8)(70 * a)));
     if (s_ann_big) {
         d2_skew_rect_grad(x, y, w, h, 10, with_alpha(rgb(255, 216, 110), a), with_alpha(rgb(232, 168, 48), a));
-        rich_draw(s_ann, x + w * 0.5f, y + h * 0.5f, size, with_alpha(C_INK, a));
+        hud_glyph_text(s_ann, x + w * 0.5f, y + h * 0.5f, size, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
     } else {
         d2_skew_rect(x, y, w, h, 8, rgba(18, 24, 40, (u8)(215 * a)));
         d2_skew_rect(x - 2, y, 7, h, 8, with_alpha(C_ACCENT, a));
-        rich_draw(s_ann, x + w * 0.5f + 3, y + h * 0.5f, size, with_alpha(WHITE, a));
+        hud_glyph_text(s_ann, x + w * 0.5f + 3, y + h * 0.5f, size, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
     }
     text_font(FONT_UI);
 }
 
-static void draw_labels(void) {
-    labels_begin();
+// points float up from the hit as outlined numerals, stacked so two never overlap and never under
+// the clock
+static void draw_popups(void) {
+    float px[MAX_POP], py[MAX_POP], pw[MAX_POP], ph[MAX_POP];
+    int n = 0;
     text_font(FONT_DISPLAY);
     for (int i = 0; i < MAX_POP; i++) {
         Popup* p = &s_pop[i];
-        if (!p->used) continue;
         float x, y, life = p->big ? 1.2f : 0.9f;
-        if (!view_project(&s_vdraw, p->at, &x, &y)) continue;
-        float a = saturate(p->age / 0.05f) * (1 - smoothstep(life - 0.25f, life, p->age));
-        labels_add(100 + i, x, y - 26 * ease_out_cubic(p->age / life), p->txt, p->bg, p->fg, p->big ? 3 : 1, a);
+        if (!p->used || !view_project(&s_vdraw, p->at, &x, &y)) continue;
+        float size = p->big ? 32 : 22, w = text_width(p->txt, size), h = size * 0.8f;
+        y -= 26 * ease_out_cubic(p->age / life);
+        x = clampf(x, UI_SAFE_X + w * 0.5f + 2, UI_W - UI_SAFE_X - w * 0.5f - 2);
+        const float cx = UI_W * 0.5f, half = 84 + w * 0.5f;
+        if (y - h * 0.5f < 74 && fabsf(x - cx) < half) x = x < cx ? cx - half : cx + half;
+        float want = 0;
+        for (int k = 0; k < n; k++)
+            if (fabsf(x - px[k]) < (w + pw[k]) * 0.5f + 3 && fabsf(y - want - py[k]) < (h + ph[k]) * 0.5f + 2) want = y - py[k] + (h + ph[k]) * 0.5f + 2;
+        p->lift = p->age < DT * 1.5f ? want : approach(p->lift, want, 16.0f);
+        y = maxf(y - p->lift, UI_SAFE_Y + h * 0.5f + 2);
+        float a = saturate(p->age / 0.05f) * (1 - smoothstep(life - 0.25f, life, p->age)), k = 1.25f - 0.25f * ease_out_cubic(p->age / 0.14f);
+        text_draw(p->txt, x, y, size * k, ALIGN_CENTER, with_alpha(p->col, a), with_alpha(p->edge, a));
+        px[n] = x, py[n] = y, pw[n] = w, ph[n] = h;
+        n++;
     }
-    labels_draw();
     text_font(FONT_UI);
 }
 
@@ -3525,35 +3522,43 @@ static void panel(float x, float y, float w, float h, float a) {
     d2_rrect(x, y, w, h, 6, rgba(250, 250, 248, (u8)(246 * a)));
 }
 
+static void draw_fit(const char* t, float x, float y, float size, float room, int align, GXColor c) {
+    float w = text_width(t, size);
+    text_draw(t, x, y, w > room ? size * room / w : size, align, c, NO_OUTLINE);
+}
+
+// bottom left, beside the score chip: the top corners have lanterns behind them
 static void draw_ladder_hud(void) {
     if (!s_ladder || s_phase == PH_TALLY) return;
     const Stage* st = &STAGES[s_stage];
-    // narrower on 4:3 so it clears the centered timer
-    float x = UI_W < 800 ? 12 : 22, y = 18, w = UI_W < 800 ? 212 : 250, h = 62;
+    float x = UI_SAFE_X, w = minf(256, UI_W * 0.5f - chip_w(1) * 0.5f - 14 - x), h = 74, y = HUD_CHIPS_TOP + HUD_CHIPS_H - h;
     panel(x, y, w, h, 1);
-    d2_skew_rect(x, y, 96, 24, 6, C_NAVY);
+    d2_skew_rect(x, y, 98, 24, 6, C_NAVY);
     text_font(FONT_DISPLAY);
     char buf[48];
     snprintf(buf, sizeof buf, "STAGE %d / %d", s_stage + 1, (int)N_STAGES);
-    text_draw(buf, x + 50, y + 12, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
-    for (int k = 0; k < 3; k++) d2_circle(x + w - 40 + k * 13, y + 12, 4.5f, k < s_tries ? C_ORANGE : rgba(40, 46, 64, 50));
+    text_draw(buf, x + 51, y + 12, 15, ALIGN_CENTER, WHITE, NO_OUTLINE);
     text_font(FONT_UI);
-    text_draw(st->name, x + 104, y + 12, 14, ALIGN_LEFT, rgb(60, 66, 84), NO_OUTLINE);
+    text_draw("Tries", x + w - 54, y + 13, 12, ALIGN_RIGHT, rgb(100, 106, 124), NO_OUTLINE);
+    for (int k = 0; k < 3; k++) d2_circle(x + w - 42 + k * 14, y + 13, 4.5f, k < s_tries ? C_ORANGE : rgba(40, 46, 64, 50));
+    draw_fit(st->goal, x + 12, y + 39, 16, w - 24, ALIGN_LEFT, rgb(40, 46, 62));
     int need, have = stage_progress(&need);
     float k;
     if (st->kind == G_ACC) {
-        snprintf(buf, sizeof buf, "Hits %d/%d   accuracy %d%%", s_pl[0].hits - s_pl[0].hits0, st->need2, stage_accuracy());
-        k = saturate((float)(s_pl[0].hits - s_pl[0].hits0) / st->need2);
+        have = s_pl[0].hits - s_pl[0].hits0;
+        snprintf(buf, sizeof buf, "%d / %d  \xb7  %d%%", have, st->need2, stage_accuracy());
+        k = saturate((float)have / st->need2);
     } else {
         char a[16], b[16];
         fmt_points(a, sizeof a, have > 0 ? have : 0);
         fmt_points(b, sizeof b, need);
-        snprintf(buf, sizeof buf, "%s   %s / %s", st->kind == G_SCORE ? "Points" : st->kind == G_COMBO ? "Best streak" : "Progress", a, b);
+        snprintf(buf, sizeof buf, "%s / %s", a, b);
         k = saturate((float)have / need);
     }
-    text_draw(buf, x + 12, y + 37, 15, ALIGN_LEFT, rgb(40, 46, 62), NO_OUTLINE);
-    d2_rect(x + 12, y + 50, w - 24, 4, rgb(220, 224, 230));
-    d2_rect(x + 12, y + 50, (w - 24) * k, 4, C_ACCENT);
+    float nw = text_width(buf, 13), bw = w - 24 - nw - 10;
+    text_draw(buf, x + w - 12, y + 60, 13, ALIGN_RIGHT, rgb(60, 66, 84), NO_OUTLINE);
+    d2_rect(x + 12, y + 58, bw, 5, rgb(214, 219, 227));
+    d2_rect(x + 12, y + 58, bw * k, 5, C_ACCENT);
 }
 
 static void draw_stage_card(void) {
@@ -3561,7 +3566,7 @@ static void draw_stage_card(void) {
     const Stage* st = &STAGES[s_stage];
     float len = s_stage == s_stage0 ? INTRO_TIME : 1.8f;
     float a = saturate(s_pt / 0.25f) * (1 - smoothstep(len - 0.3f, len, s_pt));
-    float w = 380, h = 100, x = UI_W * 0.5f - w * 0.5f + (1 - ease_out_cubic(saturate(s_pt / 0.3f))) * 24, y = 292;
+    float w = 380, h = 100, x = UI_W * 0.5f - w * 0.5f + (1 - ease_out_cubic(saturate(s_pt / 0.3f))) * 24, y = 286;
     panel(x, y, w, h, a);
     d2_skew_rect(x, y, 150, 30, 8, with_alpha(C_NAVY, a));
     text_font(FONT_DISPLAY);
@@ -3570,8 +3575,8 @@ static void draw_stage_card(void) {
     text_draw(buf, x + 76, y + 15, 21, ALIGN_CENTER, with_alpha(WHITE, a), NO_OUTLINE);
     text_draw(st->name, x + w * 0.5f, y + 52, 30, ALIGN_CENTER, with_alpha(C_INK, a), NO_OUTLINE);
     text_font(FONT_UI);
-    if (s_stage == s_stage0 && s_tries == 3)
-        text_draw("Three tries for the whole ladder", x + w * 0.5f, y + h + 14, 15, ALIGN_CENTER, with_alpha(WHITE, a), with_alpha(C_INK, a * 0.7f));
+    static const char* LEFT[4] = {"", "Last try", "2 tries left", "3 tries for the whole ladder"};
+    text_draw(LEFT[clampi(s_tries, 0, 3)], x + w - 14, y + 16, 14, ALIGN_RIGHT, with_alpha(rgb(100, 106, 124), a), NO_OUTLINE);
     text_draw(st->goal, x + w * 0.5f, y + 82, 18, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
 }
 
@@ -3579,10 +3584,12 @@ static void draw_tally(void) {
     int place[MAX_PLAYERS];
     compute_places(place);
     static const char* ORD[] = {"", "1ST", "2ND", "3RD", "4TH"};
+    // one line of cards, above the tallest head
+    float row = UI_H, sx = 0, sy;
+    for (int i = 0; i < s_n; i++)
+        if (view_project(&s_vdraw, v3_add(s_pl[i].at, V(0, peb_height(&s_set.peb[i]) + 0.2f, 0)), &sx, &sy)) row = minf(row, sy);
     for (int i = 0; i < s_n; i++) {
         Player* P = &s_pl[i];
-        float sx, sy;
-        if (!view_project(&s_vdraw, v3_add(P->at, V(0, peb_height(&s_set.peb[i]) + 0.2f, 0)), &sx, &sy)) continue;
         float a = saturate((s_pt - 0.15f - i * 0.06f) / 0.2f);
         if (a <= 0) continue;
         // each card sits over its own peb, never wider than the chip spacing
@@ -3591,7 +3598,7 @@ static void draw_tally(void) {
         if (s_n > 1) w = minf(w, (UI_W - 2 * UI_SAFE_X - (s_n - 1) * 6) / s_n);
         // columns follow the chips, so cards never collide whatever the tally camera does
         float x = clampf((s_n > 1 ? chip_cx(i, s_n) : sx) - w * 0.5f, UI_SAFE_X, UI_W - UI_SAFE_X - w);
-        float y = clampf(sy - h - 12, 64, HUD_CHIPS_TOP - h - 40) + (1 - a) * 10;
+        float y = clampf(row - h - 12, 64, HUD_CHIPS_TOP - h - 40) + (1 - a) * 10;
         panel(x, y, w, h, a);
         d2_skew_rect(x, y, w * 0.55f, 26, 7, with_alpha(PLAYER_COLORS_DARK[i], a));
         text_font(FONT_DISPLAY);
@@ -3635,7 +3642,7 @@ static void draw_hud(void) {
     hud_scores(&s_set, labels, mask);
     draw_ladder_hud();
     draw_stage_card();
-    draw_labels();
+    draw_popups();
     if (s_phase != PH_TALLY) hud_timer(s_phase == PH_INTRO ? s_len : s_len - s_clock);
     draw_cursors();
     draw_tags();
@@ -3645,7 +3652,7 @@ static void draw_hud(void) {
     if (s_phase == PH_MISS) {
         hud_banner(s_stage_failed ? "PUFFERFISH" : "STAGE MISSED", s_pt, rgb(214, 104, 46));
         if (s_pt > 0.3f) {
-            float a = saturate((s_pt - 0.3f) / 0.2f) * (1 - smoothstep(1.5f, 1.8f, s_pt));
+            float a = saturate((s_pt - 0.3f) / 0.2f) * (1 - smoothstep(1.6f, 1.85f, s_pt));
             text_font(FONT_DISPLAY);
             text_draw(s_tries > 1 ? (s_tries == 2 ? "2 tries left" : "3 tries left") : "Last try", UI_W * 0.5f, UI_H * 0.42f + 78, 26, ALIGN_CENTER,
                       with_alpha(WHITE, a), with_alpha(C_INK, a * 0.6f));
