@@ -137,6 +137,7 @@ static void cast_reset(Rng* rng) {
 static void look_cast(Peb* p, Rng* rng) {
     if (s_cast_n <= 0) { look_random(p, rng, 0.45f); return; }
     *p = *peb_sample(s_cast[s_cast_i++ % s_cast_n]);
+    tame(p, rng);
 }
 
 // a believable guest: the next unused member of the sample cast, then variations on them
@@ -153,8 +154,8 @@ static void look_crowd(Peb* p, Rng* rng, float hat_p) {
         p->skin = (p->skin + rng_int(rng, 3)) % PEB_SKINS;
         p->height = (u8)clampi(p->height + rng_int(rng, 61) - 30, 40, 230);
         snprintf(p->name, sizeof p->name, "%s", peb_random_name(rng_u32(rng)));
-        tame(p, rng);
     }
+    tame(p, rng);
 }
 
 static u8 far_outfit(u8 from, Rng* rng, float min_d) {
@@ -556,6 +557,9 @@ static void layout_dance(Round* r, Member* m, Peb* looks) {
         member_init(&m[i], &looks[i], p, r->cam_yaw, B_DANCE);
         bound(p, 1.6f);
     }
+    // the floor has its corners in the picture too
+    for (int k = 0; k < 4; k++)
+        bound(v3_add(r->c, v3_add(v3_scale(right, (k & 1 ? 0.5f : -0.5f) * r->dance_cols * DANCE_SP), v3_scale(fwd, (k & 2 ? 0.5f : -0.5f) * rows * DANCE_SP))), 0.1f);
 }
 
 // group photo: staggered rows facing the camera so every face is readable (say cheese!)
@@ -1158,11 +1162,8 @@ void spot_fit_camera(Round* r) {
         target = v3_add(target, v3_add(v3_scale(right, ex / px_per_unit), v3_scale(upv, -ey / px_per_unit)));
     }
     // pebs have width, and small formations should not fill the screen edge to edge
-    float min_d = r->rule == R_MOOD ? 6.8f : r->rule == R_OFFBEAT ? 9.5f : r->rule == R_SHUFFLE ? 9.0f : 9.0f;
-    float pad = dist * 1.03f + 0.4f;
-    float nd = maxf(pad, min_d);
-    target = v3_add(target, v3_scale(v3_norm(v3_sub(cam_eye(target, r->cam_yaw, r->cam_pitch, 1), target)), 0));
-    dist = nd;
+    float min_d = r->rule == R_MOOD ? 4.4f : r->rule == R_OFFBEAT ? 9.5f : 9.0f;
+    dist = maxf(dist * 1.03f + 0.4f, min_d);
     r->cam_dist = dist;
     r->cam_target = target;
     make_cam(&r->cam, target, r->cam_yaw, r->cam_pitch, dist);
