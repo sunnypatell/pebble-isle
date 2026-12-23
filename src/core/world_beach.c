@@ -127,12 +127,12 @@ static void hat(float u, float v, float yaw) {
     Mtx m;
     place(m, u, v, 0, yaw);
     enum { N = 16 };
-    static const float R[7] = {0.235f, 0.17f, 0.112f, 0.11f, 0.106f, 0.086f, 0.0f}, Y[7] = {0.012f, 0.004f, 0.006f, 0.035f, 0.092f, 0.122f, 0.112f};
+    static const float R[7] = {0.235f, 0.17f, 0.112f, 0.11f, 0.106f, 0.086f, 0.0f}, Y[7] = {0.020f, 0.027f, 0.030f, 0.058f, 0.114f, 0.144f, 0.134f};
     for (int k = 0; k < 6; k++) {
         u16 b = mb_count();
         for (int i = 0; i <= N; i++)
             for (int e = 0; e < 2; e++) {
-                float a = TAU_F * i / N, r = R[k + e], y = Y[k + e] + (k + e < 2 ? 0.016f * sinf(a * 2 + 0.6f) : 0);
+                float a = TAU_F * i / N, r = R[k + e], y = Y[k + e] + (k + e < 2 ? 0.008f * sinf(a * 2 + 0.6f) : 0);
                 float dy = Y[k + 1] - Y[k], dr = R[k] - R[k + 1], l = sqrtf(dy * dy + dr * dr) + 1e-5f;
                 V3 n = v3(sinf(a) * dy / l, dr / l, cosf(a) * dy / l);
                 mb_vert(mtx_apply(m, v3(sinf(a) * r, y, cosf(a) * r)), v3_norm(mtx_apply_dir(m, n)), k == 2 ? band : (i & 1) ? straw : color_lerp(straw, shade, 0.4f));
@@ -430,7 +430,7 @@ void wx_build(void) {
     mb_begin(0);
     // left: round the towel the friends sit on
     bag(-3.05f, -0.95f, -0.35f);
-    hat(-1.72f, -1.52f, 0.4f);
+    hat(-1.72f, -1.72f, 0.4f);
     flipflop(-1.22f, -1.78f, 0.25f, rgb(222, 104, 76), 1);
     flipflop(-1.08f, -1.71f, -0.1f, rgb(222, 104, 76), -1);
     castle(-4.1f, 0.75f, 0.3f);
@@ -445,7 +445,7 @@ void wx_build(void) {
     s_set = mb_end();
     mb_begin(0);
     shade(-3.05f, -0.95f, 0.26f, 0.34f, 0.62f);
-    shade(-1.72f, -1.52f, 0.2f, 0.1f, 0.4f);
+    shade(-1.72f, -1.72f, 0.2f, 0.1f, 0.4f);
     shade(-4.1f, 0.75f, 0.5f, 0.2f, 0.5f);
     shade(-4.1f, 0.75f, 0.16f, 0.6f, 0.5f);
     shade(-3.35f, 0.35f, 0.13f, 0.12f, 0.5f);

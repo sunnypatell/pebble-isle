@@ -728,7 +728,7 @@ void wb_build_pier(void) {
         wb_pole(p, v3_add(p, v3(0, 0.45f, 0)), 0.13f, 0.12f, 8, rgb(70, 74, 80), rgb(70, 74, 80), true);
     }
     Mtx m;
-    mtx_trs_euler(m, v3(ex1 + 0.01f, PIER_Y + 0.62f, e.z - 1.0f), v3(0, PI_F * 0.5f, PI_F * 0.5f), v3(1, 1, 1));
+    mtx_trs_euler(m, v3(ex1 + 0.01f, PIER_Y + 0.62f, e.z - 1.0f), v3(0, 0, PI_F * 0.5f), v3(1, 1, 1));
     mb_torus(m, 0.34f, 0.09f, 14, 6, rgb(220, 86, 70));
 }
 

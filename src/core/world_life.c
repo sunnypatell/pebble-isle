@@ -1661,7 +1661,7 @@ static const Skel* skel_get(Agent* a, Skel* tmp) {
 
 enum { PA_THIGH0, PA_THIGH1, PA_SHIN0, PA_SHIN1, PA_UARM0, PA_UARM1, PA_FARM0, PA_FARM1, PA_HAND0, PA_HAND1, PA_FOOT0, PA_FOOT1,
        PA_TORSO, PA_NECK, PA_HEAD, PA_HAIR, PA_LOCKS, PA_COUNT };
-enum { PB_THIGH0, PB_THIGH1, PB_SHIN0, PB_SHIN1, PB_ARM0, PB_ARM1, PB_TORSO, PB_HEAD, PB_HAIR, PB_COUNT };
+enum { PB_THIGH0, PB_THIGH1, PB_SHIN0, PB_SHIN1, PB_ARM0, PB_ARM1, PB_TORSO, PB_NECK, PB_HEAD, PB_HAIR, PB_COUNT };
 #define FIGA_CHUNKS 8
 #define FIGA_PER 4
 #define FIGB_CHUNKS 4
@@ -1702,7 +1702,7 @@ static void tpl_torso(Tpl* t, u8 part, int n, bool near) {
 
 // a skull open at the top and the shell of hair that closes it, corner on corner so neither shows through the other
 static void tpl_head(Tpl* t, u8 skull, u8 hair, int n, bool near) {
-    static const float YN[3] = {0.62f, 0, -0.62f}, YF[2] = {0.5f, -0.5f};
+    static const float YN[3] = {0.62f, 0, -0.62f}, YF[2] = {0.62f, -0.5f};
     const float* Y = near ? YN : YF;
     int b0 = t->nv, rows = near ? 3 : 2;
     float s[8], c[8], back = near ? -0.42f : -0.5f;
@@ -1772,7 +1772,7 @@ static void build_figure_templates(void) {
         tt_both(t, q, q + 2, q + 3, q + 1);
     }
     // far: straight limbs, the same hard colour edges
-    s_tB = tpl_new(86, 88);
+    s_tB = tpl_new(92, 94);
     t = s_tB;
     for (int i = 0; i < 2; i++) {
         tpl_tube(t, (u8)(PB_THIGH0 + i), 3, 1.0f, 0.9f, 0, 1, R_PANTS, R_PANTS, 0, 0);
@@ -1780,6 +1780,7 @@ static void build_figure_templates(void) {
         tpl_tube(t, (u8)(PB_ARM0 + i), 3, 1.0f, 0.85f, 0, 1, R_ARM, R_ARM, 0, 0);
     }
     tpl_torso(t, PB_TORSO, 4, false);
+    tpl_tube(t, PB_NECK, 3, 1.1f, 1.0f, 0, 1, R_SKIN, R_SKIN, 0, 0);
     tpl_head(t, PB_HEAD, PB_HAIR, 6, false);
 }
 
@@ -1822,6 +1823,7 @@ static void fig_parts_B(const Agent* a, const Skel* s, PartT* q) {
         part_seg(&q[PB_ARM0 + i], s->sh[i], s->hand[i], 0.036f * lw, 0.036f * lw, s->right);
     }
     part_seg(&q[PB_TORSO], s->pelvis, v3_add(s->chest, v3_scale(s->up, 0.02f)), 0.118f * s->wx, 0.086f * s->wz, s->right);
+    part_seg(&q[PB_NECK], s->chest, v3_sub(s->head, v3_scale(s->up, HY * s->hs * 0.55f)), 0.042f, 0.042f, s->right);
     float hk = a->hair ? s->hs : s->hs * 0.95f;
     part_frame(&q[PB_HEAD], s->head, s->right, s->up, s->fwd, HX * s->hs * s->hsx, HY * s->hs, HZ * s->hs);
     part_frame(&q[PB_HAIR], s->head, s->right, s->up, s->fwd, HX * hk * s->hsx, HY * hk, HZ * hk);
@@ -2781,7 +2783,8 @@ static void swim_update(Agent* a, float dt) {
     float nx = a->x + sinf(a->yaw) * a->speed * dt, nz = a->z + cosf(a->yaw) * a->speed * dt;
     if (world_island_height(nx, nz) < -0.85f) { a->x = nx; a->z = nz; }
     else a->face_yaw += PI_F * 0.5f;
-    a->y = ws_wave(a->x, a->z);
+    // treading water sits a little deeper, or the shoulders hang above the surface
+    a->y = ws_wave(a->x, a->z) - 0.05f * (1.0f - saturate(a->speed / 0.3f));
     a->phase += dt * (0.6f + 0.25f * a->speed);
 }
 

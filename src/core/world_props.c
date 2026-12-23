@@ -1098,7 +1098,7 @@ static void lifeguard_geo(V3 p, float yaw) {
     open_air(v0);
     // red rescue float hanging on the side
     Mtx m;
-    mtx_trs_euler(m, mtx_apply(xf, v3(0.72f, 1.6f, 0.2f)), v3(0, yaw + PI_F * 0.5f, PI_F * 0.5f), v3(0.6f, 0.6f, 0.6f));
+    mtx_trs_euler(m, mtx_apply(xf, v3(0.72f, 1.6f, 0.2f)), v3(0, yaw, PI_F * 0.5f), v3(0.6f, 0.6f, 0.6f));
     mb_torus(m, 0.34f, 0.08f, 12, 5, red);
 }
 
@@ -1328,7 +1328,8 @@ static void place_landmark_props(void) {
     V3 e = g_spot[SPOT_PIER_END];
     for (int k = 0; k < 4; k++) {
         float sx = (k & 1) ? 1 : -1, sz = (k & 2) ? 1 : -1;
-        add_prop(P_LAMP, e.x + sx * 6.45f, e.z + sz * 5.45f, sx > 0 ? PI_F * 0.5f : -PI_F * 0.5f, 1, k, 0);
+        // the credits look at the first one: in its corner, the rail's post would hide right behind it
+        add_prop(P_LAMP, e.x + sx * 6.45f, e.z + (k ? sz * 5.45f : -4.0f), sx > 0 ? PI_F * 0.5f : -PI_F * 0.5f, 1, k, 0);
     }
     add_prop(P_CRATE, e.x + 6.3f, e.z - 3.5f, 0.2f, 0.8f, 0, 0);
     add_prop(P_CRATE, e.x + 6.35f, e.z - 2.7f, -0.1f, 0.62f, 0, 0);
@@ -1771,7 +1772,9 @@ static float pool_r(int lamp) { return s_lamp_small[lamp] ? 1.7f : 3.4f; }
 
 static V3 pool_pt(V3 p, int spoke, float d) {
     float a = TAU_F * spoke / GLOW_SEG, x = p.x + cosf(a) * d, z = p.z + sinf(a) * d;
-    return v3(x, world_island_height(x, z) + 0.05f, z);
+    float y = world_island_height(x, z);
+    // a deck is flat: light any higher above it would cut across the foot of the post
+    return v3(x, y + (y > wt_height(x, z) + 0.3f ? 0.01f : 0.05f), z);
 }
 
 static void lay_pools(void) {
@@ -2378,7 +2381,10 @@ void wp_draw(void) {
     // moored sailboat beside the pier, a rowboat pulled up on the beach
     V3 e = g_spot[SPOT_PIER_END];
     V3 bp = v3(e.x - 3.0f, 0.06f + ws_wave(e.x - 3, e.z - 9) * 0.7f, e.z - 9.0f);
-    if (wr_visible(bp, 7) && wr_dist(bp) < 90 * wr_lod()) {
+    // seen from the end deck the hull is under the edge, and only a bare mast would stand there
+    V3 eye = wr_eye();
+    bool on_deck = fabsf(eye.x - e.x) < 7 && fabsf(eye.z - e.z) < 6 && eye.y < e.y + 1.6f;
+    if (!on_deck && wr_visible(bp, 7) && wr_dist(bp) < 90 * wr_lod()) {
         Mtx m;
         mtx_trs_euler(m, bp, v3(sinf(g_wt * 1.1f) * 0.035f, PI_F * 0.5f + 0.1f, sinf(g_wt * 0.9f + 1) * 0.05f), v3(1, 1, 1));
         gfx_draw(s_sailboat, m, WHITE);
@@ -2437,6 +2443,8 @@ void wp_draw_night(void) {
         V3 p = s_lamps[i];
         if (!wr_visible(p, 6)) continue;
         GXColor c = g_wp.lamp_col;
+        // just behind the lantern, so its halo never covers one of the bars
+        p = v3_add(p, v3_scale(v3_norm(v3_sub(p, wr_eye())), 0.2f));
         if (s_lamp_small[i]) {
             if (wr_dist(p) > 50 * wr_lod() || wr_detail() >= 2) continue;
             gfx_billboard(p, 0.9f, 0.9f, 0, with_alpha(c, 0.55f * k), NULL);
