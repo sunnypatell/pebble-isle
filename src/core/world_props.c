@@ -236,10 +236,11 @@ static void bake_range(Baked* b, int v0, int v1) {
     for (int v = v0; v < v1; v++) {
         const f32* n = &m->nrm[v * 3];
         u16 st = b->site[v];
-        float sh = st == 0xffff ? wsm_ground(m->pos[v * 3], m->pos[v * 3 + 2]) :
+        float face = st == 0xffff ? wsm_face(m->pos[v * 3], m->pos[v * 3 + 2]) : wsm_site_face(st & ~SITE_TOP);
+        float sh = st == 0xffff ? wsm_sun(m->pos[v * 3], m->pos[v * 3 + 2]) :
                    st & SITE_TOP ? lerpf(0.5f, 1, wsm_site_shade(st & ~SITE_TOP, 1e9f)) : wsm_site_shade(st, m->pos[v * 3 + 1]);
         float l[3], ao = b->ao[v] * (1.0f / 255);
-        wsm_lit(&s_light, v3(n[0], n[1], n[2]), sh, l);
+        wsm_lit(&s_light, v3(n[0], n[1], n[2]), sh, face, l);
         u32 c = b->base[v];
         u8* p = &m->clr[v * 4];
         p[0] = (u8)minf(((c >> 24) & 255) * l[0] * ao, 255);
@@ -252,7 +253,7 @@ static void bake_range(Baked* b, int v0, int v1) {
 static GXColor foliage_tint(int site) {
     WLight w = wsm_light();
     float l[3];
-    wsm_lit_k(&w, smoothstep(-0.3f, 0.6f, w.to_sun.y * 0.7f + 0.3f), 1, site >= 0 && site != 0xffff ? wsm_site_shade(site, 1e9f) : 1, l);
+    wsm_lit_k(&w, smoothstep(-0.3f, 0.6f, w.to_sun.y * 0.7f + 0.3f), 1, wsm_site_shade(site, 1e9f), wsm_site_face(site), l);
     return rgb((u8)minf(l[0] * 255, 255), (u8)minf(l[1] * 255, 255), (u8)minf(l[2] * 255, 255));
 }
 
@@ -1618,7 +1619,7 @@ static void build_grass_region(int reg) {
                 grass_card(v3(x, h - 0.03f, z), rng_range(&r, 0, TAU_F), rng_range(&r, 0.8f, 1.3f), base);
                 n++;
             }
-            s_reg[rj * REG + ri].grass = mb_end(0);
+            s_reg[rj * REG + ri].grass = bake_end();
             total += s_reg[rj * REG + ri].grass->ntris;
         }
     s_grass_rng = r;
@@ -2297,14 +2298,13 @@ void wp_draw(void) {
         wr_stat(WS_LANDMARKS, am);
     }
     // grass cards: crisp alpha-tested blades, only close to the camera
-    GXColor gt = color_lerp(g_wp.terr_shadow, g_wp.terr_lit, 0.8f);
     gfx_alpha_cutout(true);
     gfx_cull(GX_CULL_NONE);
     for (int i = 0; i < REG * REG; i++) {
         Mesh* m = s_reg[i].grass;
         const WBox* gb = &s_reg[i].gbox;
         if (!m || !m->ntris || wr_detail() >= 2 || wr_box_dist(gb) > 24 * wr_lod() || !wr_box_visible(gb)) continue;
-        gfx_draw_tex(m, id, &s_tex_grass_card, gt, false);
+        gfx_draw_tex(m, id, &s_tex_grass_card, WHITE, false);
         wr_stat(WS_SMALL, m);
     }
     gfx_cull(GX_CULL_BACK);

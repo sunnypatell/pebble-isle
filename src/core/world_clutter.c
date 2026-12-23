@@ -1938,7 +1938,7 @@ static bool step_cells(void) {
 static void relight(Cell* c) {
     WLight w = wsm_light();
     const float iq = 1.0f / (1 << POS_FRAC);
-    float last_x = 1e9f, last_z = 1e9f, sh = 1;
+    float last_x = 1e9f, last_z = 1e9f, sh = 1, face = 1;
     for (int v = 0; v < c->nv; v++) {
         const u8* p = &c->cpu[v * 6];
         u8* o = &c->clr[v * 4];
@@ -1948,10 +1948,10 @@ static void relight(Cell* c) {
         o[3] = (p[5] & F_CARD) ? 0 : 255;
         float x = c->org.x + c->pos[v * 3] * iq, z = c->org.z + c->pos[v * 3 + 2] * iq;
         // neighbouring vertices of one item share a shadow sample
-        if (fabsf(x - last_x) > 0.25f || fabsf(z - last_z) > 0.25f) { sh = world_shade(x, z); last_x = x; last_z = z; }
+        if (fabsf(x - last_x) > 0.25f || fabsf(z - last_z) > 0.25f) { sh = wsm_sun(x, z); face = wsm_face(x, z); last_x = x; last_z = z; }
         float nx = (s8)p[0] * (1.0f / 127), nz = (s8)p[1] * (1.0f / 127), ny = fsqrt(maxf(0, 1 - nx * nx - nz * nz));
         float l[3], ao = p[2] * (1.0f / 255);
-        wsm_lit(&w, v3(nx, p[5] & 0x80 ? -ny : ny, nz), sh, l);
+        wsm_lit(&w, v3(nx, p[5] & 0x80 ? -ny : ny, nz), sh, face, l);
         o[0] = (u8)minf(br * l[0] * ao, 255);
         o[1] = (u8)minf(bg * l[1] * ao, 255);
         o[2] = (u8)minf(bb * l[2] * ao, 255);

@@ -22,10 +22,11 @@
 #define MAX_CASTERS 1400
 #define CAST_TOP 30.0f            // nothing casts above this height
 
-typedef struct { float x, z, base, h; u8 s[3]; } Site;
+typedef struct { float x, z, base, h; u8 s[3], face; } Site;
 
 static Texture s_sm;
 static u8* s_tvis[TIME_COUNT];   // terrain-only soft sun visibility on the height grid
+static u8 s_face[GV * GV];       // how far the ground there is turned to the sun
 static WCaster s_cast[MAX_CASTERS];
 static int s_ncast;
 static u16* s_cell[OCC_N * OCC_N];
@@ -45,7 +46,7 @@ static V3 sun_to(void) {
 
 int wsm_site(float x, float z, float base, float h) {
     if (s_nsite >= MAX_SITES) return 0xffff;
-    s_site[s_nsite] = (Site){x, z, base, maxf(h, 0.2f), {255, 255, 255}};
+    s_site[s_nsite] = (Site){x, z, base, maxf(h, 0.2f), {255, 255, 255}, 255};
     return s_nsite++;
 }
 
@@ -388,7 +389,6 @@ bool wsm_bake_step(void) {
     const u8* tv = s_tvis[tm];
     static const float HK[3] = {0.12f, 0.55f, 1.0f};
     static u8 line[SM_N], prev[SM_N], cur[SM_N], wr[SM_N];
-    static u8 wrap[GV * GV];
 #define SLICE_DONE() (wr_ms_since(t0) > g_slice_ms)
     u64 ts = gettime();
     switch (s_bk.stage) {
@@ -481,7 +481,7 @@ bool wsm_bake_step(void) {
             // lights. a few grid rows at a time
             while (s_bk.idx < GV) {
                 int j = s_bk.idx++;
-                for (int i = 0; i < GV; i++) wrap[j * GV + i] = (u8)(smoothstep(-0.3f, 0.6f, v3_dot(wt_grid_normal(i, j), L)) * 255);
+                for (int i = 0; i < GV; i++) s_face[j * GV + i] = (u8)(smoothstep(-0.3f, 0.6f, v3_dot(wt_grid_normal(i, j), L)) * 255);
                 if (SLICE_DONE()) break;
             }
             if (s_bk.idx < GV) return false;
@@ -492,7 +492,7 @@ bool wsm_bake_step(void) {
             u8* px = s_sm.data;
             while (s_bk.idx < SM_N) {
                 int j = s_bk.idx++;
-                upsample_row(wrap, j, wr);
+                upsample_row(s_face, j, wr);
                 const u8* row = &s_bk.buf[j * SM_N];
                 // the outer ring stays lit so the clamped edge never smears a shadow over the sea
                 bool edge = j == 0 || j == SM_N - 1;
@@ -522,6 +522,7 @@ bool wsm_bake_step(void) {
                 Site* st = &s_site[s];
                 // terrain shading from the grid at the foot; tall sites march their top once
                 float tg = grid_vis(tv, st->x, st->z);
+                st->face = (u8)(grid_vis(s_face, st->x, st->z) * 255);
                 float tsite[3] = {tg, tg, st->h > 5 ? terrain_vis(v3(st->x, st->base + st->h, st->z), L) : tg};
                 for (int k = 0; k < 3; k++) {
                     float y = st->base + st->h * HK[k] + 0.1f;
@@ -557,6 +558,12 @@ float wsm_ground(float x, float z) {
     float a = lerpf(px[sm_tile(i, j)], px[sm_tile(i + 1, j)], fx), b = lerpf(px[sm_tile(i, j + 1)], px[sm_tile(i + 1, j + 1)], fx);
     return lerpf(a, b, fz) * (1.0f / 255);
 }
+
+// the map leaves out what a slope turned from the sun already has in its own light: put that back for things on it
+float wsm_sun(float x, float z) { return s_baked ? minf(wsm_ground(x, z), grid_vis(s_tvis[world_time()], x, z)) : 1; }
+
+float wsm_face(float x, float z) { return s_baked ? grid_vis(s_face, x, z) : 1; }
+float wsm_site_face(int site) { return site >= 0 && site < s_nsite ? s_site[site].face * (1.0f / 255) : 1; }
 
 float wsm_site_shade(int site, float y) {
     if (site < 0 || site >= s_nsite || !s_baked) return 1;

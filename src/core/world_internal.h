@@ -139,23 +139,26 @@ int   wsm_site(float x, float z, float base, float h);    // a prop or building 
 void  wsm_casters(const WCaster* c, int n);
 bool  wsm_terrain_step(void);           // slice of the per-time terrain visibility bake; true when done
 float wsm_ground(float x, float z);     // 0 shadow .. 1 sun, on the ground
+float wsm_sun(float x, float z);        // the same for things standing there
 float wsm_site_shade(int site, float y);
+float wsm_face(float x, float z);       // 0 ground turned from the sun .. 1 facing it
+float wsm_site_face(int site);
 void  wsm_bind(u8 texmap, u8 texcoord, u32 texmtx);
 GXColor wsm_tint(void);                 // tev konst for full shadow
 float wsm_strength(void);               // how far a cast shadow pulls lit toward the shadow tint
 void  wsm_shade_rgb(float sh, float* out);   // per-channel multiplier for sun visibility sh
-// light on props and ground detail: k 0 away from the sun .. 1 facing it, sh the sun that gets through
+// light on props and ground detail: k 0 away from the sun .. 1 facing it, sh the sun that gets through, face the ground's own k
 typedef struct { V3 to_sun; float lit[3], away[3], shade[3]; } WLight;
 WLight wsm_light(void);
-static inline void wsm_lit_k(const WLight* w, float k, float sky, float sh, float* out) {
+static inline void wsm_lit_k(const WLight* w, float k, float sky, float sh, float face, float* out) {
     for (int c = 0; c < 3; c++) {
         float sun = lerpf(w->away[c], w->lit[c], k) * (0.96f + 0.06f * k);
-        // out of the sun every face sees the same sky: facing away must not darken it a second time
-        out[c] = lerpf(minf(w->shade[c] * sky, sun), sun, sh);
+        // out of the sun every face sees the same sky, in the tone the shaded ground has there
+        out[c] = lerpf(minf(lerpf(w->away[c], w->shade[c], face) * sky, sun), sun, sh);
     }
 }
-static inline void wsm_lit(const WLight* w, V3 n, float sh, float* out) {
-    wsm_lit_k(w, smoothstep(-0.3f, 0.6f, v3_dot(n, w->to_sun)), 0.84f + 0.16f * n.y, sh, out);
+static inline void wsm_lit(const WLight* w, V3 n, float sh, float face, float* out) {
+    wsm_lit_k(w, smoothstep(-0.3f, 0.6f, v3_dot(n, w->to_sun)), 0.84f + 0.16f * n.y, sh, face, out);
 }
 
 // ---- sea (world_sea.c) ----
