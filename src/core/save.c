@@ -218,6 +218,12 @@ void save_selftest(void) {
     save_load();
     test_expect(g_save.version == SAVE_VERSION && g_save.roster_count == 4, "older version: fresh defaults");
 
+    // power lost between the two renames of a save
+    storage_remove(SAVE_FILE);
+    storage_write(SAVE_FILE ".tmp", &good, sizeof good);
+    save_load();
+    test_expect(!memcmp(&g_save, &good, sizeof good) && !save_restored_from_backup(), "half-done swap: finished, nothing lost");
+
     storage_remove(SAVE_FILE);
     storage_remove(SAVE_BACKUP);
     save_load();

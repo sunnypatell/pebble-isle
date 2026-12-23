@@ -225,8 +225,18 @@ bool storage_flush(void) {
     return s_put == s_done;
 }
 
+// power lost between the two renames of replace_file: the new file is whole, under its temporary name
+static void finish_swap(const char* name) {
+    char path[96], tmp[104];
+    struct stat st;
+    storage_path(path, sizeof path, name);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    if (stat(path, &st) != 0 && stat(tmp, &st) == 0 && st.st_size > 0) rename(tmp, path);
+}
+
 int storage_read(const char* name, void* buf, int max) {
     if (!s_mounted || !storage_flush()) return 0;
+    finish_swap(name);
     char path[96];
     storage_path(path, sizeof path, name);
     int n = read_file(path, buf, max);
@@ -259,9 +269,11 @@ bool storage_write(const char* name, const void* buf, int len) { return storage_
 
 void storage_remove(const char* name) {
     if (!s_mounted || !storage_flush()) return;
-    char path[96];
+    char path[96], tmp[104];
     storage_path(path, sizeof path, name);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
     discard(path);
+    discard(tmp);
 }
 
 void storage_close(void) {
