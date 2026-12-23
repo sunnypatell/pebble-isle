@@ -1020,10 +1020,6 @@ bool wt_build_step(void) {
     return true;
 }
 
-void wt_build(void) {
-    while (!wt_build_step()) {}
-}
-
 const Texture* wt_boulder_tex(void) { return &s_tex_boulder; }
 
 int wt_grid_ref(float x, float z) {
@@ -1082,10 +1078,6 @@ bool wt_bake_step(void) {
 }
 
 void wt_bake_reset(void) { s_wtb = 0; }
-
-void wt_bake(void) {
-    while (!wt_bake_step()) {}
-}
 
 // two stages that multiply the island shadow map in: reg1 = lerp(tint, 1, map), prev *= reg1
 static void shadow_stages(u8 st, u8 tc, u8 map) {
@@ -1284,8 +1276,3 @@ void wt_material(float x, float z, float* sand, float* rock) {
 }
 
 GXColor wt_ground_color(float x, float z) { return ground_at(x, z).col; }
-
-float wt_shadow_ref(int ref) {
-    int gi = ref % GV, gj = ref / GV;
-    return wsm_ground(WT_X0 + gi * WT_CELL, WT_X0 + gj * WT_CELL);
-}

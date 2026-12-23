@@ -90,7 +90,6 @@ float wr_box_dist(const WBox* b) {
 float wr_dist(V3 p) { return v3_dist(p, s_eye); }
 V3 wr_eye(void) { return s_eye; }
 
-void wr_fog_apply(GXColor c, float start, float end) { gfx_fog(c, start, end); }
 void wr_fog_restore(void) { gfx_fog(g_wp.fog, s_fog_start, s_fog_end); }
 
 void wr_load_model(Mtx model) {
@@ -116,22 +115,6 @@ void wr_bind(const Mesh* m, const f32* pos, const u8* clr) {
     if (m->has_uv) GX_SetArray(GX_VA_TEX0, m->uv, 8);
 }
 
-static void tev_vc_konst(GXColor k) {
-    GX_SetNumChans(1);
-    GX_SetChanCtrl(GX_COLOR0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetChanCtrl(GX_ALPHA0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
-    GX_SetNumTexGens(0);
-    GX_SetNumTevStages(1);
-    GX_SetTevKColor(GX_KCOLOR0, k);
-    GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_K0);
-    GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_K0_A);
-    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-    GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_RASC, GX_CC_KONST, GX_CC_ZERO);
-    GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_RASA, GX_CA_KONST, GX_CA_ZERO);
-    GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-}
-
 static u32 s_wtris, s_wtris_last, s_wdraws, s_wdraws_last, s_wframe;
 
 static void roll(void) {
@@ -151,15 +134,6 @@ void wr_count_tris(u32 n) {
 
 u32 wr_tris_last(void) { return gfx_frame_count() != s_wframe ? s_wtris : s_wtris_last; }
 u32 wr_draws_last(void) { return gfx_frame_count() != s_wframe ? s_wdraws : s_wdraws_last; }
-
-void wr_draw_unlit_arrays(const Mesh* m, Mtx model, const f32* pos, const u8* clr, GXColor tint) {
-    if (!m || !m->dl_size) return;
-    wr_load_model(model);
-    wr_bind(m, pos, clr);
-    tev_vc_konst(tint);
-    GX_CallDispList(m->dl, m->dl_size);
-    wr_count_tris(m->ntris);
-}
 
 void wr_additive_begin(void) {
     gfx_blend(BLEND_ADD);

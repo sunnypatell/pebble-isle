@@ -491,10 +491,6 @@ void wb_build_town_one(int i) {
     }
 }
 
-void wb_build_town(void) {
-    for (int i = 0; i < wb_town_count(); i++) wb_build_town_one(i);
-}
-
 int wb_town_casters(WCaster* o, int max, const u16* site) {
     V3 c = g_spot[SPOT_PLAZA];
     int n = 0;

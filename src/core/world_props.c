@@ -2096,10 +2096,6 @@ bool wp_build_step(void) {
     return s_bstep >= npre + npost;
 }
 
-void wp_build(void) {
-    while (!wp_build_step()) {}
-}
-
 static int s_bake_i, s_bake_v;
 bool wp_bake_step(void) {
     u64 t0 = gettime();
@@ -2121,10 +2117,6 @@ bool wp_bake_step(void) {
 }
 
 void wp_bake_reset(void) { s_bake_i = s_bake_v = 0; }
-
-void wp_bake(void) {
-    while (!wp_bake_step()) {}
-}
 
 static void sway_canopies(void) {
     u32 now = gfx_frame_count();
@@ -2412,22 +2404,6 @@ int wp_props_in_circle(float x, float z, float r) {
         if (dx * dx + dz * dz < r * r) n++;
     }
     return n;
-}
-
-int wp_occluders(float* out, int max) {
-    static WCaster c[1400];
-    int n = wp_casters(c, 1400), k = 0;
-    for (int i = 0; i < n && k < max; i++) {
-        const WCaster* o = &c[i];
-        float* q = out + k++ * 7;
-        if (o->kind == WC_ELLIPSOID) {
-            q[0] = o->c.x; q[1] = o->c.y; q[2] = o->c.z; q[3] = o->r; q[4] = q[5] = 0; q[6] = 0;
-        } else {
-            float r = o->kind == WC_BOX ? sqrtf(o->hx * o->hx + o->hz * o->hz) : o->r;
-            q[0] = o->c.x; q[1] = o->y0; q[2] = o->c.z; q[3] = r; q[4] = o->y0; q[5] = o->y1; q[6] = 1;
-        }
-    }
-    return k;
 }
 
 int wp_casters(WCaster* o, int max) {

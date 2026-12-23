@@ -436,10 +436,6 @@ bool wk_build_step(void) {
     return s_bstep >= (int)ARRAY_LEN(STEPS);
 }
 
-void wk_build(void) {
-    while (!wk_build_step()) {}
-}
-
 // ---------------------------------------------------------------- per time of day
 
 GXColor wk_sky_color(V3 d) {

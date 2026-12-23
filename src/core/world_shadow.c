@@ -546,10 +546,6 @@ bool wsm_bake_step(void) {
     return true;
 }
 
-void wsm_bake(void) {
-    while (!wsm_bake_step()) {}
-}
-
 // ---------------------------------------------------------------- queries
 
 float wsm_ground(float x, float z) {

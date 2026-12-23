@@ -94,7 +94,6 @@ static bool st_palette(void) {
     return true;
 }
 static bool st_relight(void) {
-    wt_bake();
     ws_bake();
     wk_bake();
     return true;
@@ -110,10 +109,10 @@ static struct {
 
 bool world_init_step(void) {
     static bool (*const JOBS[])(void) = {st_begin,       wt_build_step, ws_build_step, wk_build_step, wp_build_step,
-                                         st_casters,     wsm_terrain_step, st_palette, wsm_bake_step, st_relight,
-                                         wp_bake_step};
+                                         st_casters,     wsm_terrain_step, st_palette, wsm_bake_step, wt_bake_step,
+                                         st_relight,     wp_bake_step};
     static const char* const NAMES[] = {"begin", "terrain", "sea", "sky", "props", "casters", "terrain sun", "palette",
-                                        "shadow map", "relight", "props bake"};
+                                        "shadow map", "terrain light", "sea and sky light", "props light"};
     if (s_ready) return true;
     if (!s_init.calls++) s_init.t_start = gettime();
     u64 t0 = gettime();
@@ -239,7 +238,6 @@ void world_set_time_now(TimeOfDay t) {
 }
 
 TimeOfDay world_time(void) { return s_time; }
-void world_time_set_raw(int t) { s_time = (TimeOfDay)clampi(t, 0, TIME_COUNT - 1); }
 const WorldPalette* world_palette(int t) { return &PALETTES[clampi(t, 0, TIME_COUNT - 1)]; }
 GXColor world_sky_top(void) { return g_wp.sky_top; }
 GXColor world_sky_horizon(void) { return g_wp.sky_horizon; }

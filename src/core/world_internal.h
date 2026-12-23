@@ -47,7 +47,6 @@ typedef struct {
 
 extern WorldPalette g_wp;
 const WorldPalette* world_palette(int t);
-void  world_time_set_raw(int t);        // switch the palette index only (bake helpers)
 float world_debug_update_ms(void);      // average world_update cost, for the showcase log
 extern float g_wt;                      // world animation clock (s)
 
@@ -93,12 +92,9 @@ enum { WS_TERRAIN, WS_SEA, WS_FOAM, WS_SKY, WS_CLOUDS, WS_GULLS, WS_PROPS, WS_PR
 void  wr_stat(int cat, const Mesh* m);
 void  wr_stats_reset(void);
 const u32* wr_stats(void);
-// unlit vertex-color draw with alternate color/position arrays (dynamic meshes)
-void  wr_draw_unlit_arrays(const Mesh* m, Mtx model, const f32* pos, const u8* clr, GXColor tint);
 void  wr_additive_begin(void);          // additive blend, no depth write, black fog
 void  wr_additive_end(void);
 void  wr_fog_restore(void);             // re-applies the world fog for the current camera
-void  wr_fog_apply(GXColor c, float start, float end);
 void  wr_ground_glow(V3 p, float r, GXColor c);   // flat additive pool on the ground
 void  wr_ground_tex(V3 p, float r, GXColor c, const Texture* t);
 void  wr_tex_mip_i8(Texture* t, int w, int h, const u8* inten, int levels);
@@ -111,10 +107,7 @@ float wt_shape(float x, float z);       // analytic height before grid sampling
 float wt_height(float x, float z);      // exact rendered terrain (grid triangles)
 float wt_grid(int i, int j);            // grid vertex height (clamped indices)
 float wt_land(float x, float z);        // signed distance to coast (+ inside)
-void  wt_build(void);
-void  wt_bake(void);                    // relights terrain colors for g_wp
 void  wt_draw(void);
-// rows of x, y, z, r, y0, y1, kind (0 sphere, 1 vertical cylinder); bakes every time of day
 u32   wt_hash(int x, int z);
 float wt_noise(float x, float z);       // smooth value noise, ~[-1, 1]
 float wt_path_dist(float x, float z);   // distance to the nearest trail or road centerline
@@ -133,9 +126,6 @@ GXColor wt_floor_color(float y);        // flat sand at this height as it looks 
 int   wt_grid_ref(float x, float z);
 
 V3    wt_grid_normal(int i, int j);
-// sun visibility (0 shadow .. 1 sun) for the current time at a terrain grid vertex from
-// wt_grid_ref; the same value as world_shade() at that vertex
-float wt_shadow_ref(int ref);
 void  wt_material(float x, float z, float* sand, float* rock);
 GXColor wt_ground_color(float x, float z);   // before light
 
@@ -148,7 +138,6 @@ void  wsm_init(void);
 int   wsm_site(float x, float z, float base, float h);    // a prop or building to shade; 0xffff when full
 void  wsm_casters(const WCaster* c, int n);
 bool  wsm_terrain_step(void);           // slice of the per-time terrain visibility bake; true when done
-void  wsm_bake(void);                   // map + site samples for the current time of day
 float wsm_ground(float x, float z);     // 0 shadow .. 1 sun, on the ground
 float wsm_site_shade(int site, float y);
 void  wsm_bind(u8 texmap, u8 texcoord, u32 texmtx);
@@ -170,14 +159,12 @@ static inline void wsm_lit(const WLight* w, V3 n, float sh, float* out) {
 }
 
 // ---- sea (world_sea.c) ----
-void  ws_build(void);
 void  ws_update(void);
 void  ws_draw(float level);
 void  ws_bake(void);
 float ws_wave(float x, float z);        // height of the drawn surface over sea level
 
 // ---- sky (world_sky.c) ----
-void  wk_build(void);
 void  wk_bake(void);
 void  wk_update(void);
 void  wk_draw(void);
@@ -185,8 +172,6 @@ void  wk_cloud_draw(Mtx xf, int variant);
 GXColor wk_sky_color(V3 d);             // the dome's colour in a direction
 
 // ---- props (world_props.c) ----
-void  wp_build(void);
-void  wp_bake(void);
 void  wp_update(void);
 void  wp_draw(void);
 void  wp_draw_night(void);              // additive glows; called after the sea
@@ -197,10 +182,6 @@ void  wp_add_glass(V3 c, V3 size, float yaw);   // window glass, lit at night
 void  wp_add_core(V3 c, V3 size, float yaw);    // lantern glass
 int   wp_props_in_circle(float x, float z, float r);
 int   wp_casters(WCaster* out, int max);
-// the same casters as simple rows for other modules: 7 floats each, x, y, z, r, y0, y1, kind.
-// kind 0 = sphere (centre x,y,z, radius r); kind 1 = vertical cylinder (x,z, radius r, from y0
-// to y1; buildings come out as a cylinder around their footprint). returns the row count
-int   wp_occluders(float* out, int max);
 V3    wp_wake_boat(void);                 // where the circling runabout is now
 
 // ---- the beach set of the title and menu views (world_beach.c) ----
@@ -220,7 +201,6 @@ void  wb_pole(V3 a, V3 b, float r0, float r1, int seg, GXColor c0, GXColor c1, b
 // ---- landmarks (world_build.c), appended to the current builder ----
 void  wb_top_quad(float x0, float z0, float x1, float z1, float y, GXColor c);
 extern int g_wb_lod;                    // 1 far stand-in, 2 very far silhouette
-void  wb_build_town(void);
 int   wb_town_count(void);
 void  wb_build_town_one(int i);
 void  wb_build_roofs(void);             // textured tile roofs recorded by the near town build

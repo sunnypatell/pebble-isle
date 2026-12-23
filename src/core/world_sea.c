@@ -791,10 +791,6 @@ bool ws_build_step(void) {
     return s_bstep >= (int)ARRAY_LEN(STEPS);
 }
 
-void ws_build(void) {
-    while (!ws_build_step()) {}
-}
-
 // ---------------------------------------------------------------- per time of day
 
 // the sun on a rippled sea: s = how far to its side a point lies, t = how steeply it is seen, over the distance toward it
