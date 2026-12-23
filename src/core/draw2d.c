@@ -436,6 +436,11 @@ float text_width(const char* s, float size) {
     return best;
 }
 
+float text_fit(const char* s, float size, float room) {
+    float w = text_width(s, size);
+    return w > room && w > 0 ? size * room / w : size;
+}
+
 static void text_pass(const Font* f, const char* s, float x, float y, float size, int align, GXColor col) {
     const FontInfo* fi = f->info;
     float k = size / fi->em;

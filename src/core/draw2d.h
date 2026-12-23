@@ -56,6 +56,7 @@ void  text_draw_shadowed(const char* s, float x, float y, float size, int align,
 // model units. draw it after what it lies on and before the first d2_begin
 void  text_in_world(const char* s, Mtx model, float size, int align, GXColor c);
 float text_width(const char* s, float size);
+float text_fit(const char* s, float size, float room);   // the size at which s is no wider than room
 float text_cap_height(float size);
 
 // ---- controller glyphs and pointers ----

@@ -460,7 +460,7 @@ static void standings(float x, float y, float k) {
         text_font(FONT_DISPLAY);
         text_draw(line, x + 15 * k, yy + h * 0.52f, 18 * k, ALIGN_CENTER, INK, NO_OUTLINE);
         text_font(FONT_UI);
-        text_draw(g.peb[i].name, x + 44 * k, yy + h * 0.5f, 15 * k, ALIGN_LEFT, WHITE, NO_OUTLINE);
+        text_draw(g.peb[i].name, x + 44 * k, yy + h * 0.5f, text_fit(g.peb[i].name, 15 * k, (r->finished ? 92 : 144) * k), ALIGN_LEFT, WHITE, NO_OUTLINE);
         if (r->finished) {
             char tb[16];
             gl_format_time(tb, sizeof tb, r->finish_time);

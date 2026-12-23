@@ -307,7 +307,7 @@ static void draw_slate(float a) {
         float ry = y + 78 + (i + 0.5f) * row;
         d2_circle(x + 34, ry, 7, with_alpha(PLAYER_COLORS[i], a));
         text_font(FONT_UI);
-        text_draw(G.peb[i].name, x + 50, ry, 17, ALIGN_LEFT, with_alpha(C_CHALK, a), NO_OUTLINE);
+        text_draw(G.peb[i].name, x + 50, ry, text_fit(G.peb[i].name, 17, 128), ALIGN_LEFT, with_alpha(C_CHALK, a), NO_OUTLINE);
         for (int e = 0; e <= last && e < 8; e++) {
             int p = G.hist[i][e];
             if (p > 0) tally(x + 196 + e * 46, ry, p, (u32)(i * 31 + e * 7), a);

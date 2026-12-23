@@ -411,10 +411,7 @@ void ui_footer(const char* hints) {
     hud_glyph_text(hints, x + 22, y + h * 0.5f, s, ALIGN_LEFT, ui_fade(UI_INK, a), NO_OUTLINE);
 }
 
-float ui_fit(const char* s, float size, float max_w) {
-    float w = text_width(s, size);
-    return w > max_w && w > 0 ? size * max_w / w : size;
-}
+float ui_fit(const char* s, float size, float max_w) { return text_fit(s, size, max_w); }
 
 // word wrap into at most 8 lines, each as full as it gets
 static int wrap_greedy(const char* s, float size, float max_w, char lines[8][96]) {
