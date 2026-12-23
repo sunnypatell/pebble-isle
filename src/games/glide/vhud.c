@@ -281,6 +281,7 @@ void gl_hud_view(int vi) {
             float d = v3_dist(g.r[i].pos, v->camera.eye);
             float x = v->tag_x[i], y = v->tag_y[i];
             float a = (1.0f - smoothstep(60.0f, 120.0f, d)) * tag_room(x, y);
+            a *= smoothstep(4.0f, 6.5f, d);  // a glider that thins out beside the camera takes its name along
             // tags sit and stack above their anchor
             if (x < v->x + 36 || x > v->x + v->w - 36 || y < v->y + 34 || y > sb) a = 0;
             // the spectator's standings column owns the left edge
