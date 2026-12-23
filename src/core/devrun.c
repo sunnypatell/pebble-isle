@@ -47,6 +47,7 @@ static void enter(void) {
     test_log("devrun: %s with %d players (%d human)", s_game->id, s_setup.count,
              s_setup.human[0] + s_setup.human[1] + s_setup.human[2] + s_setup.human[3]);
     if (test_get_int("steady", 0)) gfx_steady(true);
+    if (test_get_int("colors", 0)) colors_set(test_get_int("colors", 0));
     s_game->init(&s_setup);
     s_live = true;
     s_cycle = 0;

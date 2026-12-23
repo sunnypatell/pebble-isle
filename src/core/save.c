@@ -70,6 +70,7 @@ static void sanitize(SaveData* s) {
     if (s->sfx_vol > 10) s->sfx_vol = 10;
     s->rumble = s->rumble ? 1 : 0;
     s->steady = s->steady ? 1 : 0;
+    if (s->colors >= SIGHT_COUNT) s->colors = SIGHT_STANDARD;
 }
 
 static bool try_load(const char* name, SaveData* out) {
@@ -107,7 +108,7 @@ bool save_commit(void) {
 
 void save_reset(void) {
     static const char* const OLDER[] = {SAVE_BACKUP, SAVE_UNREAD, SAVE_STAGES, SAVE_STAGES_UNREAD};
-    // someone who needs a steady camera or no rumble still does with the medals gone
+    // someone who needs a steady camera or other colors still does with the medals gone
     static SaveData was;
     was = g_save;
     defaults();
@@ -115,6 +116,7 @@ void save_reset(void) {
     g_save.sfx_vol = was.sfx_vol;
     g_save.rumble = was.rumble;
     g_save.steady = was.steady;
+    g_save.colors = was.colors;
     // first: a card that was out for a moment only answers again after a write
     save_commit();
     for (int i = 0; i < ARRAY_LEN(OLDER); i++) storage_remove(OLDER[i]);

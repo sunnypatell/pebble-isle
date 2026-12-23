@@ -343,7 +343,7 @@ static void draw_brief(void) {
 
 static void draw_stage_result(void) {
     if (G.phase != PH_STAGE) return;
-    hud_banner(G.stage_ok ? "CLEARED" : "MISSED", G.pt, G.stage_ok ? rgb(46, 140, 96) : rgb(160, 70, 60));
+    hud_banner(G.stage_ok ? "CLEARED" : "MISSED", G.pt, signal_color(G.stage_ok ? rgb(46, 140, 96) : rgb(160, 70, 60)));
 }
 
 static void draw_ladder_final(float a) {

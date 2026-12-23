@@ -285,7 +285,7 @@ static void draw_grade(int i) {
         float x = L.hx + (across ? fire * 25 : -fire * 10) - (fire < 0 ? w0 + w1 : 0);
         float y = L.hy - (across ? 13 : 31) - 4 * ease_out_cubic(saturate(t / 0.2f));
         text_font(FONT_DISPLAY);
-        text_draw(word, x + w0 * 0.5f, y, size, ALIGN_CENTER, with_alpha(GRADE_COL[P->last_grade], a), with_alpha(ink, a * 0.86f));
+        text_draw(word, x + w0 * 0.5f, y, size, ALIGN_CENTER, with_alpha(signal_color(GRADE_COL[P->last_grade]), a), with_alpha(ink, a * 0.86f));
         text_font(FONT_UI);
         if (sub[0]) hud_glyph_text(sub, x + w0 + 5, y + 1, 14, ALIGN_LEFT, rgba(255, 240, 222, (u8)(235 * a)), with_alpha(ink, a * 0.8f));
     }

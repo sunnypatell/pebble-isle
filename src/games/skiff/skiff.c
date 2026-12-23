@@ -1101,7 +1101,7 @@ static void draw_hud(void) {
             snprintf(r, sizeof r, "%s TAKES IT", name);
         }
         else snprintf(r, sizeof r, "%s", s_time_up ? "TIME UP" : "NO SURVIVORS");
-        GXColor bc = s_solo ? (s_round_winner == 0 ? rgb(36, 116, 118) : rgb(150, 60, 52))
+        GXColor bc = s_solo ? (s_round_winner == 0 ? rgb(36, 116, 118) : signal_color(rgb(150, 60, 52)))
                             : s_round_winner >= 0 ? PLAYER_COLORS_DARK[s_round_winner] : rgb(90, 96, 110);
         hud_banner(r, s_pt, bc);
     }

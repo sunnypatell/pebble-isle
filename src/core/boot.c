@@ -27,6 +27,7 @@ static void load_save(void) {
     progress_catch_up();
     input_rumble_enable(g_save.rumble);
     gfx_steady(g_save.steady);
+    colors_set(g_save.colors);
     audio_set_volume(g_save.music_vol / 10.0f, g_save.sfx_vol / 10.0f);
 }
 

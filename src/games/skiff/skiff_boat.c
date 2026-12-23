@@ -14,8 +14,8 @@ int g_nboats;
 Ball g_ball[MAX_BALLS];
 Mine g_mine[MAX_MINES];
 
-// deep marine paints for each slot, quieter than the hud colors
-const GXColor HULL_PAINT[MAX_PLAYERS] = {{186, 64, 56, 255}, {44, 96, 168, 255}, {214, 160, 46, 255}, {38, 128, 86, 255}};
+// a seat's enamel a little weathered, quieter than the hud colors
+static GXColor hull_paint(int slot) { return color_lerp(PAINT_COLORS[slot & 3], rgb(120, 110, 100), 0.16f); }
 
 Shell g_shell[MAX_SHELLS];
 
@@ -548,7 +548,7 @@ static void sink(int i, int killer, int cause) {
     b->swim_z = b->z;
     b->thr = 0;
     splinters(b->x, b->z, 0.6f, 12, 1.0f, rgb(200, 190, 180));
-    splinters(b->x, b->z, 0.5f, 5, 0.8f, HULL_PAINT[b->slot & 3]);
+    splinters(b->x, b->z, 0.5f, 5, 0.8f, hull_paint(b->slot));
     V3 p = to_world(b->x, 0.7f, b->z);
     for (int k = 0; k < 8; k++)
         fx_spawn(FX_PUFF, v3_add(p, v3(rr(-0.3f, 0.3f), rr(0, 0.3f), rr(-0.3f, 0.3f))), v3(rr(-0.8f, 0.8f), rr(0.8f, 2.0f), rr(-0.8f, 0.8f)),
@@ -1127,7 +1127,7 @@ static void draw_boat(int i, float t) {
     bool sil = gfx_in_shadow_pass();
     Mtx m, l, w;
     boat_mtx(b, m, NULL);
-    GXColor paint = b->kind == BK_SKIFF ? HULL_PAINT[b->slot & 3] : KIND[b->kind].paint;
+    GXColor paint = b->kind == BK_SKIFF ? hull_paint(b->slot) : KIND[b->kind].paint;
     float rel = wrap_pi(b->turret - b->h);
     if (b->kind == BK_GUNBUOY || b->kind == BK_MORTAR) {
         gfx_gloss(0.5f);

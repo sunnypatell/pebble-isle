@@ -205,8 +205,15 @@ static inline GXColor color_scale(GXColor c, float s) {
 // lettering for a plate of this color: white, or navy where white would wash out
 static inline GXColor ink_on(GXColor bg) { return bg.r * 3 + bg.g * 6 + bg.b > 1500 ? rgb(20, 27, 40) : WHITE; }
 
-// player slot colors: coral, sky, sunflower, mint
-extern const GXColor PLAYER_COLORS[MAX_PLAYERS];
-extern const GXColor PLAYER_COLORS_DARK[MAX_PLAYERS];
+// player slot colors, set by the colors option: the seat, a deeper tone for white lettering, and the
+// enamel of floor paint and boats. meshes tinted at load pick up a change with the next game
+extern GXColor PLAYER_COLORS[MAX_PLAYERS];
+extern GXColor PLAYER_COLORS_DARK[MAX_PLAYERS];
+extern GXColor PAINT_COLORS[MAX_PLAYERS];
+
+enum { SIGHT_STANDARD, SIGHT_PROTAN, SIGHT_DEUTAN, SIGHT_TRITAN, SIGHT_COUNT };
+void    colors_set(int sight);
+int     colors_sight(void);
+GXColor signal_color(GXColor c);     // a green for good or a red for bad: blue and orange where those two look alike
 
 #endif

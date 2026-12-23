@@ -993,7 +993,7 @@ static void draw_world_labels(void) {
         const Member* mb = &G.m[i];
         if (mb->react != REACT_SHRUG || !mb->vis || G.phase == PH_TIMEUP) continue;
         float a = saturate(mb->react_t / 0.3f) * saturate((1.3f - mb->react_t) / 0.12f);
-        safe_label(100 + i, mb->sx, mb->hy - 4, "?", rgb(214, 52, 52), WHITE, 3, a);
+        safe_label(100 + i, mb->sx, mb->hy - 4, "?", signal_color(rgb(214, 52, 52)), WHITE, 3, a);
     }
     // counting reveal: tally numbers appear over each counted guest in turn
     if (r->rule == R_COUNT && (G.phase == PH_REVEAL || G.phase == PH_TIMEUP)) {
@@ -1006,7 +1006,7 @@ static void draw_world_labels(void) {
             if (G.pt < at) continue;
             char buf[12];
             snprintf(buf, sizeof buf, "%d", k);
-            safe_label(200 + i, mb->sx, mb->hy - 4, buf, rgb(46, 176, 96), WHITE, 2, saturate((G.pt - at) / 0.15f));
+            safe_label(200 + i, mb->sx, mb->hy - 4, buf, signal_color(rgb(46, 176, 96)), WHITE, 2, saturate((G.pt - at) / 0.15f));
         }
     }
     // the lost & found crate gets a small sign

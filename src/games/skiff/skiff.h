@@ -173,7 +173,6 @@ extern int g_freeze;
 extern bool g_live;              // the round is on: helms, triggers and reload timers run
 extern bool g_truce;             // the round is decided: what is still in the air does no harm
 extern float g_shake, g_time;
-extern const GXColor HULL_PAINT[MAX_PLAYERS];
 
 void boats_build(void);
 void boats_free(void);

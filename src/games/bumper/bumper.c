@@ -901,10 +901,10 @@ static void draw(void) {
         if (bb.mode == MODE_LADDER) {
             if (s_round_winner == 0) {
                 snprintf(buf, sizeof buf, "Next: %s", BB_STAGES[clampi(bb.stage_idx + 1, 0, BB_STAGE_COUNT - 1)].name);
-                bb_hud_result_card("STAGE CLEAR", buf, rgb(60, 200, 120), bt);
+                bb_hud_result_card("STAGE CLEAR", buf, signal_color(rgb(60, 200, 120)), bt);
             } else {
                 snprintf(buf, sizeof buf, "%d tube%s left", bb.lives, bb.lives == 1 ? "" : "s");
-                bb_hud_result_card("SPLASHED", buf, rgb(230, 70, 62), bt);
+                bb_hud_result_card("SPLASHED", buf, signal_color(rgb(230, 70, 62)), bt);
             }
         } else if (s_round_winner >= 0) {
             upper(name, sizeof name, bb.setup.peb[s_round_winner].name);

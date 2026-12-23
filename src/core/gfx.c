@@ -15,12 +15,6 @@ GXRModeObj* g_rmode;
 float UI_W = 854.0f;
 Rng g_rng = {0x1234567u};
 
-// spaced in lightness as well as hue, so no two seats merge for a color-blind player
-const GXColor PLAYER_COLORS[MAX_PLAYERS] = {
-    {236, 74, 66, 255}, {44, 132, 244, 255}, {255, 216, 36, 255}, {72, 212, 150, 255}};
-const GXColor PLAYER_COLORS_DARK[MAX_PLAYERS] = {
-    {138, 20, 38, 255}, {14, 76, 170, 255}, {144, 98, 0, 255}, {16, 132, 86, 255}};
-
 Texture g_tex_white, g_tex_dot, g_tex_ramp, g_tex_fade;
 
 static void* s_xfb[3];

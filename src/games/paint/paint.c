@@ -1701,7 +1701,7 @@ static void draw_stage_result(void) {
     float x, y, w = minf(400, UI_W * 0.44f), h = 160;
     GXColor ink = rgb(40, 46, 64);
     card_panel(a, &x, &y, w, h);
-    GXColor c = G.stage_won ? rgb(30, 170, 100) : CORAL;
+    GXColor c = signal_color(G.stage_won ? rgb(30, 170, 100) : CORAL);
     skew_bar(x - 12, y + 18, 230, 46, c, a);
     text_font(FONT_DISPLAY);
     text_draw(G.stage_won ? "CLEARED" : "MISSED", x + 12, y + 41, 38, ALIGN_LEFT, with_alpha(WHITE, a), NO_OUTLINE);
@@ -1753,13 +1753,13 @@ static void draw_ladder_hud(void) {
     text_draw(buf, x + 4, y + 11, 17, ALIGN_LEFT, WHITE, NO_OUTLINE);
     snprintf(buf, sizeof buf, "%d%%", cents(0) / 100);
     bool hit = cents(0) >= (int)(st->target * 100);
-    text_draw(buf, x + w - 12, y + 16, 26, ALIGN_RIGHT, hit ? rgb(30, 160, 90) : rgb(40, 46, 64), NO_OUTLINE);
+    text_draw(buf, x + w - 12, y + 16, 26, ALIGN_RIGHT, hit ? signal_color(rgb(30, 160, 90)) : rgb(40, 46, 64), NO_OUTLINE);
     text_font(FONT_UI);
     snprintf(buf, sizeof buf, st->must_win ? "Win, %.0f%%+" : "Reach %.0f%%", st->target);
     text_draw(buf, x + 80, y + 12, 14, ALIGN_LEFT, rgb(90, 96, 116), NO_OUTLINE);
     float bx = x + 10, bw = w - 20, by = y + 34, f = saturate(G.pct[0] / maxf(st->target, 1));
     d2_rect(bx, by, bw, 7, rgba(40, 46, 64, 25));
-    d2_rect(bx, by, bw * f, 7, hit ? rgb(30, 170, 100) : PLAYER_COLORS[0]);
+    d2_rect(bx, by, bw * f, 7, hit ? signal_color(rgb(30, 170, 100)) : PLAYER_COLORS[0]);
 }
 
 // coaching, one thing at a time, beside the clock: anywhere lower would cover floor someone is playing on

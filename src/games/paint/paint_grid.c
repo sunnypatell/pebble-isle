@@ -23,12 +23,7 @@ static const Obstacle* s_obs;
 static int s_nobs;
 
 // rich enamel tones per slot: deeper than the ui colors so they read as paint on stone
-static const u8 PAINT_RGB[MAX_PLAYERS][3] = {{200, 32, 32}, {24, 90, 204}, {252, 204, 40}, {62, 176, 126}};
-
-GXColor paint_color(int slot) {
-    const u8* c = PAINT_RGB[slot & 3];
-    return rgb(c[0], c[1], c[2]);
-}
+GXColor paint_color(int slot) { return PAINT_COLORS[slot & 3]; }
 // a texel's bytes in gx order: alpha, red, green, blue hold the coverage of slots 3, 0, 1, 2
 static const u32 LANE[MAX_PLAYERS + 1] = {0, 1 << 16, 1 << 8, 1, 1 << 24};
 
@@ -819,10 +814,10 @@ void grid_draw(V3 org) {
         int tiles = 0;
         for (int t = 0; t < NT * NT; t++) tiles += s_owners[t] >> o & 1;
         if (!tiles) continue;
-        const u8* c = PAINT_RGB[o];
+        GXColor c = paint_color(o);
         // the edge (coverage 0.5) lands at 62% of the base when rim = 0.24 * base
-        GX_SetTevKColor(GX_KCOLOR0, rgb(c[0] * 61 / 256, c[1] * 61 / 256, c[2] * 61 / 256));
-        GX_SetTevColor(GX_TEVREG0, rgb(c[0], c[1], c[2]));
+        GX_SetTevKColor(GX_KCOLOR0, rgb(c.r * 61 / 256, c.g * 61 / 256, c.b * 61 / 256));
+        GX_SetTevColor(GX_TEVREG0, c);
         GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, SWAP_FOR[o]);
         GX_SetTevSwapMode(GX_TEVSTAGE2, GX_TEV_SWAP0, SWAP_FOR[o]);
         GX_Begin(GX_QUADS, GX_VTXFMT1, tiles * 4);

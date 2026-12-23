@@ -378,6 +378,7 @@ static void build(void) {
         click("options.rumble");
         click("options.steady"); wait_s(0.3f); shot("options_steady");
         click("options.steady");
+        for (int i = 1; i <= 4; i++) { click("options.colors"); wait_s(0.4f); shot(i == 1 ? "options_protan" : i == 2 ? "options_deutan" : i == 3 ? "options_tritan" : "options_standard"); }
         click("options.about"); wait_s(1.4f); shot("about_options");
         press(BTN_B); wait_s(0.4f);
         click("options.erase"); wait_s(0.4f); shot("options_erase_confirm");

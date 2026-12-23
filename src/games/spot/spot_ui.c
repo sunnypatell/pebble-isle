@@ -281,9 +281,9 @@ void spot_ui_bank(void) {
     float beat = low && spot_g.phase == PH_HUNT ? 1 - (b - floorf(b)) : 0;
     float w = 166, h = 50, x = UI_SAFE_X + 6 + shake, y = UI_SAFE_Y;
     panel(x, y, w, h, 1);
-    if (low) d2_rrect(x, y, w, h, 5, rgba(214, 52, 52, (u8)(215 + 40 * beat)));
-    if (spot_g.bank_delta > 0) d2_rrect(x, y, w, h, 5, rgba(46, 176, 96, (u8)(200 * flash)));
-    if (spot_g.bank_delta < 0) d2_rrect(x, y, w, h, 5, rgba(214, 52, 52, (u8)(200 * flash)));
+    if (low) d2_rrect(x, y, w, h, 5, signal_color(rgba(214, 52, 52, (u8)(215 + 40 * beat))));
+    if (spot_g.bank_delta > 0) d2_rrect(x, y, w, h, 5, signal_color(rgba(46, 176, 96, (u8)(200 * flash))));
+    if (spot_g.bank_delta < 0) d2_rrect(x, y, w, h, 5, signal_color(rgba(214, 52, 52, (u8)(200 * flash))));
     bool dark = low || flash > 0.35f;
     d2_skew_rect(x - 6, y, 10, h, 6, low ? WHITE : ACCENT);
     text_draw("TIME", x + 18, y + h * 0.5f, 13, ALIGN_LEFT, dark ? rgba(255, 255, 255, 220) : TEXT_DIM, NO_OUTLINE);
@@ -293,7 +293,7 @@ void spot_ui_bank(void) {
     hud_digits(buf, x + w - 16, y + h * 0.5f + 1, 40 * (1 + 0.05f * beat), ALIGN_RIGHT, dark ? WHITE : INK);
     float fill = saturate(b / 45.0f);
     d2_rect(x, y + h + 5, w, 4, rgba(255, 255, 255, 150));
-    d2_rect(x, y + h + 5, maxf(4, w * fill), 4, low ? rgb(214, 52, 52) : ACCENT);
+    d2_rect(x, y + h + 5, maxf(4, w * fill), 4, low ? signal_color(rgb(214, 52, 52)) : ACCENT);
     if (spot_g.streak >= 2 && spot_g.phase != PH_CARD) {
         char s[24];
         snprintf(s, sizeof s, "STREAK %d", spot_g.streak);
@@ -306,7 +306,7 @@ void spot_ui_bank(void) {
         snprintf(d, sizeof d, "%+.0f s", spot_g.bank_delta);
         float age = 1.0f - spot_g.bank_flash;
         text_font(FONT_DISPLAY);
-        hud_popup(x + w + 32, y + h + 24, d, spot_g.bank_delta > 0 ? rgb(120, 230, 150) : rgb(255, 110, 100), age);
+        hud_popup(x + w + 32, y + h + 24, d, spot_g.bank_delta > 0 ? signal_color(rgb(120, 230, 150)) : signal_color(rgb(255, 110, 100)), age);
         text_font(FONT_UI);
     }
 }
@@ -346,7 +346,7 @@ void spot_ui_buttons(float a) {
         x += (1 - ease_out_cubic(saturate(a * 1.4f - i * 0.1f))) * 12 - (hov ? 6 : 0);
         bool right = r->opts[i] == r->answer;
         panel(x, y, w, h, e * (dead ? 0.6f : 1.0f));
-        if (reveal && right) d2_rrect(x, y, w, h, 5, rgba(46, 176, 96, 240));
+        if (reveal && right) d2_rrect(x, y, w, h, 5, signal_color(rgba(46, 176, 96, 240)));
         int k = 0;
         for (int p = 0; p < spot_g.setup.count; p++)
             if (hov & (1 << p)) { d2_skew_rect(x - 10 - k * 9, y, 8, h, 6, PLAYER_COLORS[p]); k++; }
@@ -355,8 +355,8 @@ void spot_ui_buttons(float a) {
         display_text(buf, x + w * 0.5f, y + h * 0.5f + 1, 44, ALIGN_CENTER, with_alpha(reveal && right ? WHITE : INK, e * (dead ? 0.35f : 1.0f)));
         for (int p = 0; p < spot_g.setup.count; p++) {
             if (!(spot_g.pl[p].out && spot_g.pl[p].hover_btn == i) && !(dead && spot_g.solo && p == 0)) continue;
-            d2_line(x + 26, y + 14, x + w - 26, y + h - 14, 4, with_alpha(rgb(214, 52, 52), 0.85f));
-            d2_line(x + w - 26, y + 14, x + 26, y + h - 14, 4, with_alpha(rgb(214, 52, 52), 0.85f));
+            d2_line(x + 26, y + 14, x + w - 26, y + h - 14, 4, with_alpha(signal_color(rgb(214, 52, 52)), 0.85f));
+            d2_line(x + w - 26, y + 14, x + 26, y + h - 14, 4, with_alpha(signal_color(rgb(214, 52, 52)), 0.85f));
         }
     }
 }
@@ -472,7 +472,7 @@ void spot_ui_cursors(void) {
         }
         if (pl->x_t > 0) {
             float e = ease_out_cubic(1 - pl->x_t / 0.6f) * 13 + 3;
-            GXColor c = with_alpha(rgb(230, 60, 60), saturate(pl->x_t / 0.25f));
+            GXColor c = with_alpha(signal_color(rgb(230, 60, 60)), saturate(pl->x_t / 0.25f));
             d2_line(pl->x_x - e, pl->x_y - e, pl->x_x + e, pl->x_y + e, 5, c);
             d2_line(pl->x_x + e, pl->x_y - e, pl->x_x - e, pl->x_y + e, 5, c);
         }

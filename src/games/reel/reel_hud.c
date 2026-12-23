@@ -219,9 +219,9 @@ static void draw_tension(int i, float cx, float cy, float a) {
     // zones: slack, the working band, strain, and red where the line goes
     float flash = A->tension > 0.85f ? 0.6f + 0.4f * sinf(g_time * 15) : 1;
     gauge_arc(cx, cy, r, th, 0, 0.09f, rgba(120, 150, 190, (u8)(170 * a)));
-    gauge_arc(cx, cy, r, th, 0.09f, 0.55f, rgba(96, 196, 120, (u8)(200 * a)));
+    gauge_arc(cx, cy, r, th, 0.09f, 0.55f, signal_color(rgba(96, 196, 120, (u8)(200 * a))));
     gauge_arc(cx, cy, r, th, 0.55f, 0.75f, rgba(236, 196, 74, (u8)(210 * a)));
-    gauge_arc(cx, cy, r, th, 0.75f, 1.0f, rgba(232, 84, 64, (u8)(235 * a * flash)));
+    gauge_arc(cx, cy, r, th, 0.75f, 1.0f, signal_color(rgba(232, 84, 64, (u8)(235 * a * flash))));
     float t = clampf(A->tension / 1.19f, 0, 1);
     float ang = -PI_F * 0.5f + t * PI_F;
     float sx = sinf(ang), sy = -cosf(ang);
