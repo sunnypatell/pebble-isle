@@ -50,8 +50,8 @@ jobs:
           if-no-files-found: error
 
   # the only job that may write to the repository: it builds nothing and only calls gh
-  publish:
-    name: publish
+  draft:
+    name: draft
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -65,8 +65,17 @@ jobs:
         with:
           name: package
           path: build/dist
-      - name: publish the release
+      # a draft, because the long clips are too big for git and have to be attached before anyone follows a link to them
+      - name: draft the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" build/dist/pebble-isle.zip --title "Pebble Isle $TAG" --notes-file .github/release-notes.md --generate-notes --verify-tag
+        run: |
+          gh release create "$TAG" build/dist/pebble-isle.zip --draft --title "Pebble Isle $TAG" --notes-file .github/release-notes.md --generate-notes --verify-tag
+          {
+            echo "The draft is ready. Attach the clips if the gameplay page links to $TAG, then publish:"
+            echo '```'
+            echo "gh release upload $TAG build/clips/*.mp4"
+            echo "gh release edit $TAG --draft=false --latest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
