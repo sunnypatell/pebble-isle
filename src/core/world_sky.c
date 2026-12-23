@@ -625,7 +625,9 @@ void wk_draw(void) {
     gfx_cull(GX_CULL_NONE);
     mtx_trs(m, eye, 0, v3(R, R, R));
     V3 f = v3_norm(v3_sub(cam->target, eye));
-    float half = atanf(2.2f * tanf(cam->fovy * PI_F / 360.0f)) + 0.03f;
+    float vx, vy, vw, vh;
+    gfx_viewport_get(&vx, &vy, &vw, &vh);
+    float half = atanf(tanf(cam->fovy * PI_F / 360.0f) * sqrtf(1 + vw * vw / (vh * vh))) + 0.03f;   // out to the corners
     if (wr_detail() >= 2) { gfx_draw_unlit(s_dome_lo, m, WHITE); wr_stat(WS_SKY, s_dome_lo); }
     for (int w = 0; w < 6 && wr_detail() < 2; w++)
         if (wedge_seen(w, f, half)) { gfx_draw_unlit(s_wedge[w], m, WHITE); wr_stat(WS_SKY, s_wedge[w]); }
