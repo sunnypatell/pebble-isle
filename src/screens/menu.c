@@ -53,7 +53,7 @@ static void enter(void) {
         else if (flow_restored())
             ui_confirm_open(&s_notice, "Save restored from backup", "Your last save couldn't be read, so the previous copy was loaded.", "OK", NULL, false);
         else if (save_kept_unread())
-            ui_confirm_open(&s_notice, "Starting fresh", "The save on the card couldn't be read. It is still there, as save.old in the pebble folder.", "OK", NULL, false);
+            ui_confirm_open(&s_notice, "Starting fresh", "Your last save couldn't be read. It is still there, as save.old in the pebble folder.", "OK", NULL, false);
     }
 }
 

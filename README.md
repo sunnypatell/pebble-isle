@@ -65,7 +65,7 @@ against CPU rivals. Each picture leads to a clip on the [gameplay page](docs/GAM
 | Game | The pitch |
 | :--- | :--- |
 | [**Paint Panic**](docs/GAMEPLAY.md#paint-panic) | Point to run, lob paint bombs, cut trails through rivals' color. Own the most floor when the clock runs out. |
-| [**Bumper Bay**](docs/GAMEPLAY.md#bumper-bay) | Charge-dash bumper tubes on a pontoon that breaks up plank by plank. Last one dry wins the round. |
+| [**Bumper Bay**](docs/GAMEPLAY.md#bumper-bay) | Charge-dash bumper tubes on a raft that breaks up plank by plank. Last one dry wins the round. |
 | [**Sky Hoops**](docs/GAMEPLAY.md#sky-hoops) | Hang-glider race through hoops around the island, with updrafts, slipstreams and split screen for humans. |
 | [**River Run**](docs/GAMEPLAY.md#river-run) | Rafts down white water on one shared screen: rocks, eddies, drops and speed gates. Twelve stretches of the gorge. |
 | [**Bonfire Beat**](docs/GAMEPLAY.md#bonfire-beat) | A drum circle around the fire at night. Four players, one beat, a shared flame that grows with the streak. Three songs and a twelve-stage ladder. |

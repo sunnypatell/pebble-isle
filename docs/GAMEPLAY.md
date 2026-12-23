@@ -22,9 +22,9 @@ Point at the plaza to run and paint. **A** lobs a paint bomb, **B** dashes throu
 
 ### Bumper Bay
 
-Sumo on the water, on a pontoon that comes apart as you fight.
+Sumo on the water, on a raft that comes apart as you fight.
 
-<img src="./assets/clips/bumper.webp" alt="Sudden death on a shrinking pontoon. Rosa and Aiko go over the edge together, and Sunny is the last one dry and wins." width="720" height="405">
+<img src="./assets/clips/bumper.webp" alt="Sudden death on a shrinking raft. Rosa and Aiko go over the edge together, and Sunny is the last one dry and wins." width="720" height="405">
 
 Point to steer. Hold **A** to charge and release to dash, press **B** to brace, and shake or press **1** for a spin bump.
 
