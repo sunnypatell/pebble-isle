@@ -10,7 +10,11 @@
 static int s_old_rank[MAX_PLAYERS], s_new_rank[MAX_PLAYERS];
 static UiBtn s_sbtn[1];
 static UiNav s_snav;
-static bool s_tick[MAX_PLAYERS], s_reorder_sfx;
+static bool s_tick[MAX_PLAYERS], s_reorder_sfx, s_told;
+static float s_st;              // the standings' own clock: A takes it to the end
+static char s_news[64];
+static int s_news_of;
+#define S_END 2.05f
 
 // the table before this game goes by the wins before it
 static int wins_at(const int* pts, int i) { return g_flow.wins[i] - (pts == g_flow.prev_points && g_flow.place[i] == 1); }
@@ -36,6 +40,42 @@ static int shown_rank(const int* pts, int i) {
     return r;
 }
 
+static int leaders(const int* pts, int* first) {
+    int k = 0;
+    for (int i = g_flow.setup.count - 1; i >= 0; i--) if (shown_rank(pts, i) == 0) { k++; *first = i; }
+    return k;
+}
+
+// the one thing worth saying about this table
+static void news(void) {
+    static const char* const place[] = {"first", "second", "third"};
+    const int *was = g_flow.prev_points, *now = g_flow.points;
+    int n = g_flow.setup.count, a = 0, b = 0, k0 = leaders(was, &b), k = leaders(now, &a), up = 0, who = -1;
+    const Peb* peb = g_flow.setup.peb;
+    s_news_of = a;
+    if (k == 2) {
+        int c = a + 1;
+        while (shown_rank(now, c)) c++;
+        snprintf(s_news, sizeof s_news, "%s and %s share the lead", peb[a].name, peb[c].name);
+    } else if (k > 2) {
+        snprintf(s_news, sizeof s_news, k == n ? "All level" : "Three share the lead");
+    } else if (shown_rank(was, a) > 0 || !was[a]) {
+        snprintf(s_news, sizeof s_news, "%s takes the lead", peb[a].name);
+    } else if (k0 > 1) {
+        snprintf(s_news, sizeof s_news, "%s pulls ahead", peb[a].name);
+    } else {
+        for (int i = 0; i < n; i++) {
+            int d = shown_rank(was, i) - shown_rank(now, i);
+            if (d > up) { up = d; who = i; }
+        }
+        int lead = 99;
+        for (int i = 0; i < n; i++) if (i != a && now[a] - now[i] < lead) lead = now[a] - now[i];
+        if (who >= 0) snprintf(s_news, sizeof s_news, "%s climbs to %s", peb[s_news_of = who].name, place[clampi(shown_rank(now, who), 0, 2)]);
+        else if (lead > 0) snprintf(s_news, sizeof s_news, "%s leads by %d point%s", peb[a].name, lead, lead == 1 ? "" : "s");
+        else snprintf(s_news, sizeof s_news, "%s leads on wins", peb[a].name);
+    }
+}
+
 static int s_round;     // the game these standings follow: the flow moves on while the screen still fades
 
 static void s_enter(void) {
@@ -45,7 +85,9 @@ static void s_enter(void) {
     rank_by(g_flow.prev_points, s_old_rank);
     rank_by(g_flow.points, s_new_rank);
     for (int i = 0; i < MAX_PLAYERS; i++) s_tick[i] = false;
-    s_reorder_sfx = false;
+    s_reorder_sfx = s_told = false;
+    s_st = 0;
+    news();
     ui_btn(&s_sbtn[0], "standings.next", UI_W - UI_MX - UI_BTN_H * 0.24f - 220, UI_BOTTOM - UI_BTN_H, 220, UI_BTN_H, 1.2f);
     ui_nav_init(&s_snav, s_sbtn, 1, 0, -1);
     s_sbtn[0].confirm = true;
@@ -60,7 +102,14 @@ static void s_enter(void) {
 
 static void s_update(void) {
     if (bot_on()) bot_tick();
-    float t = app_scene_time();
+    float t = s_st += DT;
+    if (!app_transitioning() && t > 0.25f && t < S_END && input_any_down(BTN_A) >= 0) {
+        t = s_st = S_END;
+        s_snav.mute = 0xf;
+        // one cue for everything it passed
+        for (int i = 0; i < g_flow.setup.count; i++) s_tick[i] = true;
+        s_reorder_sfx = true;
+    }
     for (int i = 0; i < g_flow.setup.count; i++) {
         if (!s_tick[i] && t > 0.45f + s_new_rank[i] * 0.08f && g_flow.gained[i] > 0) {
             s_tick[i] = true;
@@ -73,7 +122,11 @@ static void s_update(void) {
         for (int i = 0; i < g_flow.setup.count; i++) moved |= s_old_rank[i] != s_new_rank[i];
         if (moved) sfx_play(SFX_UI_MOVE, 0.5f, 1, 0);
     }
-    if (app_transitioning() || t < 1.2f) return;
+    if (!s_told && t > S_END) {
+        s_told = true;
+        sfx_play(SFX_UI_TOAST, 0.45f, 1, 0);
+    }
+    if (app_transitioning() || app_scene_time() < 1.2f) return;
     if (ui_back_pressed(-1)) sfx_play(SFX_UI_ERROR, 0.35f, 1, 0);
     if (ui_nav(&s_snav) == 0) {
         g_flow.round++;
@@ -84,12 +137,21 @@ static void s_update(void) {
 static void s_draw(void) {
     ui_frame_begin();
     const MatchSetup* s = &g_flow.setup;
-    float t = app_scene_time();
+    float t = s_st;
     ui_backdrop(0.95f);
     char sub[40];
     snprintf(sub, sizeof sub, "After game %d of %d", s_round + 1, g_flow.length);
     ui_header("Standings", sub);
     float m = UI_MX;
+    // the news sits at the far end of the title bar, in what room the title leaves
+    float room = UI_W - 2 * m - ui_display_width("Standings", 30) - text_width(sub, 16) - 164, wsz = ui_display_fit(s_news, 21, room);
+    float wa = saturate((t - S_END) / 0.25f), ww = ui_display_width(s_news, wsz) + 40, wx = UI_W - m - ww - 8 + (1 - ease_out_cubic(wa)) * 24;
+    if (wa > 0 && wsz >= 13) {
+        ui_skew_shadow(wx, UI_SAFE_Y + 5, ww, 36, 9, wa);
+        d2_skew_rect(wx, UI_SAFE_Y + 5, ww, 36, 9, ui_fade(UI_DARK, wa));
+        d2_skew_rect(wx - 14, UI_SAFE_Y + 5, 8, 36, 9, ui_fade(PLAYER_COLORS[s_news_of], wa));
+        ui_display(s_news, wx + ww * 0.5f + 4, UI_SAFE_Y + 23, wsz, ALIGN_CENTER, ui_fade(WHITE, wa), NO_OUTLINE);
+    }
     float pw = UI_W - 2 * m, rowh = 66;
     float px = m, py = UI_TOP;
     bool ws = UI_W > 700;
