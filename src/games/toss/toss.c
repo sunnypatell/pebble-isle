@@ -3487,9 +3487,16 @@ static void draw_announce(void) {
 static void draw_popups(void) {
     float px[MAX_POP], py[MAX_POP], pw[MAX_POP], ph[MAX_POP];
     int n = 0;
+    // oldest first: a new one makes way for those already up
+    Popup* order[MAX_POP];
+    for (int i = 0; i < MAX_POP; i++) {
+        int k = i;
+        for (; k > 0 && order[k - 1]->age < s_pop[i].age; k--) order[k] = order[k - 1];
+        order[k] = &s_pop[i];
+    }
     text_font(FONT_DISPLAY);
     for (int i = 0; i < MAX_POP; i++) {
-        Popup* p = &s_pop[i];
+        Popup* p = order[i];
         float x, y, life = p->big ? 1.2f : 0.9f;
         if (!p->used || !view_project(&s_vdraw, p->at, &x, &y)) continue;
         float size = p->big ? 32 : 22, w = text_width(p->txt, size), h = size * 0.8f;
@@ -3500,6 +3507,12 @@ static void draw_popups(void) {
         float want = 0;
         for (int k = 0; k < n; k++)
             if (fabsf(x - px[k]) < (w + pw[k]) * 0.5f + 3 && fabsf(y - want - py[k]) < (h + ph[k]) * 0.5f + 2) want = y - py[k] + (h + ph[k]) * 0.5f + 2;
+        // no room left above: stack downwards
+        if (y - want < UI_SAFE_Y + h * 0.5f + 2) {
+            want = minf(0, y - UI_SAFE_Y - h * 0.5f - 2);
+            for (int k = 0; k < n; k++)
+                if (fabsf(x - px[k]) < (w + pw[k]) * 0.5f + 3 && fabsf(y - want - py[k]) < (h + ph[k]) * 0.5f + 2) want = y - py[k] - (h + ph[k]) * 0.5f - 2;
+        }
         p->lift = p->age < DT * 1.5f ? want : approach(p->lift, want, 16.0f);
         y = maxf(y - p->lift, UI_SAFE_Y + h * 0.5f + 2);
         float a = saturate(p->age / 0.05f) * (1 - smoothstep(life - 0.25f, life, p->age)), k = 1.25f - 0.25f * ease_out_cubic(p->age / 0.14f);
