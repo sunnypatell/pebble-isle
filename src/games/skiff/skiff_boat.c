@@ -715,7 +715,7 @@ static void boat_physics(int i) {
     b->vx += (fx * af + rx * al - gx * WAKE_K) * DT;
     b->vz += (fz * af + rz * al - gz * WAKE_K) * DT;
     float sp = clampf(fabsf(vf) / boat_max_speed(), 0, 1);
-    float wt = b->steer * TURN * KIND[b->kind].turn * (0.38f + 0.62f * sp) * (vf < -0.3f ? -1.0f : 1.0f);
+    float wt = b->steer * TURN * KIND[b->kind].turn * (0.38f + 0.62f * sp);
     b->w = approach(b->w, wt, 6.0f);
     b->h = wrap_pi(b->h + b->w * DT);
     // a gun buoy rides its mooring: it bobs and rolls but never travels
@@ -739,7 +739,7 @@ static void boat_physics(int i) {
             b->vx -= vn * nx * 1.3f;
             b->vz -= vn * nz * 1.3f;
             // glancing blows spin the hull off the wall
-            float lever = (k == 0 ? 1.0f : -1.0f) * (fx * nz - fz * nx);
+            float lever = (k == 0 ? 1.0f : -1.0f) * (fz * nx - fx * nz);
             b->w += lever * -vn * 0.9f;
             b->roll_v += (rx * nx + rz * nz) * vn * 1.4f;
             if (-vn > 1.2f && b->scrape_t <= 0) {
