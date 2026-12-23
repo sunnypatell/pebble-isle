@@ -1086,7 +1086,7 @@ static void gather_and_step(bool act) {
         read_pointer(i, px, py, valid);
         rb[i] = down & BTN_A;
         rd[i] = down & BTN_B;
-        rs[i] = shake || (down & BTN_1);
+        rs[i] = shake || (down & (BTN_DPAD | BTN_1));
     }
     t0 = prof_now();
     for (int i = 0; i < G.n; i++) step_player(i, act, rb[i], rd[i], rs[i]);
@@ -1783,7 +1783,7 @@ static void draw_hints(void) {
     static const char* HINT[HINT_COUNT][2] = {{"[PTR] Point to run", "and paint as you go"}, {"[A] Lob a paint bomb", "to cover ground fast"},
                                               {"[B] Dash into rivals", "to steal what they carry"}, {"[PTR] Run a loop to", "claim everything inside"}};
     if (G.burst_hint > 0) {
-        draw_hint("[SHAKE] or [1]", "Splash Burst", smoothstep(0, 0.3f, G.burst_hint) * smoothstep(4.5f, 4.2f, G.burst_hint));
+        draw_hint("[SHAKE] or [DPAD]", "Splash Burst", smoothstep(0, 0.3f, G.burst_hint) * smoothstep(4.5f, 4.2f, G.burst_hint));
         return;
     }
     // a match teaches all four in turn; a ladder stage only the one it is about
@@ -1933,7 +1933,7 @@ static void icon(float cx, float cy, float size, float t) { art_icon(cx, cy, siz
 
 const GameDef game_paint = {
     "paint", "Paint Panic", "Own the plaza. Splat, loop and steal your way to the most floor.",
-    {"[PTR] Point to run and paint", "[A] Lob a paint bomb", "[B] Dash through rivals to steal", "[SHAKE] or [1] Splash Burst when charged"},
+    {"[PTR] Point to run and paint", "[A] Lob a paint bomb", "[B] Dash through rivals to steal", "[SHAKE] or [DPAD] Splash Burst when charged"},
     {255, 94, 87, 255}, MUS_PAINT, 1, 4,
     init, update, draw, results, shutdown, icon, format_score,
     .goal = "Own the most floor when the clock runs out.",

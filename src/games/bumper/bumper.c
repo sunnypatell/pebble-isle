@@ -336,7 +336,7 @@ static void gather_inputs(void) {
             if (bb_pick(pd->px, pd->py, plane, &hit)) p->in.aim = hit;
             p->in.a = (pd->held & BTN_A) != 0;
             p->in.b = (pd->held & BTN_B) != 0;
-            p->in.shake |= pd->shake || (pd->down & BTN_1);   // kept through a hit pause
+            p->in.shake |= pd->shake || (pd->down & (BTN_DPAD | BTN_1));   // kept through a hit pause
             if (p->in.a && !s_bot_prev_a[i] && p->state == PS_DECK) s_bot_presses[i]++;
             if (p->in.b && !s_bot_prev_b[i] && p->state == PS_DECK) s_bot_braces[i]++;
             s_bot_prev_a[i] = p->in.a;
@@ -871,7 +871,7 @@ static void draw(void) {
     if (s_phase != PH_VICTORY && s_phase != PH_CARD && s_phase != PH_INTRO) hud_scores(&chips, labels, mask);
     if (hints) {
         static const char* lines[] = {"[PTR] Point to steer your tube", "[A] Hold, let go in the flash for a power dash",
-                                      "[B] Brace right before a hit to counter", "[SHAKE] Spin through a brace"};
+                                      "[B] Brace right before a hit to counter", "[SHAKE] or [DPAD] Spin through a brace"};
         float t = s_phase == PH_COUNT ? s_pt : 3.0f + s_go_t;
         int k = ((int)(t / 2.4f)) % 4;
         float a = smoothstep(0, 0.2f, fmodf(t, 2.4f)) * (1 - smoothstep(2.15f, 2.4f, fmodf(t, 2.4f)));
@@ -972,7 +972,7 @@ const GameDef game_bumper = {
     "bumper",
     "Bumper Bay",
     "Sumo on the water. Dash rivals off a crumbling raft.",
-    {"[PTR] Point to steer", "[A] Hold to charge, release to dash", "[B] Brace", "[SHAKE] Spin bump"},
+    {"[PTR] Point to steer", "[A] Hold to charge, release to dash", "[B] Brace", "[SHAKE] or [DPAD] Spin bump"},
     {41, 182, 236, 255},
     MUS_BUMPER,
     1,
