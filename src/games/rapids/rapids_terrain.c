@@ -638,6 +638,17 @@ static void build_bank(Chunk* ch, int side) {
             if (v3_dot(fn, v3_add(v3(0, 1.0f, 0), inward)) >= 0) mb_quad(a, b, cc, dd);
             else mb_quad(a, dd, cc, b);
         }
+    // the near version keeps every column: fill what the dropped ones leave open where the two meet
+    for (int e = 0; e < 2; e++) {
+        int rr = e ? nr - 1 : 0, i = ch->i0 + rr;
+        u16 v0 = mb_count();
+        for (int k = 0; k < BCOLS; k++) mb_vert_uv(P[rr + 1][k], v3(0, 1, 0), K[rr][k], i * CDS * 0.2f + E_COL[k] * 0.2f, P[rr + 1][k].y * 0.2f);
+        for (int q = 0; q + 1 < 7; q++)
+            for (int k = KC[q] + 1; k < KC[q + 1]; k++) {
+                mb_tri((u16)(v0 + KC[q]), (u16)(v0 + k), (u16)(v0 + k + 1));
+                mb_tri((u16)(v0 + KC[q]), (u16)(v0 + k + 1), (u16)(v0 + k));
+            }
+    }
     ch->bank_lo[side] = mb_end();
 }
 
@@ -777,7 +788,7 @@ static void build_head(void) {
         float ang = back + 1.8f * clampf((a - (NA - 1) * 0.5f) / 11.5f, -1.0f, 1.0f);
         // the ends run on behind the banks and sink into the slope, so no sky shows in the corners
         int end = a < NA - 1 - a ? a : NA - 1 - a;
-        float out = end == 0 ? 17.0f : end == 1 ? 6.0f : 0.0f, tall = end == 0 ? 0.6f : end == 1 ? 0.88f : 1.0f;
+        float out = end == 0 ? 17.0f : end == 1 ? 6.0f : end == 2 ? 1.6f : 0.0f, tall = end == 0 ? 0.6f : end == 1 ? 0.88f : 1.0f;
         float notch = expf(-powf((a - (NA - 1) * 0.5f) / 2.2f, 2.0f));
         for (int h = 0; h < NH; h++) {
             float hy = lerpf(-1.2f, 27.0f, (float)h / (NH - 1));

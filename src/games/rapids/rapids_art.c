@@ -609,11 +609,14 @@ static void add_veg(int i, int side, float e, int kind, float scale) {
     Veg* v = &s_veg[s_nveg++];
     v->p = terrain_bank_point(i, side, e);
     if (g_crs.estuary && v->p.y < 0.55f) { s_nveg--; return; }   // nothing grows below the tide line
+    // on a slope it stands as low as the ground at its downhill edge, or that side hangs in the air
+    if (kind != V_FERN && e > 0) v->p.y = minf(v->p.y, terrain_bank_point(i, side, e - (kind == V_PALM ? 0.3f : 0.45f) * scale).y);
     v->p.y -= 0.08f;
     v->yaw = rng_range(&s_vrng, -PI_F, PI_F);
     v->scale = scale * rng_range(&s_vrng, 0.8f, 1.2f);
     v->kind = (u8)kind;
     v->var = (u8)rng_int(&s_vrng, 4);
+    if (kind == V_PALM && i < 12) { s_nveg--; return; }          // the rock round the first falls would cut its trunk
     int theme = g_crs.smp[i].theme;
     float vis = kind == V_FERN || kind == V_ROCK ? terrain_sun_vis(v3(v->p.x, v->p.y + 0.6f, v->p.z), &i) : 1.0f;
     if (kind == V_FERN) v->tint = leaf_light(0.3f + 0.7f * vis);
@@ -950,7 +953,7 @@ static void draw_raft_body(int i, bool silhouette) {
         mtx_mul(pm, m, l);
         // hands on the paddle: the top hand caps the t-grip, the lower one holds the shaft on the
         // paddling side (crew 0 paddles on the left, crew 1 on the right)
-        int top = c == 0 ? 0 : 1;
+        int top = cheering(&pose) ? 1 - c : c;
         bool holds = pose.anim == PEB_PUSH || cheering(&pose);
         if (pose.anim == PEB_PUSH) {
             V3 grip, blade;
@@ -1107,14 +1110,16 @@ static void draw_gates(void) {
     if (fr_visible(fc, c.hw + 6)) {
         V3 side = v3(c.tz, 0, -c.tx);
         float w = c.hw + 0.6f;
-        for (int k = -1; k <= 1; k += 2) {
+        // between sheer walls the banner runs into the rock, a post there would be buried to its tip
+        bool sheer = c.theme != TH_FOREST && c.theme != TH_ESTUARY;
+        for (int k = -1; k <= 1 && !sheer; k += 2) {
             Mtx m;
             V3 p = v3_add(fc, v3_scale(side, k * w));
             mtx_trs_local(m, v3(p.x, p.y - 0.5f, p.z), v3(0, 0, 0), v3(2.2f, 1.45f, 2.2f));
             gfx_draw_soft(s_pole, m, WHITE);
         }
         Mtx b;
-        mtx_trs_local(b, v3_add(fc, v3(0, 4.6f, 0)), v3(0, c.th, 0), v3(w * 2, 1, 1));
+        mtx_trs_local(b, v3_add(fc, v3(0, 4.6f, 0)), v3(0, c.th, 0), v3((w + (sheer ? 1.0f : 0)) * 2, 1, 1));
         gfx_cull(GX_CULL_NONE);
         gfx_draw_tex(s_finish, b, &g_tx_banner, WHITE, false);
         gfx_cull(GX_CULL_BACK);

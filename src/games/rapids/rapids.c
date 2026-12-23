@@ -411,7 +411,7 @@ static float finish_spot(const Raft* r, float d, float x, V3* eye, V3* tgt) {
     *eye = crs_point(r->s + d, r->d + x);
     eye->y = r->p.y + 0.9f + 0.25f * d;
     *tgt = v3_add(r->p, v3(0, 0.6f, 0));
-    V3 off = v3_scale(v3_norm(v3_cross(v3_norm(v3_sub(*tgt, *eye)), v3(0, 1, 0))), 0.2f * d * UI_W / UI_H);
+    V3 off = v3_scale(v3_norm(v3_cross(v3_norm(v3_sub(*tgt, *eye)), v3(0, 1, 0))), (UI_W < 700 ? 0.22f : 0.2f) * d * UI_W / UI_H);
     CSample here;
     crs_sample(r->s + d, &here);
     V3 across = v3_sub(crs_point(r->s + d, 1), crs_point(r->s + d, 0));
@@ -444,7 +444,7 @@ static void finish_camera(Camera* c) {
             if (clear > best) { best = clear; x = tx; }
         }
     }
-    finish_spot(r, lerpf(6.4f, 4.8f, ease_out_cubic(t / 2.2f)), x, &c->eye, &c->target);
+    finish_spot(r, lerpf(6.4f, 4.8f, ease_out_cubic(t / 2.2f)) * (UI_W < 700 ? 1.2f : 1.0f), x, &c->eye, &c->target);
     c->fovy = 42.0f;
 }
 
