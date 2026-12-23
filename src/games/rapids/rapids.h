@@ -199,6 +199,7 @@ void  art_log_cost(void);
 extern u32 g_cost[8];                // triangles issued per category last frame (budget tuning)
 enum { COST_BANK, COST_BED, COST_WATER, COST_ROCK, COST_VEG, COST_RAFT, COST_PEB, COST_OTHER };
 extern float g_shake;
+extern int g_star;                   // the crew in the closing picture, or -1: the others are drawn a step simpler
 
 // ---- art internals shared by rapids_art.c and rapids_terrain.c
 extern Texture g_tx_foam, g_tx_ripple, g_tx_rock, g_tx_grain, g_tx_bed, g_tx_puff, g_tx_fern, g_tx_beam, g_tx_fall, g_tx_banner, g_tx_glint, g_tx_ramp;

@@ -406,6 +406,48 @@ static void intro_camera(Camera* c) {
     c->fovy = lerpf(64.0f, c->fovy, e);
 }
 
+// d downstream of a crew, framed left of the card; returns how far to the side the water let it stand
+static float finish_spot(const Raft* r, float d, float x, V3* eye, V3* tgt) {
+    *eye = crs_point(r->s + d, r->d + x);
+    eye->y = r->p.y + 0.9f + 0.25f * d;
+    *tgt = v3_add(r->p, v3(0, 0.6f, 0));
+    V3 off = v3_scale(v3_norm(v3_cross(v3_norm(v3_sub(*tgt, *eye)), v3(0, 1, 0))), 0.2f * d * UI_W / UI_H);
+    CSample here;
+    crs_sample(r->s + d, &here);
+    V3 across = v3_sub(crs_point(r->s + d, 1), crs_point(r->s + d, 0));
+    float at = r->d + x + v3_dot(off, across), room = maxf(here.hw - 0.9f, 0), in = clampf(at, -room, room);
+    *eye = v3_add(v3_add(*eye, off), v3_scale(across, in - at));
+    *tgt = v3_add(*tgt, off);
+    return in - r->d;
+}
+
+// the end: a cut to the winning crew, low over the water, with the others and the gorge behind them
+static void finish_camera(Camera* c) {
+    static const float TRY[] = {1.5f, -1.5f, -3.5f, 3.5f, -5.5f, 5.5f};
+    static float x;   // picked once at the cut, so a drifting raft cannot make it jump
+    float t = s_phase == PH_FINISH ? s_pt - 1.5f : s_phase == PH_TALLY ? s_pt + FINISH_HOLD - 1.5f : 0;
+    int w = 0;
+    for (int i = 0; i < g_nraft; i++) if (s_pl[i].rank == 1) w = i;
+    const Raft* r = &g_raft[w];
+    g_star = t > 0 && r->finished ? w : -1;
+    if (g_star < 0) { x = 0; return; }
+    if (x == 0) {
+        // most points is not always first home: the side where no other crew floats in front
+        float best = -1;
+        for (int k = 0; k < ARRAY_LEN(TRY) && best < 1.8f; k++) {
+            float d = 5.0f, tx = TRY[k] * (r->d > 0 ? -1.0f : 1.0f), side = finish_spot(r, d, tx, &c->eye, &c->target), clear = 1.8f;
+            for (int i = 0; i < g_nraft; i++) {
+                if (i == w) continue;
+                float ds = g_raft[i].s - r->s, dd = g_raft[i].d - r->d, u = clampf((ds * d + dd * side) / (d * d + side * side), 0.2f, 1);
+                clear = minf(clear, hypotf(ds - u * d, dd - u * side));
+            }
+            if (clear > best) { best = clear; x = tx; }
+        }
+    }
+    finish_spot(r, lerpf(6.4f, 4.8f, ease_out_cubic(t / 2.2f)), x, &c->eye, &c->target);
+    c->fovy = 42.0f;
+}
+
 // 0 in the gorge to 1 on the lagoon, where the view opens to the sea
 static float open_water(void) {
     return g_crs.estuary ? smoothstep(g_crs.finish_s - 100.0f, g_crs.finish_s - 60.0f, s_cam_s) : 0.0f;
@@ -1357,7 +1399,9 @@ static void draw_tally(float a) {
     if (a <= 0) return;
     int order[MAX_RAFTS] = {0};
     for (int i = 0; i < g_nraft; i++) order[s_pl[i].rank - 1] = i;
-    float w = 440, rh = 40, h = 65 + g_nraft * rh, x = UI_W * 0.5f - w * 0.5f, y = UI_H * 0.5f - h * 0.5f - 10;
+    // beside the crew that won; on 4:3 the columns close up to leave them room
+    bool narrow = UI_W < 700;
+    float w = narrow ? 356 : 430, rh = 40, h = 65 + g_nraft * rh, x = UI_W - UI_SAFE_X - w, y = UI_H * 0.5f - h * 0.5f - 10;
     if (s_solo) h = 150;
     d2_shadow(x, y + 6, w, h, 6, 18, rgba(0, 16, 40, (u8)(70 * a)));
     d2_rect_grad(x, y, w, h, rgba(255, 255, 255, (u8)(244 * a)), rgba(236, 240, 245, (u8)(244 * a)));
@@ -1380,8 +1424,9 @@ static void draw_tally(float a) {
         return;
     }
     text_draw("Standings", x + 22, y + 26, 18, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
-    static const struct { const char* name; float right; } COL[] = {{"Time", 168}, {"Gates", 100}, {"Pts", 30}};
-    for (int k = 0; k < 3; k++) text_draw(COL[k].name, x + w - COL[k].right, y + 27, 14, ALIGN_RIGHT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
+    static const char* const COL[] = {"Time", "Gates", "Pts"};
+    const float right[] = {narrow ? 112 : 168, narrow ? 66 : 100, narrow ? 26 : 30};
+    for (int k = 0; k < 3; k++) text_draw(COL[k], x + w - right[k], y + 27, 14, ALIGN_RIGHT, with_alpha(rgb(106, 114, 128), a), NO_OUTLINE);
     for (int k = 0; k < g_nraft; k++) {
         int i = order[k];
         const Raft* r = &g_raft[i];
@@ -1391,16 +1436,16 @@ static void draw_tally(float a) {
         text_font(FONT_DISPLAY);
         text_draw(ordinal(k + 1), x + 32, ry + 1, 20, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
         text_font(FONT_UI);
-        text_draw(s_set.peb[i].name, x + 78, ry, 15, ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
+        text_draw(s_set.peb[i].name, x + 78, ry, text_fit(s_set.peb[i].name, 15, w - right[0] - 156), ALIGN_LEFT, with_alpha(C_INK, a), NO_OUTLINE);
         char tb[16], buf[16];
         if (r->finished) fmt_time(adjusted_time(i), tb, sizeof tb);
         else snprintf(tb, sizeof tb, "Out of time");
-        text_draw(tb, x + w - 168, ry, 14, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
+        text_draw(tb, x + w - right[0], ry, 14, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
         snprintf(buf, sizeof buf, "%d", s_pl[i].gates);
-        text_draw(buf, x + w - 100, ry, 14, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
+        text_draw(buf, x + w - right[1], ry, 14, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
         snprintf(buf, sizeof buf, "%d", s_pl[i].pts);
         text_font(FONT_DISPLAY);
-        text_draw(buf, x + w - 30, ry + 1, 20, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
+        text_draw(buf, x + w - right[2], ry + 1, 20, ALIGN_RIGHT, with_alpha(C_INK, a), NO_OUTLINE);
         text_font(FONT_UI);
     }
 }
@@ -1466,6 +1511,7 @@ static void draw(void) {
     }
     Camera c = g_cam;
     intro_camera(&c);
+    finish_camera(&c);
     float sh = g_shake * 0.22f * gfx_sway();
     c.eye = v3_add(c.eye, v3(sinf(g_anim * 71) * sh, cosf(g_anim * 63) * sh, 0));
     Camera keep = g_cam;

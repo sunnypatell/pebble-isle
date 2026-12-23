@@ -12,6 +12,7 @@
 
 Texture g_tx_foam, g_tx_ripple, g_tx_rock, g_tx_grain, g_tx_bed, g_tx_puff, g_tx_fern, g_tx_beam, g_tx_fall, g_tx_banner, g_tx_glint, g_tx_ramp;
 float g_shake;
+int g_star = -1;
 u32 g_cost[8];
 static u32 s_cost_shown[8];
 
@@ -961,6 +962,7 @@ static void draw_raft_body(int i, bool silhouette) {
         }
         V3 wp = xform(m, v3(seat_x, 0, seat_z));
         int lod = silhouette ? 2 : peb_lod_for(wp);
+        if (g_star >= 0 && i != g_star && lod == 0) lod = 1;
         peb_draw_lod(s_crew[i][c], &pose, pm, lod);
         g_cost[COST_PEB] += lod == 0 ? 1692 : lod == 1 ? 616 : 402;
         V3 hand;
