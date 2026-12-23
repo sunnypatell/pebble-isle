@@ -172,6 +172,9 @@ void input_clear_edges(void) {
     }
 }
 
+// two frames until a picture is on the wire and a little for the tv; a scripted pad sees the game itself
+float input_lag(void) { return input_is_synthetic() ? 0 : 0.05f; }
+
 int input_idle_frames(void) { return s_idle; }
 
 void input_rumble(int c, int frames) {

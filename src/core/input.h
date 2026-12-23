@@ -46,6 +46,7 @@ void input_rumble_stop(void);        // engine: before anything that stalls the 
 void input_swap(int a, int b);       // the remotes behind two pads trade places, for one that steps in for another
 void input_mute(int chan, u32 buttons);   // engine: these stay unseen until they have been let go
 void input_clear_edges(void);        // engine: between two simulation steps of one frame
+float input_lag(void);               // seconds the picture a player presses at lies behind the game
 int  input_idle_frames(void);        // frames since anyone did anything; keeps counting while remotes sleep
 // first channel that pressed any of mask this frame, or -1
 int  input_any_down(u32 mask);

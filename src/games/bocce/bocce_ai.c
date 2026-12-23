@@ -423,8 +423,8 @@ void ai_update(int slot, AiPad* out) {
         return;
     }
     // hold until the needle is a step short of the planned release (a remote's press reaches the game
-    // a frame after the bot decides; a cpu's virtual pad does not)
-    float lead = ((through_pad(slot) ? 2.0f : 1.0f) + 0.5f) * NEEDLE_RATE * DT;
+    // a frame after the bot decides; a cpu's virtual pad does not; a hand goes by the picture)
+    float lead = ((!through_pad(slot) ? 1.0f : input_is_synthetic() ? 2.0f : 0.0f) + 0.5f) * NEEDLE_RATE * DT;
     bool a;
     if (!P->charging) a = !(B->a_down && P->hold_t > 0);
     else a = P->needle_dir < 0 || P->needle + lead < G.mark + B->rel_err;

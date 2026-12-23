@@ -607,6 +607,9 @@ static void aim_input(Player* P, const Pad* pad) {
             sfx_play(SFX_UI_BACK, 0.35f, 1, 0);
         } else if (!a) {
             P->charging = false;
+            // judged where the picture had it, not where it got to while the picture was on its way
+            P->needle -= P->needle_dir * NEEDLE_RATE * input_lag();
+            if (P->needle > 1) P->needle = 2 - P->needle;
             if (P->needle < TAP_MIN) {
                 // a tap, or let go at the very bottom: call it off instead of dribbling the ball away
                 P->needle = 0;
