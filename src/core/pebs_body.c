@@ -199,22 +199,25 @@ static V3 neckline(float phi, float out, float up, float dip) {
 
 typedef struct { float out, up; float sh; u8 lod, cut; } CRow;
 
-// rows go from the lower outside edge over the fold and back into the neck
-static void collar(const CRow* r, int n, int seg, int lod, float gap, float dip, float point, int ink) {
-    int prev = -1, row[8], nr = 0;
-    for (int j = 0; j < n; j++) {
-        if (r[j].lod < lod) continue;
+// rows go from the lower outside edge over the fold and back into the neck. root is the layer of the
+// cloth it stands on: up close the lower edge turns under into it
+static void collar(const CRow* r, int n, int seg, int lod, float root, float gap, float dip, float point, int ink) {
+    int prev = -1, row[8], nr = 0, first = 0;
+    while (r[first].lod < lod) first++;
+    for (int j = lod < PL_MED ? first - 1 : first; j < n; j++) {
+        if (j > first && r[j].lod < lod) continue;
+        CRow q = j < first ? (CRow){root - 0.0020f, r[first].up - 0.0015f, r[first].sh * 0.7f, PL_FAR, 0} : r[j];
         int b = pb_count();
         float sink = lod == PL_MED && n > 4 && prev < 0 ? 0.008f : 0;   // a standing collar's foot, under the coarse shoulders
         for (int i = 0; i <= seg; i++) {
             float t = (float)i / seg, phi = gap > 0 ? lerpf(gap, TAU_F - gap, t) : TAU_F * t;
             // the falling edge draws down into a point either side of the opening
             float d = gap > 0 ? minf(phi, TAU_F - phi) - gap : 9;
-            float pt = point * smoothstep(0.75f, 0.0f, d) * smoothstep(0.004f, 0.02f, r[j].out);
-            V3 p = neckline(phi, r[j].out + pt * 0.12f + (lod == PL_MED && j < 2 ? 0.003f : 0), r[j].up - pt - sink, dip);
-            bb_v(p, BU_TORSO, ink, r[j].sh);
+            float pt = point * smoothstep(0.75f, 0.0f, d) * smoothstep(0.004f, 0.02f, q.out);
+            V3 p = neckline(phi, q.out + pt * 0.12f + (lod == PL_MED && j < 2 ? 0.003f : 0), q.up - pt - sink, dip);
+            bb_v(p, BU_TORSO, ink, q.sh);
         }
-        if (prev >= 0 && !r[j].cut)
+        if (prev >= 0 && !q.cut)
             for (int i = 0; i < seg; i++) pb_quad(prev + i, prev + i + 1, b + i + 1, b + i);
         prev = row[nr++] = b;
     }
@@ -407,7 +410,8 @@ static void open_jacket(int seg, int lod, float dip) {
             for (int i = 0; i < nu; i++) pb_quad(prev + i, prev + i + 1, b + i + 1, b + i);
         prev = b;
     }
-    // zip edges: a metal band on each front, turned in toward the tee
+    // zip edges: a metal band on each front, closed at its side and turned in toward the tee
+    int rail = lod < PL_MED;
     for (int sd = -1; sd <= 1; sd += 2) {
         prev = -1;
         for (int j = 0; j < TROWS; j++) {
@@ -416,11 +420,12 @@ static void open_jacket(int seg, int lod, float dip) {
             float y = j ? TORSO[j].y : -0.12f, a = jacket_gap(y), g = y < 0.1f ? 0.0092f : 0.0070f;
             int b = pb_count();
             int hb = hem_bone(sd * a, y);
+            if (rail) bb_v(torso_at(sd * (a + 0.045f), y, 0.0045f, dip), hb, INK_ALT, 0.8f);
             bb_v(torso_at(sd * (a + 0.045f), y, g, dip), hb, INK_ALT, 0.95f);
             bb_v(torso_at(sd * a, y, g, dip), hb, INK_ALT, 0.8f);
             bb_v(torso_at(sd * (a - 0.01f), y, -0.010f, dip), hb, INK_CLOTH, 0.4f);
             if (prev >= 0)
-                for (int k = 0; k < 2; k++) {
+                for (int k = 0; k < 2 + rail; k++) {
                     if (sd > 0) pb_quad(prev + k + 1, prev + k, b + k, b + k + 1);
                     else pb_quad(prev + k, prev + k + 1, b + k + 1, b + k);
                 }
@@ -430,7 +435,7 @@ static void open_jacket(int seg, int lod, float dip) {
     // a short stand-up collar that opens with the fronts
     static const CRow C[] = {{0.0060f, -0.0060f, 0.86f, PL_HERO, 0}, {0.0085f, -0.0010f, 0.90f, PL_MED, 0}, {0.0105f, 0.0170f, 0.92f, PL_FULL, 0},
                              {0.0070f, 0.0215f, 0.88f, PL_MED, 0}, {0.0030f, 0.0170f, 0.62f, PL_HERO, 0}, {-0.0110f, -0.0080f, 0.36f, PL_MED, 0}};
-    collar(C, ARRAY_LEN(C), lod == PL_HERO ? 28 : lod == PL_FULL ? 12 : 7, lod, jacket_gap(1.19f), dip, 0.010f, INK_CLOTH);
+    collar(C, ARRAY_LEN(C), lod == PL_HERO ? 28 : lod == PL_FULL ? 12 : 7, lod, 0.0055f, jacket_gap(1.19f), dip, 0.010f, INK_CLOTH);
 }
 
 static Mesh* upper_body(int body, int lod) {
@@ -465,7 +470,7 @@ static Mesh* upper_body(int body, int lod) {
             float off = body < 3 ? 0 : lod == PL_MED ? -0.0095f : -0.004f;
             CRow q[ARRAY_LEN(R)];
             for (int i = 0; i < ARRAY_LEN(R); i++) { q[i] = R[i]; q[i].out += off; if (body == 3) q[i].sh *= 1.08f; }
-            collar(q, ARRAY_LEN(R), cs, lod, 0, body == 3 ? 0.050f : dip, 0, body == 3 ? INK_TRIM : INK_CLOTH);
+            collar(q, ARRAY_LEN(R), cs, lod, body == 3 ? -0.004f : 0, 0, body == 3 ? 0.050f : dip, 0, body == 3 ? INK_TRIM : INK_CLOTH);
         }
     }
     if (body == 1 && lod < PL_FAR) {
@@ -480,7 +485,7 @@ static Mesh* upper_body(int body, int lod) {
         // track jacket: a stand-up collar zipped to the top, the zip running to the hem
         static const CRow S[] = {{0.0080f, -0.0110f, 0.70f, PL_HERO, 0}, {0.0100f, -0.0060f, 0.90f, PL_MED, 0}, {0.0060f, 0.0230f, 0.90f, PL_FULL, 0},
                                  {0.0030f, 0.0275f, 0.86f, PL_MED, 0}, {-0.0010f, 0.0230f, 0.6f, PL_HERO, 0}, {-0.0050f, -0.0040f, 0.4f, PL_MED, 0}};
-        collar(S, ARRAY_LEN(S), cs, lod, 0, dip, 0, INK_CLOTH);
+        collar(S, ARRAY_LEN(S), cs, lod, 0.003f, 0, dip, 0, INK_CLOTH);
         front_strip(0.0034f, 0.0034f, -0.10f, 1.17f, 0.0066f, dip, 1, lod, INK_TRIM, 1);
         int b = pb_count();
         for (int j = 0; j < 2; j++)
