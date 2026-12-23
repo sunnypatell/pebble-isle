@@ -82,6 +82,12 @@ static void draw_shot_panel(void) {
     bool cpu = !P->human || P->autop;
     // a human's card sits above the line of controls
     float x = UI_SAFE_X + 6, w = 246, h = cpu ? 112 : 88, y = HUD_CHIPS_TOP - h - (cpu ? 14 : 56);
+    // it steps back for a ring set down behind it
+    float rx, ry;
+    if (G.phase == PH_AIM && gfx_project(cw(v3(P->aim.x, court_h(P->aim.x, P->aim.z), P->aim.z)), &rx, &ry)) {
+        float out = maxf(rx - (x + w), maxf(y - ry, ry - (y + h)));
+        a *= lerpf(0.45f, 1, smoothstep(0, 34, out));
+    }
     panel(x, y, w, h, a);
     // who is throwing, in their colour
     d2_skew_rect(x, y, 128, 22, 6, with_alpha(PLAYER_COLORS_DARK[G.turn], a));
@@ -105,7 +111,7 @@ static void draw_shot_panel(void) {
                   NO_OUTLINE);
     }
     text_font(FONT_UI);
-    d2_button_glyph(BTN_GLYPH_DPAD, x + w - 22, y + 43, 20);
+    if (a > 0.7f) d2_button_glyph(BTN_GLYPH_DPAD, x + w - 22, y + 43, 20);
     // curl: five ticks, the active one filled, an arrow for the bend
     float cy = y + 70, cx = x + 72;
     text_draw("CURL", x + 12, cy, 13, ALIGN_LEFT, with_alpha(C_SUB, a), NO_OUTLINE);

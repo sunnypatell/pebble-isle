@@ -450,7 +450,8 @@ void scene_camera(void) {
             }
             float d = maxf(2.9f * (r + 0.1f), 0.95f);
             eye = cw(v3(c.x + 0.3f * d, 0.72f * d + court_h(c.x, c.z), c.z - 0.66f * d));
-            tgt = cw(v3(c.x, 0.02f, c.z));
+            // high enough in the picture for the nearer ball to clear the score chips
+            tgt = cw(v3(c.x, 0.02f, c.z - 0.1f * d));
             fov = 40;
             rate = 5.0f;
             break;
