@@ -652,7 +652,7 @@ static void vault_ring(int i, V3* out, float grow) {
         float n = rn_fbm2(i * 0.3f, j * 0.7f, 2, 13) * 0.5f;
         float w = c->hw + 0.6f + grow + n;
         float d = cosf(a) * w;
-        float h = (H + grow * 0.6f + n * 0.6f) * powf(sinf(a), 0.75f) - 0.6f * (1.0f - sinf(a));
+        float h = (H + grow * 0.6f + n * 0.6f) * powf(maxf(sinf(a), 0), 0.75f) - 0.6f * (1.0f - sinf(a));
         out[j] = v3(c->x + c->tz * d, c->y + h, c->z - c->tx * d);
     }
 }

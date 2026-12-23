@@ -339,7 +339,7 @@ static void build_foliage_textures(void) {
     for (int y = 0; y < FH; y++)
         for (int x = 0; x < FW; x++) {
             float u = (x + 0.5f) / FW, v = (y + 0.5f) / FH, d = fabsf(u - 0.5f) * 2;
-            float reach = (0.18f + 0.82f * powf(sinf(PI_F * minf(v * 1.05f, 1.0f)), 0.6f)) * (v < 0.04f ? 0 : 1);
+            float reach = (0.18f + 0.82f * powf(maxf(sinf(PI_F * minf(v * 1.05f, 1.0f)), 0), 0.6f)) * (v < 0.04f ? 0 : 1);
             float stripe = v * 30.0f - d * 3.2f;
             stripe -= floorf(stripe);
             bool leaf = d < reach && stripe < 0.62f && d > 0.05f;
