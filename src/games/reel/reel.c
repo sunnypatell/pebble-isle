@@ -439,7 +439,7 @@ static void init(const MatchSetup* setup) {
     g_set.count = clampi(setup->count, 1, MAX_PLAYERS);
     g_rr.s = setup->seed * 747796405u + 2891336453u;
     g_phase = PH_INTRO;
-    g_pt = g_time = g_clock = 0;
+    g_pt = g_time = g_clock = s_over_t = 0;
     g_frenzy = false;
     // ways to play: the requests ladder alone, a haul for everyone, or one trophy fish each
     int v = setup->variant;
