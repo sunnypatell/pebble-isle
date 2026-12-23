@@ -177,6 +177,7 @@ extern float g_shake, g_time;
 void boats_build(void);
 void boats_free(void);
 void boats_reset(void);
+extern int g_flag_right;           // boat that flies its flag on the other side, -1 none: out of the winner's picture
 void boat_spawn(int i, int slot, int kind, float x, float z, float h);
 void boats_step(bool live);       // physics always; firing and damage only when live
 void boats_shadow_pass(float t);

@@ -719,6 +719,8 @@ void arena_meshes_free(void) {
     s_m_stone = s_m_coping = s_m_iron = s_m_deck = s_m_floats = s_m_piles = s_m_glass = s_m_tyres = s_m_crates = s_m_barrels = NULL;
 }
 
+static float s_boom_k = -1;   // how far the booms have swung, 0..1
+
 void arena_draw_basin(void) {
     Mtx m;
     mtx_trs(m, g_org, 0, v3(1, 1, 1));
@@ -750,7 +752,9 @@ void arena_draw(float t) {
             boat_draw_moored(o->x, o->z, o->yaw, t);
         } else if (o->kind == OB_BOOM) {
             Mtx p;
-            sk_trs(p, to_world(o->x, water_level(o->x, o->z) * 0.7f, o->z), v3(0, o->yaw, 0.03f * sinf(t * 1.1f)), v3(1, 1, 1));
+            // they wait on top of the jetty and come down into the water as soon as they are off the stone
+            float in = g_arena.boom_at > 0 ? smoothstep(0.3f, 0.6f, s_boom_k) : 1;
+            sk_trs(p, to_world(o->x, lerpf(WALL_TOP + 0.16f, water_level(o->x, o->z) * 0.7f, in), o->z), v3(0, o->yaw, 0.03f * in * sinf(t * 1.1f)), v3(1, 1, 1));
             sk_draw(s_m_boom, p, &g_tx_wood, WHITE);
         } else if ((o->kind == OB_CRATES || o->kind == OB_BARRELS) && o->alive) {
             float bob = water_level(o->x, o->z) * 0.9f + 0.02f * sinf(t * 1.5f + o->x * 0.7f) - 0.03f;
@@ -780,8 +784,6 @@ void arena_draw_glows(float t) {
 
 // the booms hang off their hinge along the jetty until the round clock reaches boom_at, then
 // swing across over three seconds
-static float s_boom_k = -1;
-
 bool arena_booms_update(float clock) {
     Arena* a = &g_arena;
     float k = a->boom_at > 0 ? ease_in_out(saturate((clock - a->boom_at) / 3.0f)) : 0;

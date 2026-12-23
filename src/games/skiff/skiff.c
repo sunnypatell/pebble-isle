@@ -1063,7 +1063,7 @@ static void draw_coaching(void) {
         text_draw(buf, UI_W * 0.5f, y + 44, 15, ALIGN_CENTER, with_alpha(rgb(80, 88, 108), a), NO_OUTLINE);
     }
     bool human = false;
-    for (int i = 0; i < s_n; i++) human |= s_pl[i].human;
+    for (int i = 0; i < s_n; i++) human |= s_pl[i].human && g_boat[i].alive;
     if (!human || s_phase != PH_PLAY || s_round > 0 || s_mission > 0) return;
     static const char* HINT[2] = {"[DPAD] Steer   [PTR] Aim   [A] Fire", "[B] Drop a mine behind you"};
     int k = (int)(s_clock / 4.5f);
@@ -1129,9 +1129,9 @@ static void tally_camera(Camera* c) {
     static const float TRY[] = {0.6f, -0.6f, 0.9f, -0.9f, 1.2f, -1.2f, 0.25f};
     float a = b->turret, best = -1;
     for (int k = 0; k < ARRAY_LEN(TRY) && best < 2.8f; k++) {
-        float at = b->h + clampf(wrap_pi(b->turret - b->h), -0.8f, 0.8f) * 0.55f + TRY[k], d = 1.4f;
+        float off = clampf(wrap_pi(b->turret - b->h), -0.8f, 0.8f) * 0.55f + TRY[k], at = b->h + off, d = 1.4f;
         while (d < 2.8f && arena_has_room(b->x + sinf(at) * d, b->z + cosf(at) * d, 0.35f)) d += 0.2f;
-        if (d > best) { best = d; a = at; }
+        if (d > best) { best = d; a = at; g_flag_right = off > 0 ? w : -1; }
     }
     float u = ease_in_out(saturate(s_pt / 1.2f)), sx = b->x - sinf(b->h) * 0.7f, sz = b->z - cosf(b->h) * 0.7f;
     V3 eye = to_world(sx + sinf(a) * 3.2f, 1.85f, sz + cosf(a) * 3.2f), tgt = to_world(sx, 0.95f, sz);

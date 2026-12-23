@@ -11,6 +11,7 @@
 
 Boat g_boat[MAX_BOATS];
 int g_nboats;
+int g_flag_right = -1;
 Ball g_ball[MAX_BALLS];
 Mine g_mine[MAX_MINES];
 
@@ -59,7 +60,7 @@ static Debris s_deb[MAX_DEBRIS];
 #define TRAIL_N 8
 static V3 s_trail[MAX_BALLS][TRAIL_N];   // where each ball has just been, newest first
 
-static Mesh *s_m_low, *s_m_paint, *s_m_deck, *s_m_fit, *s_m_lights, *s_m_turret, *s_m_motor, *s_m_flag;
+static Mesh *s_m_low, *s_m_paint, *s_m_deck, *s_m_fit, *s_m_lights, *s_m_turret, *s_m_motor, *s_m_flag, *s_m_staff;
 static Mesh *s_m_ball, *s_m_mine, *s_m_splinter, *s_m_plank, *s_m_ring, *s_m_buoy, *s_m_barge, *s_m_mortar, *s_m_armor;
 
 float boat_max_speed(void) { return 5.0f; }
@@ -223,8 +224,10 @@ static void build_hull(void) {
         sk_trs(m, v3(s * 0.6f, 0.26f, -0.4f), v3(0, 0, 0), v3(0.07f, 0.12f, 0.07f));
         mb_sphere(m, 6, 4, rgb(232, 232, 228));
     }
-    sk_cyl(v3(-0.3f, 0.48f, -1.08f), 0.015f, 0.72f, 6, rgb(170, 170, 168), true);
     s_m_fit = mb_end();
+    mb_begin(0);
+    sk_cyl(v3(0, 0.48f, 0), 0.015f, 0.72f, 6, rgb(170, 170, 168), true);
+    s_m_staff = mb_end();
 
     // navigation lights: port red, starboard green, a white stern light
     mb_begin(0);
@@ -407,7 +410,7 @@ void boats_build(void) {
 }
 
 void boats_free(void) {
-    Mesh** all[] = {&s_m_low, &s_m_paint, &s_m_deck, &s_m_fit, &s_m_lights, &s_m_turret, &s_m_motor, &s_m_flag,
+    Mesh** all[] = {&s_m_low, &s_m_paint, &s_m_deck, &s_m_fit, &s_m_lights, &s_m_turret, &s_m_motor, &s_m_flag, &s_m_staff,
                     &s_m_ball, &s_m_mine, &s_m_splinter, &s_m_plank, &s_m_ring, &s_m_buoy, &s_m_barge, &s_m_mortar, &s_m_armor};
     for (int i = 0; i < ARRAY_LEN(all); i++) {
         mesh_free(*all[i]);
@@ -480,6 +483,7 @@ void boats_reset(void) {
     memset(s_deb, 0, sizeof s_deb);
     memset(g_shell, 0, sizeof g_shell);
     g_nboats = 0;
+    g_flag_right = -1;
 }
 
 void boat_spawn(int i, int slot, int kind, float x, float z, float h) {
@@ -1180,7 +1184,11 @@ static void draw_boat(int i, float t) {
     gfx_gloss(0.0f);
     // pennant snapping in the breeze
     float flap = sinf(t * 9 + i) * 0.25f + b->speed * 0.04f;
-    sk_trs(l, v3(-0.3f, 1.2f, -1.08f), v3(0, flap, 0), v3(1, 1, 1));
+    float fx = i == g_flag_right ? 0.3f : -0.3f;
+    mtx_trs(l, v3(fx, 0, -1.08f), 0, v3(1, 1, 1));
+    mtx_mul(w, m, l);
+    gfx_draw(s_m_staff, w, WHITE);
+    sk_trs(l, v3(fx, 1.2f, -1.08f), v3(0, flap, 0), v3(1, 1, 1));
     mtx_mul(w, m, l);
     gfx_cull(GX_CULL_NONE);
     gfx_draw(s_m_flag, w, b->kind == BK_SKIFF ? PLAYER_COLORS[b->slot & 3] : rgb(40, 40, 46));
