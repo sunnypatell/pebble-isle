@@ -6,6 +6,8 @@ CPU players.
 The clips on this page have no sound. Each one links to a longer cut with the game's own music and
 effects.
 
+Short on time? [The trailer (mp4)](https://github.com/sunnypatell/pebble-isle/releases/download/v1.1.0/trailer.mp4) runs through all eleven games in 38 seconds.
+
 [Paint Panic](#paint-panic) · [Bumper Bay](#bumper-bay) · [Sky Hoops](#sky-hoops) · [River Run](#river-run) · [Bonfire Beat](#bonfire-beat) · [Tiki Toss](#tiki-toss) · [Pier Puck](#pier-puck) · [Harbor Havoc](#harbor-havoc) · [Beach Bocce](#beach-bocce) · [Reel Deal](#reel-deal) · [Spot On!](#spot-on) · [Peb Studio](#peb-studio) · [Credits](#credits)
 
 ## The games
